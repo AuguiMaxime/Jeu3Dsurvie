@@ -5,12 +5,11 @@ extends Node
 
 const PORTEE := 2.4              # distance à la carrosserie pour monter, remplir, réparer
 const EPAVES := ["props/sedan", "props/van", "props/truck", "props/police_car", "rue/car-"]
-const RETOUR_EPAVE := 6          # jours avant qu'une épave ait de nouveau quelque chose
 const REPARATION := 0.45         # part de l'état rendue par une trousse à outils
 const CASE := 16.0
 
 var monde: Monde
-var epaves := {}                 # numéro de décor -> jour où on l'a fouillée
+var epaves := {}                 # numéro de décor -> instant (Monde.temps_jeu) où on l'a fouillée
 var _grille := {}                # case -> numéros des décors qui sont des épaves
 var _t_envoi := 0.0
 var _t_plein := 0.0
@@ -463,13 +462,13 @@ func epave_proche(p: Vector3, dir: Vector3) -> int:
 
 
 func vide(i: int) -> bool:
-	return epaves.has(i) and monde.ciel.jour < epaves[i] + RETOUR_EPAVE
+	return epaves.has(i) and monde.temps_jeu < epaves[i] + Monde.RETOUR_LOOT
 
 
 func fouiller(j: Joueur, i: int) -> void:
 	if i < 0 or i >= monde.gen.decors.size() or not est_epave(monde.gen.decors[i]["modele"]) or vide(i) or monde.gen.decors[i]["pos"].distance_to(j.global_position) > 6.5:
 		return
-	_fouillee.rpc(i, monde.ciel.jour)
+	_fouillee.rpc(i, monde.temps_jeu)
 	monde.entites.montrer_action(j, "ramasser")
 	_son.rpc("siphon", j.global_position)
 	monde.bruit(j.global_position, 14.0)
@@ -486,8 +485,8 @@ func fouiller(j: Joueur, i: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _fouillee(i: int, jour: int) -> void:
-	epaves[i] = jour
+func _fouillee(i: int, instant: float) -> void:
+	epaves[i] = instant
 
 
 # ============================================================ Premiers véhicules du monde
@@ -640,6 +639,7 @@ func importer(d: Dictionary) -> void:
 
 ## Un invité vient d'arriver : ceux qui roulent déjà sont à leur place.
 func installer(e: Dictionary) -> void:
+	monde.temps_jeu = e["temps"]
 	epaves = e["epaves"]
 	for id: int in e["places"]:
 		_places(id, e["places"][id], {})
@@ -650,4 +650,4 @@ func pour_invite() -> Dictionary:
 	for v: Vehicule in vehicules():
 		if v.occupe():
 			places[v.eid] = v.occupants
-	return {"epaves": epaves, "places": places}
+	return {"epaves": epaves, "places": places, "temps": monde.temps_jeu}

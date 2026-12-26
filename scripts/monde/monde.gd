@@ -37,7 +37,9 @@ var fiches := {}                 # identifiant -> fiche, pour les joueurs absent
 var cages_fermees: Array[bool] = []
 var _portes: Array[Node3D] = []
 var _t_cage: Array[float] = []
-var _contenus := {}              # caisses déjà ouvertes : i -> {jour, cases}
+const RETOUR_LOOT := 3600.0     # une heure de jeu réelle : caisses et épaves ont de nouveau du butin
+var temps_jeu := 0.0             # secondes passées dans ce monde, sauvegardées
+var _contenus := {}              # caisses déjà ouvertes : i -> {t: instant du dernier remplissage, cases}
 var _camps := {}                 # camps et grottes : id -> {"vivants": {type: nombre}, "jour": dernier repeuplement, "la": déjà en place}
 var grand := false               # vrai sur la grande carte, faux sur l'île des premières parties
 var edition := false             # l'éditeur de carte est ouvert : personne ne vit ici
@@ -502,6 +504,7 @@ func _physics_process(delta: float) -> void:
 		if not multiplayer.is_server():
 			_demander_monde(delta)
 		return
+	temps_jeu += delta
 	if not multiplayer.is_server():
 		return
 	_t -= delta
@@ -669,9 +672,10 @@ func _cage(k: int, fermee: bool) -> void:
 
 # ============================================================ Caisses
 
+## Le butin revient toutes les heures. Ce qui restait dedans y reste : c'est peut-être à un joueur.
 func contenu_caisse(i: int) -> Array:
-	if not _contenus.has(i) or (ciel.jour >= _contenus[i]["jour"] + 4 and Inventaire.est_vide(_contenus[i]["cases"])):
-		var cases := Inventaire.vide(8)
+	if not _contenus.has(i) or temps_jeu >= _contenus[i].get("t", -RETOUR_LOOT) + RETOUR_LOOT:
+		var cases: Array = _contenus[i]["cases"] if _contenus.has(i) else Inventaire.vide(8)
 		var nom_table: String = gen.caisses[i]["table"]
 		if nom_table == "boss":
 			_tresor(gen.lieu_proche(gen.caisses[i]["pos"], ["grotte"]), cases, not _contenus.has(i))
@@ -695,7 +699,7 @@ func contenu_caisse(i: int) -> Array:
 					if r < 0:
 						Inventaire.ajouter(cases, l[0], randi_range(l[1], l[2]))
 						break
-		_contenus[i] = {"jour": ciel.jour, "cases": cases}
+		_contenus[i] = {"t": temps_jeu, "cases": cases}
 	return _contenus[i]["cases"]
 
 
@@ -869,7 +873,7 @@ func enregistrer() -> void:
 	for b: Blob in entites.de_genre("blob"):
 		if not b.sauvage():
 			blobs.append(b.exporter())
-	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
+	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
@@ -891,6 +895,7 @@ func enregistrer() -> void:
 
 func _restaurer(s: Dictionary) -> void:
 	ciel.regler(s["jour"], s["heure"])
+	temps_jeu = s.get("temps", 0.0)
 	fiches = s["fiches"]
 	nature.charger(s["vides"])
 	structures.importer(s["structures"])

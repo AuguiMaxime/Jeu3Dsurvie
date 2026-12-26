@@ -2,7 +2,11 @@ class_name Ciel
 extends Node3D
 ## Cycle jour / nuit, lumière, brouillard et température.
 
-const MINUTES_PAR_JOUR := 24.0   # durée réelle d'une journée de jeu
+const AUBE := 5.5
+const CREPUSCULE := 20.5
+# Durées réelles. Leur somme reste de 24 minutes : ce qui se compte en jours de jeu garde son rythme.
+const MINUTES_DE_JOUR := 20.0
+const MINUTES_DE_NUIT := 4.0
 
 var jour := 1
 var grand := false          # grande carte : horizon plus lointain, un air par milieu
@@ -56,7 +60,7 @@ func _qualite() -> void:
 
 
 func _process(delta: float) -> void:
-	heure += delta * 24.0 / (MINUTES_PAR_JOUR * 60.0)
+	heure += delta * vitesse()
 	if heure >= 24.0:
 		heure -= 24.0
 		jour += 1
@@ -64,7 +68,13 @@ func _process(delta: float) -> void:
 
 
 func nuit() -> bool:
-	return heure < 5.5 or heure > 20.5
+	return heure < AUBE or heure > CREPUSCULE
+
+
+## Heures de jeu par seconde réelle : l'horloge va plus vite la nuit.
+func vitesse() -> float:
+	var clair := CREPUSCULE - AUBE
+	return ((24.0 - clair) / MINUTES_DE_NUIT if nuit() else clair / MINUTES_DE_JOUR) / 60.0
 
 
 ## 0 en pleine nuit, 1 en plein jour.

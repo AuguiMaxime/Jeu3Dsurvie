@@ -767,7 +767,7 @@ func _montrer_objet(id: String) -> void:
 				continue
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
 	if o.has("gorgees"):
-		infos.append("%d gorgées par gourde (effets d'une gorgée ci-dessus)" % o["gorgees"])
+		infos.append("Pleine, elle sert %d fois (effets d'une fois ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
 		infos.append("Coups par seconde : %s" % str(snappedf(1.0 / o["cadence"], 0.1)).replace(".", ","))
 	if o.has("explosion"):

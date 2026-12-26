@@ -41,9 +41,9 @@ const OBJETS := {
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
 	"lait": {"nom": "Lait de biche", "type": "conso", "pile": 10, "modele": "armes/potion-medium-blue", "teinte": Color(0.96, 0.93, 0.84), "faim": 22, "soif": 30, "pv": 3, "desc": "Donné par les biches nourries dans un enclos."},
-	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau ({interagir}) : six gorgées, de quoi tenir plus d'une heure."},
-	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 1, "gorgees": 6, "modele": "armes/potion-medium-green", "soif": 35, "infection": 4, "rend": "gourde_vide", "desc": "À faire bouillir : approche-toi d'un feu de camp et appuie sur {interagir}."},
-	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 1, "gorgees": 6, "modele": "armes/potion-medium-blue", "soif": 45, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
+	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau ({interagir}) : une fois pleine, elle sert quatre fois."},
+	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 1, "gorgees": 4, "modele": "armes/potion-medium-green", "soif": 45, "infection": 5, "rend": "gourde_vide", "desc": "À faire bouillir : approche-toi d'un feu de camp et appuie sur {interagir}."},
+	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 1, "gorgees": 4, "modele": "armes/potion-medium-blue", "soif": 60, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
 	"bandage": {"nom": "Bandage", "type": "conso", "pile": 10, "modele": "ressources/textiles-stack-small", "pv": 35, "desc": "Rend 35 points de vie. En main devant ton animal blessé, « {interagir} » le soigne."},
 	"antidote": {"nom": "Antidote", "type": "conso", "pile": 10, "modele": "armes/potion-small-green", "infection": -60, "desc": "Fait reculer l'infection."},
 	# --- Outils ---

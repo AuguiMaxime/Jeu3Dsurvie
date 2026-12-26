@@ -8,7 +8,7 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
-	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour"],
+	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
@@ -355,7 +355,7 @@ func _gourde() -> void:
 	ok(Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees, "sans soif, on ne gaspille rien")
 	f["soif"] = 20.0
 	m.actions.utiliser(_case("eau_propre"))
-	ok(f["soif"] >= 64.0 and Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees - 1, "une gorgée désaltère, la gourde reste")
+	ok(f["soif"] >= 79.0 and Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees - 1, "une gorgée désaltère, la gourde reste")
 	# La gourde entamée garde ses gorgées en changeant de case ou de coffre
 	var coffre := Inventaire.vide(3)
 	Inventaire.transferer(f["inv"], _case("eau_propre"), coffre)
@@ -373,10 +373,8 @@ func _gourde() -> void:
 		f["soif"] = 20.0
 		m.actions.utiliser(9)
 	ok(f["inv"][9]["n"] == 2 and _compte("gourde_vide") == 1, "les anciennes piles de gourdes marchent encore")
-	# Durée : une gourde pleine, en marchant puis en courant sans arrêt
-	for effort: float in [1.0, 1.5]:
-		var tient: float = gorgees * DB.OBJETS["eau_propre"]["soif"] / (Actions.SOIF * effort) / 60.0
-		ok(tient >= 59.0 and tient <= 91.0, "une gourde tient %d min (effort x%.1f)" % [tient, effort])
+	f["inv"][9] = {"id": "eau_propre", "n": 1, "g": 5}
+	ok(gorgees == 4 and Inventaire.gorgees(f["inv"][9]) == 4, "quatre utilisations, même pour une gourde entamée avant")
 
 
 func _infection() -> void:
@@ -530,6 +528,49 @@ func _autour() -> void:
 	m.entites.retirer(sac.eid)
 	vider_sac()
 	ok(DB.NATURE["arbre"]["butin"].has("fibre"), "les arbres donnent de la fibre")
+
+
+func _loot_revient() -> void:
+	print("Le butin revient")
+	sans_zombies()
+	vider_sac()
+	var i := 0
+	var c := m.contenu_caisse(i)
+	c.fill(null)
+	c[0] = {"id": "ramure", "n": 1}
+	m.temps_jeu = m._contenus[i]["t"] + 3590.0
+	ok(m.contenu_caisse(i).count(null) == c.size() - 1, "avant une heure, rien de neuf")
+	m.temps_jeu += 11.0
+	c = m.contenu_caisse(i)
+	ok(c.count(null) < c.size() - 1 and Inventaire.compter(c, "ramure") == 1, "après une heure, du butin en plus de ce qui y restait")
+	var garnie := c.duplicate(true)
+	ok(m.contenu_caisse(i) == garnie, "et une seule fois")
+	m._contenus[i] = {"jour": 1, "cases": Inventaire.vide(8)}
+	ok(not Inventaire.est_vide(m.contenu_caisse(i)), "une caisse d'une ancienne partie se remplit aussi")
+	m.garage._fouillee(7, m.temps_jeu)
+	ok(m.garage.vide(7), "épave fouillée : vide")
+	m.temps_jeu += 3601.0
+	ok(not m.garage.vide(7), "une heure plus tard, elle a de nouveau quelque chose")
+	var t := m.temps_jeu
+	m.enregistrer()
+	ok(absf(m._lire(NOM)["temps"] - t) < 1.0, "l'heure passée est sauvegardée")
+
+
+func _jour_et_nuit() -> void:
+	print("Jour et nuit")
+	var avant := [m.ciel.jour, m.ciel.heure]
+	m.ciel.heure = 0.0
+	var clair := 0.0
+	var noir := 0.0
+	var jour0 := m.ciel.jour
+	while m.ciel.jour == jour0:
+		if m.ciel.nuit():
+			noir += 1.0
+		else:
+			clair += 1.0
+		m.ciel._process(1.0)
+	ok(absf(clair / 60.0 - 20.0) < 0.1 and absf(noir / 60.0 - 4.0) < 0.1, "%.1f min de jour, %.1f min de nuit" % [clair / 60.0, noir / 60.0])
+	m.ciel.regler(avant[0], avant[1])
 
 
 func _zombie() -> void:

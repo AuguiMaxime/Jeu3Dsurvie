@@ -193,7 +193,7 @@ func _consommer() -> void:
 		var l := _ligne(DB.icone(id), DB.nom_objet(id))
 		var infos := []
 		if o.has("gorgees"):
-			infos.append("%d gorgées" % Inventaire.gorgees(inv[i]))
+			infos.append("encore %d fois" % Inventaire.gorgees(inv[i]))
 		else:
 			infos.append("x%d" % Inventaire.compter(inv, id))
 		for k: Array in [["faim", "faim"], ["soif", "soif"], ["chaleur", "chaleur"], ["pv", "vie"], ["infection", "infection"]]:

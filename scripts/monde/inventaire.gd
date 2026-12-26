@@ -43,7 +43,8 @@ static func place(cases: Array, id: String) -> int:
 
 ## Gorgées dans la gourde du dessus d'une case (0 si ce n'est pas une gourde pleine).
 static func gorgees(c) -> int:
-	return c.get("g", DB.OBJETS[c["id"]].get("gorgees", 0)) if c != null else 0
+	var pleine: int = DB.OBJETS[c["id"]].get("gorgees", 0) if c != null else 0
+	return mini(c.get("g", pleine), pleine) if c != null else 0
 
 
 static func compter(cases: Array, id: String) -> int:
