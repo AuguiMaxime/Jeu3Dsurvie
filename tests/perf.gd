@@ -32,7 +32,7 @@ func _ready() -> void:
 	m.actions.teleporter(m.local, m.ville.mairie.devant(0, 9.0) + dehors.cross(Vector3.UP) * 9.0 + Vector3.UP * 0.3)
 	m.local.lacet = atan2(dehors.x, dehors.z)
 	for i in 16:
-		m.factions.recruter("vase", m.ville.mairie.devant(0, 16.0 + i / 8 * 2.0) + dehors.cross(Vector3.UP) * (i % 8 * 1.5 - 5.0), {"ville": m.ville.id, "but": m.ville.registre})
+		m.factions.recruter("vase", m.ville.mairie.devant(0, 16.0 + i / 8 * 2.0) + dehors.cross(Vector3.UP) * (i % 8 * 1.5 - 5.0), {"ville": m.villes.find_key(m.ville), "but": m.ville.registre})
 	await get_tree().create_timer(2.0).timeout
 	print("attaque de la ville, 16 soldats : ", await _mesurer(8.0))
 	for s in m.entites.de_genre("soldat"):
