@@ -390,6 +390,8 @@ func recolter(i: int, origine := Vector3.ZERO) -> Dictionary:
 		var n := randi_range(def["butin"][o][0], def["butin"][o][1])
 		if n > 0:
 			butin[o] = n
+	if randf() < def.get("graines", 0.0):
+		butin[["graines_legumes", "graines_ble", "graines_mais", "graines_citrouille"].pick_random()] = 1
 	return butin
 
 

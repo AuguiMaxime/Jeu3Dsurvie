@@ -19,6 +19,7 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
+var cultures: Cultures
 var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
@@ -66,6 +67,7 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
+	cultures = _enfant(Cultures.new(), "Cultures")
 	factions = _enfant(Factions.new(), "Factions")
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
@@ -188,6 +190,7 @@ func _construire(g: int, fondees := []) -> void:
 	while fil.is_alive():
 		await get_tree().process_frame
 	fil.wait_to_finish()
+	ciel.graine = gen.graine
 	for f: Dictionary in fondees:
 		gen.fonder(f)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
@@ -581,6 +584,7 @@ func _battement() -> void:
 			_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
+	cultures.battement()
 	factions.battement()
 	recrues.battement()
 	_peupler_camps()

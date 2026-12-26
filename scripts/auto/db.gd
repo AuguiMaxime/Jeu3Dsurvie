@@ -38,6 +38,9 @@ const OBJETS := {
 	"viande_crue": {"nom": "Viande crue", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.8, 0.25, 0.25), "faim": 12, "infection": 15, "desc": "Risque d'infection ! Mieux vaut la cuire."},
 	"legumes": {"nom": "Légumes", "type": "conso", "pile": 50, "modele": "nature/crop-carrot", "faim": 14, "soif": 3, "desc": "Cultivés derrière les remparts. La base de tout repas en ville."},
 	"pain": {"nom": "Pain", "type": "conso", "pile": 20, "modele": "ressources/pain", "faim": 30, "desc": "Une vraie miche, croûte et tout."},
+	"ble": {"nom": "Blé", "type": "ressource", "pile": 50, "modele": "nature/crops-wheat-stage-b", "teinte": Color(0.82, 0.58, 0.20), "desc": "Trois gerbes font une miche de pain, sur un feu de camp."},
+	"mais": {"nom": "Maïs", "type": "conso", "pile": 50, "modele": "nature/crops-corn-stage-d", "faim": 18, "soif": 4, "desc": "Long à pousser, mais il remplit le ventre."},
+	"citrouille": {"nom": "Citrouille", "type": "conso", "pile": 20, "modele": "nature/crop-pumpkin", "teinte": Color(0.85, 0.36, 0.06), "faim": 30, "soif": 10, "desc": "Lourde, juteuse, nourrissante."},
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
 	"lait": {"nom": "Lait de biche", "type": "conso", "pile": 10, "modele": "armes/potion-medium-blue", "teinte": Color(0.96, 0.93, 0.84), "faim": 22, "soif": 30, "pv": 3, "desc": "Donné par les biches nourries dans un enclos."},
@@ -46,6 +49,11 @@ const OBJETS := {
 	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 1, "gorgees": 4, "modele": "armes/potion-medium-blue", "soif": 60, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
 	"bandage": {"nom": "Bandage", "type": "conso", "pile": 10, "modele": "ressources/textiles-stack-small", "pv": 35, "desc": "Rend 35 points de vie. En main devant ton animal blessé, « {interagir} » le soigne."},
 	"antidote": {"nom": "Antidote", "type": "conso", "pile": 10, "modele": "armes/potion-small-green", "infection": -60, "desc": "Fait reculer l'infection."},
+	# --- Graines : une par potager ---
+	"graines_legumes": {"nom": "Graines de carotte", "type": "ressource", "pile": 50, "modele": "decor/graines", "teinte": Color(0.85, 0.42, 0.12), "desc": "À semer dans un potager. Se trouvent dans les hautes herbes et au marché."},
+	"graines_ble": {"nom": "Graines de blé", "type": "ressource", "pile": 50, "modele": "decor/graines", "teinte": Color(0.85, 0.70, 0.30), "desc": "À semer dans un potager. Se trouvent dans les hautes herbes et au marché."},
+	"graines_mais": {"nom": "Graines de maïs", "type": "ressource", "pile": 50, "modele": "decor/graines", "teinte": Color(0.35, 0.60, 0.22), "desc": "À semer dans un potager. Se trouvent dans les hautes herbes et au marché."},
+	"graines_citrouille": {"nom": "Graines de citrouille", "type": "ressource", "pile": 50, "modele": "decor/graines", "teinte": Color(0.70, 0.22, 0.10), "desc": "À semer dans un potager. Se trouvent dans les hautes herbes et au marché."},
 	# --- Outils ---
 	"hache_pierre": {"nom": "Hache en pierre", "type": "outil", "pile": 1, "modele": "armes/axe-a", "taille": 0.75, "degats": 12, "bois": 18, "roche": 4, "cadence": 0.75, "portee": 2.6, "desc": "Pour couper les arbres."},
 	"pioche_pierre": {"nom": "Pioche en pierre", "type": "outil", "pile": 1, "modele": "decor/pickaxe", "taille": 0.8, "degats": 11, "bois": 5, "roche": 18, "cadence": 0.8, "portee": 2.6, "desc": "Pour miner la roche et le fer."},
@@ -203,6 +211,7 @@ const RECETTES := {
 	"bandage": {"cat": "Survie", "cout": {"tissu": 1, "fleur": 1}},
 	"antidote": {"cat": "Survie", "nb": 2, "station": "feu", "cout": {"fleur": 3, "champignon": 2, "eau_propre": 1}, "rend": {"gourde_vide": 1}},
 	"viande_cuite": {"cat": "Survie", "station": "feu", "cout": {"viande_crue": 1}},
+	"pain": {"cat": "Survie", "station": "feu", "cout": {"ble": 3}},
 	"soupe": {"cat": "Survie", "nb": 3, "station": "feu", "cout": {"champignon": 3, "baies": 3, "eau_propre": 1}, "rend": {"gourde_vide": 1}},
 	"gourde_vide": {"cat": "Survie", "cout": {"cuir": 1, "corde": 1}},
 	"eau_propre": {"cat": "Survie", "station": "feu", "cout": {"eau_sale": 1}},
@@ -216,7 +225,7 @@ const RECETTES := {
 	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
 }
 
-const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Élevage", "Défense", "Confort", "Ville"]
+const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Cultures", "Élevage", "Défense", "Confort", "Ville"]
 # accroche : libre (posé au sol), fondation, mur (sur un bord), sol (en haut des murs), toit, escalier
 const CONSTRUCTIONS := {
 	"fondation": {"nom": "Fondation", "cat": "Structure", "accroche": "fondation", "pv": 400, "cout": {"bois": 6}, "desc": "Le sol de ta base. S'accroche aux autres fondations."},
@@ -230,12 +239,31 @@ const CONSTRUCTIONS := {
 	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
 	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
 	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
+	"potager": {"nom": "Potager", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 4, "fibre": 4}, "desc": "Sème des graines, garde la terre humide, récolte. {interagir} devant lui. S'accroche aux autres potagers. La pluie l'arrose."},
+	"recuperateur": {"nom": "Récupérateur d'eau de pluie", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 8, "planche": 4, "tissu": 1}, "desc": "La pluie le remplit d'eau potable : dix gourdes. Il sert aussi à arroser les potagers à moins de 15 m. À poser à ciel ouvert."},
 	"mangeoire": {"nom": "Mangeoire", "cat": "Élevage", "accroche": "libre", "pv": 120, "conteneur": true, "cases": 8, "cout": {"bois": 6, "fibre": 4}, "desc": "Le centre d'un enclos. Remplis-la de nourriture : les animaux produisent et font des petits."},
 	"cloture": {"nom": "Clôture", "cat": "Élevage", "accroche": "libre", "pv": 120, "cout": {"bois": 2}, "desc": "Une barrière basse pour entourer l'enclos."},
 	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
 	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
 	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
+}
+
+# Plantes d'un potager. heures : de jeu, terre humide ; rend : récolte, graines comprises ; rang : plantes par côté
+# etapes : modèle, taille et parfois teinte, au semis, jeune pousse, presque prête, mûre
+const CULTURES := {
+	"legumes": {"nom": "Carottes", "graine": "graines_legumes", "heures": 24.0, "rend": {"legumes": [6, 9], "graines_legumes": [1, 2]}, "rang": 4,
+		"etapes": [["nature/crops-dirt-single", 0.8], ["nature/crops-leafs-stage-a", 0.6], ["nature/crops-leafs-stage-a", 1.0], ["nature/crop-carrot", 1.0]]},
+	"ble": {"nom": "Blé", "graine": "graines_ble", "heures": 30.0, "rend": {"ble": [7, 11], "graines_ble": [1, 2]}, "rang": 5,
+		"etapes": [["nature/crops-dirt-single", 0.7], ["nature/crops-wheat-stage-a", 0.6], ["nature/crops-wheat-stage-a", 1.0], ["nature/crops-wheat-stage-b", 1.1, Color(0.82, 0.58, 0.20)]]},
+	"mais": {"nom": "Maïs", "graine": "graines_mais", "heures": 40.0, "rend": {"mais": [7, 10], "graines_mais": [1, 2]}, "rang": 4,
+		"etapes": [["nature/crops-dirt-single", 0.8], ["nature/crops-corn-stage-a", 0.9], ["nature/crops-corn-stage-b", 1.1], ["nature/crops-corn-stage-d", 1.35]]},
+	"citrouille": {"nom": "Citrouilles", "graine": "graines_citrouille", "heures": 48.0, "rend": {"citrouille": [4, 6], "graines_citrouille": [1, 2]}, "rang": 3,
+		"etapes": [["nature/crops-dirt-single", 1.0], ["nature/crops-leafs-stage-a", 0.7], ["nature/crops-leafs-stage-b", 0.8], ["nature/crop-pumpkin", 1.15, Color(0.85, 0.36, 0.06)]]},
+	"baies": {"nom": "Baies", "graine": "baies", "heures": 30.0, "rend": {"baies": [8, 12]}, "rang": 3,
+		"etapes": [["nature/crops-dirt-single", 1.0], ["foret/bush-1-e", 0.25], ["foret/bush-1-e", 0.45], ["foret/bush-1-e", 0.65]]},
+	"fleur": {"nom": "Fleurs médicinales", "graine": "fleur", "heures": 36.0, "rend": {"fleur": [5, 8]}, "rang": 4,
+		"etapes": [["nature/crops-dirt-single", 0.8], ["nature/crops-leafs-stage-a", 0.35], ["nature/crops-leafs-stage-a", 0.55], ["nature/flower-purple-a", 1.15]]},
 }
 
 # Ce qui se bâtit dans une ville à soi (voir Chantiers). plan : son nom dans Batiment.PLANS ou PlanVille.TAILLES
@@ -265,7 +293,7 @@ const NATURE := {
 	"filon_fer": {"nom": "Filon de fer", "outil": "roche", "pv": 90, "rayon": 0.9, "repousse": 4.0, "butin": {"minerai_fer": [4, 6], "pierre": [2, 3]}, "xp": "recolte"},
 	"branche": {"nom": "Branches", "outil": "main", "repousse": 1.0, "butin": {"branche": [1, 3]}},
 	"caillou": {"nom": "Cailloux", "outil": "main", "repousse": 1.0, "butin": {"pierre": [1, 3]}},
-	"herbe": {"nom": "Hautes herbes", "outil": "main", "repousse": 1.0, "butin": {"fibre": [2, 4]}},
+	"herbe": {"nom": "Hautes herbes", "outil": "main", "repousse": 1.0, "graines": 0.2, "butin": {"fibre": [2, 4]}},
 	"buisson": {"nom": "Buisson à baies", "outil": "main", "repousse": 1.0, "butin": {"baies": [2, 4], "fibre": [0, 1]}},
 	"champignon": {"nom": "Champignon", "outil": "main", "repousse": 1.0, "butin": {"champignon": [1, 2]}},
 	"cactus": {"nom": "Cactus", "outil": "bois", "pv": 30, "rayon": 0.35, "repousse": 3.0, "butin": {"fibre": [3, 6], "baies": [0, 2]}, "xp": "recolte"},
@@ -294,7 +322,7 @@ const ANIMAUX := {
 	"cerf": {"nom": "Cerf", "modele": "animaux/stag", "longueur": 2.1, "pv": 80, "degats": 9, "vitesse": 1.6, "course": 7.0, "cadence": 1.4, "caractere": "craintif", "vue": 14.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 3]}, "regime": "plantes", "espece": "cerf", "sexe": "m", "petits": [1, 1], "produit": {"ramure": [1, 1]}, "nombre": 12},
 	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "regime": "plantes", "espece": "cerf", "sexe": "f", "petits": [1, 1], "produit": {"lait": [1, 3]}, "nombre": 12},
 }
-const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur"]}
+const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur", "legumes", "ble", "mais"]}
 const ORDRES_ANIMAL := {"suivre": "Suivre", "rester": "Rester", "base": "Base", "travailler": "Récolter", "elevage": "Enclos"}
 const ATTITUDES := {"defendre": ["Défensif", "Il te défend et mord ce qui s'approche"], "agressif": ["Agressif", "Il attaque tout ennemi en vue"], "passif": ["Passif", "Il n'attaque que si tu le lui demandes"]}
 const NOMS_ANIMAUX := ["Rex", "Nova", "Cendre", "Brume", "Oslo", "Pixel", "Vega", "Rouille", "Tonnerre", "Mousse", "Fjord", "Écho", "Sirius", "Noisette", "Orage", "Luna", "Bandit", "Givre", "Ronce", "Kaya", "Tempête", "Biscuit", "Ombre", "Azur", "Fauve", "Plume", "Titan", "Miette"]
@@ -321,7 +349,8 @@ const VALEURS := {
 	"lait": 24, "ramure": 45, "epieu": 130,
 	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
-	"legumes": 4, "pain": 11,
+	"legumes": 4, "pain": 11, "ble": 3, "mais": 4, "citrouille": 7,
+	"graines_legumes": 6, "graines_ble": 6, "graines_mais": 8, "graines_citrouille": 10,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"poing_americain": 60, "couteau": 62, "poele": 62, "tuyau": 62, "batte": 45, "batte_barbelee": 120, "pied_de_biche": 88, "pelle": 70, "fourche": 72, "matraque_electrique": 210, "sabre": 180, "epee": 205, "rapiere": 175, "katana": 350, "masse": 185, "hache_guerre": 290, "espadon": 345, "tronconneuse": 540, "fronde": 36, "arc_long": 110, "arbalete_poing": 100, "arbalete": 185, "pistolet": 350, "pistolet_silencieux": 480, "revolver": 440, "canon_scie": 300, "fusil_double": 390, "mitraillette": 720, "fusil_assaut": 1050, "carabine": 560, "fusil_precision": 1250, "mitrailleuse": 1900, "lance_flammes": 880, "lance_grenades": 980, "lance_roquettes": 1600, "couteau_lancer": 11, "tomahawk": 22, "javelot": 14, "grenade": 62, "bombe_tuyau": 60, "molotov": 20, "fumigene": 20, "leurre": 45, "mine": 105, "fleche_feu": 8, "fleche_explosive": 14, "carreau": 4, "balle_pistolet": 3, "balle_fusil": 4, "obus": 36, "roquette": 170, "poudre": 5, "mecanisme": 78,
 	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,

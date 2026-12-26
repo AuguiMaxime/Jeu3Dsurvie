@@ -47,6 +47,11 @@ func maille(nom: String) -> Mesh:
 				[_cyl(0.05, 0.05, 0.75), Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(0.45, 0, 0)), Color(1.0, 1.0, 0.95)]])
 		"ville/tonneau", "ville/caisses":
 			m = Meubles.fait_main(nom)
+		"decor/graines":
+			var toile := Color(0.72, 0.62, 0.44)
+			m = _fait_main([[_sphere(0.3), Transform3D(Basis().scaled(Vector3(1.0, 1.05, 0.85)), Vector3(0, 0.3, 0)), toile],
+				[_cyl(0.2, 0.08, 0.2), Transform3D(Basis(), Vector3(0, 0.68, 0)), toile],
+				[_cyl(0.1, 0.1, 0.05), Transform3D(Basis(), Vector3(0, 0.6, 0)), Color(0.35, 0.24, 0.14)]])
 		"ressources/pain":
 			var croute := Color(0.62, 0.38, 0.17)
 			var parties := [[_sphere(0.3), Transform3D(Basis().scaled(Vector3(1.0, 0.62, 1.55)), Vector3.ZERO), croute]]

@@ -21,6 +21,7 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | leurre | Sonnerie du réveil piégé |
 | tronconneuse | Tronçonneuse qui coupe |
 | construction, destruction, porte, coffre, cage | Base et camp |
+| pluie | La pluie qui tombe, en boucle (un son régulier de quelques secondes ; le jeu le baisse sous un toit) |
 | fabriquer, manger, boire, eau | Craft et survie |
 | joueur_blesse, joueur_mort | Joueur |
 | zombie_repere, zombie_attaque, zombie_mort, horde | Zombies |

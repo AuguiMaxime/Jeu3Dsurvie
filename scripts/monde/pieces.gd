@@ -49,6 +49,23 @@ func _rondin(rayon: float, longueur: float, pos: Vector3, c: Color, rot := Vecto
 	_ajout(cy, Transform3D(Basis.from_euler(rot), pos), c)
 
 
+## Toile carrée tendue entre quatre poteaux et tirée vers un trou au centre, visible des deux côtés.
+func _toile(demi: float, haut: float, trou: float, bas: float, c: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var b := Basis(Vector3.UP, k * PI / 2)
+		var a1 := b * Vector3(-demi, haut, demi)
+		var a2 := b * Vector3(demi, haut, demi)
+		var b1 := b * Vector3(-trou, bas, trou)
+		var b2 := b * Vector3(trou, bas, trou)
+		for p: Vector3 in [a1, b1, a2, a2, b1, b2, a1, a2, b1, a2, b2, b1]:
+			st.set_uv(Vector2.ZERO)
+			st.add_vertex(p)
+	st.generate_normals()
+	_st[c] = st
+
+
 func _solide(taille: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
 	_boites.append([taille, Transform3D(Basis.from_euler(rot), pos)])
 
@@ -209,6 +226,39 @@ func _construire(type: String) -> void:
 			_boite(Vector3(1.12, 0.1, 1.3), Vector3(0, 0.52, 0.35), Color(0.36, 0.2, 0.18))
 			_boite(Vector3(0.8, 0.14, 0.4), Vector3(0, 0.58, -0.72), Color(0.75, 0.72, 0.62))
 			_solide(Vector3(1.2, 0.6, 2.2), Vector3(0, 0.3, 0))
+		"potager":
+			# Carré de terre bordé de rondins ; la terre et les plantes sont ajoutées par Cultures
+			_boite(Vector3(G - 0.1, 0.9, G - 0.1), Vector3(0, -0.4, 0), Color(0.24, 0.17, 0.11))
+			for c in [-1, 1]:
+				_rondin(0.08, G, Vector3(0, 0.05, c * (G / 2 - 0.07)), BOIS if c > 0 else BOIS2, Vector3(0, 0, PI / 2))
+				_rondin(0.08, G, Vector3(c * (G / 2 - 0.07), 0.05, 0), BOIS2 if c > 0 else BOIS, Vector3(PI / 2, 0, 0))
+				for z in [-1, 1]:
+					_rondin(0.07, 0.6, Vector3(c * (G / 2 - 0.07), -0.08, z * (G / 2 - 0.07)), BOIS3)
+			_solide(Vector3(G, 1.0, G), Vector3(0, -0.4, 0))
+		"#terre":
+			# Billons où l'on sème
+			for i in 5:
+				_boite(Vector3(2.66, 0.12, 0.40), Vector3(0, 0.07, -1.08 + i * 0.54), Color(0.3, 0.2, 0.13))
+				_boite(Vector3(2.66, 0.12, 0.24), Vector3(0, 0.09, -1.08 + i * 0.54), Color(0.3, 0.2, 0.13))
+		"recuperateur":
+			# Tonneau ouvert sous une toile tendue en entonnoir
+			for i in 16:
+				var a := i * TAU / 16
+				_boite(Vector3(0.185, 1.05, 0.05), Vector3(sin(a) * 0.45, 0.55, cos(a) * 0.45), BOIS2 if i % 2 == 0 else BOIS, Vector3(0, a, 0))
+				for y in [0.22, 0.88]:
+					_boite(Vector3(0.2, 0.06, 0.02), Vector3(sin(a) * 0.48, y, cos(a) * 0.48), Color(0.28, 0.29, 0.31), Vector3(0, a, 0))
+			_rondin(0.43, 0.06, Vector3(0, 0.08, 0), BOIS3)
+			for x in [-0.95, 0.95]:
+				for z in [-0.95, 0.95]:
+					_rondin(0.055, 2.3, Vector3(x, 1.05, z), BOIS3)
+			for c in [-1, 1]:
+				_rondin(0.035, 1.95, Vector3(0, 2.05, c * 0.95), BOIS, Vector3(0, 0, PI / 2))
+				_rondin(0.035, 1.95, Vector3(c * 0.95, 2.05, 0), BOIS2, Vector3(PI / 2, 0, 0))
+			_toile(0.95, 2.05, 0.10, 1.42, Color(0.62, 0.57, 0.46))
+			_solide(Vector3(1.0, 1.1, 1.0), Vector3(0, 0.55, 0))
+			for x in [-0.95, 0.95]:
+				for z in [-0.95, 0.95]:
+					_solide(Vector3(0.12, 2.3, 0.12), Vector3(x, 1.05, z))
 		"mangeoire":
 			# Auge en planches, garnie de paille, sur deux chevalets
 			_boite(Vector3(2.0, 0.07, 0.5), Vector3(0, 0.36, 0), BOIS)

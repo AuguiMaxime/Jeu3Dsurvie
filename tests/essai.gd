@@ -9,6 +9,7 @@ const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
 	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite"],
+	"cultures": ["_potager", "_eau_de_pluie", "_cultures_sauvegarde"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"defense": ["_ville_defense", "_ville_reveil"],
@@ -601,6 +602,154 @@ func _illimite() -> void:
 	vider_sac()
 	m.actions.fabriquer("planche", 1)
 	ok(_compte("planche") == 0 and not Actions.payable(j().fiche, {"bois": 1}), "coupé, tout redevient payant")
+
+
+## Une heure du monde où il pleut (ou non) pendant tout ce temps, pour des essais qui ne dépendent pas du hasard.
+func _regler_meteo(mouille: bool, duree: float) -> void:
+	for h in range(30, 24 * 60):
+		var bon := true
+		for k in int(duree * 4.0) + 1:
+			bon = bon and (m.ciel.pluie_a(h + k * 0.25) > 0.9 if mouille else m.ciel.pluie_a(h + k * 0.25) == 0.0)
+		if bon:
+			m.ciel.regler(h / 24, h % 24)
+			m.cultures._h = -1.0
+			m.cultures.battement()
+			return
+	ok(false, "aucun moment trouvé avec la météo voulue")
+
+
+func _passer(n: float) -> void:
+	var h := m.cultures.heure() + n
+	m.ciel.regler(int(h / 24.0), fmod(h, 24.0))
+	m.cultures.battement()
+
+
+func _potager() -> void:
+	print("Potager")
+	sans_zombies()
+	vider_sac()
+	base = plat()
+	_regler_meteo(false, 20.0)
+	aller(base + Vector3(0, 0, 2.6))
+	await attendre(0.3)
+	donner("bois", 20)
+	donner("fibre", 20)
+	var pose := m.structures.accrocher("potager", base, 0.0)
+	ok(pose["ok"], "il se pose sur un terrain à peu près plat")
+	m.actions.construire("potager", pose["t"])
+	var sid := m.structures.plus_proche(pose["t"].origin, 0.5, "potager")
+	ok(sid > 0, "potager construit")
+	var voisin := m.structures.accrocher("potager", pose["t"] * Vector3(2.7, 0, 0.3), 0.4)
+	ok(voisin["ok"] and voisin["accroche"] and absf((voisin["t"].origin - pose["t"].origin).length() - 3.0) < 0.6, "le suivant s'accroche au premier")
+	ok(not m.structures.placement_valide("coffre", pose["t"].translated_local(Vector3(1, 0, 1))) and m.structures.placement_valide("coffre", pose["t"].translated_local(Vector3(2.0, 0, 0))), "rien ne se pose dessus, mais juste à côté oui")
+	var s: Dictionary = m.structures.pieces[sid]
+	await _devant(sid)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre") == "panneau" and c["id"] == sid, "la touche ouvre le potager (%s)" % c.get("texte", "rien"))
+	m.actions.interagir("panneau", sid)
+	ok(m.interface.panneau.visible, "panneau ouvert")
+	m.cultures.semer(sid, "legumes")
+	ok(s["culture"]["plante"] == "", "sans graine, rien à semer")
+	donner("graines_legumes", 1)
+	m.cultures.semer(sid, "legumes")
+	ok(s["culture"]["plante"] == "legumes" and _compte("graines_legumes") == 0, "une graine semée")
+	await attendre(0.2)
+	m.interface.panneau.fermer()
+	_passer(16.0)
+	var p: float = s["culture"]["pousse"]
+	ok(s["culture"]["eau"] == 0.0 and p > 0.45 and p < 0.55, "la terre sèche en 12 h, la plante attend (%.2f)" % p)
+	ok("à arroser" in m.actions.trouver_cible(j()).get("texte", ""), "le jeu dit qu'elle a soif")
+	m.cultures.arroser(sid, false)
+	ok(s["culture"]["eau"] == 0.0, "sans eau, on n'arrose pas")
+	donner("eau_sale", 1)
+	m.cultures.arroser(sid, false)
+	ok(s["culture"]["eau"] == 100.0 and Inventaire.gorgees(j().fiche["inv"][_case("eau_sale")]) == 2, "deux utilisations de la gourde mouillent toute la terre")
+	_passer(13.0)
+	ok(Cultures.mure(s), "mûre au bout du compte")
+	c = m.actions.trouver_cible(j())
+	ok(c.get("genre") == "recolter", "la touche récolte (%s)" % c.get("texte", "rien"))
+	vider_sac()
+	m.actions.interagir("recolter", sid)
+	ok(_compte("legumes") >= 6 and _compte("graines_legumes") >= 1 and s["culture"]["plante"] == "", "récolte : %d carottes, %d graines" % [_compte("legumes"), _compte("graines_legumes")])
+	m.actions.interagir("recolter", sid)
+	ok(_compte("legumes") <= 9, "une seule fois")
+	for k: String in DB.CULTURES:      # chaque plante a ses modèles, du semis à la récolte
+		s["culture"]["plante"] = k
+		for x in [0.0, 0.4, 0.8, 1.0]:
+			s["culture"]["pousse"] = x
+			m.cultures.montrer(s)
+			var mm := s["noeud"].get_node("Culture").get_child(1) as MultiMeshInstance3D
+			if mm.multimesh.mesh == null or mm.multimesh.mesh.get_surface_count() == 0:
+				ok(false, "modèle manquant : %s à %.1f" % [k, x])
+	s["culture"]["plante"] = ""
+	s["culture"]["pousse"] = 0.0
+	m.cultures.montrer(s)
+
+
+func _eau_de_pluie() -> void:
+	print("Eau de pluie")
+	vider_sac()
+	var p := base + Vector3(-3.4, 0, 0)
+	p.y = m.gen.hauteur(p.x, p.z)
+	var sid := m.structures.poser("recuperateur", Transform3D(Basis(), p))
+	var abrite := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(0, 0, -5)))
+	m.structures._ajouter(9001, "toit", Transform3D(Basis(), p + Vector3(0, 2.8, -5)), 200.0, true)
+	var s: Dictionary = m.structures.pieces[sid]
+	var jardin: Dictionary = m.structures.pieces[m.structures.plus_proche(base, 2.0, "potager")]
+	_regler_meteo(true, 2.0)
+	s["eau"] = 0.0
+	m.structures.pieces[abrite]["eau"] = 0.0
+	jardin["culture"]["eau"] = 0.0
+	_passer(2.0)
+	ok(s["eau"] > 9.0 and s["eau"] < 11.0, "deux heures de pluie donnent %.1f utilisations" % s["eau"])
+	ok(m.structures.pieces[abrite]["eau"] < 1.0, "sous un toit, presque rien")
+	ok(jardin["culture"]["eau"] > 60.0, "la pluie arrose le potager (%d %%)" % jardin["culture"]["eau"])
+	await _devant(sid)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre") == "panneau" and c["id"] == sid, "la touche ouvre le récupérateur (%s)" % c.get("texte", "rien"))
+	m.actions.interagir("panneau", sid)
+	donner("gourde_vide", 1)
+	donner("eau_propre", 1)
+	j().fiche["inv"][_case("eau_propre")]["g"] = 1
+	s["eau"] = 8.0
+	await attendre(0.2)
+	m.cultures.puiser(sid)
+	ok(_compte("eau_propre") == 2 and _compte("gourde_vide") == 0 and s["eau"] == 1.0, "la gourde entamée puis la vide sont remplies d'eau potable")
+	ok(not j().fiche["inv"].any(func(x): return x != null and x.has("g")), "les deux sont pleines")
+	m.interface.panneau.fermer()
+	j().fiche["soif"] = 20.0
+	j().fiche["infection"] = 0.0
+	m.cultures.boire(sid)
+	ok(j().fiche["soif"] >= 79.0 and j().fiche["infection"] == 0.0 and s["eau"] == 0.0, "on y boit sans danger")
+	vider_sac()
+	s["eau"] = 5.0
+	jardin["culture"]["eau"] = 0.0
+	await _devant(m.structures.plus_proche(base, 2.0, "potager"))
+	m.cultures.arroser(m.structures.plus_proche(base, 2.0, "potager"), true)
+	ok(jardin["culture"]["eau"] == 100.0 and s["eau"] == 3.0, "il arrose le potager voisin")
+	s["eau"] = 39.0
+	_passer(48.0)
+	ok(s["eau"] <= Cultures.CUVE, "il ne déborde pas")
+	var jours := 0
+	for d in 400:
+		for h in 24:
+			if m.ciel.pluie_a(d * 24.0 + h + 0.5) > 0.3:
+				jours += 1
+				break
+	ok(jours > 150 and jours < 250, "il pleut %d jours sur 400" % jours)
+
+
+func _cultures_sauvegarde() -> void:
+	print("Cultures : sauvegarde")
+	var sid := m.structures.plus_proche(base, 2.0, "potager")
+	m.structures.pieces[sid]["culture"] = {"plante": "ble", "pousse": 0.5, "eau": 80.0}
+	var cuve := m.structures.plus_proche(base + Vector3(-3.4, 0, 0), 2.0, "recuperateur")
+	m.structures.pieces[cuve]["eau"] = 12.0
+	await _recharger()
+	var c: Dictionary = m.structures.pieces[sid]["culture"]
+	ok(c["plante"] == "ble" and absf(c["pousse"] - 0.5) < 0.02 and absf(c["eau"] - 80.0) < 3.0, "le blé reprend où il en était")
+	ok(absf(m.structures.pieces[cuve]["eau"] - 12.0) < 1.0, "l'eau récoltée est toujours là")
+	ok(m.structures.pieces[sid]["noeud"].has_node("Culture"), "les plantes sont affichées")
 
 
 func _zombie() -> void:

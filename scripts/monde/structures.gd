@@ -80,6 +80,11 @@ func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
 	return r
 
 
+## Repères inverses des potagers proches : l'herbe n'y pousse pas.
+func potagers_en(p: Vector3, rayon: float) -> Array:
+	return pieces.values().filter(func(s): return s["type"] == "potager" and Vector2(s["t"].origin.x - p.x, s["t"].origin.z - p.z).length() < rayon).map(func(s): return s["t"].affine_inverse())
+
+
 func plus_proche(p: Vector3, rayon: float, type := "") -> int:
 	var meilleur := -1
 	var dmin := rayon
@@ -138,6 +143,14 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 				if genre == "fondation" or genre == "sol":
 					candidats.append(t)
 			"libre":
+				if type == "potager" and s["type"] == type:
+					for d in [Vector3(G, 0, 0), Vector3(-G, 0, 0), Vector3(0, 0, G), Vector3(0, 0, -G)]:
+						var b := Transform3D(t.basis, t * d)
+						var sol := _sol_dessous(b)
+						# Au ras du voisin si le terrain le permet, sinon une marche plus haut
+						b.origin.y = maxf(t.origin.y, sol.y) if t.origin.y - sol.x < 0.9 else sol.y
+						if sol.y - sol.x < 0.9:
+							candidats.append(b)
 				if type in ["palissade", "cloture"] and s["type"] == type:
 					for c in [1, -1]:
 						var q: Vector3 = t * Vector3(c * G, 0, 0)
@@ -160,19 +173,29 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 		return {"t": meilleur, "ok": true, "accroche": true}
 	var libre := Transform3D(Basis(Vector3.UP, rot), point)
 	if acc == "fondation":
-		var haut := -INF
-		var bas := INF
-		for c in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1), Vector3.ZERO]:
-			var q: Vector3 = libre * (c * G / 2)
-			var h := monde.gen.hauteur(q.x, q.z)
-			haut = maxf(haut, h)
-			bas = minf(bas, h)
+		var sol := _sol_dessous(libre)
+		var haut := sol.y
+		var bas := sol.x
 		libre.origin.y = haut + 0.2
 		return {"t": libre, "ok": haut - bas < 2.6 and bas > 0.2 and not _occupe(type, libre), "accroche": false}
 	if acc == "libre":
 		var ok := point.y > 0.2 and monde.gen.normale(point.x, point.z).y > 0.7
+		if type == "potager" and point.y < monde.gen.hauteur(point.x, point.z) + 0.3:      # à même le sol, pas sur une terrasse
+			var sol := _sol_dessous(libre)
+			libre.origin.y = sol.y
+			ok = ok and sol.y - sol.x < 0.9
 		return {"t": libre, "ok": ok and not _occupe(type, libre), "accroche": false}
 	return {"t": libre, "ok": false, "accroche": false}
+
+
+## Le point le plus bas et le plus haut du terrain sous une case.
+func _sol_dessous(t: Transform3D) -> Vector2:
+	var r := Vector2(INF, -INF)
+	for c in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1), Vector3.ZERO]:
+		var q: Vector3 = t * (c * G / 2)
+		var h := monde.gen.hauteur(q.x, q.z)
+		r = Vector2(minf(r.x, h), maxf(r.y, h))
+	return r
 
 
 func _occupe(type: String, t: Transform3D) -> bool:
@@ -181,7 +204,15 @@ func _occupe(type: String, t: Transform3D) -> bool:
 	for s in pieces.values():
 		var genre: String = DB.CONSTRUCTIONS[s["type"]]["accroche"]
 		var meme := genre == acc or (genre in ["sol", "toit"] and acc in ["sol", "toit"])
-		if meme and s["t"].origin.distance_to(t.origin) < marge:
+		if type == "potager" and s["type"] == type:
+			var d: Vector3 = s["t"].origin - t.origin
+			if Vector2(d.x, d.z).length() < G - 0.1 and absf(d.y) < 1.5:
+				return true
+		elif "potager" in [type, s["type"]] and genre == "libre" and acc == "libre":      # rien ne se pose sur les semis
+			var d: Vector3 = (s["t"].affine_inverse() * t.origin) if s["type"] == "potager" else (t.affine_inverse() * s["t"].origin)
+			if maxf(absf(d.x), absf(d.z)) < G / 2 and absf(d.y) < 1.0:
+				return true
+		elif meme and s["t"].origin.distance_to(t.origin) < marge:
 			return true
 	return false
 
@@ -355,6 +386,10 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	corps.global_transform = t
 	s["noeud"] = corps
 	pieces[sid] = s
+	if type in ["potager", "recuperateur"]:
+		Cultures.installer(s)
+		monde.cultures.montrer(s)
+		monde.terrain.refaire_herbe(t.origin, 2.5)
 	if multiplayer.is_server():
 		var v := monde.ville_en(t.origin, 16.0)
 		if v:
@@ -387,6 +422,8 @@ func _retirer(sid: int) -> void:
 	Sons.jouer("destruction", s["t"].origin)
 	s["noeud"].queue_free()
 	pieces.erase(sid)
+	if s["type"] == "potager":
+		monde.terrain.refaire_herbe(s["t"].origin, 2.5)
 	if multiplayer.is_server():
 		var v := monde.ville_en(s["t"].origin, 16.0)
 		if v:
@@ -442,6 +479,9 @@ func exporter(avec_contenu: bool) -> Array:
 			e["ouverte"] = s["ouverte"]
 		if not allume(s):
 			e["eteint"] = true
+		for k in ["culture", "eau"]:
+			if s.has(k):
+				e[k] = s[k]
 		if avec_contenu and s.has("contenu"):
 			e["contenu"] = s["contenu"]
 		r.append(e)
@@ -453,6 +493,11 @@ func importer(liste: Array) -> void:
 		_ajouter(e["sid"], e["type"], e["t"], e["pv"], true)
 		if e.has("contenu"):
 			pieces[e["sid"]]["contenu"] = e["contenu"]
+		if e["type"] in ["potager", "recuperateur"]:
+			for k in ["culture", "eau"]:
+				if e.has(k):
+					pieces[e["sid"]][k] = e[k]
+			monde.cultures.montrer(pieces[e["sid"]])
 		if e.get("ouverte", false):
 			_porte(e["sid"], true)
 		if e.get("eteint", false):
