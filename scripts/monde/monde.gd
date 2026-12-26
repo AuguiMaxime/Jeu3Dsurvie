@@ -39,6 +39,7 @@ var cages_fermees: Array[bool] = []
 var _portes: Array[Node3D] = []
 var _t_cage: Array[float] = []
 const RETOUR_LOOT := 3600.0     # une heure de jeu réelle : caisses et épaves ont de nouveau du butin
+var illimite := false            # mode essai : fabriquer et construire ne coûte rien (réglage de l'hôte, gardé avec le monde)
 var temps_jeu := 0.0             # secondes passées dans ce monde, sauvegardées
 var _contenus := {}              # caisses déjà ouvertes : i -> {t: instant du dernier remplissage, cases}
 var _camps := {}                 # camps et grottes : id -> {"vivants": {type: nombre}, "jour": dernier repeuplement, "la": déjà en place}
@@ -923,7 +924,7 @@ func enregistrer() -> void:
 	for b: Blob in entites.de_genre("blob"):
 		if not b.sauvage():
 			blobs.append(b.exporter())
-	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "fiches": fiches,
+	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "illimite": illimite, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
@@ -946,6 +947,7 @@ func enregistrer() -> void:
 func _restaurer(s: Dictionary) -> void:
 	ciel.regler(s["jour"], s["heure"])
 	temps_jeu = s.get("temps", 0.0)
+	illimite = s.get("illimite", false)
 	fiches = s["fiches"]
 	nature.charger(s["vides"])
 	structures.importer(s["structures"])
