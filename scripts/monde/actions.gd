@@ -633,6 +633,16 @@ func _usage_piece(sid: int) -> Dictionary:
 			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
 		"mangeoire":
 			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Remplir la mangeoire"}
+		"potager":
+			var c: Dictionary = monde.structures.pieces[sid]["culture"]
+			if c["plante"] == "":
+				return {"genre": "panneau", "id": sid, "texte": "Semer dans le potager"}
+			var nom: String = DB.CULTURES[c["plante"]]["nom"]
+			if Cultures.mure(monde.structures.pieces[sid]):
+				return {"genre": "recolter", "id": sid, "texte": "Récolter : " + nom}
+			return {"genre": "panneau", "id": sid, "texte": "%s : %d %%%s" % [nom, floori(c["pousse"] * 100.0), "" if c["eau"] > 0.0 else ", à arroser"]}
+		"recuperateur":
+			return {"genre": "panneau", "id": sid, "texte": "Récupérateur d'eau : %d / %d" % [floori(monde.structures.pieces[sid]["eau"]), Cultures.CUVE]}
 		"palissade", "pieux", "cloture":
 			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
 	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
@@ -756,6 +766,9 @@ func interagir(genre: String, id: Variant) -> void:
 					_panneau(id)
 				else:
 					_panneau.rpc_id(j.pair, id)
+		"recolter":
+			if id is int:
+				monde.cultures.recolter(id)
 		"autour":
 			monde.ramassage.ouvrir(j)
 		"lit":
@@ -1338,6 +1351,17 @@ func _boire(j: Joueur, i: int) -> void:
 		return
 	f["soif"] = minf(f["soif"] + o["soif"], 100.0)
 	f["infection"] = minf(f["infection"] + o.get("infection", 0), 100.0)
+	vider_gorgee(j, i)
+	monde.entites.montrer_action(j, "manger")
+	Sons.jouer("boire", j.global_position)
+	maj_main(j)
+	salir(j)
+
+
+## Retire une utilisation à la gourde de cette case ; vide, elle redevient une gourde vide.
+func vider_gorgee(j: Joueur, i: int) -> void:
+	var f := j.fiche
+	var c: Dictionary = f["inv"][i]
 	var g := Inventaire.gorgees(c) - 1
 	if g > 0:
 		c["g"] = g
@@ -1346,11 +1370,7 @@ func _boire(j: Joueur, i: int) -> void:
 		c["n"] -= 1
 		if c["n"] <= 0:
 			f["inv"][i] = null
-		donner(j, o["rend"], 1, false)
-	monde.entites.montrer_action(j, "manger")
-	Sons.jouer("boire", j.global_position)
-	maj_main(j)
-	salir(j)
+		donner(j, DB.OBJETS[c["id"]]["rend"], 1, false)
 
 
 @rpc("any_peer", "call_local", "reliable")

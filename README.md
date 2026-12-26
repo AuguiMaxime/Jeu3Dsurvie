@@ -40,6 +40,14 @@ Une soixantaine, à fabriquer (Tab), à trouver dans les caisses et sur les mort
 - À lancer : couteaux, haches et javelots se récupèrent en passant dessus ; grenades, cocktails Molotov, fumigènes, réveil qui attire les zombies, mines. Clic droit montre où ça tombera.
 Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/projectile.gd`, `scripts/auto/armurerie.gd` (modèles faits par le code). Les réglages de chaque arme sont dans `DB.OBJETS`, avec leur légende.
 
+## Potager et eau de pluie
+
+- Construction, onglet « Cultures ». Potager : E pour semer (carottes, blé, maïs, citrouilles, baies, fleurs médicinales), arroser et récolter. Une graine suffit par potager ; la récolte en rend. On en trouve dans les hautes herbes et chez Basile.
+- La terre garde l'eau une journée de jeu, moitié moins au désert. Sèche, la plante attend sans mourir. Dans la neige, elle pousse deux fois moins vite.
+- Récupérateur d'eau de pluie : eau potable pour dix gourdes, à poser à ciel ouvert. Il sert aussi à arroser à moins de 15 m.
+- Il pleut environ un jour sur deux, plus au marais, rarement au désert.
+Code : `scripts/monde/cultures.gd` (réglages en haut du fichier), plantes dans `DB.CULTURES`, pluie dans `scripts/monde/ciel.gd`.
+
 ## Véhicules
 
 Vélo, scooter, moto, voiture, pick-up, avion et hélicoptère. E pour monter et descendre, Z Q S D pour conduire, Espace pour le frein à main, clic gauche pour le klaxon, F pour les phares. Hélicoptère : Espace monte, Ctrl descend. Avion : Z et S règlent les gaz, Espace lève le nez, Ctrl le baisse.

@@ -3,8 +3,8 @@ extends PanelContainer
 ## Le panneau d'actions d'une construction : tout ce qu'on peut y faire, sur place.
 
 ## Recettes montrées devant le feu, par usage. Les autres stations listent toutes les leurs.
-const FEU := [["Eau", ["eau_propre"]], ["Nourriture", ["viande_cuite", "soupe"]], ["Remèdes", ["antidote"]]]
-const VERBES := {"eau_propre": "Faire bouillir", "viande_cuite": "Cuire", "soupe": "Cuisiner", "antidote": "Préparer", "lingot_fer": "Fondre"}
+const FEU := [["Eau", ["eau_propre"]], ["Nourriture", ["viande_cuite", "pain", "soupe"]], ["Remèdes", ["antidote"]]]
+const VERBES := {"eau_propre": "Faire bouillir", "viande_cuite": "Cuire", "soupe": "Cuisiner", "pain": "Cuire", "antidote": "Préparer", "lingot_fer": "Fondre"}
 
 var monde: Monde
 var _id: Variant = -1          # numéro de la construction, ou place d'un feu de village
@@ -102,7 +102,9 @@ func _process(_d: float) -> void:
 func maj() -> void:
 	var f := monde.local.fiche
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
-	var h := hash([_id, allume, monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
+	var sol := Cultures.etat(piece) if _type in ["potager", "recuperateur"] else []
+	var h := hash([_id, allume, sol, monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
 	if h == _hash:
 		return
 	_hash = h
@@ -122,6 +124,10 @@ func maj() -> void:
 		"etabli", "four":
 			for o: String in _ordre:
 				_recette(o)
+		"potager":
+			_potager(piece["culture"])
+		"recuperateur":
+			_recuperateur(piece)
 		"lit":
 			var nuit := monde.ciel.nuit()
 			_action("Dormir jusqu'au matin", "Rend de la vie, à toi et à tes animaux. La faim et la soif baissent un peu." if nuit else "Tu pourras dormir quand il fera nuit.", "Dormir", nuit, func():
@@ -174,6 +180,47 @@ func _recette(o: String) -> void:
 	l[0].add_child(b)
 	if max_ > 1 and DB.OBJETS[o]["pile"] * r.get("nb", 1) > 1 or (max_ > 1 and o == "eau_propre"):
 		l[0].add_child(Style.bouton("Tout (%d)" % max_, func(): monde.actions.fabriquer.rpc_id(1, o, max_)))
+
+
+func _potager(c: Dictionary) -> void:
+	var cultures := monde.cultures
+	var humide := "Terre humide à %d %%" % ceili(c["eau"]) if c["eau"] > 0.0 else "La terre est sèche"
+	_action(humide, "La pluie l'arrose. Sinon, l'eau vient d'un récupérateur à moins de %d m ou de tes gourdes, même sale." % Cultures.PORTEE_EAU, "Arroser", true, func(): cultures.arroser.rpc_id(1, _id, false))
+	if cultures._autour(monde.structures.pieces[_id]["t"].origin, "potager").size() > 1:
+		_action("Tous les potagers autour", "Jusqu'à %d m." % Cultures.PORTEE_EAU, "Tout arroser", true, func(): cultures.arroser.rpc_id(1, _id, true))
+	if c["plante"] != "":
+		var def: Dictionary = DB.CULTURES[c["plante"]]
+		var p := monde.structures.pieces[_id]["t"].origin as Vector3
+		var froid := monde.gen.milieux(p.x, p.z).x > 0.5
+		if c["pousse"] >= 1.0:
+			_action(def["nom"], "C'est mûr.", "Récolter", true, func(): cultures.recolter.rpc_id(1, _id))
+		else:
+			var l := _ligne(DB.icone(def["rend"].keys()[0]), "%s : %d %%" % [def["nom"], floori(c["pousse"] * 100.0)])
+			var reste := ceili((1.0 - c["pousse"]) * def["heures"] / (Cultures.FROID if froid else 1.0))
+			l[1].add_child(Style.label("Récolte dans environ %d h de jeu%s" % [reste, " (le froid ralentit la pousse)" if froid else ""] if c["eau"] > 0.0 else "Sans eau, ça ne pousse plus. Rien n'est perdu : arrose.", 15, Style.DOUX if c["eau"] > 0.0 else Style.ROUGE))
+		return
+	_section("Semer")
+	var f := monde.local.fiche
+	for k: String in DB.CULTURES:
+		var def: Dictionary = DB.CULTURES[k]
+		var g: String = def["graine"]
+		var ai: int = Inventaire.compter(f["inv"], g) + f.get("stock", {}).get(g, 0)
+		var l := _ligne(DB.icone(def["rend"].keys()[0]), def["nom"])
+		l[1].add_child(Style.label("%s : %d    Mûr en %d h de jeu" % [DB.nom_objet(g), ai, def["heures"]], 15, Style.VERT if ai > 0 else Style.ROUGE))
+		var b := Style.bouton("Semer", func(): cultures.semer.rpc_id(1, _id, k))
+		b.disabled = ai < 1
+		l[0].add_child(b)
+
+
+func _recuperateur(s: Dictionary) -> void:
+	var cultures := monde.cultures
+	var gourde: int = DB.OBJETS["eau_propre"]["gorgees"]
+	var inv: Array = monde.local.fiche["inv"]
+	var entamee := inv.any(func(c): return c != null and c["id"] == "eau_propre" and c.has("g"))
+	var vides := Inventaire.compter(inv, "gourde_vide")
+	var etat := "Il est sous un toit : la pluie ne tombe pas dedans." if cultures.couvert(s["t"].origin) else ("Il pleut, il se remplit." if monde.ciel.pluie_ici(s["t"].origin, monde.gen) > 0.1 else "Il se remplit quand il pleut.")
+	_action("Remplir mes gourdes", "Reste de quoi remplir %d gourdes. %s" % [floori(s["eau"] / gourde), etat], "Remplir", (vides > 0 and s["eau"] >= gourde) or (entamee and s["eau"] >= 1.0), func(): cultures.puiser.rpc_id(1, _id))
+	_action("Boire", "Eau potable, sans risque d'infection.", "Boire", s["eau"] >= 1.0, func(): cultures.boire.rpc_id(1, _id))
 
 
 ## Boire et manger sur place ce qu'on a dans son sac.

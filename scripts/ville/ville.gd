@@ -727,6 +727,8 @@ func _boucher(r: Rect2) -> void:
 func boucher_piece(type: String, t: Transform3D) -> void:
 	if not contient(t.origin, 14.0) or absf(t.origin.y - plan.centre.y) > 2.0:
 		return
+	if type == "potager":      # on marche dessus
+		return
 	match DB.CONSTRUCTIONS[type]["accroche"]:
 		"sol", "toit":
 			return

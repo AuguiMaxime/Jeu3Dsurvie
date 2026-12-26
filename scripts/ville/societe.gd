@@ -4,7 +4,7 @@ extends RefCounted
 ## Tout part de vraies réserves : si on les pille la ville a faim, si on les remplit elle grandit.
 
 # Ce que vaut un objet en repas d'une journée
-const RATIONS := {"legumes": 1.0, "pain": 2.0, "baies": 0.25, "champignon": 0.2, "viande_crue": 0.5, "viande_cuite": 2.0, "soupe": 2.0}
+const RATIONS := {"legumes": 1.0, "mais": 1.0, "citrouille": 2.0, "pain": 2.0, "baies": 0.25, "champignon": 0.2, "viande_crue": 0.5, "viande_cuite": 2.0, "soupe": 2.0}
 # Métiers : nom au masculin, au féminin, lieu de travail
 const METIERS := {
 	"maire": ["maire", "maire", "mairie"], "garde": ["garde", "garde", "caserne"], "fermier": ["fermier", "fermière", "champs"], "boulanger": ["boulanger", "boulangère", "boulangerie"],
