@@ -46,7 +46,7 @@ const DEFENSES := {
 	"archers": {"nom": "Postes d'archers", "max": 3, "cout": {"bois": 40, "ferraille": 10}, "prix": 180, "desc": "Des archers en haut des tours tirent sur les zombies et les ennemis. Une porte par niveau."},
 	"pieux": {"nom": "Pieux devant les portes", "max": 3, "cout": {"bois": 35}, "prix": 60, "desc": "Des rangées de pieux blessent les assaillants. Une porte par niveau."},
 	"palissade": {"nom": "Palissade", "max": 1, "cout": {"bois": 80}, "prix": 0, "desc": "Une enceinte de rondins avec deux portails. Les zombies ne se promènent plus en ville, et les archers ont où se poster."},
-	"cloche": {"nom": "Cloche d'alarme", "max": 1, "cout": {"ferraille": 25, "bois": 15}, "prix": 120, "desc": "Dès qu'une attaque arrive, tous les gardes accourent et les habitants s'enferment."},
+	"cloche": {"nom": "Cloche d'alarme", "max": 1, "cout": {"ferraille": 25, "bois": 15}, "prix": 120, "desc": "Dès qu'une attaque arrive, tous les gardes accourent. Face à des soldats, les habitants s'enferment."},
 }
 
 var nom := "Hauteroche"

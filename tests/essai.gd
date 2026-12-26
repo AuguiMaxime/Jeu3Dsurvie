@@ -10,6 +10,8 @@ const GROUPES := {
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
 	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour"],
 	"combat": ["_zombie", "_capture", "_tir"],
+	"zombies": ["_murs", "_fuite"],
+	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
@@ -183,7 +185,7 @@ func _lancer() -> void:
 	m = get_tree().current_scene as Monde
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	if not m.grand:
-		ok(m.entites.de_genre("zombie").size() >= 13, "camp de zombies peuplé")
+		ok(m.entites.de_genre("zombie").size() >= 6, "camp de zombies peuplé")
 		ok(m.entites.de_genre("animal").size() >= 30, "faune présente")
 	ok(m.entites.de_genre("pnj").size() == Histoire.HABITANTS.size(), "habitants au village")
 	await attendre(1.0)
@@ -564,6 +566,204 @@ func _zombie() -> void:
 	sans_zombies()
 	if m.structures.pieces.has(pal):
 		m.structures.detruire(pal)
+
+
+## Une enceinte de palissades de 9 m de côté autour de c ; « ouverte » laisse un trou à l'opposé des zombies.
+func _enclos_bois(c: Vector3, ouverte: bool) -> Array:
+	var r := []
+	for cote in 4:
+		var b := Basis(Vector3.UP, cote * PI / 2)
+		for k in [-1, 0, 1]:
+			if ouverte and cote == 0 and k == 0:
+				continue
+			var p: Vector3 = c + b * Vector3(k * 3.0, 0, 4.5)
+			p.y = m.gen.hauteur(p.x, p.z)
+			r.append(m.structures.poser("palissade", Transform3D(b, p)))
+	return r
+
+
+func _murs() -> void:
+	print("Zombies et murs")
+	m.ciel.heure = 12.0
+	sans_zombies()
+	vider_sac()
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var f := j().fiche
+	# Collé de l'autre côté d'une palissade
+	var murs := _enclos_bois(p, false)
+	aller(p + Vector3(0, 0, -3.9))
+	f["pv"] = 100.0
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0, 0.3, -5.2)) as Zombie
+	z._cible = j()
+	var frappe: bool = await jusqua(func(): return murs.any(func(s): return not m.structures.pieces.has(s) or m.structures.pieces[s]["pv"] < 340.0), 12)
+	ok(f["pv"] >= 99.0, "aucun coup ne traverse la palissade (%d pv)" % f["pv"])
+	ok(frappe, "il s'en prend à la palissade")
+	sans_zombies()
+	for s in murs:
+		m.structures.detruire(s)
+	# Une ouverture existe : il fait le tour au lieu de pousser le mur
+	murs = _enclos_bois(p, true)
+	aller(p)
+	await attendre(0.3)
+	z = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0, 0.3, -9.0)) as Zombie
+	var t := Time.get_ticks_msec()
+	f["pv"] = 100.0
+	var touche: bool = await jusqua(func():
+		z._oubli = 0.0
+		z._cible = j()
+		return f["pv"] < 99.0, 25)
+	if not touche:
+		print("    zombie en %s, bloqué %.1f, pas %d/%d, sans issue %s, droit %s" % [z.global_position - p, z.bloque, z._pas, z._piste.size(), z._sans_issue, z._droit])
+	ok(touche, "il trouve l'ouverture et entre (%.1f s)" % ((Time.get_ticks_msec() - t) / 1000.0))
+	ok(murs.all(func(s): return m.structures.pieces.has(s) and m.structures.pieces[s]["pv"] >= 349.0), "sans rien casser")
+	sans_zombies()
+	for s in murs:
+		m.structures.detruire(s)
+
+
+func _fuite() -> void:
+	print("Fuir le camp")
+	sans_zombies()
+	m._camps.clear()
+	m._peupler_camps()
+	ok(m.entites.de_genre("zombie").size() <= 7, "camp allégé (%d zombies)" % m.entites.de_genre("zombie").size())
+	ok(m.entites.de_genre("zombie").all(func(z): return not m.couloir_cages(z.global_position)), "personne entre les cages et la sortie")
+	sans_zombies()
+	# Dans le dos, accroupi puis debout
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0, 0.3, 4.0), 0.0) as Zombie
+	j().accroupi = true
+	z.set_physics_process(false)
+	z._reflechir()
+	ok(z._cible == null and z.menace(j()) == 0, "accroupi dans son dos à 4 m : invisible")
+	z.rotation.y = PI
+	z._reflechir()
+	ok(z._cible == j() and z.menace(j()) == 2, "en face de lui : repéré")
+	z._cible = null
+	z.rotation.y = 0.0
+	j().accroupi = false
+	z._reflechir()
+	ok(z._cible == j(), "debout dans son dos à 4 m : repéré")
+	sans_zombies()
+	# Cinq évasions accroupies, tout droit, depuis la cage
+	var reussies := 0
+	m.ciel.heure = 12.0
+	for essai in 5:
+		m._vider_camp("camp")
+		m._camps.erase("camp")
+		m._peupler_camps()
+		j().fiche["pv"] = 100.0
+		var c: Vector3 = m.gen.cages[1]
+		j().accroupi = true
+		aller(c + Vector3(2.5, 0, 0))
+		var vu := false
+		var camp: Vector3 = m.lieu("camp")["pos"]
+		for pas in 110:
+			var q := c + Vector3(2.5 + pas * 0.22, 0, 0)
+			q.z = move_toward(c.z, camp.z, pas * 0.05)
+			q.y = m.gen.hauteur(q.x, q.z)
+			j().global_position = q
+			await attendre(0.1)
+			vu = vu or m.entites.de_genre("zombie").any(func(e): return e._cible == j())
+		if not vu:
+			reussies += 1
+	j().accroupi = false
+	ok(reussies >= 3, "évasions accroupies sans être vu : %d sur 5" % reussies)
+	sans_zombies()
+
+
+func _ville_defense() -> void:
+	print("Ville : tout le monde contre les zombies")
+	var v := m.ville
+	sans_zombies()
+	calmer()
+	m.ciel.heure = 11.0
+	aller(v.plan.monde(Vector2(0, 9)))
+	await attendre(2.5)
+	var p := v.plan.monde(Vector2(4, 12), 0.2)
+	j().en_cage = true
+	var z := m.entites.creer("zombie", {"type": "brute"}, p) as Zombie
+	var civils := [0]
+	var tue: bool = await jusqua(func():
+		civils[0] = maxi(civils[0], m.entites.de_genre("citoyen").filter(func(c): return c.sort == "combat" and c.metier != "garde").size())
+		return not is_instance_valid(z) or z.mort, 40)
+	ok(civils[0] >= 3, "des habitants qui ne sont pas gardes se battent (%d)" % civils[0])
+	ok(tue, "la brute est abattue")
+	var avant := v.societe.gens.size()
+	v.mairie.assaut("zombies", 4)
+	var ids: Array = v.mairie._assaut["eids"].duplicate()
+	ok(ids.size() == 4, "une petite horde arrive")
+	var fin: bool = await jusqua(func(): return v.mairie._assaut.is_empty(), 90)
+	if not fin:
+		for i in ids:
+			var e = m.entites.liste.get(i)
+			if e and not e.mort:
+				print("    zombie en %s, état %s, but %s, cible %s, bloqué %.1f, sans issue %s" % [v.plan.local(e.global_position), e.etat, e._but, e._cible, e.bloque, e._sans_issue])
+	ok(fin, "elle est repoussée (%d habitants sur %d)" % [v.societe.gens.size(), avant])
+	j().en_cage = false
+	ok(await jusqua(func(): return m.entites.de_genre("citoyen").all(func(e): return e.mort or e.sort != "combat"), 20), "chacun retourne à ses affaires")
+	# Réfugié dans une maison : le zombie passe par la porte, pas par le mur
+	var lot := -1
+	for i in v.plan.terrains.size():
+		if lot < 0 and v.etats[i][0] == "habitee" and v.portes[i] and not v.portes[i]["ouverte"] and v._plans[i].noeuds.size() > 2:
+			lot = i
+	var rep := v.plan.repere(v.plan.terrains[lot])
+	aller_exact(rep * v._plans[lot].noeuds[2] + Vector3.UP * 0.2)
+	await attendre(0.5)
+	j().fiche["pv"] = 100.0
+	z = m.entites.creer("zombie", {"type": "rodeur"}, rep * Vector3(0, 0.3, -v._plans[lot].p / 2 - 1.5)) as Zombie
+	for c in m.entites.de_genre("citoyen"):       # personne ne vient l'arrêter
+		c.set_physics_process(false)
+	z.pv_max = 1e6
+	z.pv = 1e6
+	var entre: bool = await jusqua(func():
+		z._cible = j()
+		z._penser = 1.0          # aucune autre proie ne le détourne
+		return j().fiche["pv"] < 99.0, 45)
+	ok(entre and v.portes[lot]["ouverte"] and v.batiment_a(z.global_position) == lot, "un zombie force la porte d'une maison au lieu de traverser le mur")
+	if not entre:
+		print("    zombie en %s, joueur en %s, bloqué %.1f, pas %d/%d, sans issue %s" % [rep.affine_inverse() * z.global_position, rep.affine_inverse() * j().global_position, z.bloque, z._pas, z._piste.size(), z._sans_issue])
+	sans_zombies()
+	for c in m.entites.de_genre("citoyen"):
+		c.set_physics_process(true)
+	# Le Refuge, où personne ne meurt, se défend aussi
+	var r: Vector3 = m.lieu("village")["pos"]
+	aller(r + Vector3(5, 0, 6))
+	await attendre(0.5)
+	z = m.entites.creer("zombie", {"type": "rodeur"}, r + Vector3(9, 0.5, 9)) as Zombie
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort, 25), "les villageois du Refuge tuent un zombie")
+	ok(await jusqua(func(): return m.entites.de_genre("pnj").all(func(e): return not e.en_garde()), 40), "et reprennent leur place")
+
+
+func _ville_reveil() -> void:
+	print("Tomber en ville")
+	sans_zombies()
+	calmer()
+	var v := m.ville
+	vider_sac()
+	donner("bois", 7)
+	aller(v.plan.monde(v.plan.portes[0]["pos"] * 1.35))
+	await attendre(0.3)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	ok(not j().mort and not j().en_cage and v.contient(j().global_position), "tombé devant la porte, réveillé en ville")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7, "avec son sac")
+	aller(m.lieu("village")["pos"] + Vector3(30, 0, 0))
+	await attendre(0.3)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	ok(not j().en_cage and j().global_position.distance_to(m.lieu("village")["pos"]) < 12.0, "au Refuge aussi")
+	v.ennemis[j().ident] = v._heure_abs() + 24.0
+	aller(v.plan.monde(Vector2(0, 9)))
+	await attendre(0.2)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	ok(not j().en_cage and not v.contient(j().global_position, 15.0), "ennemi de la ville : jeté dehors")
+	calmer()
 
 
 func _capture() -> void:

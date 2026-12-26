@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"panneaux", "autour",
+			"panneaux", "autour", "fuite",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1207,3 +1207,20 @@ func _vue_libre(nom: String, de: Vector3, vers: Vector3) -> void:
 	await photo(nom, 4)
 	RenderingServer.render_loop_enabled = false
 	c.queue_free()
+
+
+## Sorti de la cage, accroupi : le camp derrière, la sortie devant.
+func _fuite() -> void:
+	m.ciel.heure = 17.0
+	m._peupler_camps()
+	var c: Vector3 = m.gen.cages[1]
+	aller(c + Vector3(-9, 0, 3), c + Vector3(10, 0, 0))
+	m.local.accroupi = true
+	for i in 40:
+		await get_tree().physics_frame
+	await photo("fuite_camp", 3)
+	aller(c + Vector3(3.5, 0, 1), c + Vector3(20, 0, -1))
+	m.local.accroupi = true
+	for i in 40:
+		await get_tree().physics_frame
+	await photo("fuite_sortie", 3)
