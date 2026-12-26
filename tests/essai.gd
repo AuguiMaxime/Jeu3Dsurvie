@@ -1972,8 +1972,10 @@ func _marche() -> void:
 				var cible: int = c.cible("village", o)
 				pire = maxf(pire, Commerce.total(o, s - n, cible, 1.8, n, false) - Commerce.total(o, s, cible, 1.8, n, true))
 	ok(pire <= 0.0, "acheter puis revendre ne rapporte jamais (au mieux %d)" % pire)
+	for o: String in ["colis", "souvenir"]:
+		ok(not DB.VALEURS.has(o), "un objet confié ne se vend pas : %s" % o)
 	for o: String in DB.OBJETS:
-		if not DB.VALEURS.has(o):
+		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir"]:
 			ok(false, "objet sans valeur : %s" % o)
 	var basile: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Ressources")[0]
 	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
