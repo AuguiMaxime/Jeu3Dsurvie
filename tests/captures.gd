@@ -126,10 +126,17 @@ func _grand_grotte() -> void:
 
 
 func _grand_boss() -> void:
-	var g: PlanGrotte = m.lieu_par_id("grotte_foret")["plan"]
-	await _vue(g.monde(g.antre_local() + Vector2(1, 8)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss", 10.0)
-	g = m.lieu_par_id("grotte_neige")["plan"]
-	await _vue(g.monde(g.antre_local() + Vector2(1, 8)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss_2", 10.0)
+	for id in ["grotte_foret", "grotte_neige"]:
+		var g: PlanGrotte = m.lieu_par_id(id)["plan"]
+		var de := g.monde(g.antre_local() + Vector2(1, 7))
+		aller(de, g.antre())
+		await get_tree().create_timer(4.0).timeout
+		for e: Entite in m.entites.liste.values():
+			if e is Zombie and e.def.has("boss") and e.global_position.distance_to(de) < 40.0:
+				e.set_physics_process(false)
+				e.global_position = g.antre()
+				e.rotation.y = atan2(de.x - g.antre().x, de.z - g.antre().z) + 0.35
+		await _vue(de, g.antre() + Vector3.UP * 1.7, 1.9, "boss_" + id.trim_prefix("grotte_"), 10.0)
 
 
 func _grand_carte() -> void:

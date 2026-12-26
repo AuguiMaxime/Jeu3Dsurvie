@@ -164,6 +164,7 @@ func _appliquer() -> void:
 		env.fog_density = lerpf(0.0042, 0.0013, c) + aube * 0.0008 + (_milieu.x * 0.0010 + _milieu.y * 0.0006 + _milieu.z * 0.0062 + _milieu.w * 0.0024)
 		var teinte := bas.lerp(Color(0.74, 0.80, 0.86) * bas.v * 1.25, _milieu.x * 0.7).lerp(Color(0.86, 0.68, 0.46) * bas.v * 1.2, _milieu.y * 0.7)
 		env.fog_light_color = teinte.lerp(Color(0.46, 0.53, 0.38) * bas.v * 1.15, _milieu.z * 0.8).lerp(Color(0.60, 0.57, 0.52) * bas.v * 1.1, _milieu.w * 0.8)
+		env.fog_sky_affect = 0.25 + 0.5 * maxf(_milieu.z, _milieu.w)
 	if _noir > 0.0:
 		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.10, _noir)
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.45, 0.50, 0.65), _noir)

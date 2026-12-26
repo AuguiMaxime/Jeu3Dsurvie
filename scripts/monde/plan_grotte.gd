@@ -120,9 +120,11 @@ func tailler() -> Array:
 			for iy in ny:
 				var y := bas + iy * PAS
 				var d := y - dalle
-				if d > 0.0 and y < haut + 3.0:
+				if d > 0.0 and (y < haut + 3.0 or creux_au_sol < 5.0):
 					var roche := (y - haut) * 0.55 + _b.get_noise_3d(q.x * 1.7, y * 2.2, q.y * 1.7) * 1.6
 					if creux_au_sol < 5.0:
+						# Toujours au moins trois mètres de roche au-dessus des salles
+						roche = minf(roche, _creux(q, y) - 3.6 + maxf(q.y - 44.0, 0.0) * 0.6)
 						var c := _creux(q, y) + _b.get_noise_3d(q.x * 2.4, y * 2.4 + 50.0, q.y * 2.4) * 1.1
 						dedans[(iz * n + ix) * ny + iy] = -c
 						roche = maxf(roche, -c)

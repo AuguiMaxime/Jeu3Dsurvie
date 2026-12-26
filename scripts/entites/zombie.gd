@@ -58,20 +58,49 @@ func _parer() -> void:
 	l.distance_fade_length = 10.0
 	add_child(l)
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
+	var main := ""
 	for i in sq.get_bone_count():
 		var n := sq.get_bone_name(i)
-		if n.ends_with("R") and (n.begins_with("Wrist") or n.begins_with("Hand") or n.begins_with("Palm")):
-			var attache := BoneAttachment3D.new()
-			sq.add_child(attache)
-			attache.bone_name = n
-			var support := Node3D.new()
-			attache.add_child(support)
-			support.scale = Vector3.ONE * taille / 1.8 / maxf(sq.global_basis.get_scale().y, 0.0001)
-			var mi := Modeles.objet(def["tresor"])
-			mi.basis = Basis(Vector3.BACK, 2.15).scaled(mi.scale)
-			mi.position = Vector3(0, 0.09, 0.02)
-			support.add_child(mi)
-			break
+		if n in ["Wrist.R", "Palm.R"]:
+			main = n
+	var arme := Modeles.objet(def["tresor"])
+	arme.basis = Basis(Vector3.BACK, 2.15).scaled(arme.scale)
+	arme.position = Vector3(0, 0.09, 0.02)
+	_sur_l_os(sq, main).add_child(arme)
+	# Une couronne d'éclats et des pointes aux épaules, de la couleur de sa grotte
+	var tete := _sur_l_os(sq, "Head")
+	for i in 7:
+		var a := i * TAU / 7
+		_pointe(tete, Vector3(sin(a) * 0.12, 0.27, cos(a) * 0.12), Vector3(cos(a) * 0.35, 0, -sin(a) * 0.35), 0.20 + 0.10 * (i % 2))
+	for cote in ["UpperArm.R", "UpperArm.L"]:
+		var os := _sur_l_os(sq, cote)
+		for i in 3:
+			_pointe(os, Vector3((i - 1) * 0.07, -0.06, 0), Vector3(PI, 0, (i - 1) * 0.5), 0.22 + 0.10 * (i % 2))
+
+
+func _sur_l_os(sq: Skeleton3D, os: String) -> Node3D:
+	var attache := BoneAttachment3D.new()
+	sq.add_child(attache)
+	attache.bone_name = os
+	var support := Node3D.new()
+	attache.add_child(support)
+	support.scale = Vector3.ONE * taille / 1.8 / maxf(sq.global_basis.get_scale().y, 0.0001)
+	return support
+
+
+func _pointe(parent: Node3D, ou: Vector3, angle: Vector3, longueur: float) -> void:
+	var p := CylinderMesh.new()
+	p.top_radius = 0.0
+	p.bottom_radius = 0.035
+	p.height = longueur
+	p.radial_segments = 5
+	p.rings = 1
+	p.material = Modeles.materiau((def["lueur"] as Color).darkened(0.25), 0.6)
+	var mi := MeshInstance3D.new()
+	mi.mesh = p
+	mi.rotation = angle
+	mi.position = ou + mi.basis.y * longueur * 0.4
+	parent.add_child(mi)
 
 
 func _teindre(n: Node) -> void:
@@ -84,7 +113,8 @@ func _teindre(n: Node) -> void:
 				if nom_m.contains("skin"):
 					c = def["peau"]
 				elif nom_m.contains("eye") and not nom_m.contains("brow"):
-					n.set_surface_override_material(s, Modeles.materiau(Color(0.80, 0.72, 0.38), 0.25))
+					# Sur l'homme, cette matière sert aussi aux chaussures : elle reste sombre
+					n.set_surface_override_material(s, Modeles.materiau(Color(0.80, 0.72, 0.38), 0.25) if def["modele"] != "personnages/worker" else Modeles.materiau(Color(0.10, 0.09, 0.08)))
 					continue
 				elif nom_m.contains("hair") or nom_m.contains("black"):
 					c = Color(0.09, 0.08, 0.07)
