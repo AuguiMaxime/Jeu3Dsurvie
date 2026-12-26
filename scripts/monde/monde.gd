@@ -3,6 +3,7 @@ extends Node3D
 ## Racine de la partie : génération, arrivée des joueurs, apparitions, sauvegarde.
 
 const DOSSIER := "user://mondes/"
+const GROUPES_BLOBS := 8
 
 var gen := Generateur.new()
 var terrain: Terrain
@@ -11,6 +12,7 @@ var structures: Structures
 var entites: Entites
 var actions: Actions
 var effets: Effets
+var commerce: Commerce
 var ciel: Ciel
 var interface: Interface
 
@@ -40,6 +42,7 @@ func _ready() -> void:
 	nature = _enfant(Nature.new(), "Nature")
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
+	commerce = _enfant(Commerce.new(), "Commerce")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -162,24 +165,6 @@ func _construire_decors() -> void:
 		cages_fermees.append(false)
 		_t_cage.append(0.0)
 		porte.rotation.y = -1.9
-	# Le blob captif du camp : première trace de l'histoire
-	if not headless:
-		var camp := lieu("camp")
-		var blob := Modeles.scene("blobs/blob_alien")
-		add_child(blob)
-		var b := Modeles.boite(blob)
-		blob.scale *= 1.7 / b.size.y
-		blob.position = camp["pos"] + Vector3(-3.2, 0.1, 5.0)
-		var ap: AnimationPlayer = blob.find_child("AnimationPlayer", true, false)
-		if ap and ap.has_animation("Idle"):
-			ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
-			ap.play("Idle")
-		var l := OmniLight3D.new()
-		l.light_color = Color(0.6, 0.3, 1.0)
-		l.omni_range = 7.0
-		l.light_energy = 1.5
-		l.position = blob.position + Vector3.UP * 1.5
-		add_child(l)
 
 
 ## Voile sale posé sur les maisons et voitures pour l'ambiance abandonnée.
@@ -208,6 +193,30 @@ func _peupler() -> void:
 	for t in ["loup", "cerf", "biche"]:
 		for i in 12:
 			_animal_sauvage(t)
+	_peupler_blobs()
+	_ouvrir_marches()
+
+
+## Un groupe tout près du village pour la première rencontre, un au camp, les autres au hasard.
+func _peupler_blobs() -> void:
+	_groupe_blobs(_point_autour(lieu("village")["pos"], 44.0, 58.0))
+	var camp: Vector3 = lieu("camp")["pos"]
+	_groupe_blobs(camp + Vector3(-3.2, 0.2, 5.0))
+	for i in GROUPES_BLOBS - 2:
+		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
+
+
+func _groupe_blobs(p: Vector3) -> void:
+	if p == Vector3.INF:
+		return
+	for i in randi_range(2, 4):
+		var d := Blob.neuf()
+		d["zone"] = p
+		entites.creer("blob", d, p + Vector3(randf_range(-2, 2), 0.3, randf_range(-2, 2)), randf() * TAU)
+
+
+func _ouvrir_marches() -> void:
+	commerce.creer_marche("village", "Marché du Refuge des Cendres", Commerce.ETAL_VILLAGE, gen.enclos)
 
 
 func _habitants() -> void:
@@ -215,7 +224,10 @@ func _habitants() -> void:
 	for h: Dictionary in Histoire.HABITANTS:
 		var p := c + Vector3(h["pos"].x, 0, h["pos"].y)
 		p.y = gen.hauteur(p.x, p.z)
-		entites.creer("pnj", {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}, p, h["rot"])
+		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
+		if h.has("rayon"):
+			d.merge({"rayon": h["rayon"], "marche": "village"})
+		entites.creer("pnj", d, p, h["rot"])
 
 
 func _peupler_camp() -> void:
@@ -310,6 +322,10 @@ func _battement() -> void:
 		var n := entites.de_genre("animal").filter(func(a): return a.type == t and a.sauvage() and not a.mort).size()
 		if n < 12 and randf() < 0.05:
 			_animal_sauvage(t)
+	# Les blobs capturés finissent par être remplacés
+	if randf() < 0.03 and entites.blobs_de("").size() < GROUPES_BLOBS * 2:
+		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
+	commerce.battement()
 	# Le camp se repeuple tous les deux jours si personne n'est là
 	if ciel.jour >= _jour_camp + 2 and not joueur_proche(lieu("camp")["pos"], 120.0):
 		_jour_camp = ciel.jour
@@ -451,6 +467,8 @@ func _accueillir(pair: int, id: String, pseudo: String) -> void:
 	var f: Dictionary = fiches[id]
 	f["nom"] = pseudo
 	f["prison"] = -1
+	if not f.has("argent"):          # sauvegarde d'avant le commerce
+		f["argent"] = DB.ARGENT_DEPART
 	if f["pv"] <= 0.0:
 		f["pv"] = 40.0
 	var p: Vector3 = f["pos"] if f["pos"] is Vector3 else gen.depart + Vector3(entites.joueurs().size() * 1.2, 0, 0)
@@ -567,8 +585,12 @@ func enregistrer() -> void:
 	for a: Animal in entites.de_genre("animal"):
 		if not a.sauvage():
 			animaux.append(a.exporter())
+	var blobs := []
+	for b: Blob in entites.de_genre("blob"):
+		if not b.sauvage():
+			blobs.append(b.exporter())
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
-		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux,
+		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid}
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
 	# On écrit à côté puis on remplace : une coupure ne casse pas la sauvegarde.
@@ -601,3 +623,8 @@ func _restaurer(s: Dictionary) -> void:
 		entites.creer("animal", a, a["pos"] + Vector3.UP * 0.3)
 	for b: Dictionary in s["sacs"]:
 		entites.creer_sac(b["pos"], b["contenu"], b["nom"], b["joueur"])
+	for b: Dictionary in s.get("blobs", []):
+		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
+	commerce.importer(s.get("commerce", {}))
+	_peupler_blobs()
+	_ouvrir_marches()

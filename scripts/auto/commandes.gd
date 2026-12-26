@@ -4,7 +4,7 @@ extends RefCounted
 
 const RESUME := "Z Q S D : bouger      Maj : courir      Espace : sauter      Ctrl : s'accroupir
 Clic gauche : frapper      Clic droit : viser      E : utiliser      G : jeter
-Tab : sac et fabrication      B : construction      M : carte      F : ordre à l'animal"
+Tab : sac et fabrication      B : construction      M : carte      F : ordre à l'animal ou au blob"
 
 const TOUCHES := {
 	"avant": KEY_W, "arriere": KEY_S, "gauche": KEY_A, "droite": KEY_D, "sauter": KEY_SPACE, "courir": KEY_SHIFT,

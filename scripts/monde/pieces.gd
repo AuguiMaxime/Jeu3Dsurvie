@@ -209,6 +209,53 @@ func _construire(type: String) -> void:
 			_boite(Vector3(1.12, 0.1, 1.3), Vector3(0, 0.52, 0.35), Color(0.36, 0.2, 0.18))
 			_boite(Vector3(0.8, 0.14, 0.4), Vector3(0, 0.58, -0.72), Color(0.75, 0.72, 0.62))
 			_solide(Vector3(1.2, 0.6, 2.2), Vector3(0, 0.3, 0))
+		"#etal":
+			# Étal de marché : comptoir, auvent rayé et caisses de marchandises
+			for i in 5:
+				_boite(Vector3(3.4, 0.08, 0.2), Vector3(0, 0.98, -0.1 + i * 0.21), BOIS2 if i % 2 == 0 else BOIS)
+			_boite(Vector3(3.3, 0.9, 0.08), Vector3(0, 0.48, 0.72), BOIS)
+			for x in [-1.7, 1.7]:
+				_rondin(0.07, 2.2, Vector3(x, 1.1, 0.85), BOIS3)
+				_rondin(0.07, 2.7, Vector3(x, 1.35, -1.5), BOIS3)
+				_boite(Vector3(0.08, 0.9, 0.9), Vector3(x * 0.96, 0.48, 0.3), BOIS3)
+			for i in 9:
+				_boite(Vector3(0.44, 0.04, 2.75), Vector3(-1.76 + i * 0.44, 2.45, -0.3), Color(0.52, 0.18, 0.14) if i % 2 == 0 else Color(0.72, 0.68, 0.56), Vector3(0.2, 0, 0))
+			for q: Array in [[-1.1, Color(0.62, 0.20, 0.16)], [-0.45, Color(0.40, 0.48, 0.20)], [0.2, Color(0.74, 0.52, 0.20)]]:
+				_boite(Vector3(0.5, 0.2, 0.42), Vector3(q[0], 1.12, 0.35), BOIS3, Vector3(0.2, 0, 0))
+				for k in 6:
+					var s := SphereMesh.new()
+					s.radius = 0.085
+					s.height = 0.17
+					s.radial_segments = 8
+					s.rings = 4
+					_ajout(s, Transform3D(Basis(), Vector3(q[0] - 0.15 + (k % 3) * 0.15, 1.24 - (k / 3) * 0.035, 0.27 + (k / 3) * 0.16)), q[1])
+			_boite(Vector3(0.34, 0.26, 0.26), Vector3(1.15, 1.15, 0.25), Color(0.30, 0.31, 0.34))
+			_solide(Vector3(3.4, 1.1, 1.0), Vector3(0, 0.55, 0.32))
+			for x in [-1.7, 1.7]:
+				_solide(Vector3(0.2, 2.6, 0.2), Vector3(x, 1.3, -1.5))
+		"#enclos_blobs":
+			# Petit enclos bas, ouvert vers le village, avec une pancarte
+			for k in 14:
+				var a := k * TAU / 14
+				if absf(angle_difference(a, PI / 2)) < 0.5:
+					continue
+				_rondin(0.06, 0.85, Vector3(cos(a) * 2.3, 0.42, sin(a) * 2.3), BOIS3)
+				var b := a + TAU / 28
+				if absf(angle_difference(b, PI / 2)) > 0.6:
+					for y in [0.35, 0.68]:
+						_rondin(0.035, 1.05, Vector3(cos(b) * 2.25, y, sin(b) * 2.25), BOIS2, Vector3(0, -b, 0) + Vector3(PI / 2, 0, 0))
+			_boite(Vector3(1.5, 0.04, 1.2), Vector3(-0.6, 0.02, -0.9), PAILLE, Vector3(0, 0.4, 0))
+			_rondin(0.06, 2.0, Vector3(1.75, 1.0, 1.7), BOIS3)
+			_boite(Vector3(1.0, 0.5, 0.06), Vector3(1.75, 1.75, 1.78), BOIS2)
+			var tete := SphereMesh.new()
+			tete.radius = 0.15
+			tete.height = 0.38
+			_ajout(tete, Transform3D(Basis().scaled(Vector3(1, 1, 0.2)), Vector3(1.75, 1.75, 1.81)), Color(0.40, 0.27, 0.53))
+			for q: Array in [[0.055, 1.82, Color(0.93, 0.92, 0.86)], [0.04, 1.67, Color(0.10, 0.02, 0.05)]]:
+				var rond := SphereMesh.new()
+				rond.radius = q[0]
+				rond.height = q[0] * 2.0
+				_ajout(rond, Transform3D(Basis().scaled(Vector3(1, 1, 0.3)), Vector3(1.75, q[1], 1.84)), q[2])
 		"cage":
 			for i in 7:
 				for s in [-1.4, 1.4]:

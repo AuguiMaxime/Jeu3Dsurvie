@@ -194,6 +194,16 @@ func blesser(sid: int, degats: float) -> void:
 		_maj_pv.rpc(sid, pieces[sid]["pv"])
 
 
+## Rend de la solidité à une pièce. Renvoie vrai s'il reste à réparer.
+func reparer(sid: int, n: float) -> bool:
+	if not pieces.has(sid):
+		return false
+	var plein: float = DB.CONSTRUCTIONS[pieces[sid]["type"]]["pv"]
+	pieces[sid]["pv"] = minf(pieces[sid]["pv"] + n, plein)
+	_maj_pv.rpc(sid, pieces[sid]["pv"])
+	return pieces[sid]["pv"] < plein
+
+
 func detruire(sid: int) -> void:
 	if not pieces.has(sid):
 		return

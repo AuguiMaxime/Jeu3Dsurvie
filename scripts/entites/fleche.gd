@@ -24,7 +24,7 @@ func _physics_process(delta: float) -> void:
 	vitesse.y -= 9.0 * delta
 	var fin := global_position + vitesse * delta
 	var j = monde.entites.liste.get(tireur)
-	var q := PhysicsRayQueryParameters3D.create(global_position, fin, 1 | 2 | 8, [j.get_rid()] if j else [])
+	var q := PhysicsRayQueryParameters3D.create(global_position, fin, 1 | 2 | 8 | Blob.COUCHE, [j.get_rid()] if j else [])
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	look_at(fin, Vector3.UP if absf(vitesse.normalized().y) < 0.99 else Vector3.RIGHT, true)
 	if r.is_empty():

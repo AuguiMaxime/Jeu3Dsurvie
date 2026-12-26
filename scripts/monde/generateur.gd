@@ -15,6 +15,7 @@ var decors: Array[Dictionary] = []    # modèles fixes {modele, pos, rot, ech, s
 var caisses: Array[Dictionary] = []   # butin {pos, rot, table}
 var cages: Array[Vector3] = []
 var depart := Vector3.ZERO
+var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 
 # Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)
 var nat_type := PackedStringArray()
@@ -189,6 +190,9 @@ func _village(l: Dictionary) -> void:
 	_poser("nature/crop-pumpkin", c, Vector2(13, -4), 0.0, 1.0, false)
 	_poser("nature/crop-carrot", c, Vector2(12.5, -5.2), 0.0, 1.0, false)
 	_poser("nature/sign", c, Vector2(3, 28), PI, 1.0, false)
+	_poser("#etal", c, Vector2(1, -12), 0.0, 1.0)
+	_poser("#enclos_blobs", c, Vector2(7.5, -11.5), 0.0, 1.0)
+	enclos = c + Vector3(7.5, 0, -11.5)
 	_caisse(c, Vector2(-6, -9), "ruine")
 	depart = c + Vector3(5, 0, 6)
 	depart.y = hauteur(depart.x, depart.z)

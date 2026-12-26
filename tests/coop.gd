@@ -111,7 +111,10 @@ func _invite() -> void:
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") == 12, 5), "matériaux dépensés")
 	ok(await jusqua(func(): return m.entites.de_genre("zombie").size() > 0, 10), "je vois le zombie")
 	ok(await jusqua(func(): return j.fiche["pv"] < 99.0, 15), "il me blesse")
-	var z = m.entites.de_genre("zombie")[0]
+	# Un rôdeur de passage peut exister ailleurs : on vise celui qui mord
+	var zs := m.entites.de_genre("zombie")
+	zs.sort_custom(func(a, b): return a.global_position.distance_to(j.global_position) < b.global_position.distance_to(j.global_position))
+	var z = zs[0]
 	for k in 5:
 		if is_instance_valid(z):
 			var d: Vector3 = (z.global_position - j.global_position).normalized()

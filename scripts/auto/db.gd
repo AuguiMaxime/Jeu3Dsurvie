@@ -53,6 +53,7 @@ const OBJETS := {
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
 	# --- Spécial ---
 	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens le clic gauche. Plus il est blessé, plus c'est facile."},
+	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et clic gauche. S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
 const CATEGORIES_CRAFT := ["Outils", "Armes", "Survie", "Matériaux", "Équipement"]
@@ -62,6 +63,7 @@ const RECETTES := {
 	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
 	"torche": {"cat": "Outils", "cout": {"branche": 2, "fibre": 3}},
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
+	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
 	"lance": {"cat": "Armes", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
@@ -131,6 +133,31 @@ const ANIMAUX := {
 	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "difficulte": 0.75, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "poids": 0.35},
 }
 
+# Corvées que l'on confie à un blob. sources : ressources naturelles qu'il récolte
+const METIERS := {
+	"bois": {"nom": "Bûcheron", "desc": "coupe les arbres", "sources": ["arbre", "arbre_mort"]},
+	"mine": {"nom": "Mineur", "desc": "casse les rochers et le minerai", "sources": ["rocher", "filon_fer"]},
+	"cueillette": {"nom": "Cueilleur", "desc": "ramasse baies, fibre, fleurs, branches", "sources": ["buisson", "herbe", "champignon", "fleur", "branche", "caillou"]},
+	"atelier": {"nom": "Atelier", "desc": "scie, fond et cuit ce qu'il y a dans les coffres"},
+	"entretien": {"nom": "Entretien", "desc": "ramasse les sacs oubliés et répare les murs avec du bois"},
+}
+# Ce qu'un blob d'atelier fabrique, et la quantité en réserve à partir de laquelle il s'arrête
+const CORVEES_ATELIER := {"viande_cuite": 20, "eau_propre": 8, "lingot_fer": 40, "planche": 40}
+
+# --- Commerce ---
+const MONNAIE := "éclats"        # éclats de vaisseau : ils brillent dans le noir, impossible à imiter
+const ARGENT_DEPART := 50
+const VALEUR_BLOB := 220.0
+const VALEUR_NIVEAU := 60.0
+# Valeur de base de chaque objet. Le prix réel dépend de ce qu'il reste sur l'étal.
+const VALEURS := {
+	"bois": 5, "branche": 2, "pierre": 4, "fibre": 3, "minerai_fer": 9, "lingot_fer": 28, "planche": 4, "corde": 11, "tissu": 20, "cuir": 22, "ferraille": 14,
+	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
+	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
+	"massue": 70, "lance": 35, "machette": 165, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
+	"manteau": 155, "armure": 250, "collier": 65, "filet": 48,
+}
+
 const COMPETENCES := {
 	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
 	"force": {"nom": "Force", "desc": "Monte en frappant au corps à corps. Plus de dégâts."},
@@ -160,6 +187,10 @@ const QUETES := [
 	{"titre": "Fabriquer une vraie arme : lance, massue, arc...", "evt": "fabriquer_type", "cible": "arme", "nb": 1},
 	{"titre": "Éliminer la Brute du camp de zombies (crâne sur la carte)", "evt": "tuer", "cible": "brute", "nb": 1},
 	{"titre": "Reparler à Mado", "evt": "parler", "cible": "mado", "nb": 1},
+	{"titre": "Capturer un blob avec un filet (Tab, Fabrication)", "evt": "capturer", "cible": "", "nb": 1},
+	{"titre": "Donner un métier à ton blob, près d'un coffre (E)", "evt": "employer", "cible": "", "nb": 1},
+	{"titre": "Vendre des marchandises à Basile, au village", "evt": "vendre", "cible": "", "nb": 100},
+	{"titre": "Acheter un blob à Zora, au village", "evt": "acheter_blob", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]

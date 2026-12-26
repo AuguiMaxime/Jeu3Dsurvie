@@ -486,7 +486,7 @@ func avant_camera() -> Vector3:
 	return Vector3(-sin(lacet), 0, -cos(lacet))
 
 
-func point_vise(portee: float, masque := 1 | 2 | 8) -> Vector3:
+func point_vise(portee: float, masque := 1 | 2 | 8 | Blob.COUCHE) -> Vector3:
 	var de := camera.global_position
 	var vers := -camera.global_basis.z
 	var q := PhysicsRayQueryParameters3D.create(de + vers * bras.get_hit_length(), de + vers * portee, masque, [get_rid()])
