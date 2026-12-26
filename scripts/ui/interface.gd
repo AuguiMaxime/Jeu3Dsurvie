@@ -314,11 +314,89 @@ func _process(delta: float) -> void:
 		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_maj_boss()
-	_viseur.visible = _onglet == ""
+	_viseur.visible = _onglet == "" and j.vehicule == null
+	_maj_bord()
 	var capture := monde.jeu_actif()
 	var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode
+
+
+# --- Tableau de bord ---
+
+var _bord: VBoxContainer
+var _bord_vitesse: Label
+var _bord_infos: Label
+var _bord_essence: ProgressBar
+var _bord_etat: ProgressBar
+var _bord_v: Vehicule
+
+func tableau_de_bord(v: Vehicule) -> void:
+	_bord_v = v
+	if _bord == null:
+		_bord = VBoxContainer.new()
+		_bord.add_theme_constant_override("separation", 4)
+		_bord_vitesse = Style.ombre(Style.label("", 44, Style.TEXTE, true))
+		_bord_vitesse.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_bord_infos = Style.ombre(Style.label("", 17, Style.DOUX))
+		_bord_infos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_bord.add_child(_bord_infos)
+		_bord.add_child(_bord_vitesse)
+		for t: Array in [["Essence", Color(0.90, 0.68, 0.28)], ["État", Color(0.62, 0.72, 0.78)]]:
+			var b := ProgressBar.new()
+			b.show_percentage = false
+			b.custom_minimum_size = Vector2(230, 11)
+			b.add_theme_stylebox_override("fill", Style.boite(t[1], 4))
+			var n := Style.ombre(Style.label(t[0], 15, Style.DOUX))
+			b.set_meta("nom", n)
+			_bord.add_child(n)
+			_bord.add_child(b)
+			if t[0] == "Essence":
+				_bord_essence = b
+			else:
+				_bord_etat = b
+		_hud.add_child(_bord)
+		_ancrer(_bord, Control.PRESET_BOTTOM_RIGHT, 36)
+	_bord.visible = v != null
+	_munitions.visible = v == null
+	if v == null:
+		return
+	_bord_essence.visible = v.def["reservoir"] > 0.0
+	_bord_essence.get_meta("nom").visible = v.def["reservoir"] > 0.0
+	var aide := "{avant} {arriere} {gauche} {droite} conduire, {interagir} descendre"
+	if monde.local.siege != 0:
+		aide = "{interagir} descendre"
+	else:
+		match v.def["genre"]:
+			"helico": aide = "{sauter} monter, {accroupi} descendre, {avant} {arriere} avancer ou reculer, {gauche} {droite} tourner, {interagir} sortir une fois posé"
+			"avion": aide = "{avant} {arriere} gaz, {gauche} {droite} virer, {sauter} lever le nez, {accroupi} le baisser, {interagir} sortir une fois posé"
+			_: aide += ", {sauter} frein à main" + (", {courir} pédaler plus fort" if v.type == "velo" else "")
+		aide += ", {frapper} " + ("sonnette" if v.type == "velo" else "klaxon")
+		if v.def.has("phares"):
+			aide += ", {ordre} phares"
+	message(Commandes.texte(aide))
+
+
+func _maj_bord() -> void:
+	if _bord_v == null or not is_instance_valid(_bord_v):
+		return
+	var v := _bord_v
+	_bord_vitesse.text = "%d km/h" % roundi(absf(v.vitesse) * 3.6)
+	var infos := v.nom
+	if v.def["genre"] == "avion":
+		infos += "   gaz %d %%" % roundi(v.gaz * 100.0)
+	elif v.def["genre"] == "helico":
+		infos += "   rotor %d %%" % roundi(v.gaz * 100.0)
+	if v.vol:
+		infos += "   altitude %d m" % roundi(maxf(v.position.y - maxf(monde.gen.hauteur(v.position.x, v.position.z), 0.0), 0.0))
+	_bord_infos.text = infos
+	_bord_essence.max_value = maxf(v.def["reservoir"], 1.0)
+	_bord_essence.value = v.carburant
+	_bord_essence.get_meta("nom").text = "Essence  %d / %d L" % [roundi(v.carburant), v.def["reservoir"]]
+	_bord_essence.get_meta("nom").add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if v.carburant < v.def["reservoir"] * 0.12 else Style.DOUX)
+	_bord_etat.max_value = v.pv_max
+	_bord_etat.value = v.pv
+	_bord_etat.get_meta("nom").text = "État  %d %%" % roundi(v.pv / v.pv_max * 100.0)
 
 
 ## Nom et vie du monstre quand on entre dans son antre.

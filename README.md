@@ -28,6 +28,12 @@ Toutes ces touches se changent dans Réglages > Changer les raccourcis (menu pri
 - « Éditeur de carte », dans le menu principal, ouvre la carte vue d'en haut : relief, sol, routes, nature, maisons, objets et lieux. On enregistre, puis « Jouer pour essayer » lance une partie dessus.
 - Une carte retouchée est un petit fichier `.carte` dans le dossier `cartes` à côté des sauvegardes. Dans une partie déjà commencée, la carte ne change plus : les retouches suivantes servent aux nouvelles parties.
 
+## Véhicules
+
+Vélo, scooter, moto, voiture, pick-up, avion et hélicoptère. E pour monter et descendre, Z Q S D pour conduire, Espace pour le frein à main, clic gauche pour le klaxon, F pour les phares. Hélicoptère : Espace monte, Ctrl descend. Avion : Z et S règlent les gaz, Espace lève le nez, Ctrl le baisse.
+L'essence se trouve dans les épaves (maintenir E), les caisses et au marché ; jerrican en main, maintenir E près du véhicule. La trousse à outils répare.
+Code : `scripts/entites/vehicule.gd` (mouvement) et `scripts/monde/garage.gd` (règles, côté hôte). Réglages dans `DB.VEHICULES`.
+
 ## Coop
 
 L'hôte choisit « Héberger une partie » ; les autres « Rejoindre un ami » avec son adresse IP.

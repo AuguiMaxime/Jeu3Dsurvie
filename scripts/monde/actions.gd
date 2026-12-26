@@ -165,6 +165,8 @@ func _survie(j: Joueur, dt: float) -> void:
 	if v and v.abri(j.global_position):
 		feu = maxf(feu, 0.7)
 	feu = maxf(feu, monde.paysage.abri(j.global_position))
+	if j.vehicule and j.vehicule.ferme():
+		feu = maxf(feu, 0.8 if j.vehicule.marche() else 0.45)
 	ressenti = maxf(ressenti, lerpf(ressenti, 24.0, feu))
 	if ressenti > 30.0:        # la chaleur du désert donne soif
 		f["soif"] = maxf(f["soif"] - dt * 0.082 * (ressenti - 30.0) * 0.1, 0.0)
@@ -228,6 +230,8 @@ func gagner(j: Joueur, comp: String, n: float) -> void:
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
 	if j.mort or j.en_cage or (j.etat == "roulade" and source):
 		return
+	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
+		return          # la carrosserie a pris le coup
 	var f := j.fiche
 	var armure := minf(f["niv"]["resistance"] * 0.01, 0.4)
 	for e in ["corps", "armure"]:
@@ -266,6 +270,7 @@ func _coup_recu(degats: float) -> void:
 func _mourir(j: Joueur) -> void:
 	if j.mort:
 		return
+	monde.garage.liberer(j)
 	if j.porte != 0:
 		monde.elevage.poser(j)
 	var f := j.fiche
@@ -311,6 +316,7 @@ func _capture_locale() -> void:
 
 
 func teleporter(j: Joueur, p: Vector3) -> void:
+	monde.garage.liberer(j)
 	_teleporter.rpc(j.eid, p)
 
 
@@ -347,7 +353,7 @@ func maj_main(j: Joueur) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func attaquer(dir: Vector3, regard: Vector3) -> void:
 	var j := _joueur()
-	if j == null or j.mort or j.porte != 0 or not dir.is_finite() or not regard.is_finite():
+	if j == null or j.mort or j.porte != 0 or j.vehicule or not dir.is_finite() or not regard.is_finite():
 		return
 	var t := Time.get_ticks_msec() / 1000.0
 	if _recharge.get(j.pair, 0.0) > t:
@@ -373,7 +379,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 		return
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or e is Joueur or e is Pnj or e is Sac or e is Survivant or (e is Animal and not e.sauvage()):
+		if e.mort or e is Joueur or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage()):
 			continue
 		var v := e.global_position - j.global_position
 		if absf(v.y) > 2.5:
@@ -476,7 +482,7 @@ func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
 
 
 func _impact(j: Joueur, e: Entite, degats: float) -> void:
-	if e is Pnj or e is Survivant or e.mort or (e is Animal and not e.sauvage()):
+	if e is Pnj or e is Survivant or e is Vehicule or e.mort or (e is Animal and not e.sauvage()):
 		return
 	e.blesser(degats, j)
 	gagner(j, "tir", 3.0 if not e is Blob else 0.4)
@@ -503,6 +509,10 @@ func _fleche(de: Vector3, vitesse: Vector3, tireur: int, degats: float) -> void:
 func trouver_cible(j: Joueur) -> Dictionary:
 	var p := j.global_position
 	var dir := j.avant_camera()
+	if j.porte != 0:
+		var v := _vehicule_proche(p, dir, 2.0)
+		if v and v.ferme() and v.occupants.has(0):
+			return {"genre": "conduire", "id": v.eid, "texte": "Monter avec %s" % monde.entites.liste[j.porte].nom}
 	if j.porte != 0 and monde.entites.liste.has(j.porte):
 		var nom: String = monde.entites.liste[j.porte].nom
 		var id := monde.elevage.soigneur_proche(p)
@@ -535,7 +545,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Soldat or e is Joueur or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
+		if e == j or e is Zombie or e is Soldat or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -575,6 +585,10 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				else:
 					var suite: String = {"suivre": "me suivre", "rester": "rester ici", "travailler": "récolter ici", "elevage": "vivre dans l'enclos"}[_ordre_suivant(j, e)]
 					meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
+	var engin := _vehicule_proche(p, dir, minf(note, Garage.PORTEE))
+	if engin:
+		note = engin.distance(p)
+		meilleur = _usage_vehicule(j, engin)
 	for i in monde.gen.caisses.size():
 		var v: Vector3 = monde.gen.caisses[i]["pos"] - p
 		if absf(v.y) > 2.5:
@@ -584,6 +598,10 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
 			note = d
 			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
+	if meilleur.is_empty():
+		var i := monde.garage.epave_proche(p, dir)
+		if i >= 0:
+			meilleur = {"genre": "", "id": i, "texte": "Épave déjà fouillée"} if monde.garage.vide(i) else {"genre": "epave", "id": i, "texte": "Fouiller l'épave", "maintenir": 2.5}
 	if meilleur.is_empty():
 		var v := monde.ville_en(p)
 		if v:
@@ -597,6 +615,32 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var tenu := Inventaire.compter(j.fiche.get("inv", []), "gourde_vide") > 0
 		return {"genre": "eau", "id": 0, "texte": "Remplir la gourde" if tenu else "Boire (risque d'infection)"}
 	return {}
+
+
+func _vehicule_proche(p: Vector3, dir: Vector3, portee: float) -> Vehicule:
+	var r: Vehicule = null
+	for e: Entite in monde.entites.liste.values():
+		if not e is Vehicule or absf(e.global_position.x - p.x) > 12.0 or absf(e.global_position.z - p.z) > 12.0 or absf(e.global_position.y - p.y) > 2.5:
+			continue
+		var d: float = e.distance(p)
+		var v := e.global_position - p
+		v.y = 0
+		if d < portee and (d < 0.7 or dir.angle_to(v) < 1.2):
+			portee = d
+			r = e
+	return r
+
+
+func _usage_vehicule(j: Joueur, v: Vehicule) -> Dictionary:
+	var soin := monde.garage.soin(v, j.objet_main)
+	if not soin.is_empty():
+		return soin
+	if v.cote_coffre(j.global_position):
+		return {"genre": "conteneur", "id": "e:%d" % v.eid, "texte": "Ouvrir le panier" if v.def.get("coffre_devant", false) else "Ouvrir le coffre"}
+	var etat := "état %d %%" % roundi(v.pv / v.pv_max * 100.0)
+	if v.def["reservoir"] > 0.0:
+		etat += ", essence %d / %d L" % [roundi(v.carburant), v.def["reservoir"]]
+	return {"genre": "conduire", "id": v.eid, "texte": "%s : %s (%s)" % ["Conduire" if v.occupants[0] == 0 else "Monter", v.nom, etat]}
 
 
 ## « ville:numéro » -> [Ville, numéro de terrain], ou rien si cette porte n'existe pas.
@@ -623,7 +667,21 @@ func interagir(genre: String, id: Variant) -> void:
 	if j == null or j.mort:
 		return
 	var p := j.global_position
+	if j.vehicule:
+		if genre == "descendre":
+			monde.garage.descendre(j)
+		return
 	match genre:
+		"conduire", "plein", "reparer":
+			if id is int and monde.entites.liste.get(id) is Vehicule:
+				var v: Vehicule = monde.entites.liste[id]
+				match genre:
+					"conduire": monde.garage.monter(j, v)
+					"plein": monde.garage.remplir(j, v)
+					"reparer": monde.garage.reparer(j, v)
+		"epave":
+			if id is int:
+				monde.garage.fouiller(j, id)
 		"nature":
 			if id is int and id >= 0 and id < monde.gen.nat_type.size() and monde.gen.nat_pos[id].distance_to(p) < 5.0 and DB.NATURE[monde.gen.nat_type[id]]["outil"] == "main":
 				var butin := monde.nature.recolter(id, p)
@@ -967,6 +1025,8 @@ func cases(j: Joueur, cle: String) -> Variant:
 			var e = monde.entites.liste.get(id)
 			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
 				return e.contenu
+			if e is Vehicule and e.def["coffre"] > 0 and e.distance(j.global_position) < Garage.PORTEE + 1.0:
+				return e.contenu
 		"v:":
 			var v := ville_de(cle)
 			return v.reserve(int(cle.get_slice(":", 2)), j.global_position) if v else null
@@ -983,7 +1043,9 @@ func _titre(cle: String) -> String:
 		"c:": return "Caisse"
 		"v:": return "Réserve de " + ville_de(cle).plan.nom
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
-		"e:": return monde.entites.liste[int(cle.substr(2))].nom
+		"e:":
+			var e: Entite = monde.entites.liste[int(cle.substr(2))]
+			return ("Panier : " if e.def.get("coffre_devant", false) else "Coffre : ") + e.nom if e is Vehicule else e.nom
 	return ""
 
 

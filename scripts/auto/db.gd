@@ -62,6 +62,8 @@ const OBJETS := {
 	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
 	# --- Spécial ---
+	"essence": {"nom": "Jerrican d'essence", "type": "special", "pile": 5, "modele": "ressources/fuel-a-jerrycan", "taille": 0.42, "desc": "Dix litres. Prends-le en main devant un véhicule et fais « {interagir} ». On en trouve dans les caisses et dans les épaves."},
+	"trousse_outils": {"nom": "Trousse à outils", "type": "special", "pile": 5, "modele": "ressources/parts-cog", "taille": 0.34, "desc": "Prends-la en main devant un véhicule abîmé et maintiens « {interagir} » : elle remet près de la moitié de son état."},
 	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens « {frapper} ». Plus il est blessé, plus c'est facile."},
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
@@ -74,6 +76,7 @@ const RECETTES := {
 	"torche": {"cat": "Outils", "cout": {"branche": 2, "fibre": 3}},
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
 	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
+	"trousse_outils": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 5, "lingot_fer": 1, "tissu": 1}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
 	"lance": {"cat": "Armes", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
@@ -204,7 +207,33 @@ const VALEURS := {
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
 	"legumes": 4, "pain": 11,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
-	"manteau": 155, "armure": 250, "collier": 65, "filet": 48,
+	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,
+}
+
+# --- Véhicules ---
+# genre : deux_roues, voiture, avion, helico. vitesse en m/s ; hors_route : part de la vitesse gardée dans l'herbe
+# reservoir et conso en litres (par km), conso_h : litres par minute moteur tournant ; bruit : distance où les zombies l'entendent
+# boite : carrosserie qui se cogne, garde : hauteur sous elle ; essieux : [avant, arrière] ; voie : écart des roues
+# places : postures sur un véhicule ouvert, en mètres depuis le sol sous son milieu (x à gauche, z devant)
+const LITRES_JERRICAN := 10.0
+const VEHICULES := {
+	"velo": {"nom": "Vélo", "genre": "deux_roues", "vitesse": 6.5, "sprint": 9.5, "accel": 3.2, "frein": 9.0, "hors_route": 0.75, "adherence": 7.0, "braque": 0.65, "reservoir": 0.0, "conso": 0.0, "pv": 120.0, "masse": 0.15, "bruit": 0.0, "coffre": 4, "coffre_devant": true, "camera": 4.0,
+		"boite": Vector3(0.4, 0.75, 1.5), "garde": 0.4, "essieux": [0.51, -0.51], "voie": 0.0, "rayon": 0.35, "couleurs": [Color(0.10, 0.22, 0.38), Color(0.36, 0.08, 0.06), Color(0.10, 0.26, 0.16)],
+		"places": [{"bassin": Vector3(0, 0.97, -0.33), "dos": 0.85, "mains": Vector3(0.26, 0.88, 0.46), "pieds": Vector3(0.12, 0.40, -0.05)}]},
+	"scooter": {"nom": "Scooter", "genre": "deux_roues", "vitesse": 14.0, "accel": 4.5, "frein": 11.0, "hors_route": 0.55, "adherence": 7.0, "braque": 0.6, "reservoir": 5.0, "conso": 1.2, "pv": 160.0, "masse": 0.4, "bruit": 38.0, "coffre": 6, "camera": 4.4,
+		"boite": Vector3(0.55, 0.75, 1.6), "garde": 0.4, "essieux": [0.68, -0.63], "voie": 0.0, "rayon": 0.235, "phares": [Vector3(0, 1.04, 0.78)], "couleurs": [Color(0.22, 0.44, 0.42), Color(0.50, 0.42, 0.28), Color(0.42, 0.10, 0.08)],
+		"places": [{"bassin": Vector3(0, 0.78, -0.22), "dos": 0.16, "mains": Vector3(0.28, 1.05, 0.48), "pieds": Vector3(0.12, 0.50, 0.20)}, {"bassin": Vector3(0, 0.80, -0.60), "dos": 0.10, "mains": Vector3(0.19, 1.05, -0.24), "pieds": Vector3(0.24, 0.42, -0.24)}]},
+	"moto": {"nom": "Moto", "genre": "deux_roues", "vitesse": 25.0, "accel": 8.0, "frein": 13.0, "hors_route": 0.8, "adherence": 6.0, "braque": 0.55, "reservoir": 10.0, "conso": 1.8, "pv": 200.0, "masse": 0.6, "bruit": 60.0, "coffre": 0, "camera": 4.8,
+		"boite": Vector3(0.55, 0.8, 1.9), "garde": 0.45, "essieux": [0.73, -0.75], "voie": 0.0, "rayon": 0.36, "phares": [Vector3(0, 1.10, 0.55)], "couleurs": [Color(0.55, 0.28, 0.03), Color(0.12, 0.20, 0.12), Color(0.45, 0.06, 0.05)],
+		"places": [{"bassin": Vector3(0, 0.97, -0.24), "dos": 0.34, "mains": Vector3(0.40, 1.27, 0.21), "pieds": Vector3(0.18, 0.60, -0.08)}, {"bassin": Vector3(0, 1.00, -0.58), "dos": 0.22, "mains": Vector3(0.19, 1.20, -0.20), "pieds": Vector3(0.22, 0.66, -0.36)}]},
+	"voiture": {"nom": "Voiture", "genre": "voiture", "ferme": true, "nb_places": 4, "vitesse": 27.0, "accel": 6.5, "frein": 14.0, "hors_route": 0.55, "adherence": 6.5, "braque": 0.55, "reservoir": 35.0, "conso": 2.5, "pv": 400.0, "masse": 1.2, "bruit": 45.0, "coffre": 16, "camera": 6.4,
+		"boite": Vector3(1.8, 1.05, 3.9), "garde": 0.42, "essieux": [1.30, -1.30], "voie": 1.52, "rayon": 0.32, "phares": [Vector3(0.62, 0.77, 2.05), Vector3(-0.62, 0.77, 2.05)], "couleurs": [Color(0.36, 0.07, 0.06), Color(0.12, 0.20, 0.30), Color(0.38, 0.36, 0.30), Color(0.13, 0.22, 0.14)]},
+	"pickup": {"nom": "Pick-up", "genre": "voiture", "ferme": true, "nb_places": 4, "vitesse": 23.0, "accel": 5.5, "frein": 13.0, "hors_route": 0.8, "adherence": 6.0, "braque": 0.5, "reservoir": 50.0, "conso": 3.2, "pv": 550.0, "masse": 1.7, "bruit": 52.0, "coffre": 24, "camera": 7.6,
+		"boite": Vector3(2.0, 1.3, 5.4), "garde": 0.58, "essieux": [1.80, -1.80], "voie": 1.62, "rayon": 0.42, "phares": [Vector3(0.82, 0.99, 2.8), Vector3(-0.82, 0.99, 2.8)], "couleurs": [Color(0.30, 0.31, 0.31), Color(0.33, 0.18, 0.08), Color(0.10, 0.15, 0.22)]},
+	"avion": {"nom": "Avion", "genre": "avion", "ferme": true, "nb_places": 4, "vitesse": 46.0, "decollage": 19.0, "accel": 7.5, "frein": 8.0, "hors_route": 0.9, "adherence": 6.0, "braque": 0.5, "reservoir": 60.0, "conso": 4.0, "conso_h": 0.5, "pv": 300.0, "masse": 1.6, "bruit": 95.0, "coffre": 12, "camera": 13.0,
+		"boite": Vector3(1.4, 1.7, 7.6), "garde": 0.75, "ailes": Vector3(10.8, 0.3, 1.6), "ailes_ou": Vector3(0, 2.55, 1.65), "essieux": [3.5, 1.35], "voie": 2.5, "rayon": 0.22, "phares": [Vector3(0, 0.95, 4.0)], "couleurs": [Color(0.42, 0.06, 0.06), Color(0.06, 0.16, 0.34)]},
+	"helico": {"nom": "Hélicoptère", "genre": "helico", "ferme": true, "nb_places": 4, "vitesse": 30.0, "accel": 6.0, "frein": 6.0, "hors_route": 1.0, "adherence": 6.0, "braque": 0.5, "reservoir": 60.0, "conso": 4.0, "conso_h": 2.0, "pv": 320.0, "masse": 1.6, "bruit": 100.0, "coffre": 12, "camera": 13.0,
+		"boite": Vector3(1.7, 2.0, 5.0), "boite_z": 2.6, "garde": 0.6, "queue": true, "essieux": [4.6, 1.8], "voie": 2.2, "rayon": 0.2, "phares": [Vector3(0, 0.85, 5.2)], "couleurs": [Color(0.42, 0.07, 0.06), Color(0.16, 0.22, 0.12), Color(0.45, 0.34, 0.06)]},
 }
 
 const COMPETENCES := {
@@ -245,15 +274,19 @@ const QUETES := [
 	{"titre": "Faire naître un petit : un mâle et une femelle nourris à l'enclos", "evt": "naissance", "cible": "", "nb": 1},
 	{"titre": "Faire un don à une faction : vois Sacha, le messager du village", "evt": "donner", "cible": "", "nb": 100},
 	{"titre": "Devenir maître d'une ville : achète-la à sa mairie, prends-la ou fonde la tienne", "evt": "gouverner", "cible": "", "nb": 1},
+	{"titre": "Fouiller une épave de voiture pour trouver de l'essence (maintenir {interagir})", "evt": "siphonner", "cible": "", "nb": 1},
+	{"titre": "Trouver un véhicule et le conduire", "evt": "conduire", "cible": "", "nb": 1},
+	{"titre": "Décoller en avion ou en hélicoptère (il y en a sur les aérodromes)", "evt": "voler", "cible": "", "nb": 1},
 	{"titre": "Bâtir dans ta ville ({menu}, Construction, Ville)", "evt": "batir_ville", "cible": "", "nb": 1},
 	{"titre": "Aider un survivant perdu : ils se cachent dans les hameaux en ruine", "evt": "aider", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]
 const BUTIN_CAISSES := {
-	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2]],
-	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2]],
-	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1]],
+	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2], ["essence", 1, 1, 3], ["trousse_outils", 1, 1, 1]],
+	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3]],
+	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2]],
+	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2]],
 	"chef": [["fusil", 1, 1, 1]],
 }
 

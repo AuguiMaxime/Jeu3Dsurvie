@@ -1,6 +1,6 @@
 # Crédits et licences
 
-Tout ce qui est utilisé ici autorise la vente du jeu. Les modèles sont en CC0 (domaine public) : citer les auteurs n'est pas obligatoire, on le fait quand même.
+Tout ce qui est utilisé ici autorise la vente du jeu. Presque tous les modèles sont en CC0 (domaine public) : citer les auteurs n'est pas obligatoire, on le fait quand même. Exception : les véhicules à conduire, sous licence Apache 2.0, dont il faut garder la mention et le fichier de licence dans le jeu vendu.
 
 | Quoi | Auteur | Licence |
 |---|---|---|
@@ -13,7 +13,8 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Les modèles sont en CC0 
 | Bâtiments, remparts, pavés et autres meubles de la ville | Fabriqués par le code du jeu (`scripts/ville`) | Au projet |
 | Blobs, filet, étal, enclos, mangeoire, clôture, ramure | Fabriqués par le code du jeu (`scripts/entites/corps_blob.gd`) | Au projet |
 | Personnages, zombies, animaux | Quaternius, quaternius.com | CC0 1.0 |
-| Véhicules et accessoires (`props`) | Kenney et Quaternius | CC0 1.0 |
+| Vélo, scooter, moto, voiture, pick-up, avion, hélicoptère (`vehicules`) | munimtechnologies, paquet npm `munim-maps-vehicles` 0.5.0 ; modèles découpés en pièces mobiles et recolorés (`tools/decoupe_vehicules.py`) | Apache 2.0, à citer (`assets/models/vehicules/LICENCE-APACHE-2.0.txt`) |
+| Épaves et accessoires (`props`) | Kenney et Quaternius | CC0 1.0 |
 | Polices Barlow et Barlow Condensed | The Barlow Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
 | Moteur Godot | Godot Engine contributors | MIT |
 

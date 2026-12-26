@@ -2,8 +2,8 @@ class_name Carte
 extends Control
 ## Carte de l'île avec les lieux connus, la base, les animaux et les joueurs.
 
-const IMPORTANCE := ["ville", "metropole", "village", "grotte", "camp", "ruine"]
-const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95)}
+const IMPORTANCE := ["ville", "metropole", "village", "aerodrome", "grotte", "camp", "ruine"]
+const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95), "aerodrome": Color(0.55, 0.80, 0.90)}
 const CONNUS := ["refuge", "camp", "hauteroche"]        # lieux dont on a entendu parler dès le début
 const FICHIER := "user://decouvertes.cfg"
 
@@ -200,6 +200,10 @@ func _draw() -> void:
 				draw_circle(ou, 4, Color(0.45, 0.9, 0.95) if e.soin == "" else Style.VERT)
 		elif e is Sac and e.donnees.get("joueur", false):
 			draw_circle(_vers(e.global_position), 5, Color(0.4, 0.7, 1.0))
+		elif e is Vehicule and monde.local and e.proprio == monde.local.ident and not e.occupe():
+			var ou := _vers(e.global_position)
+			draw_rect(Rect2(ou - Vector2(6, 4), Vector2(12, 8)), Color(0, 0, 0, 0.75))
+			draw_rect(Rect2(ou - Vector2(5, 3), Vector2(10, 6)), Color(1.0, 0.82, 0.35))
 		elif e is Joueur:
 			var p := _vers(e.global_position)
 			var a: float = -e.rotation.y if not e.local else -(e.lacet + PI)

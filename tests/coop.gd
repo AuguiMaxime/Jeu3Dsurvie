@@ -33,9 +33,10 @@ func _ready() -> void:
 	get_tree().quit(mini(echecs, 1))
 
 
-func ok(c: bool, q: String) -> void:
+func ok(c: bool, q: String) -> bool:
 	print(("  ok     " if c else "  ÉCHEC  ") + q)
 	echecs += int(not c)
+	return c
 
 
 func attendre(s: float) -> void:
@@ -98,6 +99,12 @@ func _hote() -> void:
 	chien.blesser(999.0, null)
 	ok(await jusqua(func(): return inv.porte == chien.eid and chien.global_position.y > inv.global_position.y + 0.8, 10), "on le voit porter son chien")
 	ok(await jusqua(func(): return inv.porte == 0 and chien.porteur == 0, 10), "on le voit le reposer")
+	# Il conduit : l'hôte voit la voiture avancer
+	var auto := m.garage.creer("voiture", clairiere + Vector3.UP * 0.1, 0.0, {"carburant": 20.0})
+	m.actions.teleporter(inv, auto.global_position + Vector3(1.7, 0.2, 0))
+	ok(await jusqua(func(): return auto.pilote() == inv, 10), "l'invité prend le volant")
+	ok(await jusqua(func(): return auto.global_position.distance_to(clairiere) > 5.0, 10), "on voit sa voiture rouler")
+	ok(await jusqua(func(): return inv.vehicule == null, 10) and auto.carburant < 20.0, "il en descend, l'essence a baissé")
 	# La ville lui appartient : il la règle depuis chez lui
 	inv.fiche["argent"] = 900
 	m.ville.mairie.prendre(inv.ident, "Essai.")
@@ -160,6 +167,20 @@ func _invite() -> void:
 		ok(chien.global_position.distance_to(j.global_position) < 2.0 and chien.global_position.y > j.global_position.y + 0.8, "il est sur mes épaules")
 		m.actions.interagir.rpc_id(1, "poser", chien.eid)
 		ok(await jusqua(func(): return j.porte == 0, 5), "je le repose")
+	var autos := func(): return m.garage.vehicules().filter(func(v): return v.type == "voiture" and v.distance(j.global_position) < 2.0)
+	if ok(await jusqua(func(): return not autos.call().is_empty(), 10), "je vois la voiture"):
+		var auto: Vehicule = autos.call()[0]
+		await attendre(0.6)          # l'hôte a fini de nous téléporter
+		m.actions.interagir.rpc_id(1, "conduire", auto.eid)
+		ok(await jusqua(func(): return j.vehicule == auto, 5), "je suis au volant")
+		auto.forcer = {"gaz": 1.0}
+		await attendre(2.0)
+		auto.forcer = {"gaz": -1.0}
+		await jusqua(func(): return auto.vitesse < 0.5, 5)
+		auto.forcer = {"haut": 1.0}
+		await attendre(0.5)
+		m.actions.interagir.rpc_id(1, "descendre", 0)
+		ok(await jusqua(func(): return j.vehicule == null, 5), "je redescends")
 	var page := m.interface.page_royaume
 	var mienne := func():
 		m.factions.demander.rpc_id(1, "")

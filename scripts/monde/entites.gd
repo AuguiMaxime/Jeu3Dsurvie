@@ -33,7 +33,9 @@ func _process(_delta: float) -> void:
 	var oeil := cam.global_position
 	for eid: int in liste:
 		if eid % 8 == _tour and not liste[eid] is Citoyen:
-			liste[eid].detailler(oeil.distance_to(liste[eid].global_position))
+			var j = liste.get(liste[eid].porteur) if liste[eid] is Animal and liste[eid].porteur != 0 else null
+			var a_bord: bool = j is Joueur and j.vehicule != null
+			liste[eid].detailler(oeil.distance_to(liste[eid].global_position), a_bord)
 
 
 ## Les créatures loin de tout joueur ne sont pas simulées.
@@ -59,7 +61,7 @@ func _diffuser() -> void:
 	var rot := PackedFloat32Array()
 	var et := PackedByteArray()
 	for e: Entite in liste.values():
-		if e is Sac or e is Pnj or not e.is_physics_processing():
+		if e is Sac or e is Pnj or e is Vehicule or not e.is_physics_processing():
 			continue
 		ids.append(e.eid)
 		pos.append(e.global_position)
@@ -129,6 +131,7 @@ func _nouvelle(genre: String) -> Entite:
 		"soldat": return Soldat.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
+		"vehicule": return Vehicule.new()
 	return Sac.new()
 
 
@@ -160,6 +163,9 @@ func exporter() -> Array:
 			d.erase("contenu")
 		if e is Joueur:
 			d["main"] = e.objet_main
+		if e is Vehicule:
+			d.merge(e.exporter(), true)
+			d["contenu"] = []
 		r.append([e.eid, e.genre, d, e.global_position, e.rotation.y])
 	return r
 

@@ -15,12 +15,15 @@ const GROTTES := [["grotte_foret", "La Gueule-Noire", "foret", "matriarche"], ["
 	["grotte_marais", "La Fosse aux Noyés", "marais", "noyeur"], ["grotte_ruine", "Le Métro Oublié", "ruine", "contremaitre"]]
 const CAMPS := [["camp", "Camp des Affamés", "foret"], ["camp_2", "La Boucherie", "foret"], ["camp_3", "Camp du Gel", "neige"], ["camp_4", "Le Charnier", "desert"], ["camp_5", "Camp des Écorcheurs", "desert"],
 	["camp_6", "Camp des Noyés", "marais"], ["camp_7", "La Meute", "ruine"], ["camp_8", "La Fosse aux Os", "neige"]]
+const AERODROMES := [["aerodrome_1", "Aérodrome des Cendres", "foret"], ["aerodrome_2", "Terrain des Sables", "desert"]]
+const PISTE := 78.0          # demi-longueur
 const HAMEAUX := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lotissement mort", "La Croix-Vide", "Les Volets-Clos", "Scierie morte", "Bergerie muette", "Poste-frontière", "Domaine Vasseur", "Les Quatre-Vents",
 	"Colonie brisée", "Motel du Bout", "Station fantôme", "La Combe-aux-Morts", "Les Granges brûlées", "Haras oublié", "Camping des Ormes", "Le Dernier Arrêt", "Verger perdu", "Refuge effondré", "Les Baraques", "Cour des Corbeaux", "Moulin-Bas"]
 
 const SAPINS := ["foret/tree-4-a", "foret/tree-5-a", "foret/tree-5-c", "foret/tree-5-e", "foret/tree-4-b"]
 const FEUILLUS := ["foret/tree-1-a", "foret/tree-1-b", "foret/tree-7-a"]
 
+var version := 3                    # 2 : parties commencées avant les aérodromes
 var cote_sol := 513
 var sol := PackedByteArray()        # neige, désert, marais, ville morte par point, de 0 à 255
 var masque_route := PackedByteArray()
@@ -53,6 +56,9 @@ func generer(g: int) -> void:
 	_choisir_lieux()
 	_tracer_routes()
 	_metropole(lieu_id("valmorte"))
+	if version >= 3:
+		for i in AERODROMES.size():
+			_aerodrome(i)
 	for l in lieux:
 		l["pos"].y = hauteur(l["pos"].x, l["pos"].z)
 		_garnir(l)
@@ -592,6 +598,54 @@ func _metropole(l: Dictionary) -> void:
 				_poser("rue/streetlight", m, Vector2(-23.5 + k * 47, _alea.randf_range(-16, 16)), PI / 2 if k == 0 else -PI / 2, 1.0)
 			for k in _alea.randi_range(0, 2):
 				_poser(["rue/car-hatchback", "rue/car-stationwagon", "props/van", "props/police_car", "props/sedan"][_alea.randi() % 5], m, Vector2(_alea.randf_range(-20, 20), 27.0), PI / 2 + _alea.randf_range(-0.7, 0.7), 1.0)
+
+
+## Une piste plate, un hangar ouvert et de quoi faire le plein. L'axe de la piste est noté dans le lieu.
+func _aerodrome(i: int) -> void:
+	var a: Array = AERODROMES[i]
+	_alea.seed = hash([graine, a[0]])
+	var k := MILIEUX.find(a[2])
+	var autour: Vector2 = ANCRES[k]
+	if i == 0:
+		var r: Vector3 = lieu_id("refuge")["origine"]
+		autour = Vector2(r.x, r.z)
+	var c := Vector3.ZERO
+	var note_min := INF
+	for essai in 14:         # le meilleur terrain qui ne coupe aucune route
+		var p := _site(autour, 620.0, 92.0, 60.0, k)
+		var note := autour.distance_to(Vector2(p.x, p.z)) * 0.002
+		for q in 60:
+			var o := Vector2.from_angle(q * 2.4) * sqrt(q / 60.0) * 105.0
+			note += route_en(p.x + o.x, p.z + o.y) + absf(hauteur(p.x + o.x, p.z + o.y) - p.y) * 0.05
+		if note < note_min:
+			note_min = note
+			c = p
+	_inscrire("aerodrome", a[0], a[1], c, 88.0, "")
+	var l: Dictionary = lieux[-1]
+	c = l["pos"]
+	var axe := _alea.randf() * TAU
+	l["axe"] = axe
+	var b := Basis(Vector3.UP, axe)
+	var bout := func(x: float, z: float) -> Vector2:
+		var p := c + b * Vector3(x, 0, z)
+		return Vector2(p.x, p.z)
+	var voies := routes.size()
+	_poser_route(PackedVector2Array([bout.call(0, -PISTE), bout.call(0, PISTE)]), 8.0)
+	_poser_route(PackedVector2Array([bout.call(0, -20), bout.call(24, -20)]), 7.0)
+	_poser_route(PackedVector2Array([bout.call(0, 34), bout.call(23, 34)]), 7.0)
+	routes.resize(voies)        # ni épaves ni panneaux sur la piste
+	var ici := func(x: float, z: float) -> Vector2: return bout.call(x, z) - Vector2(c.x, c.z)
+	var h := _maison("entrepot", c + b * Vector3(44, 0, -20), axe - PI / 2)
+	_caisse_dedans(h, "hangar")
+	_caisse_dedans(h, "hangar")
+	_maison("petite_maison", c + b * Vector3(42, 0, 8), axe - PI / 2)
+	for q: Array in [["decor/barrel-large", 31, -31], ["decor/barrel-large", 32.2, -31.4], ["decor/barrel-large", 31.6, -32.4], ["decor/crates-stacked", 33, -8], ["props/truck", 34, 20], ["props/van", -24, 52], ["rue/watertower", 52, 30]]:
+		_poser(q[0], c, ici.call(q[1], q[2]), axe + _alea.randf_range(-0.5, 0.5), 1.0)
+	for z: float in [-1.0, 1.0]:
+		for x: float in [-1.0, 1.0]:
+			_poser("rue/streetlight", c, ici.call(x * 12.5, z * (PISTE + 2.0)), axe + (PI / 2 if x < 0.0 else -PI / 2), 1.0)
+	_caisse(c, ici.call(30, -5), "hangar")
+	_caisse(c, ici.call(29, 41), "hangar")
 
 
 # ============================================================ Végétation

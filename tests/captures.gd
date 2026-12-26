@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
+			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -506,6 +506,83 @@ func _postures() -> void:
 	c.queue_free()
 	j.set_physics_process(true)
 	m.interface._hud.visible = true
+
+
+func _terrain_plat() -> Vector3:
+	var mieux := Vector3.ZERO
+	var note_min := INF
+	for k in 6000:
+		var p := Vector3(randf_range(-330, 330), 0, randf_range(-330, 330))
+		if m.gen.hauteur(p.x, p.z) < 2.5 or not m.gen._libre(p.x, p.z, 20.0):
+			continue
+		var note := 0.0
+		for a in 8:
+			for r: float in [4.0, 12.0]:
+				note += 1.0 - m.gen.normale(p.x + cos(a * TAU / 8) * r, p.z + sin(a * TAU / 8) * r).y
+		if note < note_min:
+			note_min = note
+			mieux = p
+	for i in m.nature.autour(mieux, 22.0):
+		m.nature.recolter(i)
+	return mieux
+
+
+## Chaque véhicule de profil et de trois quarts, avec son conducteur.
+func _vehicules() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var p := _terrain_plat()
+	for type: String in DB.VEHICULES if not "deux_roues" in voulues else (["velo"] if "velo" in voulues else ["velo", "scooter", "moto"]):
+		p.y = m.gen.hauteur(p.x, p.z)
+		var v := m.garage.creer(type, p + Vector3.UP * 0.05, 0.0, {"couleur": 0, "carburant": 5.0})
+		m.actions.teleporter(m.local, p + Vector3(v.def["boite"].x / 2.0 + 0.7, 0.2, 0))
+		m.garage.monter(m.local, v)
+		var r: float = maxf(v.def["boite"].z * 0.95, 2.0)
+		var milieu := v.global_position + Vector3(0, v.taille * (0.55 if v.ferme() else 0.8), v.def.get("boite_z", 0.0))
+		for vue: Array in [["profil", Vector3(-1.6, 0.25, 0.0)], ["quart", Vector3(1.0, 0.45, 1.25)]]:
+			var c := _cam(milieu + (vue[1] as Vector3) * r, milieu)
+			v.forcer = {"gaz": 0.0} if vue[0] == "quart" else {"gaz": 0.0, "dir": 0.6}
+			RenderingServer.render_loop_enabled = false
+			for k in 25:
+				await get_tree().physics_frame
+			RenderingServer.render_loop_enabled = true
+			await photo("veh_%s_%s" % [type, vue[0]], 2)
+			c.queue_free()
+		m.garage.liberer(m.local)
+		m.entites.retirer(v.eid)
+	m.interface._hud.visible = true
+
+
+## En route, vu par la caméra du joueur.
+func _conduite() -> void:
+	m.ciel.heure = 17.5
+	var p := _terrain_plat()
+	for type: String in ["velo", "moto", "voiture", "helico"]:
+		if "un" in voulues and not type in voulues:
+			continue
+		p.y = m.gen.hauteur(p.x, p.z)
+		var v := m.garage.creer(type, p + Vector3.UP * 0.05, 0.6, {"couleur": 0, "carburant": 5.0})
+		for i in m.nature.autour(p, 14.0) + m.nature.autour(p + v.global_basis.z * 20.0, 14.0):
+			m.nature.recolter(i)
+		m.actions.teleporter(m.local, p + Vector3(v.def["boite"].x / 2.0 + 0.7, 0.2, 0))
+		m.garage.monter(m.local, v)
+		v.phares = true
+		v.forcer = {"gaz": 1.0, "dir": 0.25} if type != "helico" else {"haut": 1.0, "gaz": 0.4}
+		RenderingServer.render_loop_enabled = false
+		for k in 110 if type != "helico" else 420:
+			await get_tree().physics_frame
+		RenderingServer.render_loop_enabled = true
+		await photo("route_" + type, 3)
+		m.garage.liberer(m.local)
+		m.entites.retirer(v.eid)
+
+
+func _grand_aerodrome() -> void:
+	var l := m.lieu_par_id("aerodrome_1")
+	var b := Basis(Vector3.UP, l["axe"])
+	await _vue(l["pos"] + b * Vector3(-22, 0, -95), l["pos"] + b * Vector3(12, 2, 0), 16.0, "grand_aerodrome", 10.0)
+	await _vue(l["pos"] + b * Vector3(8, 0, -58), l["pos"] + b * Vector3(22, 1.6, -34), 2.6, "grand_aero_avion", 10.0)
+	await _vue(l["pos"] + b * Vector3(12, 0, 16), l["pos"] + b * Vector3(24, 1.6, 36), 2.6, "grand_aero_helico", 10.0)
 
 
 ## Déroulé des gestes : une image à chaque temps fort.

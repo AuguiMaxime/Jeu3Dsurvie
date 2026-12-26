@@ -31,7 +31,11 @@ var face_devant := false
 var gauche_axe := Vector3.UP
 var gauche_arete := Vector3.RIGHT
 
+## Assis sur un véhicule : {bassin, dos, mains: [gauche, droite], pieds: [gauche, droit]}, en mètres dans son repère. Vide = debout.
+var conduite := {}
+
 var _os := {}
+var _doigts := {"L": [], "R": []}
 var _metre := 0.01
 var _choc := Vector3.ZERO          # avance, côté, torsion
 var _elan := Vector3.ZERO
@@ -44,6 +48,11 @@ func _ready() -> void:
 		for nom: String in SQUELETTE[n]:
 			if _os[n] < 0:
 				_os[n] = sq.find_bone(nom)
+	for c: String in _doigts:
+		for n: String in ["Index2", "Index3", "Middle2", "Middle3", "Ring1", "Ring2", "Pinky2", "Pinky3"]:
+			var i := sq.find_bone("%s.%s" % [n, c])
+			if i >= 0:
+				_doigts[c].append(i)
 	active = not _os.values().has(-1)
 	if active:
 		_metre = sq.get_bone_global_rest(_os["Head"]).origin.z / 1.5555
@@ -62,6 +71,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var dt := minf(delta, 0.03)
 	_elan += (-_choc * 130.0 - _elan * 13.0) * dt
 	_choc += _elan * dt
+	if not conduite.is_empty():
+		_asseoir(sq)
+		return
 	var pieds := {}
 	for c: String in ["L", "R"]:
 		pieds[c] = sq.get_bone_global_pose(_os["Pied" + c]).origin
@@ -83,6 +95,41 @@ func _process_modification_with_delta(delta: float) -> void:
 	_tourner(sq, "Neck", r)
 	_tourner(sq, "Head", r)
 	_bras(sq)
+
+
+## Le bassin sur la selle, les mains au guidon, les pieds sur les pédales ou le plancher.
+func _asseoir(sq: Skeleton3D) -> void:
+	var dos: float = conduite["dos"]
+	var corps := sq.get_bone_global_pose(_os["Body"])
+	corps.basis = Basis(Vector3.RIGHT, dos * 0.45 + _choc.x * 0.2) * Basis(Vector3.UP, _choc.y * 0.2) * corps.basis
+	corps.origin = _vers_os(conduite["bassin"] * Vector3(-1, 1, 1)) * _metre
+	sq.set_bone_global_pose(_os["Body"], corps)
+	_tourner(sq, "Abdomen", Basis(Vector3.RIGHT, dos * 0.35))
+	_tourner(sq, "Torso", Basis(Vector3.RIGHT, dos * 0.2 + _choc.x * 0.4))
+	var r := Basis(Vector3.BACK, tete.y * 0.5) * Basis(Vector3.RIGHT, (tete.x - dos * 0.85) * 0.5)
+	_tourner(sq, "Neck", r)
+	_tourner(sq, "Head", r)
+	for i in 2:
+		var c := "L" if i == 0 else "R"
+		var ext := 1.0 if i == 0 else -1.0
+		var pied: Vector3 = _vers_os(conduite["pieds"][i] * Vector3(-1, 1, 1)) * _metre
+		_deux_os(sq, "Cuisse" + c, "Tibia" + c, "Pied" + c, pied, Vector3(0.12 * ext, -1.6, 0.5), false)
+		var p := sq.get_bone_global_pose(_os["Pied" + c])
+		p.origin = pied
+		p.basis = sq.get_bone_global_rest(_os["Pied" + c]).basis
+		sq.set_bone_global_pose(_os["Pied" + c], p)
+		var main: Vector3 = _vers_os(conduite["mains"][i] * Vector3(-1, 1, 1)) * _metre
+		_deux_os(sq, "Bras" + c, "Avant" + c, "Main" + c, main, Vector3(0.55 * ext, 0.25, -0.7), true)
+		# Paume sur la poignée, doigts refermés dessus
+		var m := sq.get_bone_global_pose(_os["Main" + c])
+		var y := Vector3(0, -1.0, -0.25).normalized()
+		var z := Vector3(-ext, 0, 0)
+		m.basis = Basis(y.cross(z), y, z).scaled_local(m.basis.get_scale())
+		sq.set_bone_global_pose(_os["Main" + c], m)
+		for d: int in _doigts[c]:
+			var p2 := sq.get_bone_global_pose(d)
+			p2.basis = Basis(Vector3.RIGHT, 0.85) * p2.basis
+			sq.set_bone_global_pose(d, p2)
 
 
 func _bras(sq: Skeleton3D) -> void:

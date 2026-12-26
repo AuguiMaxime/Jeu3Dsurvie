@@ -18,6 +18,20 @@ func _trouver(nom: String) -> Array:
 	return _cache[nom]
 
 
+## Le même son en boucle, pour un moteur. Rien si le fichier manque.
+func boucle(nom: String) -> AudioStream:
+	var liste := _trouver(nom)
+	if liste.is_empty():
+		return null
+	var s: AudioStream = liste[0].duplicate()
+	if s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	else:
+		s.set("loop", true)
+	return s
+
+
 func jouer(nom: String, pos = null, portee := 40.0) -> void:
 	var liste := _trouver(nom)
 	if liste.is_empty():

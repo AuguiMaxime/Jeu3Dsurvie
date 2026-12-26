@@ -18,6 +18,9 @@ var accroupi := false
 var en_cage := false
 var objet_main := ""
 var porte := 0             # eid de l'animal porté sur les épaules
+var vehicule: Vehicule     # celui où il est assis
+var siege := 0             # 0 = il conduit
+var _sans_souris := 0.0    # secondes depuis le dernier regard autour de soi
 
 var souffle := 100.0
 var souffle_max := 100.0
@@ -160,7 +163,114 @@ func _creer_arbre() -> void:
 	_arbre.active = true
 
 
+# --- En véhicule ---
+
+func prendre_place(v: Vehicule, place: int) -> void:
+	if vehicule:
+		quitter_vehicule(position)
+	vehicule = v
+	siege = place
+	collision_layer = 0
+	velocity = Vector3.ZERO
+	accroupi = false
+	viser = false
+	_ajuster_capsule()
+	modele.visible = not v.ferme()
+	if local:
+		bras.add_excluded_object(v.get_rid())
+		lacet = v.rotation.y + PI
+		tangage = -0.2
+		_sans_souris = 2.0
+		cible = {}
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+		monde.interface.tableau_de_bord(v)
+
+
+func quitter_vehicule(p: Vector3) -> void:
+	var v := vehicule
+	vehicule = null
+	siege = 0
+	rotation = Vector3.ZERO
+	placer(p, v.rotation.y if is_instance_valid(v) else 0.0)
+	velocity = Vector3.ZERO
+	_vitesse = Vector3.ZERO
+	_avant = Vector3.INF
+	collision_layer = 0 if mort else 4
+	etat = "mort" if mort else "repos"
+	modele.visible = true
+	posture.conduite = {}
+	if _mi_main:
+		_mi_main.visible = true
+	if local:
+		if is_instance_valid(v):
+			bras.remove_excluded_object(v.get_rid())
+		monde.interface.tableau_de_bord(null)
+
+
+func _en_vehicule(delta: float) -> void:
+	if not is_instance_valid(vehicule):
+		quitter_vehicule(position)
+		return
+	etat = "mort" if mort else "assis"
+	if not local:
+		return
+	if vehicule.type != "velo" or siege != 0 or not Input.is_action_pressed("courir"):
+		souffle = minf(souffle + delta * 9.0, souffle_max)
+		if souffle > 25.0:
+			_essouffle = false
+	_sans_souris += delta
+	if not monde.jeu_actif() or mort:
+		return
+	for i in DB.TAILLE_BARRE:
+		if Input.is_action_just_pressed("case_%d" % (i + 1)):
+			monde.actions.choisir.rpc_id(1, i)
+	monde.interface.invite({})
+	if Input.is_action_just_pressed("interagir"):
+		monde.actions.interagir.rpc_id(1, "descendre", 0)
+	if siege == 0:
+		if Input.is_action_just_pressed("frapper"):
+			monde.garage.klaxonner.rpc_id(1)
+		if Input.is_action_just_pressed("ordre"):
+			monde.garage.allumer.rpc_id(1)
+
+
+## Assis : le bassin, les mains et les pieds suivent le véhicule, la tête regarde où l'on va.
+func _animer_conduite(delta: float) -> void:
+	posture.conduite = vehicule.posture_de(siege)
+	if posture.conduite.is_empty():
+		return
+	if _loco != "repos":
+		_loco = "repos"
+		_arbre["parameters/loco/transition_request"] = "repos"
+	_arbre["parameters/pas/scale"] = 1.0
+	_visee = 0.0
+	_arbre["parameters/visee/blend_amount"] = 0.0
+	_geste = ""
+	_tasse = 0.0
+	if _mi_main:
+		_mi_main.visible = false
+	posture.droite = {}
+	posture.gauche = {}
+	posture.gauche_sur_objet = 0.0
+	posture.torsion = 0.0
+	posture.bas = 0.0
+	posture.avance = 0.0
+	posture.cote = 0.0
+	posture.buste = 0.0
+	posture.jambes = false
+	modele.rotation = Vector3.ZERO
+	modele.position = Vector3.ZERO
+	var regard := Vector2(0.0, vehicule.volant * 0.45)
+	if local:
+		regard = Vector2(clampf(-tangage - 0.15, -0.5, 0.5) * 0.5, clampf(angle_difference(rotation.y, lacet + PI), -1.0, 1.0))
+	posture.tete = posture.tete.lerp(regard, 1.0 - exp(-8.0 * delta))
+
+
 func animer(delta: float) -> void:
+	if vehicule and _arbre:
+		_animer_conduite(delta)
+		return
 	mesurer_vitesse(delta)
 	if _flamme:
 		_flamme.global_rotation = Vector3.ZERO     # les flammes montent toujours
@@ -435,6 +545,9 @@ func visibilite() -> float:
 
 func _physics_process(delta: float) -> void:
 	animer(delta)
+	if vehicule:
+		_en_vehicule(delta)
+		return
 	if not local:
 		suivre_reseau(delta)
 		return
@@ -447,7 +560,7 @@ func _physics_process(delta: float) -> void:
 
 
 func recevoir(p: Vector3, rot: float, e: int) -> void:
-	if not local:
+	if not local and vehicule == null:
 		super(p, rot, e)
 		accroupi = e & 16 != 0
 		viser = e & 32 != 0
@@ -687,6 +800,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var s := 0.0023 * Reglages.sensibilite * (0.55 if viser else 1.0)
 		lacet -= ev.relative.x * s
 		tangage = clampf(tangage - ev.relative.y * s, -1.25, 1.1)
+		_sans_souris = 0.0
 	elif ev is InputEventMouseButton and ev.pressed and not construction.active():
 		var sens := 0
 		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -704,6 +818,10 @@ func secouer(f: float) -> void:
 func _process(delta: float) -> void:
 	if not local:
 		return
+	if vehicule:
+		_camera_vehicule(delta)
+		return
+	bras.position.x = lerpf(bras.position.x, 0.55, 1.0 - exp(-8.0 * delta))
 	var h := 1.12 if accroupi else 1.62
 	h -= _tasse * 0.18
 	var allure := Vector2(_vitesse.x, _vitesse.z).length()
@@ -717,6 +835,25 @@ func _process(delta: float) -> void:
 	cam_pivot.rotation = Vector3(tangage + randf_range(-1, 1) * _secousse, lacet + randf_range(-1, 1) * _secousse, 0)
 	camera.fov = lerpf(camera.fov, 48.0 if viser else (77.0 if etat == "course" else 72.0), 1.0 - exp(-12.0 * delta))
 	bras.spring_length = lerpf(bras.spring_length, 2.0 if viser else 3.4, 1.0 - exp(-12.0 * delta))
+
+
+## Plus loin et centrée ; elle revient derrière le véhicule quand on lâche la souris.
+func _camera_vehicule(delta: float) -> void:
+	var v := vehicule
+	var allure := absf(v.vitesse)
+	cam_pivot.global_position = v.global_position + Vector3.UP * (v.taille * 0.72 + 0.25)
+	if _sans_souris > 1.2 and allure > 1.5:
+		lacet = lerp_angle(lacet, v.rotation.y + PI, 1.0 - exp(-2.6 * delta))
+		tangage = lerpf(tangage, -0.17 if not v.vol else -0.22 - v.rotation.x * 0.5, 1.0 - exp(-1.6 * delta))
+	# Les cailloux du chemin se sentent, le moteur aussi
+	var secoue := _secousse
+	if not v.en_air and allure > 5.0 and monde.gen.route_en(v.position.x, v.position.z) < 0.4:
+		secoue = maxf(secoue, allure * 0.00016)
+	_secousse = maxf(_secousse - delta * 0.12, 0.0)
+	cam_pivot.rotation = Vector3(tangage + randf_range(-1, 1) * secoue, lacet + randf_range(-1, 1) * secoue, 0)
+	bras.position.x = lerpf(bras.position.x, 0.0, 1.0 - exp(-8.0 * delta))
+	bras.spring_length = lerpf(bras.spring_length, v.def["camera"], 1.0 - exp(-6.0 * delta))
+	camera.fov = lerpf(camera.fov, 72.0 + minf(allure * 0.45, 14.0), 1.0 - exp(-3.0 * delta))
 
 
 # --- Hôte ---

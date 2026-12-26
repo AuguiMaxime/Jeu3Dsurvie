@@ -170,6 +170,8 @@ func _sur_les_epaules() -> void:
 	var m := _milieu()
 	global_transform = j.global_transform * assise * Transform3D(Basis(), -m)
 	_etiquette.visible = false
+	if modele and j.vehicule:
+		modele.visible = false
 
 
 const EPAULES := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(0, 1.58, -0.12))
