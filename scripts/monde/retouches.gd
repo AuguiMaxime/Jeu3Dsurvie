@@ -4,10 +4,12 @@ extends RefCounted
 ## Une carte = une graine + des retouches : le fichier reste petit et s'envoie aux amis qui rejoignent.
 
 const DOSSIER := "user://cartes/"
+const OFFICIELLE := "res://cartes/jeu.carte"     # celle que tout nouveau monde utilise d'office
 const BLOC := 32              # points de hauteur par côté d'un carreau retouché
 
 var nom := ""
 var graine := 0
+var generation := 3          # version du générateur avec laquelle elle a été dessinée
 var relief := {}              # carreau -> PackedFloat32Array (mètres ajoutés à la hauteur générée)
 var sol := {}                 # carreau de 32 points -> PackedByteArray (4 milieux par point)
 var routes := {}              # carreau de 32 points -> PackedByteArray
@@ -33,12 +35,12 @@ func vide() -> bool:
 
 
 func exporter() -> Dictionary:
-	return {"version": 1, "nom": nom, "graine": graine, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
+	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
 
 
 static func importer(d: Dictionary) -> Retouches:
 	var r := Retouches.new()
-	for c: String in ["nom", "graine", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
+	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
 		if d.has(c):
 			r.set(c, d[c])
 	return r
@@ -85,12 +87,25 @@ static func lire(n: String) -> Retouches:
 	return depuis_paquet(FileAccess.get_file_as_bytes(chemin(n))) if FileAccess.file_exists(chemin(n)) else null
 
 
+## La carte du jeu, faite par Max, ou null tant qu'il n'y en a pas.
+static func officielle() -> Retouches:
+	return depuis_paquet(FileAccess.get_file_as_bytes(OFFICIELLE)) if FileAccess.file_exists(OFFICIELLE) else null
+
+
+func offrir() -> bool:
+	return _ecrire(ProjectSettings.globalize_path(OFFICIELLE))
+
+
 func ecrire() -> bool:
-	DirAccess.make_dir_recursive_absolute(DOSSIER)
-	var tmp := chemin(nom) + ".tmp"
+	return _ecrire(chemin(nom))
+
+
+func _ecrire(ou: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(ou.get_base_dir())
+	var tmp := ou + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_buffer(paquet())
 	f.close()
-	return DirAccess.rename_absolute(tmp, chemin(nom)) == OK
+	return DirAccess.rename_absolute(tmp, ou) == OK

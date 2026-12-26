@@ -12,10 +12,15 @@ const ARBRES := {
 	"Gravats": ["gravats", ["decor/rubble-half", "decor/rubble-large"], Vector2(0.7, 1.1)], "Buissons à baies": ["buisson", ["foret/bush-1-e"], Vector2(0.8, 1.2)],
 	"Hautes herbes": ["herbe", ["foret/grass-2-c-singlesided"], Vector2(0.9, 1.4)], "Branches": ["branche", ["nature/branches"], Vector2(0.8, 1.2)], "Cailloux": ["caillou", ["ressources/stone-chunks-small"], Vector2(0.8, 1.2)],
 	"Champignons": ["champignon", ["nature/mushroom-tan-group"], Vector2(0.9, 1.4)], "Fleurs": ["fleur", ["nature/flower-purple-a"], Vector2(0.9, 1.3)]}
-const DECORS := {"Berline": "props/sedan", "Camionnette": "props/van", "Camion": "props/truck", "Voiture de police": "props/police_car", "Taxi": "rue/car-taxi", "Break": "rue/car-stationwagon", "Citadine": "rue/car-hatchback",
-	"Lampadaire": "rue/streetlight", "Feu tricolore": "rue/trafficlight-a", "Benne": "rue/dumpster", "Château d'eau": "rue/watertower", "Obélisque": "nature/statue-obelisk", "Tête de pierre": "nature/statue-head", "Colonne brisée": "nature/statue-column-damaged",
-	"Grand rocher": "foret/rock-6-d", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open", "Feu de camp": "nature/campfire-stones", "Tronc couché": "nature/log", "Tas de bois": "nature/log-stack-large",
-	"Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Table": "decor/table-medium", "Banc": "mobilier/banc", "Panneau": "nature/sign", "Clôture": "nature/fence-simple", "Palissade de pieux": "#palissade"}
+const DECORS := {"Lampadaire": "rue/streetlight", "Feu tricolore": "rue/trafficlight-a", "Château d'eau": "rue/watertower", "Obélisque": "nature/statue-obelisk", "Tête de pierre": "nature/statue-head", "Colonne brisée": "nature/statue-column-damaged",
+	"Grand rocher": "foret/rock-6-d", "Feu de camp": "nature/campfire-stones", "Tronc couché": "nature/log", "Tas de bois": "nature/log-stack-large", "Table": "decor/table-medium", "Banc": "mobilier/banc", "Panneau": "nature/sign", "Clôture": "nature/fence-simple", "Palissade de pieux": "#palissade"}
+# Décors où l'on trouve quelque chose : voir Butin.DECORS et Garage.EPAVES
+const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "props/van", "Épave : camion": "props/truck", "Épave : voiture de police": "props/police_car", "Épave : taxi": "rue/car-taxi", "Épave : break": "rue/car-stationwagon", "Épave : citadine": "rue/car-hatchback",
+	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
+	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
+const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
+const A_POSER := ["Maisons", "Objets", "Loot", "Véhicules", "Zombies", "Humains", "Animaux"]
+const ETATS_VEHICULE := {"bon": "en bon état, réservoir plein", "use": "usé, un peu d'essence", "panne": "en panne, réservoir vide"}
 const SOLS := {"Herbe": Vector4.ZERO, "Neige": Vector4(1, 0, 0, 0), "Sable": Vector4(0, 1, 0, 0), "Marais": Vector4(0, 0, 1, 0), "Ville morte": Vector4(0, 0, 0, 1)}
 const B := Retouches.BLOC
 
@@ -29,6 +34,9 @@ var taille := 14.0
 var force := 0.5
 var rot := 0.0
 var abandon := false            # maisons posées en ruine plutôt qu'habitées
+var garni := true               # maisons posées avec leurs caisses de loot
+var etat_vehicule := "bon"
+var nombre := 1                 # créatures posées d'un clic
 var heure := 10.0
 var modifiee := false
 
@@ -43,6 +51,7 @@ var _touches_sol := {}
 var _touches_route := {}
 var _zone := Rect2()
 var _fantome: MeshInstance3D
+var _apercu: Node3D             # véhicule ou créature qu'on s'apprête à poser
 var _ui: CanvasLayer
 var _liste: VBoxContainer
 var _onglets := {}
@@ -74,6 +83,8 @@ func _ready() -> void:
 	_fantome = MeshInstance3D.new()
 	_fantome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fantome)
+	_apercu = Node3D.new()
+	add_child(_apercu)
 	monde.interface.cacher()
 	_creer_ui()
 	_choisir("Relief", "Monter")
@@ -130,6 +141,13 @@ func _viser() -> void:
 				_curseur = de + d * t
 				break
 			t += maxf(1.0, t * 0.02)
+		# On peut aussi poser sur le plancher d'une maison où la caméra est entrée, ou sur un toit
+		if categorie in A_POSER and categorie != "Maisons":
+			var fin := _curseur if _curseur != Vector3.INF else de + d * 300.0
+			var q := PhysicsRayQueryParameters3D.create(de, fin + d * 0.1, 1)
+			var touche := get_world_3d().direct_space_state.intersect_ray(q)
+			if not touche.is_empty() and touche["normal"].y > 0.7:
+				_curseur = touche["position"]
 	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
 	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else 3.0)
 	if monde.terrain.mat_sol:
@@ -138,6 +156,10 @@ func _viser() -> void:
 	if _fantome.visible:
 		_fantome.position = _curseur
 		_fantome.rotation.y = rot
+	_apercu.visible = _curseur != Vector3.INF
+	if _apercu.visible:
+		_apercu.position = _curseur
+		_apercu.rotation.y = rot
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -437,7 +459,7 @@ func _arracher(p: Vector3, rayon: float, tout: bool) -> void:
 
 func _cliquer() -> void:
 	match categorie:
-		"Maisons", "Objets":
+		"Maisons", "Objets", "Loot", "Véhicules", "Zombies", "Humains", "Animaux":
 			if outil == "Retirer":
 				_retirer()
 			else:
@@ -465,24 +487,62 @@ func _poser() -> void:
 			o["graine"] = randi() % 5
 			o["etat"] = "abandonnee" if abandon else "habitee"
 			_aplanir_sous(p, 9.5)
-	elif outil.begins_with("Caisse"):
-		o["genre"] = "caisse"
-		o["modele"] = {"Caisse": "ruine", "Caisse militaire": "camp", "Caisse de ville": "ville"}[outil]
+		o["loot"] = garni
 	else:
-		o["modele"] = DECORS[outil]
+		o.merge(_choix(), true)
 	if o["genre"] in ["maison", "tour"]:
 		_arracher(p, 9.0 if o["genre"] == "maison" else 12.0, true)
 	r.objets.append(o)
 	var d := gen.poser_objet(o)
-	var k := monde.paysage.ajouter(d[0], d[1], -1)
+	monde.paysage.ajouter(d[0], d[1], -1)
+	if o["genre"] in ["maison", "tour"]:
+		for c in gen.equiper(d[1]):
+			monde.paysage.ajouter("caisse", c, -1)
+		monde.terrain.refaire_herbe(p, 14.0)
 	_geste["inverse"].append(func():
 		r.objets.erase(o)
-		_oublier(d[0], d[1])
-		monde.paysage.enlever(k))
+		_effacer(d[0], d[1]))
+
+
+## Ce que désigne l'outil choisi, hors maisons : {genre, modele, ...}.
+func _choix() -> Dictionary:
+	match categorie:
+		"Véhicules":
+			for t: String in DB.VEHICULES:
+				if DB.VEHICULES[t]["nom"] == outil:
+					return {"genre": "vehicule", "modele": t, "etat": etat_vehicule}
+		"Zombies", "Humains", "Animaux":
+			return {"genre": "presence", "modele": Presences.catalogue(categorie)[outil], "nombre": nombre}
+		"Loot":
+			var t = _caisses().find_key(outil)
+			if t != null:
+				return {"genre": "caisse", "modele": t}
+			return {"modele": FOUILLES[outil]}
+	return {"modele": DECORS[outil]}
+
+
+## Table de butin -> nom affiché. Une table ajoutée au jeu apparaît d'elle-même.
+static func _caisses() -> Dictionary:
+	var c := {}
+	for t: String in DB.BUTIN_CAISSES:
+		c[t] = CAISSES.get(t, "Caisse : " + t)
+	return c
 
 
 func _liste_de(genre: String) -> Array:
-	return {"maison": gen.batiments, "tour": gen.tours, "caisse": gen.caisses, "decor": gen.decors}[genre]
+	return {"maison": gen.batiments, "tour": gen.tours, "caisse": gen.caisses, "decor": gen.decors, "vehicule": gen.vehicules_poses, "presence": gen.presences}[genre]
+
+
+## Fait disparaître une chose de la carte et de l'écran, avec les caisses qu'elle contient.
+func _effacer(genre: String, d: Dictionary) -> void:
+	_oublier(genre, d)
+	for k in monde.paysage._choses.size():
+		var c: Dictionary = monde.paysage._choses[k]
+		if not c.is_empty() and is_same(c["d"], d):
+			monde.paysage.enlever(k)
+	if genre in ["maison", "tour"]:
+		for q in d.get("caisses", []):
+			_effacer("caisse", q)
 
 
 ## Retire une chose des listes de la carte, sans confondre deux choses semblables.
@@ -505,13 +565,13 @@ func _aplanir_sous(p: Vector3, rayon: float) -> void:
 func _retirer() -> void:
 	var k := monde.paysage.plus_proche(_curseur)
 	if k < 0:
-		_dire("Rien à retirer ici : vise une maison, une épave ou une caisse.")
+		_dire("Rien à retirer ici : vise une chose posée, au plus près.")
 		return
 	var c: Dictionary = monde.paysage._choses[k]
 	var d: Dictionary = c["d"]
 	var genre: String = c["genre"]
-	_oublier(genre, d)
-	monde.paysage.enlever(k)
+	var dedans: Array = d.get("caisses", []).filter(func(q): return gen.caisses.any(func(x): return is_same(x, q)))
+	_effacer(genre, d)
 	if d.has("source"):
 		r.objets.erase(d["source"])
 	else:
@@ -522,7 +582,10 @@ func _retirer() -> void:
 		else:
 			r.retires.erase(Retouches.cle_objet(genre, d["pos"]))
 		_liste_de(genre).append(d)
-		monde.paysage.ajouter(genre, d, -1))
+		monde.paysage.ajouter(genre, d, -1)
+		for q in dedans:
+			gen.caisses.append(q)
+			monde.paysage.ajouter("caisse", q, -1))
 
 
 func _ajouter_lieu() -> void:
@@ -547,6 +610,9 @@ func _ajouter_lieu() -> void:
 		r.lieux.erase(l)
 		_dire("Lieu retiré. Enregistre puis rouvre la carte pour revoir les arbres d'origine."))
 	gen.ajouter_lieu(l, r.lieux.size() - 1)
+	for b in gen.batiments + gen.tours:
+		if not b.has("caisses"):
+			gen.equiper(b)
 	_remettre(appuis.filter(func(a): return not a[0] is int or gen.nat_type[a[0]] != ""))
 	monde.nature.retrier()
 	monde.paysage.construire(monde)
@@ -610,7 +676,7 @@ func rassembler() -> void:
 	r.routes = {}
 	for c: Vector2i in _touches_route:
 		r.routes[c] = _lire("route", c)
-	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors]:
+	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors, gen.vehicules_poses, gen.presences]:
 		for d: Dictionary in l:
 			if d.has("source"):
 				d["source"]["pos"] = d["pos"]
@@ -645,6 +711,16 @@ func tester() -> void:
 	Reseau.jouer_solo(nom, r.graine)
 
 
+## La carte devient celle du jeu : elle se range dans le dossier du jeu et sert d'office aux nouveaux mondes.
+func donner() -> void:
+	if not enregistrer():
+		return
+	if r.offrir():
+		_dire("C'est fait : « %s » est maintenant la carte du jeu. Tes nouveaux mondes l'utilisent." % r.nom)
+	else:
+		_dire("Impossible d'écrire dans le dossier du jeu.")
+
+
 func peut_quitter() -> bool:
 	if modifiee and not _quitter_sur:
 		_quitter_sur = true
@@ -658,10 +734,12 @@ func peut_quitter() -> bool:
 
 const OUTILS := {
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": ["Herbe", "Neige", "Sable", "Marais", "Ville morte"], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Lieux": []}
+	"Nature": [], "Maisons": [], "Objets": [], "Loot": [], "Véhicules": [], "Zombies": [], "Humains": [], "Animaux": [], "Lieux": []}
 const AIDES := {
 	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
-	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche : poser      Molette ou R : tourner", "Lieux": "Clic gauche : placer le lieu"}
+	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche : poser      Molette ou R : tourner", "Loot": "Clic gauche : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
+	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche : poser      Les pillards attaquent, les rescapés demandent de l'aide",
+	"Animaux": "Clic gauche : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
 
 
 func _creer_ui() -> void:
@@ -718,6 +796,7 @@ func _creer_ui() -> void:
 	vd.add_child(Style.bouton("Enregistrer (Ctrl + S)", enregistrer, 17))
 	vd.add_child(Style.bouton("Annuler (Ctrl + Z)", annuler, 17))
 	vd.add_child(Style.bouton("Jouer pour essayer", tester, 17))
+	vd.add_child(Style.bouton("En faire la carte du jeu", donner, 17))
 	var aller := OptionButton.new()
 	aller.focus_mode = Control.FOCUS_NONE
 	aller.add_item("Aller à...")
@@ -776,7 +855,10 @@ func _choisir(c: String, o: String) -> void:
 	match c:
 		"Nature": l = ["Tout arracher"] + ARBRES.keys()
 		"Maisons": l = ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
-		"Objets": l = ["Retirer", "Caisse", "Caisse militaire", "Caisse de ville"] + DECORS.keys()
+		"Objets": l = ["Retirer"] + DECORS.keys()
+		"Loot": l = ["Retirer"] + _caisses().values() + FOUILLES.keys()
+		"Véhicules": l = ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
+		"Zombies", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
 		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
 	outil = o if o in l else l[0 if c in ["Relief", "Sol", "Routes", "Lieux"] else 1]
 	Style.vider(_liste)
@@ -815,6 +897,30 @@ func _maj_curseurs() -> void:
 			abandon = not abandon
 			_maj_curseurs(), 16)
 		_curseurs.add_child(b)
+		_curseurs.add_child(Style.bouton("Caisses de loot dedans : " + ("oui" if garni else "non"), func():
+			garni = not garni
+			_maj_curseurs(), 16))
+	elif categorie == "Véhicules":
+		var b := Style.bouton(ETATS_VEHICULE[etat_vehicule], func():
+			var l := ETATS_VEHICULE.keys()
+			etat_vehicule = l[(l.find(etat_vehicule) + 1) % l.size()]
+			_maj_curseurs(), 16)
+		b.text = "État : " + b.text
+		_curseurs.add_child(b)
+	elif categorie in ["Zombies", "Humains", "Animaux"]:
+		var t := Style.label("Nombre par clic : %d" % nombre, 15, Style.DOUX)
+		_curseurs.add_child(t)
+		var h := HSlider.new()
+		h.min_value = 1
+		h.max_value = 12
+		h.step = 1
+		h.value = nombre
+		h.focus_mode = Control.FOCUS_NONE
+		h.value_changed.connect(func(x: float):
+			nombre = int(x)
+			t.text = "Nombre par clic : %d" % nombre
+			_maj_fantome())
+		_curseurs.add_child(h)
 	_aide.text = AIDES[categorie] + "\nClic droit maintenu : regarder      " + Commandes.texte("{avant} {gauche} {arriere} {droite} : voler      {sauter} / {accroupi} : monter, descendre      {courir} : plus vite")
 
 
@@ -831,6 +937,8 @@ func _type_maison() -> String:
 func _maj_fantome() -> void:
 	_fantome.mesh = null
 	_fantome.scale = Vector3.ONE
+	for n in _apercu.get_children():
+		n.queue_free()
 	var voile := StandardMaterial3D.new()
 	voile.albedo_color = Color(1.0, 0.75, 0.3, 0.45)
 	voile.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -850,8 +958,14 @@ func _maj_fantome() -> void:
 		st.append_from(f, 0, Transform3D(Basis(), Vector3(0, 0, b.size.z / 2 + 0.6)))
 		st.commit(m)
 		_fantome.mesh = m
-	elif categorie == "Objets":
-		var n: String = "ressources/containers-crate-medium-wood" if outil.begins_with("Caisse") else DECORS.get(outil, "")
+	elif categorie in ["Véhicules", "Zombies", "Humains", "Animaux"]:
+		var o := _choix()
+		var n := Node3D.new()
+		_apercu.add_child(n)
+		monde.paysage.figurer(n, o["genre"], {"type": o["modele"], "etat": o.get("etat", ""), "nombre": nombre, "pos": Vector3.ZERO})
+	elif categorie in A_POSER:
+		var o := _choix()
+		var n: String = "ressources/containers-crate-medium-wood" if o.get("genre", "") == "caisse" else o["modele"]
 		if n.begins_with("#"):
 			_fantome.mesh = Pieces.obtenir(n)["maille"]
 		else:

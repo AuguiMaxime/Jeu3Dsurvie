@@ -23,7 +23,10 @@ const HAMEAUX := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lo
 const SAPINS := ["foret/tree-4-a", "foret/tree-5-a", "foret/tree-5-c", "foret/tree-5-e", "foret/tree-4-b"]
 const FEUILLUS := ["foret/tree-1-a", "foret/tree-1-b", "foret/tree-7-a"]
 
-var version := 3                    # 2 : parties commencées avant les aérodromes
+var version := 4                    # 2 : parties commencées avant les aérodromes, 3 : avant le remplissage (il s'y ajoute après coup)
+var remplir := true                 # faux dans l'éditeur, pour une carte dessinée avant le remplissage
+var menagees: Array = []            # x, z, rayon : bases et affaires des joueurs, où une ancienne partie ne reçoit rien de neuf
+var nb_avant := {}                  # nombre de lieux, décors, caisses et maisons avant le remplissage
 var cote_sol := 513
 var sol := PackedByteArray()        # neige, désert, marais, ville morte par point, de 0 à 255
 var masque_route := PackedByteArray()
@@ -64,11 +67,23 @@ func generer(g: int) -> void:
 		_garnir(l)
 	_bord_de_route()
 	_semer()
+	if version >= 4:
+		_remplir()
 	base = hauteurs
 	base_sol = sol
 	base_route = masque_route
 	if retouches:
 		_retoucher()
+	if version < 4 and remplir:
+		_remplir()
+	# À la fin : les caisses déjà numérotées dans les parties commencées gardent leur numéro
+	for b in batiments + tours:
+		equiper(b)
+
+
+func _remplir() -> void:
+	nb_avant = {"lieux": lieux.size(), "decors": decors.size(), "caisses": caisses.size(), "batiments": batiments.size()}
+	Remplissage.new(self).faire()
 
 
 func lieu_id(id: String) -> Dictionary:
@@ -158,7 +173,27 @@ func sans_herbe(x: float, z: float) -> bool:
 	for g in grottes:
 		if Vector2(x - g["pos"].x, z - g["pos"].z).length() < PlanGrotte.RAYON:
 			return true
+	if batiments.size() + tours.size() != _nb_bati:
+		_ranger_bati()
+	for b in _bati.get(Vector2i(floori(x / 16.0), floori(z / 16.0)), []):
+		var q: Vector2 = Vector2(x - b["pos"].x, z - b["pos"].z).rotated(b["rot"])
+		var t := Vector2(Tour.L, Tour.P) if b.has("etages") else Vector2(b["t"]["l"], b["t"]["p"])
+		if absf(q.x) < t.x / 2 + 0.2 and absf(q.y) < t.y / 2 + 0.2:
+			return true
 	return false
+
+
+var _bati := {}                  # case de 16 m -> bâtiments qui la touchent : l'herbe n'y pousse pas à travers le plancher
+var _nb_bati := 0
+
+func _ranger_bati() -> void:
+	_nb_bati = batiments.size() + tours.size()
+	var cases := {}
+	for b in batiments + tours:
+		for iz in range(floori((b["pos"].z - 12.0) / 16.0), floori((b["pos"].z + 12.0) / 16.0) + 1):
+			for ix in range(floori((b["pos"].x - 12.0) / 16.0), floori((b["pos"].x + 12.0) / 16.0) + 1):
+				cases.get_or_add(Vector2i(ix, iz), []).append(b)
+	_bati = cases
 
 
 # ============================================================ Relief
@@ -504,6 +539,44 @@ func _caisse_dedans(b: Dictionary, table: String, etage := 0) -> void:
 	caisses.append({"pos": Transform3D(Basis(Vector3.UP, b["rot"]), b["pos"]) * q, "rot": _alea.randf() * TAU, "table": table})
 
 
+## Ce qu'on trouve dans chaque bâtiment : [table de butin, nombre de caisses].
+const RESERVES := {"immeuble": ["ruine", 3], "mairie": ["ville", 2], "taverne": ["ruine", 2], "infirmerie": ["ville", 2], "caserne": ["camp", 2], "forge": ["hangar", 1], "entrepot": ["hangar", 2],
+	"petite_maison": ["ruine", 1], "ecole": ["ruine", 1], "chapelle": ["ruine", 1], "grange": ["hangar", 1], "tour": ["ruine", 3]}
+
+## Laisse des caisses dans un bâtiment : une au moins partout, plusieurs dans ceux que l'on pose soi-même. Renvoie les nouvelles.
+func equiper(b: Dictionary) -> Array:
+	var tour: bool = b.has("etages")
+	var genre: String = "tour" if tour else b["t"]["type"]
+	var etages: int = b["etages"] if tour else b["t"]["etages"]
+	var repere := Transform3D(Basis(Vector3.UP, b["rot"]), b["pos"])
+	var taille := Vector2(Tour.L, Tour.P) if tour else Vector2(b["t"]["l"], b["t"]["p"])
+	var pose: bool = b.has("source")
+	if pose and not b["source"].get("loot", true):
+		return []
+	if not pose:
+		for c in caisses:
+			var q: Vector3 = repere.affine_inverse() * c["pos"]
+			if absf(q.x) < taille.x / 2 and absf(q.z) < taille.y / 2:
+				return []
+	var reserve: Array = RESERVES.get(genre, ["ruine", 2])
+	var n: int = reserve[1] if pose or tour else 1
+	var neuves := []
+	for i in n:
+		var e := i % etages if not tour else int((i + 0.5) * etages / n)
+		var q := Vector3(-5.8, 0.1 + e * Tour.H, 3.0 - i * 1.7)
+		if not tour:
+			var plan := Batiment.connu(b["t"])
+			var pieces := maxi(int((plan.l - 2.0 * Batiment.EP) / 3.9), 1)
+			var piece := (pieces - 1 - i / etages) % pieces      # une autre pièce à chaque tour
+			q = plan.degager(Vector3(((piece + 0.5) / pieces - 0.5) * (plan.l - 2.0), plan.y_etage(e) + 0.02, 1.3), b["etat"])
+		var c := {"pos": repere * q, "rot": b["rot"], "table": reserve[0], "dans": true}
+		if retouches == null or not retouches.retires.has(Retouches.cle_objet("caisse", c["pos"])):
+			caisses.append(c)
+			neuves.append(c)
+	b["caisses"] = neuves
+	return neuves
+
+
 func _refuge(l: Dictionary) -> void:
 	var avant := decors.size()
 	_village(l)
@@ -831,7 +904,7 @@ func _retoucher() -> void:
 		nat_rot.append(p[4])
 		nat_ech.append(p[5])
 	for l in lieux:
-		if l["type"] in ["camp", "ruine"]:
+		if l["type"] in ["camp", "ruine", "isole", "infeste", "repaire", "bivouac"]:
 			l["pos"].y = hauteur(l["pos"].x, l["pos"].z)
 	# Le décor posé par le jeu suit le terrain modifié
 	for i in cages.size():
@@ -864,6 +937,8 @@ func ajouter_lieu(l: Dictionary, i: int) -> void:
 	for liste: Array in [batiments, tours]:
 		for k in range(liste.size() - 1, -1, -1):
 			if Vector2(liste[k]["pos"].x - c.x, liste[k]["pos"].z - c.z).length() < rayon:
+				for q in liste[k].get("caisses", []):
+					caisses.erase(q)
 				liste.remove_at(k)
 	var neuf := {"type": l["type"], "id": id, "nom": l["nom"], "pos": c, "rayon": rayon, "faction": "", "origine": c}
 	if l["type"] == "grotte":
@@ -878,7 +953,7 @@ func ajouter_lieu(l: Dictionary, i: int) -> void:
 	_garnir(neuf)
 
 
-## Objet placé à la main : une maison où l'on entre, une tour, une caisse ou un simple décor. Renvoie [genre, données].
+## Chose placée à la main : bâtiment, caisse, décor, véhicule ou créature. Renvoie [genre, données].
 func poser_objet(o: Dictionary) -> Array:
 	var d := {"pos": o["pos"], "rot": o["rot"], "source": o}
 	match o["genre"]:
@@ -898,6 +973,16 @@ func poser_objet(o: Dictionary) -> Array:
 			d["table"] = o["modele"]
 			caisses.append(d)
 			return ["caisse", d]
+		"vehicule":
+			d["type"] = o["modele"]
+			d["etat"] = o.get("etat", "bon")
+			vehicules_poses.append(d)
+			return ["vehicule", d]
+		"presence":
+			d["type"] = o["modele"]
+			d["nombre"] = o.get("nombre", 1)
+			presences.append(d)
+			return ["presence", d]
 	d["modele"] = o["modele"]
 	d["ech"] = o["ech"]
 	d["solide"] = true

@@ -596,7 +596,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var d := v.length()
 		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
 			note = d
-			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
+			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] in ["chef", "nid"] else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
 	var piece := monde.structures.a_portee(p, dir, minf(note, 2.6))
 	if piece >= 0:
 		meilleur = _usage_piece(piece)
@@ -1540,6 +1540,9 @@ func _parler(j: Joueur, p: Pnj) -> void:
 	if p.donnees.has("rayon"):
 		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"])
 		return
+	if p.donnees.has("annexe"):
+		monde.annexes.parler(j, p)
+		return
 	if p.donnees.has("diplomate"):
 		monde.factions.envoyer(j, "factions")
 		return
@@ -1548,13 +1551,14 @@ func _parler(j: Joueur, p: Pnj) -> void:
 	evenement(j, "parler", p.donnees["role"], 1)
 
 
-func montrer_dialogue(j: Joueur, nom: String, textes: Array) -> void:
+## choix : réponses proposées à la dernière page ; celle du joueur arrive à Annexes.repondre.
+func montrer_dialogue(j: Joueur, nom: String, textes: Array, choix := []) -> void:
 	if j.local:
-		_dialogue(nom, textes)
+		_dialogue(nom, textes, choix)
 	else:
-		_dialogue.rpc_id(j.pair, nom, textes)
+		_dialogue.rpc_id(j.pair, nom, textes, choix)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _dialogue(nom: String, textes: Array) -> void:
-	monde.interface.dialogue(nom, textes)
+func _dialogue(nom: String, textes: Array, choix: Array) -> void:
+	monde.interface.dialogue(nom, textes, choix)
