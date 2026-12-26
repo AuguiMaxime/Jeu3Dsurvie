@@ -11,11 +11,12 @@ func _ready() -> void:
 	reparent(get_tree().root)
 	get_tree().current_scene = null
 	var hote := "hote" in OS.get_cmdline_user_args()
+	var grande := "grande" in OS.get_cmdline_user_args()
 	Reglages.apparence = Apparence.DEFAUT.duplicate() if hote else Apparence.FEMME.duplicate()
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
 		DirAccess.remove_absolute(Monde.chemin("coop_auto"))
-		Reseau.petite_ile = true
+		Reseau.petite_ile = not grande
 		ok(Reseau.heberger("coop_auto", 42) == OK, "serveur ouvert")
 	else:
 		await attendre(1.0)          # se connecte pendant que l'hôte charge encore
@@ -25,7 +26,7 @@ func _ready() -> void:
 	if m == null:
 		get_tree().quit(1)
 		return
-	await call("_hote" if hote else "_invite")
+	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ""))
 	print("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs)
 	get_tree().quit(mini(echecs, 1))
 
@@ -101,7 +102,8 @@ func _hote() -> void:
 	ok(await jusqua(func(): return m.ville.societe.impot == 3, 10), "l'invité règle les impôts de sa ville")
 	ok(await jusqua(func(): return m.factions.en_guerre(inv.ident, "vase"), 5), "il déclare une guerre")
 	ok(m.factions.relation(m.local.ident, "vase") == 0, "l'hôte n'est pas mêlé à sa guerre")
-	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 20), "il quitte, l'hôte continue")
+	m.actions.teleporter(inv, m.ville.plan.monde(Vector2(0, 9), 0.2))
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 25), "il quitte, l'hôte continue")
 	ok(m.fiches.size() == 2, "sa fiche est gardée pour son retour")
 
 
@@ -114,7 +116,7 @@ func _invite() -> void:
 	ok(m.entites.joueurs().all(func(x): return x.donnees["apparence"] == (Apparence.FEMME if x.local else Apparence.DEFAUT)), "chacun a son apparence")
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
 	ok(m.elevage.soigneurs.size() == 2, "les soigneurs du village et de la ville sont connus")
-	ok(m.entites.de_genre("citoyen").size() > 40 and m.ville.etats.any(func(e): return e[0] == "abandonnee"), "la ville et ses %d habitants sont là" % m.entites.de_genre("citoyen").size())
+	ok(m.ville.etats.any(func(e): return e[0] == "abandonnee"), "l'état de la ville est connu")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
 	Input.action_press("avant")
 	var depart := j.global_position
@@ -169,4 +171,39 @@ func _invite() -> void:
 	m.ville.mairie.regler.rpc_id(1, "impot", 3)
 	m.factions.declarer_guerre.rpc_id(1, "vase")
 	ok(await jusqua(func(): return Factions.relation_de(j.fiche, "vase") == -100, 5), "mes relations arrivent chez moi")
+	ok(await jusqua(func(): return m.entites.de_genre("citoyen").size() > 40, 12), "j'approche de la ville : ses %d habitants sont là" % m.entites.de_genre("citoyen").size())
+	await attendre(1.0)
+
+
+# ============================================================ Sur la grande carte
+
+func _hote_grande() -> void:
+	var g: PlanGrotte = m.lieu_par_id("grotte_foret")["plan"]
+	m.structures.poser("coffre", Transform3D(Basis(), m.gen.caisses[0]["pos"]))
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 60), "l'invité est arrivé")
+	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	await attendre(1.0)
+	# Il part seul à l'autre bout de la carte, l'hôte reste au village
+	inv.fiche["pv_max"] = 5000.0
+	inv.fiche["pv"] = 5000.0
+	m.actions.teleporter(inv, g.antre() + Vector3(0, 0.4, 5))
+	ok(await jusqua(func(): return m.entites.de_genre("zombie").any(func(z): return z.type == "matriarche"), 5), "la grotte s'éveille autour de l'invité")
+	ok(await jusqua(func(): return inv.fiche["pv"] < 4990.0, 25), "le monstre le blesse")
+	ok(absf(inv.global_position.y - g.antre().y) < 3.0, "l'invité est bien posé dans l'antre")
+	m.actions.teleporter(inv, m.villes["ocreval"].plan.monde(Vector2(0, 9), 0.3))
+	ok(await jusqua(func(): return m.villes["ocreval"]._corps.size() > 40, 10), "Ocreval se peuple autour de lui")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 40), "il quitte, l'hôte continue")
+
+
+func _invite_grande() -> void:
+	var j := m.local
+	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
+	ok(m.grand and m.villes.size() == 12, "l'invité reçoit la grande carte")
+	var c := m.structures.plus_proche(m.gen.caisses[0]["pos"], 0.5, "coffre")
+	ok(c > 0, "même terrain que chez l'hôte")
+	var boss := func(): return m.entites.de_genre("zombie").filter(func(z): return z.type == "matriarche")
+	ok(await jusqua(func(): return not boss.call().is_empty(), 20), "je vois le monstre")
+	ok(await jusqua(func(): return j.fiche["pv"] < 4990.0, 25), "il me blesse")
+	ok(await jusqua(func(): return m.entites.de_genre("citoyen").filter(func(x): return x.donnees["ville"] == "ocreval").size() > 40, 25), "Ocreval et ses habitants")
+	ok(m.villes["ocreval"].dressee == 2 or await jusqua(func(): return m.villes["ocreval"].dressee == 2, 15), "ses maisons sont debout")
 	await attendre(1.0)
