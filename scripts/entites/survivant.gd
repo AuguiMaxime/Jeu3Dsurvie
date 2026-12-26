@@ -90,8 +90,11 @@ func maj_etiquette() -> void:
 
 func _physics_process(delta: float) -> void:
 	if porteur != 0:
+		collision_layer = 0          # sinon il pousse celui qui le porte
 		_sur_les_epaules()
 		return
+	if collision_layer == 0 and not mort:
+		collision_layer = 8
 	animer(delta)
 	_montrer(delta)
 	if not simule():
@@ -134,6 +137,7 @@ func _sur_les_epaules() -> void:
 	if not j is Joueur:
 		return
 	j.porte = eid
+	_etiquette.visible = false
 	etat = "repos"
 	animer(get_physics_process_delta_time())
 	_assise.assis = 0.45

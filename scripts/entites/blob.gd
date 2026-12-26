@@ -203,7 +203,8 @@ func _physics_process(delta: float) -> void:
 	if not simule():
 		suivre_reseau(delta)
 		return
-	_s_ecarter(delta)
+	if ordre != "cite" or _pas >= _chemin.size():      # sur un trajet, il passe : repoussé par un joueur immobile, il n'arriverait jamais
+		_s_ecarter(delta)
 	if etat == "vole" or _sonne > 0.0:
 		_culbute(delta)
 		return

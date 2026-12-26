@@ -2335,6 +2335,9 @@ func _enlever() -> void:
 	calmer()
 	aller(cite.plan.centre + Vector3(3, 0, 6))
 	await attendre(0.5)
+	var ici := j().global_position
+	await attendre(1.0)
+	ok(j().global_position.distance_to(ici) < 0.1, "il ne pousse pas celui qui le porte")
 	n = cite.societe.gens.size()
 	m.actions.interagir("poser", 0)
 	ok(j().porte == 0 and cite.societe.gens.size() == n + 1, "posé dans ma ville, il y reste")
