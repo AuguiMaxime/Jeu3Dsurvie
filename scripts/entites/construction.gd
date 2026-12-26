@@ -48,9 +48,9 @@ static func maille_batisse(id: String) -> Mesh:
 		var genre := "mairie" if id == "fonder" else Chantiers.genre_de(id)
 		var m := Maillage.new()
 		if genre == "champ":
-			m.boite(["sol", Color(0.34, 0.24, 0.16)], Vector3(12, 0.12, 9), Vector3(0, 0.06, 0))
+			m.boite(["uni", Color(0.34, 0.24, 0.16)], Vector3(12, 0.12, 9), Vector3(0, 0.06, 0))
 			for k in 6:
-				m.boite(["sol", Color(0.30, 0.46, 0.20)], Vector3(11, 0.45, 0.5), Vector3(0, 0.3, -3.6 + k * 1.44))
+				m.boite(["uni", Color(0.30, 0.46, 0.20)], Vector3(11, 0.45, 0.5), Vector3(0, 0.3, -3.6 + k * 1.44))
 		elif genre == "etal":
 			m.boite(Meubles.BOIS_FONCE, Vector3(2.4, 0.9, 0.8), Vector3(0, 0.45, -0.3))
 			for x: float in [-1.3, 1.3]:
@@ -67,6 +67,7 @@ func _mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED      # on voit l'anneau de l'intérieur
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return m
 

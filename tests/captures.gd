@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -843,3 +843,119 @@ func _siege() -> void:
 	await _vue_ville("soldats", 10.0, g.devant(k, 20.0) - centre + Vector3.UP * 1.9, g.devant(k, 0.0) - centre + Vector3.UP * 1.6)
 	for s in m.entites.de_genre("soldat"):
 		m.entites.retirer(s.eid)
+
+
+## Fonder sa ville : l'aperçu, la ville neuve, puis peuplée.
+func _fonder() -> void:
+	m.ciel.heure = 10.0
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	var k_ := 0
+	for o: String in ["bois", "pierre", "planche", "fibre", "tissu", "ferraille"]:
+		m.local.fiche["inv"][k_] = {"id": o, "n": 900}
+		k_ += 1
+	var p := Vector3.INF
+	for essai in 4000:
+		p = Vector3(randf_range(-330, 330), 0, randf_range(-330, 330))
+		if m.gen.empeche_fonder(p) == "":
+			break
+	aller(p + Vector3(0, 0, 14), p, -0.25)
+	await get_tree().create_timer(1.5).timeout
+	m.interface.ouvrir_menu("Construction")
+	m.interface._cat["Construction"] = "Ville"
+	m.interface._maj_page()
+	await photo("f_menu", 9)
+	m.interface.fermer_menu()
+	m.local.construction.commencer("fonder")
+	await photo("f_apercu", 12)
+	m.local.construction.arreter()
+	RenderingServer.render_loop_enabled = false      # inutile de dessiner pendant les travaux
+	aller(p, p + Vector3(0, 0, -5))
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.fondations.fonder(p, 0)
+	m.interface._noir.modulate.a = 0.0
+	var v: Ville = m.villes["fondee_1"]
+	await v.dresser(func(_x: float): pass)
+	var centre := v.plan.centre
+	await _vue_libre("f_neuve", centre + Vector3(34, 20, 40), centre + Vector3(0, 0, -4))
+	# On bâtit
+	var plan := [["petite_maison", -26.0, -18.0, 0], ["maison", 24.0, -18.0, 0], ["maison", -26.0, 16.0, 2], ["etal", -7.0, 4.0, 0], ["champ", 26.0, 22.0, 0], ["entrepot", 8.0, 24.0, 2], ["caserne", -12.0, 24.0, 2]]
+	for x: Array in plan:
+		var non := v.chantiers.empeche(x[0], x[1], x[2], x[3], m.local)
+		if non != "":
+			print("  %s : %s" % [x[0], non])
+			for r in range(8, 38):
+				var trouve := false
+				for k in 48:
+					var q := Vector2.from_angle(k * TAU / 48) * r
+					if v.chantiers.empeche(x[0], roundf(q.x), roundf(q.y), x[3], m.local) == "":
+						x[1] = roundf(q.x)
+						x[2] = roundf(q.y)
+						trouve = true
+						break
+				if trouve:
+					break
+		aller(v.plan.monde(Vector2(x[1], x[2])), centre)
+		v.chantiers.batir(x[0], x[1], x[2], x[3])
+		if not PlanVille.TAILLES.has(x[0]) and x[0] != "caserne":
+			v.societe.batir_un_peu(v.plan.terrains.size() - 1, 9.0, 1)
+	v.societe.batir_un_peu(v.plan.terrains.size() - 1, 0.7, 1)
+	for k in 14:
+		v.societe.accueillir(Societe.fiche_neuve(), 1, k == 3)
+	v._appliquer()
+	for k in 3:
+		var d := Blob.neuf()
+		d.merge({"maitre": m.local.ident})
+		var b := m.entites.creer("blob", d, centre + Vector3(k * 1.5, 0.3, 4)) as Blob
+		b.employer("fondee_1", Societe.CORVEES[k])
+	aller(centre + Vector3(0, 0, 6), centre)
+	for i in 60:
+		await get_tree().process_frame
+	v._placer_tous()
+	await _vue_libre("f_peuplee", centre + Vector3(30, 19, 42), centre + Vector3(0, 0, -4))
+	await _vue_libre("f_place", centre + Vector3(9, 2.0, 11), centre + Vector3(-1, 1.6, -4))
+	v.societe.defenses["palissade"] = 1
+	v.mairie.maj()
+	for i in 20:
+		await get_tree().process_frame
+	await _vue_libre("f_palissade", centre + Vector3(66, 14, 26), centre)
+	var page := m.interface.page_royaume
+	m.interface.ouvrir_menu("Royaume")
+	m.factions.envoyer(m.local, "fondee_1")
+	page._rayon = "Habitants"
+	page._hash = 0
+	RenderingServer.render_loop_enabled = true
+	await photo("f_habitants", 5)
+	RenderingServer.render_loop_enabled = false
+	m.interface.fermer_menu()
+	RenderingServer.render_loop_enabled = true
+
+
+## Un rescapé, puis un captif sur les épaules.
+func _captif() -> void:
+	var p := m.gen.depart + Vector3(0, 0, -70)
+	aller(p, p + Vector3(0, 0, -5))
+	var o := m.local.global_position
+	var s := m.recrues.apparaitre(Vector3(o.x, m.gen.hauteur(o.x, o.z - 2.4) + 0.1, o.z - 2.4), "blessure")
+	s.rotation.y = 0.3
+	await get_tree().create_timer(1.0).timeout
+	await _vue_libre("f_rescape", o + Vector3(1.6, 1.5, 0.2), s.global_position + Vector3.UP * 0.6)
+	s.besoin = ""
+	s.captif = true
+	m.recrues.synchro(s)
+	m.recrues.porter(m.local, s)
+	await get_tree().create_timer(0.8).timeout
+	o = m.local.global_position
+	print("  porteur : %s, porté : %s" % [o, s.global_position])
+	await _vue_libre("f_porter", o + Vector3(1.8, 1.7, -2.6), o + Vector3.UP * 1.2)
+	await _vue_libre("f_porter_dos", o + Vector3(-1.4, 1.9, 2.8), o + Vector3.UP * 1.2)
+	RenderingServer.render_loop_enabled = true
+
+
+func _vue_libre(nom: String, de: Vector3, vers: Vector3) -> void:
+	var c := _cam(de, vers)
+	for i in 40:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	await photo(nom, 4)
+	RenderingServer.render_loop_enabled = false
+	c.queue_free()

@@ -3,6 +3,7 @@ extends Node
 ## donc tout le jeu passe par le même code et marche en coop.
 
 const PORT := 24545
+var port := PORT
 const JOUEURS_MAX := 6
 const SCENE_MONDE := "res://scenes/monde.tscn"
 const SCENE_MENU := "res://scenes/menu_principal.tscn"
@@ -44,7 +45,7 @@ func editer(c: Retouches) -> void:
 func heberger(nom_monde: String, g: int) -> Error:
 	fermer()
 	var pair := ENetMultiplayerPeer.new()
-	var err := pair.create_server(PORT, JOUEURS_MAX - 1)
+	var err := pair.create_server(port, JOUEURS_MAX - 1)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = pair
@@ -59,7 +60,7 @@ func heberger(nom_monde: String, g: int) -> Error:
 func rejoindre(ip: String) -> Error:
 	fermer()
 	var pair := ENetMultiplayerPeer.new()
-	var err := pair.create_client(ip, PORT)
+	var err := pair.create_client(ip, port)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = pair

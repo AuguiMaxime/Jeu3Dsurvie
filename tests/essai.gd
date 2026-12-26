@@ -17,6 +17,8 @@ const GROUPES := {
 	"gardes": ["_ville_violence"],
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
+	"batir": ["_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
+	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_palissade", "_fonder_sauvegarde"],
 	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
@@ -2052,3 +2054,354 @@ func _editeur() -> void:
 	ok(absf(g.hauteur(p.x, p.z) - w.gen.hauteur(p.x, p.z)) < 0.02 and g.milieu_en(p.x, p.z) == "neige" and g.batiments.size() == maisons + 1, "carte relue à l'identique")
 	Reseau.retour_menu()
 	await attendre(0.5)
+
+
+# ============================================================ Bâtir, fonder, peupler
+
+func materiaux() -> void:
+	vider_sac()
+	for o in ["bois", "pierre", "planche", "fibre", "ferraille", "tissu"]:
+		donner(o, 200)
+
+
+## Cherche dans la ville une place où ce bâtiment tient : [x, z, quart].
+func place_pour(v: Ville, type: String) -> Array:
+	for r in range(6, 80, 2):
+		for k in 24:
+			var q := Vector2.from_angle(k * TAU / 24) * r
+			for quart in 4:
+				if v.chantiers.empeche(type, snappedf(q.x, 0.5), snappedf(q.y, 0.5), quart, j()) == "":
+					return [snappedf(q.x, 0.5), snappedf(q.y, 0.5), quart]
+	return []
+
+
+func batir(v: Ville, type: String) -> int:
+	var p := place_pour(v, type)
+	if p.is_empty():
+		return -1
+	aller(v.plan.monde(Vector2(p[0], p[1])))
+	v.chantiers.batir(type, p[0], p[1], p[2])
+	return v.plan.terrains.size() - 1
+
+
+func _batir_achat() -> void:
+	print("Bâtir : dans la ville que l'on possède")
+	calmer()
+	await voir_mairie()
+	materiaux()
+	var n := m.ville.plan.terrains.size()
+	batir(m.ville, "maison")
+	m.ville.chantiers.batir("maison", 0.0, 0.0, 0)
+	ok(m.ville.plan.terrains.size() == n, "impossible tant que la ville n'est pas à moi")
+	m.ville.mairie.prendre(j().ident, "Essai.")
+
+
+func _batir_piece() -> void:
+	var p := place_pour(m.ville, "petite_maison")
+	ok(not p.is_empty(), "il y a de la place pour une maison")
+	var o := m.ville.plan.monde(Vector2(p[0], p[1]))
+	aller(o + Vector3(3, 0, 0))
+	await attendre(0.3)
+	var avant := m.structures.pieces.size()
+	var pose := m.structures.accrocher("coffre", o, 0.0)
+	m.actions.construire("coffre", pose["t"])
+	ok(m.structures.pieces.size() == avant + 1, "un coffre se pose en ville")
+	await attendre(0.3)
+	ok(m.ville._grille.is_point_solid(m.ville._case(Vector2(p[0], p[1]))), "les habitants le contournent")
+	ok(m.ville.chantiers.empeche("petite_maison", p[0], p[1], p[2], j()) != "", "le coffre empêche de bâtir dessus")
+	m.structures.detruire(m.structures.pieces.keys()[-1])
+	await attendre(0.3)
+	ok(not m.ville._grille.is_point_solid(m.ville._case(Vector2(p[0], p[1]))), "une fois retiré, on passe de nouveau")
+
+
+func _batir_maison() -> void:
+	var s := m.ville.societe
+	var lits := s.lits_libres()
+	var bois := Inventaire.compter(j().fiche["inv"], "bois")
+	var i := batir(m.ville, "maison")
+	ok(i >= 0 and m.ville.etats[i][0] == "chantier" and s.lots.size() == m.ville.plan.terrains.size(), "le chantier d'une maison est ouvert")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == bois - DB.BATISSES["maison"]["cout"]["bois"], "les matériaux sont payés")
+	var r := m.ville.plan._emprise(m.ville.plan.terrains[i])
+	aller(m.ville.plan.monde(r.get_center() + Vector2(0, r.size.y / 2 + 1.5)))
+	ok(m.ville.chantiers.a_cote(j().global_position) == i, "je suis à côté du chantier")
+	for k in 6:
+		m.ville.chantiers._aides.clear()
+		m.actions.interagir("chantier", "%s:%d" % [m.ville.plan.id, i])
+	ok(m.ville.etats[i][0] == "habitee", "quelques coups de main et la maison est finie")
+	ok(s.lits_libres() > lits, "elle apporte des lits (%d puis %d)" % [lits, s.lits_libres()])
+	await attendre(0.4)
+	var dedans := m.ville._reseau(i)
+	ok(dedans.get_point_count() > 0 and m.ville.portes[i] != null, "elle a une porte et un intérieur")
+	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), -1, m.ville._but(i, 0))
+	ok(chemin.size() > 2, "un habitant sait y aller")
+	m.ville.chantiers.demolir("lot", i)
+	ok(m.ville.etats[i][0] == "rien", "elle se démolit")
+	var mairie := range(m.ville.plan.terrains.size()).filter(func(k): return m.ville.plan.terrains[k]["type"] == "mairie")[0] as int
+	m.ville.chantiers.demolir("lot", mairie)
+	ok(m.ville.etats[mairie][0] == "habitee", "la mairie, non")
+
+
+func _batir_parcelles() -> void:
+	materiaux()
+	var v := m.ville
+	var champs := v.plan.champs.size()
+	batir(v, "champ")
+	ok(v.plan.champs.size() == champs + 1 and v.societe.champs_plus == 1, "un champ de plus")
+	var etals := v.etals.size()
+	batir(v, "etal")
+	ok(v.etals.size() == etals + 1, "un étal de plus")
+	var coffres := v.coffres.size()
+	var i := batir(v, "entrepot")
+	v.societe.batir_un_peu(i, 9.0, 1)
+	v._appliquer()
+	await attendre(0.3)
+	ok(v.coffres.size() == coffres + 5 and v.societe.coffres.size() == Societe.COFFRES + 5, "un grenier : cinq caisses de plus")
+	v.societe.coffres[-1][0] = {"id": "bois", "n": 7}
+	var bois := v.stock("bois")
+	v.chantiers.demolir("lot", i)
+	ok(v.stock("bois") >= bois, "démolir un grenier ne perd pas ce qu'il contient")
+	# Près des réserves, elles servent à fabriquer
+	vider_sac()
+	v.deposer("bois", 40)
+	m.actions._maj_base(j())
+	ok(j().fiche["stock"].get("bois", 0) >= 40, "les réserves de ma ville comptent pour construire")
+	var avant := v.stock("bois")
+	m.actions._payer(j(), {"bois": 10})
+	ok(v.stock("bois") == avant - 10, "et c'est là que le bois est pris")
+
+
+func _batir_sauvegarde() -> void:
+	materiaux()
+	var v := m.ville
+	var i := batir(v, "petite_maison")
+	var ajouts := v.chantiers.ajouts.duplicate(true)
+	var champs := v.plan.champs.size()
+	await _recharger()
+	ok(m.ville.chantiers.ajouts == ajouts and m.ville.etats[i][0] == "chantier" and m.ville.plan.champs.size() == champs, "bâtiments et champs ajoutés sont toujours là")
+	m.interface.ouvrir_menu("Construction")
+	m.interface._cat["Construction"] = "Ville"
+	m.interface._maj_page()
+	await attendre(0.2)
+	ok(m.interface._grilles["Construction"].get_child_count() == DB.BATISSES.size(), "l'onglet Ville montre tous les bâtiments")
+	m.interface.fermer_menu()
+
+
+var cite: Ville
+
+## Un grand terrain libre pour fonder.
+func terrain_libre() -> Vector3:
+	for essai in 4000:
+		var p := Vector3(randf_range(-360, 360), 0, randf_range(-360, 360))
+		if m.gen.empeche_fonder(p) == "":
+			return p
+	return Vector3.INF
+
+
+func _fonder() -> void:
+	print("Fonder sa ville")
+	calmer()
+	sans_zombies()
+	var p := terrain_libre()
+	ok(p != Vector3.INF, "il existe un terrain où fonder : %s" % p)
+	aller(p)
+	await attendre(0.5)
+	vider_sac()
+	m.fondations.fonder(p, 1)
+	ok(m.gen.fondees.is_empty(), "sans matériaux, rien")
+	materiaux()
+	# Une cabane se trouve déjà là, au bord : elle doit suivre le sol
+	var o := p + Vector3(26, 0, 26)
+	o.y = m.gen.hauteur(o.x, o.z)
+	aller(o + Vector3(4, 0, 0))
+	m.actions.construire("fondation", m.structures.accrocher("fondation", o, 0.0)["t"])
+	var sid: int = -1 if m.structures.pieces.is_empty() else m.structures.pieces.keys()[-1]
+	aller(p)
+	var t := Time.get_ticks_msec()
+	m.fondations.fonder(p, 1)
+	print("    fondée en %d ms" % (Time.get_ticks_msec() - t))
+	ok(m.gen.fondees.size() == 1, "la ville est fondée")
+	cite = m.villes.get("fondee_1")
+	ok(cite != null and cite.societe.proprietaire == j().ident and cite.societe.gens.is_empty(), "elle est à moi, et vide")
+	ok(m.ville_en(p) == cite and cite.mairie.a_portee(j()) == (cite.registre.distance_to(j().global_position) < 6.0), "je suis dedans")
+	var ecart := 0.0
+	for k in 200:
+		var q := p + Vector3(randf_range(-36, 36), 0, randf_range(-36, 36))
+		ecart = maxf(ecart, absf(m.gen.hauteur(q.x, q.z) - cite.plan.centre.y))
+	ok(ecart < 0.3, "le sol est plat (%.2f)" % ecart)
+	if sid >= 0:
+		var s: Vector3 = m.structures.pieces[sid]["t"].origin
+		ok(absf(s.y - m.gen.hauteur(s.x, s.z)) < 0.8, "ma cabane a suivi le sol")
+	await attendre(1.0)
+	ok(j().global_position.y > cite.plan.centre.y - 0.3 and j().global_position.y < cite.plan.centre.y + 1.5, "je suis debout sur le nouveau sol (%.2f)" % (j().global_position.y - cite.plan.centre.y))
+	var arbres := range(m.gen.nat_pos.size()).filter(func(i): return m.gen.nat_type[i].begins_with("arbre") and cite.plan.occupe(Vector2(m.gen.nat_pos[i].x - cite.plan.centre.x, m.gen.nat_pos[i].z - cite.plan.centre.z)) and m.gen.nat_pos[i].y > -100.0)
+	ok(arbres.is_empty(), "plus d'arbre au milieu des rues")
+	ok(m.gen.empeche_fonder(p + Vector3(60, 0, 0)) != "", "pas deux villes l'une sur l'autre")
+	ok(cite.coffres.size() == 5, "cinq caisses de réserve l'attendent")
+	m.interface.ouvrir_menu("Royaume")
+	for r: String in PageRoyaume.RAYONS:
+		m.interface.page_royaume._vue = "fondee_1"
+		m.interface.page_royaume._rayon = r
+		m.interface.page_royaume._hash = 0
+		await attendre(0.15)
+	m.interface.fermer_menu()
+	cite.mairie.renommer("Maxville")
+	ok(cite.plan.nom == "Maxville" and m.gen.fondees[0]["nom"] == "Maxville", "elle porte le nom que je lui donne")
+
+
+func _fonder_maison() -> void:
+	materiaux()
+	for type: String in ["petite_maison", "maison", "champ", "etal"]:
+		var n := cite.plan.terrains.size()
+		var i := batir(cite, type)
+		if not PlanVille.TAILLES.has(type):
+			ok(i == n, "je bâtis : " + type)
+			cite.societe.batir_un_peu(i, 9.0, 1)
+			materiaux()
+	cite._appliquer()
+	ok(cite.societe.lits_libres() >= 4 and cite.societe.champs_plus == 1 and cite.etals.size() == 1, "%d lits, un champ, un étal" % cite.societe.lits_libres())
+
+
+func _peupler() -> void:
+	print("Peupler : aider les rescapés")
+	vider_sac()
+	var p := j().global_position + Vector3(1.5, 0.2, 0)
+	var s := m.recrues.apparaitre(p, "faim")
+	await attendre(0.4)
+	m.actions.interagir("survivant", s.eid)
+	ok(s.besoin == "faim", "les mains vides, on n'aide personne")
+	m.interface.fermer_menu()
+	donner("soupe", 1)
+	donner("baies", 5)
+	m.actions.interagir("survivant", s.eid)
+	ok(s.maitre == j().ident and s.besoin == "" and Inventaire.compter(j().fiche["inv"], "baies") == 4, "nourri de quelques baies, il me suit")
+	m.interface.fermer_menu()
+	var nom := s.nom
+	aller(cite.plan.monde(cite.plan.portes[0]["pos"] * 0.8))
+	await jusqua(func(): return s.global_position.distance_to(j().global_position) < 6.0, 14.0)
+	ok(s.global_position.distance_to(j().global_position) < 7.0, "il marche derrière moi (%.1f m)" % s.global_position.distance_to(j().global_position))
+	aller(s.global_position + Vector3(1, 0, 0))
+	m.actions.interagir("survivant", s.eid)
+	ok(cite.societe.gens.size() == 1 and cite.societe.gens.values()[0]["nom"] == nom, "il s'installe dans ma ville")
+	await attendre(0.5)
+	ok(m.entites.de_genre("citoyen").any(func(c): return c.nom == nom), "on le voit dans la rue")
+	# Loin de la ville, il part à pied
+	aller(cite.plan.centre + Vector3(0, 0, 130))
+	s = m.recrues.apparaitre(j().global_position + Vector3(1, 0.2, 0), "")
+	s.maitre = j().ident
+	m.actions.interagir("survivant", s.eid)
+	ok(cite.societe.en_route.size() == 1, "l'autre part seul vers la ville")
+	cite.societe.avancer(m.ciel.jour, m.ciel.heure + 6.0)
+	ok(cite.societe.gens.size() == 2, "et il y arrive")
+	# Tâches
+	var g: Dictionary = cite.societe.gens.values()[0]
+	cite.mairie.confier_tache(g["id"], "bucheron")
+	ok(g["metier"] == "bucheron" and g["tache"] == "bucheron", "je lui donne une tâche")
+	cite.mairie.confier_tache(g["id"], "boulanger")
+	ok(g["metier"] == "bucheron", "pas de boulanger sans boulangerie")
+	var deteste := Societe.deteste(g)
+	g["tache"] = "bucheron"
+	var refus := 0
+	for k in 300:
+		g["metier"] = deteste
+		cite.societe._caracteres(1000 + k)
+		refus += int(g.get("refus", -1) == 1000 + k)
+	ok(refus > 25 and refus < 150, "un métier détesté finit souvent en bouderie (%d jours sur 300)" % refus)
+	g["metier"] = "bucheron"
+	g.erase("refus")
+
+
+func _enlever() -> void:
+	print("Peupler : enlever quelqu'un")
+	var h := m.ville
+	var n := h.societe.gens.size()
+	aller(h.plan.centre + Vector3(0, 0, 4))
+	await attendre(3.0)
+	var c: Citoyen = null
+	for x: Citoyen in h._corps.values():
+		if x.metier != "garde" and not x.mort:
+			c = x
+			break
+	ok(c != null, "un habitant à enlever")
+	m.actions.teleporter(j(), c.global_position + Vector3(0.8, 0.1, 0))
+	vider_sac()
+	m.recrues.ligoter(j(), c)
+	ok(h.societe.gens.size() == n, "sans corde, non")
+	donner("corde", 1)
+	en_main("corde")
+	var nom := c.nom
+	m.recrues.ligoter(j(), c)
+	ok(h.societe.gens.size() == n - 1 and j().porte != 0, "ligoté, et sur mes épaules")
+	await attendre(0.3)
+	calmer()
+	aller(cite.plan.centre + Vector3(3, 0, 6))
+	await attendre(0.5)
+	n = cite.societe.gens.size()
+	m.actions.interagir("poser", 0)
+	ok(j().porte == 0 and cite.societe.gens.size() == n + 1, "posé dans ma ville, il y reste")
+	var g: Dictionary = cite.societe.gens.values()[-1]
+	ok(g["nom"] == nom and g["captif"] == 1.0, "contre son gré")
+	var jours := 0
+	var evade := false
+	for k in 30:
+		cite.societe._caracteres(k)
+		if not cite.societe.gens.has(g["id"]):
+			evade = true
+			break
+		if not g.has("captif"):
+			break
+		jours += 1
+	ok(evade or jours < 10, "il finit par s'enfuir ou par s'habituer (%s après %d jours)" % ["enfui" if evade else "adapté", jours])
+
+
+func _ouvriers() -> void:
+	print("Peupler : les blobs")
+	var d := Blob.neuf()
+	d.merge({"maitre": j().ident, "ordre": "suivre"})
+	aller(cite.plan.centre + Vector3(3, 0, 6))
+	m.ciel.heure = 9.0
+	var b := m.entites.creer("blob", d, j().global_position + Vector3(1, 0.3, 0)) as Blob
+	m.actions.ordonner_blob(b.eid, "cite:fondee_1:bucheron")
+	ok(b.cite == "fondee_1" and b.tache == "bucheron", "un blob est employé par ma ville")
+	await attendre(1.5)
+	ok(cite.societe.ouvriers.get("bucheron", 0.0) > 0.5, "il compte dans la production")
+	ok(await jusqua(func(): return b.etat == "frappe", 40.0), "il va à son poste et travaille")
+	m.actions.ordonner_blob(b.eid, "cite:hauteroche:bucheron")
+	ok(b.cite == "fondee_1", "pas dans une ville qui n'est pas à moi")
+
+
+func _palissade() -> void:
+	print("Fonder : la palissade")
+	ok(cite._mur == null and not m.zone_sure(cite.plan.centre), "sans palissade, les zombies entrent")
+	cite.societe.defenses["palissade"] = 1
+	cite.mairie.maj()
+	await attendre(0.5)
+	ok(cite._mur != null and m.zone_sure(cite.plan.centre), "palissade debout")
+	var a := cite.plan.monde(cite.plan.portes[0]["pos"] * 1.25)
+	ok(cite._dehors(a, cite.plan.centre).size() > 0, "on entre par la porte")
+
+
+func _fonder_sauvegarde() -> void:
+	print("Fonder : sauvegarde")
+	var gens := cite.societe.gens.size()
+	var n := cite.plan.terrains.size()
+	var s := m.recrues.apparaitre(j().global_position + Vector3(2, 0.2, 0), "blessure")
+	var nom := s.nom
+	var niveau := cite.plan.centre.y
+	await _recharger()
+	cite = m.villes.get("fondee_1")
+	ok(cite != null and cite.plan.nom == "Maxville" and cite.societe.proprietaire == j().ident, "ma ville est toujours là")
+	ok(cite.societe.gens.size() == gens and cite.plan.terrains.size() == n and absf(cite.plan.centre.y - niveau) < 0.01, "avec ses habitants et ses bâtiments")
+	ok(m.entites.de_genre("survivant").any(func(x): return x.nom == nom and x.besoin == "blessure"), "le blessé attend toujours")
+	ok(m.entites.de_genre("blob").any(func(b): return b.cite == "fondee_1" and b.tache == "bucheron"), "le blob a gardé son travail")
+	m.enregistrer()
+	var d := m._lire(NOM)
+	for cle in ["fondees", "recrues"]:
+		d.erase(cle)
+	for id: String in d["villes"].keys():
+		if id.begins_with("fondee"):
+			d["villes"].erase(id)
+		else:
+			d["villes"][id].erase("chantiers")
+	_reecrire(d)
+	await _recharger(false)
+	ok(m.local != null and not m.villes.has("fondee_1"), "une partie d'avant se charge")

@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
 D=$(mktemp -d)
-for g in ${@:-generation base combat animaux elevage survivant blobs economie ville factions gouverner guerre monde editeur}; do
+for g in ${@:-generation base combat animaux elevage survivant blobs economie ville factions gouverner guerre batir fonder monde editeur}; do
 	[[ $g == coop* ]] && continue
 	XDG_DATA_HOME=$D/$g timeout 170 $GODOT --headless --path . res://tests/essai.tscn -- $g > $D/$g.txt 2>&1 &
 	P[$!]=$g
@@ -19,6 +19,13 @@ if [[ " $* " == *" coop_grande "* ]]; then
 	for g in hote invite; do
 		XDG_DATA_HOME=$D/$g timeout 170 $GODOT --headless --path . res://tests/coop.tscn -- $g grande > $D/$g.txt 2>&1 &
 		P[$!]=$g
+	done
+fi
+# Coop : fonder chacun sa ville
+if [ $# -eq 0 ] || [[ " $* " == *" coop_ville "* ]]; then
+	for g in hote invite; do
+		XDG_DATA_HOME=$D/v$g timeout 150 $GODOT --headless --path . res://tests/coop.tscn -- $g ville > $D/v$g.txt 2>&1 &
+		P[$!]=v$g
 	done
 fi
 R=0

@@ -16,6 +16,8 @@ var _assise: Assise
 var _echelle := Vector3.ONE
 var _etiquette: Label3D
 var _t_soin := 0.0
+var _chemin := PackedVector3Array()
+var _pas := 0
 
 
 func initialiser() -> void:
@@ -81,7 +83,8 @@ func a_terre() -> bool:
 func maj_etiquette() -> void:
 	_etiquette.visible = porteur == 0
 	_etiquette.position.y = 1.35 if a_terre() else taille + 0.28
-	_etiquette.text = nom + ("\n" + Recrues.BESOINS[besoin]["etat"] if besoin != "" else ("\nligoté%s" % ("e" if fiche["femme"] else "") if captif else ""))
+	var gene: String = Recrues.BESOINS[besoin]["etat"] if besoin != "" else ("ligoté" if captif else "")
+	_etiquette.text = nom if gene == "" else "%s\n%s%s" % [nom, gene, "e" if fiche["femme"] else ""]
 	_etiquette.modulate = Color(1.0, 0.82, 0.45) if besoin != "" else Color(0.95, 0.92, 0.82)
 
 
@@ -154,6 +157,23 @@ func _suivre(delta: float) -> void:
 		global_position = j.global_position - j.avant() * 2.0 + Vector3.UP * 0.3
 		return
 	var ecart := 2.6 + (eid % 4) * 0.8
+	# Coincé derrière une maison : en ville, il prend les rues
+	if bloque > 0.6 and d > ecart and _pas >= _chemin.size():
+		var v := monde.ville_en(global_position, 12.0)
+		_chemin = v.piste_vers(self, j.global_position) if v else PackedVector3Array()
+		_pas = 0
+	if _pas < _chemin.size():
+		if d < ecart:
+			_chemin = PackedVector3Array()
+			return
+		etat = "course"
+		bloque = 0.0
+		velocity = Vector3.ZERO
+		tourner_vers(_chemin[_pas] - position, delta, 9.0)
+		position = position.move_toward(_chemin[_pas], COURSE * delta)
+		if position.distance_squared_to(_chemin[_pas]) < 0.0025:
+			_pas += 1
+		return
 	if d > ecart + 4.0:
 		etat = "course"
 		avancer(j.global_position, COURSE if d < 16.0 else 7.4, delta)

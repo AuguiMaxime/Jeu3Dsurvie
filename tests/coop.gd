@@ -12,6 +12,8 @@ func _ready() -> void:
 	get_tree().current_scene = null
 	var hote := "hote" in OS.get_cmdline_user_args()
 	var grande := "grande" in OS.get_cmdline_user_args()
+	if "ville" in OS.get_cmdline_user_args():
+		Reseau.port += 1          # les deux essais de coop tournent en même temps
 	Reglages.apparence = Apparence.DEFAUT.duplicate() if hote else Apparence.FEMME.duplicate()
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
@@ -26,7 +28,7 @@ func _ready() -> void:
 	if m == null:
 		get_tree().quit(1)
 		return
-	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ""))
+	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ("_ville" if "ville" in OS.get_cmdline_user_args() else "")))
 	print("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs)
 	get_tree().quit(mini(echecs, 1))
 
@@ -207,3 +209,97 @@ func _invite_grande() -> void:
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").filter(func(x): return x.donnees["ville"] == "ocreval").size() > 40, 25), "Ocreval et ses habitants")
 	ok(m.villes["ocreval"].dressee == 2 or await jusqua(func(): return m.villes["ocreval"].dressee == 2, 15), "ses maisons sont debout")
 	await attendre(1.0)
+
+
+# ============================================================ Villes fondées à plusieurs
+
+func _terrain_libre() -> Vector3:
+	for k in 6000:
+		var p := Vector3(randf_range(-350, 350), 0, randf_range(-350, 350))
+		if m.gen.empeche_fonder(p) == "" and m.fondations.empeche(p, 0) == "":
+			p.y = m.gen.hauteur(p.x, p.z)
+			return p
+	return Vector3.ZERO
+
+
+func _place(v: Ville, type: String) -> Vector2:
+	for r in range(8, 38):
+		for k in 32:
+			var q := (Vector2.from_angle(k * TAU / 32) * r).round()
+			if v.chantiers.empeche(type, q.x, q.y, 0, m.local) == "":
+				return q
+	return Vector2.INF
+
+
+func _hote_ville() -> void:
+	# Une première ville fondée avant l'arrivée de l'invité
+	var p := _terrain_libre()
+	m.actions.teleporter(m.local, p)
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	for o in ["bois", "pierre", "planche", "fibre"]:
+		m.actions.donner(m.local, o, 200, false)
+	m.fondations.fonder(p, 1)
+	var v: Ville = m.villes["fondee_1"]
+	var q := _place(v, "maison")
+	m.actions.teleporter(m.local, v.plan.monde(q, 0.3))
+	v.chantiers.batir("maison", q.x, q.y, 0)
+	q = _place(v, "champ")
+	m.actions.teleporter(m.local, v.plan.monde(q, 0.3))
+	v.chantiers.batir("champ", q.x, q.y, 0)
+	v.mairie.renommer("Hoteville")
+	ok(v.plan.terrains.size() == 2 and v.plan.champs.size() == 1, "l'hôte a fondé et bâti")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 60), "l'invité est arrivé")
+	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	inv.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	for o in ["bois", "pierre", "planche", "fibre", "baies"]:
+		m.actions.donner(inv, o, 200, false)
+	m.actions.teleporter(inv, _terrain_libre() + Vector3.UP * 0.2)
+	ok(await jusqua(func(): return m.villes.has("fondee_2"), 20), "l'invité fonde la sienne")
+	if not m.villes.has("fondee_2"):
+		return
+	v = m.villes["fondee_2"]
+	ok(v.societe.proprietaire == inv.ident, "elle est à lui")
+	ok(await jusqua(func(): return v.plan.terrains.size() == 2, 20), "il y bâtit une maison")
+	v.societe.batir_un_peu(1, 9.0, 1)
+	m.recrues.apparaitre(inv.global_position + Vector3(1, 0.3, 0), "faim")
+	ok(await jusqua(func(): return v.societe.gens.size() == 1, 20), "il y installe un rescapé")
+	ok(await jusqua(func(): return v.societe.gens.values()[0].get("tache", "") == "macon", 20), "il lui donne une tâche")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 25), "il quitte, l'hôte continue")
+
+
+func _invite_ville() -> void:
+	var j := m.local
+	ok(await jusqua(func(): return not j.fiche.is_empty() and m.villes.has("fondee_1"), 8), "la ville de l'hôte est connue")
+	var v: Ville = m.villes["fondee_1"]
+	ok(v.plan.nom == "Hoteville" and v.plan.terrains.size() == 2 and v.plan.champs.size() == 1, "avec son nom, sa maison et son champ")
+	ok(absf(m.gen.hauteur(v.plan.centre.x + 20, v.plan.centre.z + 20) - v.plan.centre.y) < 0.05, "le sol est aplani chez moi aussi")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "baies") > 0 and m.fondations.empeche(j.global_position, 0) == "", 10), "me voilà sur un terrain libre")
+	m.fondations.fonder.rpc_id(1, j.global_position, 0)
+	ok(await jusqua(func(): return m.villes.has("fondee_2"), 10), "ma ville apparaît")
+	if not m.villes.has("fondee_2"):
+		return
+	v = m.villes["fondee_2"]
+	await attendre(1.0)
+	ok(absf(j.global_position.y - v.plan.centre.y) < 1.0, "je suis debout sur le nouveau sol")
+	var q := Vector2(20, 14)
+	for r in range(8, 22):
+		for k in 32:
+			var x := (Vector2.from_angle(k * TAU / 32) * r).round()
+			if v.chantiers.empeche("maison", x.x, x.y, 0, j) == "":
+				q = x
+	v.chantiers.batir.rpc_id(1, "maison", q.x, q.y, 0)
+	ok(await jusqua(func(): return v.etats.size() == 2 and v.etats[1][0] == "habitee", 10), "je vois ma maison finie")
+	ok(await jusqua(func(): return m.entites.de_genre("survivant").any(func(s): return s.besoin == "faim"), 10), "je vois un affamé")
+	var s: Survivant = m.entites.de_genre("survivant").filter(func(x): return x.besoin == "faim")[0]
+	m.actions.interagir.rpc_id(1, "survivant", s.eid)
+	ok(await jusqua(func(): return s.maitre == j.ident, 5), "je le nourris, il me suit")
+	await attendre(0.5)
+	m.actions.interagir.rpc_id(1, "survivant", s.eid)
+	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(c): return c.ville == v), 10), "il habite ma ville")
+	var page := m.interface.page_royaume
+	var gens := func():
+		m.factions.demander.rpc_id(1, "")
+		return not page._d.get("villes", {}).get("fondee_2", {}).get("noms", []).is_empty()
+	ok(await jusqua(gens, 8), "je le vois dans la page Royaume")
+	v.mairie.confier_tache.rpc_id(1, page._d["villes"]["fondee_2"]["noms"][0]["id"], "macon")
+	await attendre(1.5)

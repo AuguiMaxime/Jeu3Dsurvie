@@ -52,6 +52,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
+- `scripts/ville/chantiers.gd` : ce que le maître d'une ville y bâtit et démolit (coûts dans `db.gd`, `BATISSES`). `scripts/monde/fondations.gd` : fonder une ville. `scripts/monde/recrues.gd` et `scripts/entites/survivant.gd` : rescapés à aider, habitants enlevés.
 - `scripts/monde/generateur_monde.gd` : la grande carte (relief, milieux, routes, emplacement des lieux). `retouches.gd` : ce que l'éditeur y change. `editeur.gd` : l'éditeur.
 - `scripts/monde/terrain.gd`, `nature.gd`, `paysage.gd` : affichent le sol, la végétation, puis les maisons, tours et grottes, morceau par morceau autour des joueurs. `plan_grotte.gd` et `tour.gd` fabriquent grottes et immeubles éventrés.
 - Les monstres des grottes sont dans `DB.ZOMBIES` (`"boss": true`), leur comportement à la fin de `scripts/entites/zombie.gd`.
