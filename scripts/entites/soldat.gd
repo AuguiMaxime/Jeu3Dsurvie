@@ -51,6 +51,7 @@ func initialiser() -> void:
 	l.visibility_range_end = 20.0
 	l.modulate = (f["couleur"] as Color).lightened(0.35)
 	add_child(l)
+	menager(1.2, taille)
 
 
 func _physics_process(delta: float) -> void:
