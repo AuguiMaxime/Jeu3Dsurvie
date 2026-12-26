@@ -16,11 +16,13 @@ func _ready() -> void:
 	voulues = a.slice(1)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
 	Reseau.jouer_solo("captures", 42)
+	RenderingServer.render_loop_enabled = false      # rien à montrer pendant le chargement
 	while not (get_tree().current_scene is Monde and get_tree().current_scene.charge):
 		await get_tree().process_frame
 	m = get_tree().current_scene
+	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "ville", "interieurs", "ville_nuit", "registre"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -416,3 +418,64 @@ func _impacts() -> void:
 		c.queue_free()
 		j.set_physics_process(true)
 	m.interface._hud.visible = true
+
+
+## Vue libre dans la ville : heure, caméra et point visé en mètres autour du centre.
+func _vue_ville(nom: String, heure: float, de: Vector3, vers: Vector3, attente := 8) -> void:
+	m.ciel.heure = heure
+	var c := _cam(m.gen.ville.centre + de, m.gen.ville.centre + vers)
+	c.fov = 62
+	await photo("v_" + nom, attente)
+	c.queue_free()
+
+
+func _entrer_en_ville(heure: float) -> void:
+	m.ciel.heure = heure
+	m.interface._hud.visible = false
+	aller(m.gen.ville.centre + Vector3(0, 0, 18), m.gen.ville.centre)
+	m.local.modele.visible = false
+	m.local.en_cage = true
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(1.6).timeout
+	RenderingServer.render_loop_enabled = true
+
+
+func _ville() -> void:
+	await _entrer_en_ville(9.5)
+	await _vue_ville("haut", 9.5, Vector3(95, 62, 105), Vector3(0, 0, 5))
+	await _vue_ville("place", 9.6, Vector3(16, 1.8, 13), Vector3(-6, 3.0, -8))
+	await _vue_ville("rue", 9.7, Vector3(66, 1.8, 1.5), Vector3(20, 3.0, -1))
+	await _vue_ville("halle", 10.0, Vector3(-2.5, 1.8, 9.5), Vector3(-14, 1.4, 7))
+	await _vue_ville("porte", 16.0, Vector3(1.5, 2.0, 77), Vector3(-0.5, 3.6, 40))
+	await _vue_ville("ruelle", 16.0, Vector3(-12, 1.8, 34), Vector3(-60, 3.0, 33))
+	await _vue_ville("champs", 16.2, Vector3(-34, 4.0, 60), Vector3(-56, 0, 44))
+
+
+func _interieurs() -> void:
+	await _entrer_en_ville(9.5)
+	var vus := {}
+	for t in m.gen.ville.terrains:
+		var i := m.gen.ville.terrains.find(t)
+		if vus.has(t["type"]) or m.ville.etats[i][0] != "habitee":
+			continue
+		vus[t["type"]] = true
+		var b := m.ville._plans[i]
+		var r := m.gen.ville.repere(t)
+		var z := b.p / 2 - 0.75
+		if t["etages"] > 1 and t["type"] in ["maison", "immeuble", "taverne"]:
+			await _vue_ville("e_" + t["type"], 11.0, r * Vector3(-b.l / 2 + 1.0, b.y_etage(1) + 1.9, z) - m.gen.ville.centre, r * Vector3(b.l / 4, b.y_etage(1) + 0.5, -b.p / 4) - m.gen.ville.centre, 8)
+		await _vue_ville("i_" + t["type"], 11.0, r * Vector3(-b.l / 2 + 0.8, 2.0, z) - m.gen.ville.centre, r * Vector3(b.l / 4, 0.6, -b.p / 4) - m.gen.ville.centre, 8)
+
+
+func _ville_nuit() -> void:
+	await _entrer_en_ville(20.5)
+	await _vue_ville("nuit_place", 20.5, Vector3(16, 1.8, 13), Vector3(-6, 3.0, -8))
+	await _vue_ville("nuit_rue", 20.6, Vector3(66, 1.8, 1.5), Vector3(20, 3.0, -1))
+
+
+func _registre() -> void:
+	await _entrer_en_ville(10.0)
+	m.interface._hud.visible = true
+	m.interface.montrer_registre(m.ville.societe.resume())
+	await photo("v_registre", 9)
+	m.interface._registre.visible = false

@@ -13,6 +13,7 @@ var actions: Actions
 var effets: Effets
 var ciel: Ciel
 var interface: Interface
+var ville: Ville
 
 var local: Joueur
 var charge := false
@@ -37,6 +38,7 @@ func _ready() -> void:
 	ciel = _enfant(Ciel.new(), "Ciel")
 	terrain = _enfant(Terrain.new(), "Terrain")
 	structures = _enfant(Structures.new(), "Structures")
+	ville = _enfant(Ville.new(), "Ville")
 	nature = _enfant(Nature.new(), "Nature")
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
@@ -79,14 +81,29 @@ func jeu_actif() -> bool:
 func _demarrer_hote() -> void:
 	var s := _lire(Reseau.sauvegarde)
 	var g: int = s.get("graine", Reseau.graine)
+	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
 	await _construire(g)
 	charge = true
 	if s.is_empty():
 		_peupler()
 	else:
 		_restaurer(s)
+	ville.demarrer(s.get("ville", {}))
 	_accueillir(1, Reglages.identifiant, Reglages.pseudo)
 	interface.chargement(-1.0)
+
+
+## Une partie commencée avant l'arrivée de la ville : elle se pose loin de ce que les joueurs ont bâti.
+func _bases_existantes(s: Dictionary) -> Array:
+	var r := []
+	var points := s.get("structures", []).map(func(p): return p["t"].origin) as Array
+	for f in s.get("fiches", {}).values():
+		if f["pos"] is Vector3:
+			points.append(f["pos"])
+	for o: Vector3 in points:
+		if not r.any(func(q: Vector3): return q.distance_to(o) < 12.0):
+			r.append(o)
+	return r
 
 
 func _construire(g: int) -> void:
@@ -106,6 +123,7 @@ func _construire(g: int) -> void:
 	interface.chargement(0.9, "Traces du monde d'avant...")
 	await get_tree().process_frame
 	_construire_decors()
+	await ville.construire(func(v: float): interface.chargement(0.91 + v * 0.05, "Construction de la ville..."))
 	interface.chargement(0.96, "Réveil des créatures...")
 	await effets.prechauffer()
 	_genere = true
@@ -301,7 +319,7 @@ func _battement() -> void:
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
 		if autour < voulu and randf() < (0.5 if nuit else 0.12):
 			var p := _point_autour(j.global_position, 42.0, 65.0)
-			if p != Vector3.INF and p.distance_to(village) > 62.0:
+			if p != Vector3.INF and p.distance_to(village) > 62.0 and not ville.contient(p, 40.0):
 				entites.creer("zombie", {"type": _type_zombie()}, p)
 	# Une horde attaque la base au milieu de la nuit
 	if nuit and ciel.heure > 22.0 and _nuit_raid != ciel.jour:
@@ -498,14 +516,15 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine)
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int) -> void:
+func _graine(g: int, eviter: Array) -> void:
 	if gen.graine != 0:
 		return
 	gen.graine = g
+	gen.eviter = eviter
 	await _construire(g)
 	_t_demande = 0.0
 
@@ -516,7 +535,7 @@ func _demande_etat(id: String, pseudo: String) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "cages": cages_fermees})
+		"entites": entites.exporter(), "cages": cages_fermees, "ville": ville.etat_pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20))
 
 
@@ -527,6 +546,7 @@ func _etat(e: Dictionary) -> void:
 	nature.charger(e["vides"])
 	structures.importer(e["structures"])
 	entites.importer(e["entites"])
+	ville.recevoir_etat(e["ville"])
 	for i in e["cages"].size():
 		_cage(i, e["cages"][i])
 	interface.chargement(-1.0)
@@ -571,7 +591,8 @@ func enregistrer() -> void:
 			animaux.append(a.exporter())
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux,
-		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid}
+		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid,
+		"eviter": gen.eviter, "ville": ville.exporter()}
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
 	# On écrit à côté puis on remplace : une coupure ne casse pas la sauvegarde.
 	var tmp := chemin(Reseau.sauvegarde) + ".tmp"

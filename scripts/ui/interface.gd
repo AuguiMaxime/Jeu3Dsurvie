@@ -52,6 +52,7 @@ var _dialogue_nom: Label
 var _dialogue_txt: Label
 var _dialogue_suite: Array = []
 var _pause: PanelContainer
+var _registre: Registre
 var _t := 0.0
 
 
@@ -66,6 +67,8 @@ func _ready() -> void:
 	_creer_menu()
 	_creer_dialogue()
 	_creer_pause()
+	_registre = Registre.new()
+	_racine.add_child(_registre)
 	_noir = ColorRect.new()
 	_noir.color = Color.BLACK
 	_noir.modulate.a = 0.0
@@ -263,7 +266,7 @@ func _dessiner_boussole() -> void:
 		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
 		var t: String = monde.gen.lieux[i]["type"]
 		if t != "ruine" and Vector2(d.x, d.z).length() > 45.0:
-			reperes.append([atan2(-d.x, -d.z), "Village" if t == "village" else "Camp", Style.VERT if t == "village" else Style.ROUGE, 15, true])
+			reperes.append([atan2(-d.x, -d.z), {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], {"village": Style.VERT, "camp": Style.ROUGE, "ville": Style.ACCENT}[t], 15, true])
 	# Points cardinaux sur la première ligne, lieux en dessous ; un nom qui en toucherait un autre descend d'une ligne.
 	var pris: Array[Rect2] = []
 	for r in reperes:
@@ -450,7 +453,7 @@ func chargement(v: float, texte := "") -> void:
 # ============================================================ Menu
 
 func occupe() -> bool:
-	return _onglet != "" or _dialogue.visible or _pause.visible or _attente.visible
+	return _onglet != "" or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
 
 
 func conteneur_ouvert() -> String:
@@ -879,6 +882,10 @@ func _dialogue_suivant() -> void:
 	_dialogue_txt.text = _dialogue_suite.pop_front()
 
 
+func montrer_registre(d: Dictionary) -> void:
+	_registre.montrer(d)
+
+
 func _creer_pause() -> void:
 	_pause = PanelContainer.new()
 	_racine.add_child(_pause)
@@ -904,6 +911,8 @@ func _input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("echap"):
 		if _dialogue.visible:
 			_dialogue.visible = false
+		elif _registre.visible:
+			_registre.visible = false
 		elif _onglet != "":
 			fermer_menu()
 		elif monde.local.construction.active():
@@ -914,6 +923,10 @@ func _input(ev: InputEvent) -> void:
 	elif _dialogue.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("sauter"):
 			_dialogue_suivant()
+			get_viewport().set_input_as_handled()
+	elif _registre.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			_registre.visible = false
 			get_viewport().set_input_as_handled()
 	elif _pause.visible:
 		return

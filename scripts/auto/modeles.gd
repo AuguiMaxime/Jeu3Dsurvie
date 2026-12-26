@@ -36,6 +36,14 @@ func maille(nom: String) -> Mesh:
 		"ressources/viande":
 			m = _fait_main([[_sphere(0.3), Transform3D(Basis().scaled(Vector3(1.3, 0.75, 0.9)), Vector3.ZERO), Color(0.85, 0.75, 0.7)],
 				[_cyl(0.05, 0.05, 0.75), Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(0.45, 0, 0)), Color(1.0, 1.0, 0.95)]])
+		"ville/tonneau", "ville/caisses":
+			m = Meubles.fait_main(nom)
+		"ressources/pain":
+			var croute := Color(0.62, 0.38, 0.17)
+			var parties := [[_sphere(0.3), Transform3D(Basis().scaled(Vector3(1.0, 0.62, 1.55)), Vector3.ZERO), croute]]
+			for k in 4:
+				parties.append([_sphere(0.1), Transform3D(Basis(Vector3.UP, 0.5) * Basis().scaled(Vector3(2.0, 0.35, 0.45)), Vector3(0, 0.185 - absf(k - 1.5) * 0.03, (k - 1.5) * 0.19)), Color(0.86, 0.68, 0.42)])
+			m = _fait_main(parties)
 		"decor/collier":
 			var t := TorusMesh.new()
 			t.inner_radius = 0.3

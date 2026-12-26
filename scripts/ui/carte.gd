@@ -65,7 +65,7 @@ func _draw() -> void:
 	for i: int in decouverts:
 		var l: Dictionary = monde.gen.lieux[i]
 		var p := _vers(l["pos"])
-		var col: Color = {"village": Style.VERT, "camp": Style.ROUGE, "ruine": Style.DOUX}[l["type"]]
+		var col: Color = {"village": Style.VERT, "camp": Style.ROUGE, "ruine": Style.DOUX, "ville": Style.ACCENT}[l["type"]]
 		draw_circle(p, 8, Color(0, 0, 0, 0.7))
 		draw_circle(p, 6, col)
 		if l["type"] == "camp":
