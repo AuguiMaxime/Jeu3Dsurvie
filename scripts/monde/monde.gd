@@ -20,12 +20,14 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
+var cultures: Cultures
 var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
 var annexes: Annexes
 var ramassage: Ramassage
 var garage: Garage
+var fouille: Fouille
 var combat: Combat
 var pistes: Pistes
 var ciel: Ciel
@@ -68,11 +70,13 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
+	cultures = _enfant(Cultures.new(), "Cultures")
 	factions = _enfant(Factions.new(), "Factions")
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
+	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
 	combat = _enfant(Combat.new(), "Combat")
 	pistes = _enfant(Pistes.new(), "Pistes")
@@ -209,6 +213,7 @@ func _construire(g: int, fondees := []) -> void:
 	while fil.is_alive():
 		await get_tree().process_frame
 	fil.wait_to_finish()
+	ciel.graine = gen.graine
 	for f: Dictionary in fondees:
 		gen.fonder(f)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
@@ -637,6 +642,7 @@ func _battement() -> void:
 			_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
+	cultures.battement()
 	factions.battement()
 	recrues.battement()
 	annexes.battement()
@@ -804,6 +810,11 @@ func contenu_caisse(i: int) -> Array:
 					if r < 0:
 						Inventaire.ajouter(cases, l[0], randi_range(l[1], l[2]))
 						break
+			# Chaque région a ses armes et ses trouvailles
+			if nom_table in ["ruine", "ville"] and randf() < 0.45:
+				var p: Vector3 = gen.caisses[i]["pos"]
+				for l: Array in Butin.de_la_region(gen.milieu_en(p.x, p.z)):
+					Inventaire.ajouter(cases, l[0], l[1])
 		_contenus[i] = {"t": temps_jeu, "cases": cases}
 	return _contenus[i]["cases"]
 
@@ -915,7 +926,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite")})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite")})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -930,6 +941,7 @@ func _etat(e: Dictionary) -> void:
 		if not villes.has(f["id"]):
 			fondations.appliquer(f)
 	garage.installer(e["garage"])
+	fouille.ouverts = e["fouille"]
 	combat.importer(e["mines"])
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
@@ -954,6 +966,16 @@ static func mondes() -> Array:
 				r.append(f.trim_suffix(".monde"))
 	r.sort_custom(func(a, b): return FileAccess.get_modified_time(chemin(a)) > FileAccess.get_modified_time(chemin(b)))
 	return r
+
+
+## Vers la corbeille du système si possible, pour pouvoir se raviser. Renvoie « corbeille », « efface » ou « echec ».
+static func supprimer(nom: String) -> String:
+	var f := chemin(nom)
+	if not FileAccess.file_exists(f):
+		return "echec"
+	if OS.move_to_trash(ProjectSettings.globalize_path(f)) == OK and not FileAccess.file_exists(f):
+		return "corbeille"
+	return "efface" if DirAccess.remove_absolute(f) == OK else "echec"
 
 
 func _lire(nom: String) -> Dictionary:
@@ -982,7 +1004,7 @@ func enregistrer() -> void:
 			blobs.append(b.exporter())
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "illimite": illimite, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
-		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
+		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
 		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter()}
 	if grand:
@@ -1011,6 +1033,7 @@ func _restaurer(s: Dictionary) -> void:
 	nature.charger(s["vides"])
 	structures.importer(s["structures"])
 	_contenus = s["caisses"]
+	fouille.importer(s.get("fouille", {}))
 	_camps = s["camps"] if s.has("camps") else {"camp": {"vivants": s["camp"], "jour": s["jour_camp"], "la": false}}
 	for c: Dictionary in _camps.values():
 		c["la"] = false

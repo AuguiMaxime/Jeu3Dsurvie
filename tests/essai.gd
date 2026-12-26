@@ -8,7 +8,9 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
-	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite"],
+	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite", "_fouilles", "_mondes"],
+	"cultures": ["_potager", "_eau_de_pluie", "_cultures_sauvegarde"],
+	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
@@ -30,7 +32,7 @@ const GROUPES := {
 	"survivant": ["_survivant", "_raccourcis"],
 	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
-	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
+	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
 	"rencontres": ["_vie_piege", "_vie_appel"],
@@ -605,6 +607,269 @@ func _illimite() -> void:
 	vider_sac()
 	m.actions.fabriquer("planche", 1)
 	ok(_compte("planche") == 0 and not Actions.payable(j().fiche, {"bois": 1}), "coupé, tout redevient payant")
+
+
+## Une heure du monde où il pleut (ou non) pendant tout ce temps, pour des essais qui ne dépendent pas du hasard.
+func _regler_meteo(mouille: bool, duree: float) -> void:
+	for h in range(30, 24 * 60):
+		var bon := true
+		for k in int(duree * 4.0) + 1:
+			bon = bon and (m.ciel.pluie_a(h + k * 0.25) > 0.9 if mouille else m.ciel.pluie_a(h + k * 0.25) == 0.0)
+		if bon:
+			m.ciel.regler(h / 24, h % 24)
+			m.cultures._h = -1.0
+			m.cultures.battement()
+			return
+	ok(false, "aucun moment trouvé avec la météo voulue")
+
+
+func _passer(n: float) -> void:
+	var h := m.cultures.heure() + n
+	m.ciel.regler(int(h / 24.0), fmod(h, 24.0))
+	m.cultures.battement()
+
+
+func _potager() -> void:
+	print("Potager")
+	sans_zombies()
+	vider_sac()
+	base = plat()
+	_regler_meteo(false, 20.0)
+	aller(base + Vector3(0, 0, 2.6))
+	await attendre(0.3)
+	donner("bois", 20)
+	donner("fibre", 20)
+	var pose := m.structures.accrocher("potager", base, 0.0)
+	ok(pose["ok"], "il se pose sur un terrain à peu près plat")
+	m.actions.construire("potager", pose["t"])
+	var sid := m.structures.plus_proche(pose["t"].origin, 0.5, "potager")
+	ok(sid > 0, "potager construit")
+	var voisin := m.structures.accrocher("potager", pose["t"] * Vector3(2.7, 0, 0.3), 0.4)
+	ok(voisin["ok"] and voisin["accroche"] and absf((voisin["t"].origin - pose["t"].origin).length() - 3.0) < 0.6, "le suivant s'accroche au premier")
+	ok(not m.structures.placement_valide("coffre", pose["t"].translated_local(Vector3(1, 0, 1))) and m.structures.placement_valide("coffre", pose["t"].translated_local(Vector3(2.0, 0, 0))), "rien ne se pose dessus, mais juste à côté oui")
+	var s: Dictionary = m.structures.pieces[sid]
+	await _devant(sid)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre") == "panneau" and c["id"] == sid, "la touche ouvre le potager (%s)" % c.get("texte", "rien"))
+	m.actions.interagir("panneau", sid)
+	ok(m.interface.panneau.visible, "panneau ouvert")
+	m.cultures.semer(sid, "legumes")
+	ok(s["culture"]["plante"] == "", "sans graine, rien à semer")
+	donner("graines_legumes", 1)
+	m.cultures.semer(sid, "legumes")
+	ok(s["culture"]["plante"] == "legumes" and _compte("graines_legumes") == 0, "une graine semée")
+	await attendre(0.2)
+	m.interface.panneau.fermer()
+	_passer(16.0)
+	var p: float = s["culture"]["pousse"]
+	ok(s["culture"]["eau"] == 0.0 and p > 0.45 and p < 0.55, "la terre sèche en 12 h, la plante attend (%.2f)" % p)
+	ok("à arroser" in m.actions.trouver_cible(j()).get("texte", ""), "le jeu dit qu'elle a soif")
+	m.cultures.arroser(sid, false)
+	ok(s["culture"]["eau"] == 0.0, "sans eau, on n'arrose pas")
+	donner("eau_sale", 1)
+	m.cultures.arroser(sid, false)
+	ok(s["culture"]["eau"] == 100.0 and Inventaire.gorgees(j().fiche["inv"][_case("eau_sale")]) == 2, "deux utilisations de la gourde mouillent toute la terre")
+	_passer(13.0)
+	ok(Cultures.mure(s), "mûre au bout du compte")
+	c = m.actions.trouver_cible(j())
+	ok(c.get("genre") == "recolter", "la touche récolte (%s)" % c.get("texte", "rien"))
+	vider_sac()
+	m.actions.interagir("recolter", sid)
+	ok(_compte("legumes") >= 6 and _compte("graines_legumes") >= 1 and s["culture"]["plante"] == "", "récolte : %d carottes, %d graines" % [_compte("legumes"), _compte("graines_legumes")])
+	m.actions.interagir("recolter", sid)
+	ok(_compte("legumes") <= 9, "une seule fois")
+	for k: String in DB.CULTURES:      # chaque plante a ses modèles, du semis à la récolte
+		s["culture"]["plante"] = k
+		for x in [0.0, 0.4, 0.8, 1.0]:
+			s["culture"]["pousse"] = x
+			m.cultures.montrer(s)
+			var mm := s["noeud"].get_node("Culture").get_child(1) as MultiMeshInstance3D
+			if mm.multimesh.mesh == null or mm.multimesh.mesh.get_surface_count() == 0:
+				ok(false, "modèle manquant : %s à %.1f" % [k, x])
+	s["culture"]["plante"] = ""
+	s["culture"]["pousse"] = 0.0
+	m.cultures.montrer(s)
+
+
+func _eau_de_pluie() -> void:
+	print("Eau de pluie")
+	vider_sac()
+	var p := base + Vector3(-3.4, 0, 0)
+	p.y = m.gen.hauteur(p.x, p.z)
+	var sid := m.structures.poser("recuperateur", Transform3D(Basis(), p))
+	var abrite := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(0, 0, -5)))
+	m.structures._ajouter(9001, "toit", Transform3D(Basis(), p + Vector3(0, 2.8, -5)), 200.0, true)
+	var s: Dictionary = m.structures.pieces[sid]
+	var jardin: Dictionary = m.structures.pieces[m.structures.plus_proche(base, 2.0, "potager")]
+	_regler_meteo(true, 2.0)
+	s["eau"] = 0.0
+	m.structures.pieces[abrite]["eau"] = 0.0
+	jardin["culture"]["eau"] = 0.0
+	_passer(2.0)
+	ok(s["eau"] > 9.0 and s["eau"] < 11.0, "deux heures de pluie donnent %.1f utilisations" % s["eau"])
+	ok(m.structures.pieces[abrite]["eau"] < 1.0, "sous un toit, presque rien")
+	ok(jardin["culture"]["eau"] > 60.0, "la pluie arrose le potager (%d %%)" % jardin["culture"]["eau"])
+	await _devant(sid)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre") == "panneau" and c["id"] == sid, "la touche ouvre le récupérateur (%s)" % c.get("texte", "rien"))
+	m.actions.interagir("panneau", sid)
+	donner("gourde_vide", 1)
+	donner("eau_propre", 1)
+	j().fiche["inv"][_case("eau_propre")]["g"] = 1
+	s["eau"] = 8.0
+	await attendre(0.2)
+	m.cultures.puiser(sid)
+	ok(_compte("eau_propre") == 2 and _compte("gourde_vide") == 0 and s["eau"] == 1.0, "la gourde entamée puis la vide sont remplies d'eau potable")
+	ok(not j().fiche["inv"].any(func(x): return x != null and x.has("g")), "les deux sont pleines")
+	m.interface.panneau.fermer()
+	j().fiche["soif"] = 20.0
+	j().fiche["infection"] = 0.0
+	m.cultures.boire(sid)
+	ok(j().fiche["soif"] >= 79.0 and j().fiche["infection"] == 0.0 and s["eau"] == 0.0, "on y boit sans danger")
+	vider_sac()
+	s["eau"] = 5.0
+	jardin["culture"]["eau"] = 0.0
+	await _devant(m.structures.plus_proche(base, 2.0, "potager"))
+	m.cultures.arroser(m.structures.plus_proche(base, 2.0, "potager"), true)
+	ok(jardin["culture"]["eau"] == 100.0 and s["eau"] == 3.0, "il arrose le potager voisin")
+	s["eau"] = 39.0
+	_passer(48.0)
+	ok(s["eau"] <= Cultures.CUVE, "il ne déborde pas")
+	var jours := 0
+	for d in 400:
+		for h in 24:
+			if m.ciel.pluie_a(d * 24.0 + h + 0.5) > 0.3:
+				jours += 1
+				break
+	ok(jours > 150 and jours < 250, "il pleut %d jours sur 400" % jours)
+
+
+func _cultures_sauvegarde() -> void:
+	print("Cultures : sauvegarde")
+	var sid := m.structures.plus_proche(base, 2.0, "potager")
+	m.structures.pieces[sid]["culture"] = {"plante": "ble", "pousse": 0.5, "eau": 80.0}
+	var cuve := m.structures.plus_proche(base + Vector3(-3.4, 0, 0), 2.0, "recuperateur")
+	m.structures.pieces[cuve]["eau"] = 12.0
+	await _recharger()
+	var c: Dictionary = m.structures.pieces[sid]["culture"]
+	ok(c["plante"] == "ble" and absf(c["pousse"] - 0.5) < 0.02 and absf(c["eau"] - 80.0) < 3.0, "le blé reprend où il en était")
+	ok(absf(m.structures.pieces[cuve]["eau"] - 12.0) < 1.0, "l'eau récoltée est toujours là")
+	ok(m.structures.pieces[sid]["noeud"].has_node("Culture"), "les plantes sont affichées")
+
+
+## Place le joueur devant un meuble ou un décor et rend ce que la touche propose.
+func _face_a(q: Vector3, avant: Vector3) -> Dictionary:
+	var p := q + avant * 0.6
+	j().global_position = p
+	return m.fouille.cible(p, -avant, j())
+
+
+func _fouilles() -> void:
+	print("Meubles et décors à fouiller")
+	sans_zombies()
+	vider_sac()
+	for l: Dictionary in Butin.GENRES.values():
+		ok(l["table"].all(func(x): return DB.OBJETS.has(x[0]) and x[1] <= x[2]), "table de butin valable")
+	for r: String in Butin.REGIONS:
+		ok(Butin.REGIONS[r].all(func(x): return DB.OBJETS.has(x[0])) and Butin.REGIONS[r].any(func(x): return DB.OBJETS[x[0]]["type"] in ["tir", "arme"]), "région %s : objets connus, armes comprises" % r)
+	ok(Butin.MEUBLES.values().all(func(x): return Butin.GENRES.has(x[0])) and Butin.DECORS.values().all(func(x): return Butin.GENRES.has(x[0])), "chaque meuble a sa table")
+	ok(Butin.MEUBLES.keys().all(func(x): return Meubles.FICHES.has(x)), "et existe")
+	m.fouille._ranger()
+	var bidon := {}
+	for e: Dictionary in m.fouille._par_cle.values():
+		if e.has("decor") and e["decor"]["modele"] == "decor/barrel-large" and e["decor"]["pos"].y > 0.0:
+			bidon = e
+			break
+	ok(not bidon.is_empty(), "il y a des bidons (%d endroits)" % m.fouille._par_cle.size())
+	if bidon.is_empty():
+		return
+	var q: Vector3 = bidon["decor"]["pos"]
+	var c := _face_a(q + Vector3(0, 0, 0.4), Vector3.BACK)
+	ok(c.get("id", "") == "f:" + bidon["cle"] and c["texte"].begins_with("Fouiller"), "un bidon se fouille : %s" % c.get("texte", "rien"))
+	m.actions.interagir("conteneur", c["id"])
+	ok(m.fouille.deja(bidon["cle"]), "il est noté comme fouillé")
+	var cases = m.fouille.cases(j(), bidon["cle"])
+	cases.fill(null)
+	cases[0] = {"id": "essence", "n": 1}
+	m.actions.tout_prendre(c["id"])
+	ok(_compte("essence") == 1 and Inventaire.est_vide(cases), "on prend ce qu'il contient")
+	ok(Inventaire.est_vide(m.fouille.cases(j(), bidon["cle"])), "puis il est vide")
+	ok("déjà" in _face_a(q + Vector3(0, 0, 0.4), Vector3.BACK).get("texte", ""), "et le dit")
+	m.enregistrer()
+	ok(m._lire(NOM)["fouille"]["ouverts"].has(bidon["cle"]), "c'est sauvegardé")
+	m.temps_jeu += 3601.0
+	ok(not m.fouille.deja(bidon["cle"]), "une heure plus tard, à refouiller")
+	m.fouille.exporter()
+	ok(not m.fouille.ouverts.has(bidon["cle"]), "la sauvegarde oublie ce qui est vide")
+	j().global_position = q + Vector3(30, 0, 0)
+	ok(m.fouille.cases(j(), bidon["cle"]) == null, "de loin, rien")
+	for faux: String in ["", "m:1:2:3", "t:nulle:1:2", "t:hauteroche:9999:0", "t:hauteroche:0:9999", "o:hauteroche:-4", "d:x"]:
+		ok(m.fouille.cases(j(), faux) == null, "clé inventée refusée : « %s »" % faux)
+	# Chez les habitants d'une ville : devant témoin, c'est du vol
+	var v := m.ville
+	if v == null:
+		return
+	for i in v.plan.terrains.size():
+		if v.etats[i][0] != "habitee":
+			continue
+		for k: int in v.batiment(i).presents("habitee"):
+			var meuble: Dictionary = v.batiment(i).meubles[k]
+			if meuble["nom"] != "armoire":
+				continue
+			var t: Transform3D = v.plan.repere(v.plan.terrains[i]) * (meuble["t"] as Transform3D)
+			var a := _face_a(t * Vector3(0, 0, Meubles.FICHES["armoire"][1]), t.basis.z)
+			ok("vol" in a.get("texte", "") and a["id"].begins_with("f:t:"), "une armoire en ville : %s" % a.get("texte", "rien"))
+			ok(m.fouille.cases(j(), a["id"].substr(2)) != null, "elle s'ouvre")
+			return
+
+
+func _mondes() -> void:
+	print("Supprimer un monde")
+	var nom := "essai à jeter"
+	DirAccess.copy_absolute(Monde.chemin(NOM), Monde.chemin(nom))
+	ok(nom in Monde.mondes(), "le monde est dans la liste")
+	var r := Monde.supprimer(nom)
+	ok(r in ["corbeille", "efface"] and not nom in Monde.mondes(), "il est supprimé (%s)" % r)
+	ok(NOM in Monde.mondes(), "les autres restent")
+	ok(Monde.supprimer(nom) == "echec", "supprimer deux fois ne casse rien")
+
+
+## Sur la grande carte : maisons abandonnées meublées, fouillables, caisses jamais dans un meuble.
+func _grand_fouilles() -> void:
+	print("Maisons à fouiller")
+	var meubles := 0
+	var vues := 0
+	var bouches := 0
+	var regions := {}
+	for b: Dictionary in m.gen.batiments:
+		var bat := Batiment.connu(b["t"])
+		regions[m.gen.milieu_en(b["pos"].x, b["pos"].z)] = true
+		for k: int in bat.presents(b["etat"]):
+			var nom: String = bat.meubles[k]["nom"]
+			if not Butin.MEUBLES.has(nom):
+				continue
+			meubles += 1
+			if vues + bouches < 400:
+				var t: Transform3D = Fouille._repere(b) * (bat.meubles[k]["t"] as Transform3D)
+				if _face_a(t * Vector3(0, 0, Meubles.FICHES[nom][1]), t.basis.z).get("genre", "") == "conteneur":
+					vues += 1
+				else:
+					bouches += 1
+	ok(meubles > 300, "%d meubles à fouiller dans %d maisons, régions %s" % [meubles, m.gen.batiments.size(), regions.keys()])
+	ok(bouches == 0, "tous s'atteignent (%d sur %d)" % [vues, vues + bouches])
+	var dedans := 0
+	for b: Dictionary in m.gen.batiments:
+		var bat := Batiment.connu(b["t"])
+		for c: Dictionary in m.gen.caisses:
+			var q: Vector3 = Fouille._repere(b).affine_inverse() * c["pos"]
+			if absf(q.x) > bat.l / 2 or absf(q.z) > bat.p / 2 or absf(q.y) > 12.0:
+				continue
+			for k: int in bat.presents(b["etat"]):
+				var f: Array = Meubles.FICHES[bat.meubles[k]["nom"]]
+				var ici := (bat.meubles[k]["t"] as Transform3D).affine_inverse() * q
+				if absf(ici.y) < 1.5 and absf(ici.x) < f[0] / 2 and ici.z > 0.0 and ici.z < f[1]:
+					dedans += 1
+	ok(dedans == 0, "aucune caisse prise dans un meuble (%d)" % dedans)
 
 
 func _zombie() -> void:

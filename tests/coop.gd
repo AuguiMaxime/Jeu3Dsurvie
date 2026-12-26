@@ -61,6 +61,10 @@ func _hote() -> void:
 	p.y = m.gen.hauteur(p.x, p.z)
 	m.structures.poser("coffre", Transform3D(Basis(), p))
 	m.nature.recolter(3)
+	var carre := m.structures.poser("potager", Transform3D(Basis(), p + Vector3(6, 0, 0)))
+	m.structures.pieces[carre]["culture"] = {"plante": "mais", "pousse": 1.0, "eau": 100.0}
+	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(9, 0, 0)))
+	m.structures.pieces[cuve]["eau"] = 20.0
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
 	ok(inv.nom == "Invite", "son pseudo est connu")
@@ -83,6 +87,9 @@ func _hote() -> void:
 	print("    vu à %s, départ %s, cible %s" % [inv.global_position, p0, inv._cible_pos])
 	ok(await jusqua(func(): return inv.accroupi and inv.posture.bas > 0.8, 15), "on le voit s'accroupir")
 	ok(await jusqua(func(): return m.structures.plus_proche(inv.global_position, 10.0, "etabli") > 0, 15), "il construit un établi")
+	m.actions.donner(inv, "baies", 1)
+	var jardin := m.structures.poser("potager", Transform3D(Basis(), inv.global_position + Vector3(-3, 0, 0)))
+	ok(await jusqua(func(): return m.structures.pieces[jardin]["culture"]["plante"] == "baies", 10), "il sème des baies dans un potager")
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, inv.global_position + Vector3(4, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return inv.fiche["pv"] < 99.0, 15), "un zombie l'attaque")
 	if inv.fiche["pv"] >= 99.0 and is_instance_valid(z):
@@ -123,6 +130,10 @@ func _invite() -> void:
 	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
 	ok(m.structures.pieces.size() >= 1, "constructions de l'hôte visibles")
 	ok(m.nature.vides.has(3), "arbre déjà coupé absent")
+	var carres := m.structures.pieces.values().filter(func(s): return s["type"] == "potager")
+	ok(carres.size() == 1 and Cultures.mure(carres[0]) and carres[0]["noeud"].has_node("Culture"), "le maïs de l'hôte est mûr chez moi")
+	ok(m.structures.pieces.values().any(func(s): return s["type"] == "recuperateur" and s["eau"] >= 20.0), "l'eau récoltée aussi")
+	ok(m.ciel.graine == m.gen.graine and m.ciel.graine == 42, "même pluie que l'hôte")
 	ok(m.entites.joueurs().size() == 2, "l'autre joueur est là")
 	ok(m.entites.joueurs().all(func(x): return x.donnees["apparence"] == (Apparence.FEMME if x.local else Apparence.DEFAUT)), "chacun a son apparence")
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
@@ -143,6 +154,10 @@ func _invite() -> void:
 	m.actions.construire.rpc_id(1, "etabli", Transform3D(Basis(), p))
 	ok(await jusqua(func(): return m.structures.plus_proche(p, 1.0, "etabli") > 0, 5), "ma construction apparaît")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") == 12, 5), "matériaux dépensés")
+	ok(await jusqua(func(): return m.structures.plus_proche(j.global_position, 6.0, "potager") > 0, 5), "un potager apparaît près de moi")
+	var carre := m.structures.plus_proche(j.global_position, 6.0, "potager")
+	m.cultures.semer.rpc_id(1, carre, "baies")
+	ok(await jusqua(func(): return m.structures.pieces[carre]["culture"]["plante"] == "baies", 5), "je sème, le potager change chez moi")
 	m.actions.interagir.rpc_id(1, "panneau", m.structures.plus_proche(p, 1.0, "etabli"))
 	ok(await jusqua(func(): return m.interface.panneau.visible, 3), "le panneau de l'établi s'ouvre chez moi")
 	m.interface.panneau.fermer()

@@ -612,6 +612,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var v := monde.ville_en(p)
 		if v:
 			meilleur = v.cible(p, dir)
+	if meilleur.is_empty():
+		meilleur = monde.fouille.cible(p, dir, j)
 	if not meilleur.is_empty():
 		return meilleur
 	var n := monde.nature.visee(p, dir, 2.4, true)
@@ -631,6 +633,16 @@ func _usage_piece(sid: int) -> Dictionary:
 			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
 		"mangeoire":
 			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Remplir la mangeoire"}
+		"potager":
+			var c: Dictionary = monde.structures.pieces[sid]["culture"]
+			if c["plante"] == "":
+				return {"genre": "panneau", "id": sid, "texte": "Semer dans le potager"}
+			var nom: String = DB.CULTURES[c["plante"]]["nom"]
+			if Cultures.mure(monde.structures.pieces[sid]):
+				return {"genre": "recolter", "id": sid, "texte": "Récolter : " + nom}
+			return {"genre": "panneau", "id": sid, "texte": "%s : %d %%%s" % [nom, floori(c["pousse"] * 100.0), "" if c["eau"] > 0.0 else ", à arroser"]}
+		"recuperateur":
+			return {"genre": "panneau", "id": sid, "texte": "Récupérateur d'eau : %d / %d" % [floori(monde.structures.pieces[sid]["eau"]), Cultures.CUVE]}
 		"palissade", "pieux", "cloture":
 			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
 	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
@@ -754,6 +766,9 @@ func interagir(genre: String, id: Variant) -> void:
 					_panneau(id)
 				else:
 					_panneau.rpc_id(j.pair, id)
+		"recolter":
+			if id is int:
+				monde.cultures.recolter(id)
 		"autour":
 			monde.ramassage.ouvrir(j)
 		"lit":
@@ -1139,6 +1154,8 @@ func cases(j: Joueur, cle: String) -> Variant:
 		"v:":
 			var v := ville_de(cle)
 			return v.reserve(int(cle.get_slice(":", 2)), j.global_position) if v else null
+		"f:":
+			return monde.fouille.cases(j, cle.substr(2))
 		"b:":
 			var b = monde.entites.liste.get(id)
 			if b is Blob and b.maitre == j.ident and b.global_position.distance_to(j.global_position) < 8.0:
@@ -1150,6 +1167,7 @@ func _titre(cle: String) -> String:
 	match cle.left(2):
 		"s:": return DB.CONSTRUCTIONS[monde.structures.pieces[int(cle.substr(2))]["type"]]["nom"]
 		"c:": return "Caisse"
+		"f:": return monde.fouille.titre(cle.substr(2))
 		"v:": return "Réserve de " + ville_de(cle).plan.nom
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:":
@@ -1267,6 +1285,8 @@ func _apres_mouvement(j: Joueur, cles: Array) -> void:
 	for c: String in cles:
 		if c.begins_with("v:"):
 			ville_de(c).reserve_changee(j)
+		elif c.begins_with("f:"):
+			monde.fouille.change(j, c.substr(2))
 		if c != "inv":
 			conteneur_change(c)
 	maj_main(j)
@@ -1331,6 +1351,17 @@ func _boire(j: Joueur, i: int) -> void:
 		return
 	f["soif"] = minf(f["soif"] + o["soif"], 100.0)
 	f["infection"] = minf(f["infection"] + o.get("infection", 0), 100.0)
+	vider_gorgee(j, i)
+	monde.entites.montrer_action(j, "manger")
+	Sons.jouer("boire", j.global_position)
+	maj_main(j)
+	salir(j)
+
+
+## Retire une utilisation à la gourde de cette case ; vide, elle redevient une gourde vide.
+func vider_gorgee(j: Joueur, i: int) -> void:
+	var f := j.fiche
+	var c: Dictionary = f["inv"][i]
 	var g := Inventaire.gorgees(c) - 1
 	if g > 0:
 		c["g"] = g
@@ -1339,11 +1370,7 @@ func _boire(j: Joueur, i: int) -> void:
 		c["n"] -= 1
 		if c["n"] <= 0:
 			f["inv"][i] = null
-		donner(j, o["rend"], 1, false)
-	monde.entites.montrer_action(j, "manger")
-	Sons.jouer("boire", j.global_position)
-	maj_main(j)
-	salir(j)
+		donner(j, DB.OBJETS[c["id"]]["rend"], 1, false)
 
 
 @rpc("any_peer", "call_local", "reliable")

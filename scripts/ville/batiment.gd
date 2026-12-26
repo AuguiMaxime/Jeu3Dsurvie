@@ -49,7 +49,12 @@ const PIECES := {
 	"bureau": [["bibliotheque", "bureau"], ["bureau", "etagere_chene"]],
 }
 
+## Ni feu ni réserve de la ville dans une maison vide.
+const ALLUMES := ["forge", "four_pain", "poele", "cheminee", "reserve", "registre"]
+
 var type := ""
+var graine := 0
+var _restes: Array[int] = []
 var l := 9.0
 var p := 8.0
 var etages := 1
@@ -76,6 +81,53 @@ static func creer(d: Dictionary) -> Batiment:
 	return b
 
 
+static var _connus := {}
+
+
+## Le même bâtiment, tracé une seule fois : pour savoir ce qu'il contient, pas pour le dessiner.
+static func connu(d: Dictionary) -> Batiment:
+	var cle := "%s|%d|%s|%s|%d" % [d["type"], d["graine"], d["l"], d["p"], d["etages"]]
+	if not _connus.has(cle):
+		_connus[cle] = creer(d)
+	return _connus[cle]
+
+
+## Numéros des meubles en place selon l'état. À l'abandon, il en reste une bonne partie, toujours la même.
+func presents(etat: String) -> Array:
+	if etat == "habitee":
+		return range(meubles.size())
+	if etat != "abandonnee":
+		return []
+	if _restes.is_empty():
+		var a := RandomNumberGenerator.new()
+		a.seed = hash([type, graine, "restes"])
+		var r: Array[int] = []
+		for k in meubles.size():
+			var garde := a.randf() < (0.85 if Butin.MEUBLES.has(meubles[k]["nom"]) else 0.5)
+			if garde and not meubles[k]["nom"] in ALLUMES:
+				r.append(k)
+		_restes = r
+	return _restes
+
+
+## Décale un point du sol pour ne rien poser au milieu d'un meuble.
+func degager(q: Vector3, etat: String, marge := 0.55) -> Vector3:
+	for essai in 40:
+		var o := q + Vector3(cos(essai * 2.4), 0, sin(essai * 2.4)) * essai * 0.07
+		if absf(o.x) > l / 2 - 1.0 or absf(o.z) > p / 2 - 1.0 or o.z < 0.2:
+			continue
+		var libre := true
+		for k: int in presents(etat):
+			var f: Array = Meubles.FICHES[meubles[k]["nom"]]
+			var ici := (meubles[k]["t"] as Transform3D).affine_inverse() * o
+			if absf(ici.y) < 1.5 and absf(ici.x) < f[0] / 2 + marge and ici.z > -marge and ici.z < f[1] + marge:
+				libre = false
+				break
+		if libre:
+			return o
+	return q
+
+
 func hauteur_totale() -> float:
 	return etages * haut
 
@@ -83,7 +135,8 @@ func hauteur_totale() -> float:
 func _tracer(d: Dictionary) -> void:
 	type = d["type"]
 	style = d["style"]
-	alea.seed = d["graine"]
+	graine = d["graine"]
+	alea.seed = graine
 	var plan: Dictionary = PLANS[type]
 	l = d["l"]
 	p = d["p"]
@@ -378,6 +431,8 @@ func batir(etat: String, avancement := 1.0) -> Dictionary:
 				Meubles.poser(m["nom"], m["t"], inte, objets, alea)
 			_tapis(inte)
 		else:
+			for k: int in presents(etat):
+				Meubles.poser(meubles[k]["nom"], meubles[k]["t"], inte, objets, alea)
 			_gravats(inte, objets)
 	return {"dehors": ext, "dedans": inte, "objets": objets, "fonds": fonds}
 

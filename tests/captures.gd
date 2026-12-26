@@ -24,8 +24,8 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"panneaux", "autour", "fuite", "styles",
-			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"styles", "panneaux", "autour", "fuite", "potager",
+			"menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -239,8 +239,9 @@ func _vie_service() -> void:
 	aller(p.global_position + p.avant() * 2.4, p.global_position, -0.08)
 	await _laisser(1.0)
 	m.actions._parler(m.local, p)
-	while not m.interface._dialogue_choix.visible:
-		m.interface._dialogue_suivant()
+	for k in 6:
+		if not m.interface._dialogue_choix.visible:
+			m.interface._dialogue_suivant()
 	await photo("vie_service", 9)
 	m.interface._repondre(0)
 	await _laisser(2.5)
@@ -534,6 +535,71 @@ func _panneaux() -> void:
 		m.interface.fermer_menu()
 
 
+## Un jardin complet au soleil, puis sous la pluie, et les deux panneaux.
+func _potager() -> void:
+	var p := m.local.global_position
+	for k in 3000:
+		p = Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 4 and h < 20 and m.gen.normale(p.x, p.z).y > 0.997 and m.gen._libre(p.x, p.z, 40):
+			break
+	for i in m.nature.autour(p, 12.0):
+		m.nature.recolter(i)
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	var x := 0
+	var premier := 0
+	for plante: String in DB.CULTURES:
+		for e in 2:
+			var q := m.structures.accrocher("potager", p + Vector3((x % 4) * 3.0 - 4.5, 0, (x / 4) * 3.0 - 3.0), 0.0)["t"] as Transform3D
+			var sid := m.structures.poser("potager", q)
+			m.structures.pieces[sid]["culture"] = {"plante": plante, "pousse": 1.0 if e == 1 else [0.1, 0.5, 0.8][x / 2 % 3], "eau": 90.0 if x != 4 else 0.0}
+			m.cultures.montrer(m.structures.pieces[sid])
+			premier = sid if premier == 0 else premier
+			x += 1
+	p.y = m.gen.hauteur(p.x, p.z)
+	var r := p + Vector3(7.6, 0, 0)
+	r.y = m.gen.hauteur(r.x, r.z)
+	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(Vector3.UP, 0.3), r))
+	m.structures.pieces[cuve]["eau"] = 30.0
+	m.cultures.montrer(m.structures.pieces[cuve])
+	aller(p + Vector3(5.5, 0, 4.2), r)
+	for mouille in [false, true]:
+		for h in range(34, 2400):
+			if h % 24 >= 10 and h % 24 <= 15 and (m.ciel.pluie_a(h) > 0.95 and m.ciel.pluie_a(h + 0.5) > 0.95 if mouille else m.ciel.pluie_a(h) == 0.0 and m.ciel.pluie_a(h + 0.5) == 0.0):
+				m.ciel.regler(h / 24, h % 24)
+				m.cultures._h = -1.0
+				break
+		m.ciel._pluie = 1.0 if mouille else 0.0
+		m.interface._hud.visible = false
+		var c := _cam(p + Vector3(5, 5.5, 11), p + Vector3(0.8, 0, 0))
+		await get_tree().create_timer(1.5).timeout
+		await photo("potager_pluie" if mouille else "potager")
+		c.look_at_from_position(r + Vector3(1.8, 2.6, 3.2), r + Vector3(0, 1.0, 0))
+		await photo("recuperateur_pluie" if mouille else "recuperateur")
+		c.queue_free()
+		m.interface._hud.visible = true
+		m.local.camera.make_current()
+	vider()
+	donner({"graines_legumes": 3, "graines_ble": 2, "baies": 6, "gourde_vide": 1, "eau_propre": 1})
+	await get_tree().create_timer(0.6).timeout
+	await photo("jeu_pluie")
+	m.actions.interagir("panneau", cuve)
+	await photo("panneau_recuperateur")
+	m.interface.panneau.fermer()
+	m.structures.pieces[premier]["culture"]["plante"] = ""
+	m.cultures.montrer(m.structures.pieces[premier])
+	aller(m.structures.pieces[premier]["t"].origin + Vector3(-2, 0, 0), m.structures.pieces[premier]["t"].origin)
+	await get_tree().create_timer(0.8).timeout
+	m.actions.interagir("panneau", premier)
+	await photo("panneau_potager")
+	m.interface.panneau.fermer()
+
+
+func vider() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+
+
 func _autour() -> void:
 	var p := m.local.global_position
 	for i in m.gen.nat_type.size():
@@ -550,6 +616,47 @@ func _autour() -> void:
 	m.actions.interagir("autour", 0)
 	await photo("autour_liste")
 	m.interface.tas.fermer()
+
+
+## La liste des mondes et la confirmation, sur le vrai menu.
+func _menu_mondes() -> void:
+	m.enregistrer()
+	var menu: Control = load("res://scenes/menu_principal.tscn").instantiate()
+	var c := CanvasLayer.new()
+	c.layer = 100
+	add_child(c)
+	c.add_child(menu)
+	menu._choix_monde(false)
+	await photo("menu_mondes")
+	menu._confirmer_suppression("captures", false)
+	await photo("menu_supprimer")
+	c.queue_free()
+
+
+## Dans une maison abandonnée de chaque région, devant un meuble.
+func _grand_fouille() -> void:
+	m.ciel.heure = 12.0
+	var vus := {}
+	for b: Dictionary in m.gen.batiments:
+		var region: String = m.gen.milieu_en(b["pos"].x, b["pos"].z)
+		var bat := Batiment.connu(b["t"])
+		if vus.size() >= 3 or vus.has(b["t"]["type"]) or b["etat"] != "abandonnee":
+			continue
+		for k: int in bat.presents("abandonnee"):
+			if bat.meubles[k]["nom"] in ["armoire", "cuisine", "commode", "bibliotheque", "rayonnage"]:
+				vus[b["t"]["type"]] = true
+				var t: Transform3D = Fouille._repere(b) * (bat.meubles[k]["t"] as Transform3D)
+				m.paysage.preparer(b["pos"])
+				aller(t * Vector3(0.3, 0, 1.6), t.origin, -0.15)
+				RenderingServer.render_loop_enabled = false
+				await get_tree().create_timer(1.5).timeout
+				RenderingServer.render_loop_enabled = true
+				await photo("fouille_%s_%s" % [region, b["t"]["type"]])
+				if vus.size() == 1 and m.local.cible.has("id"):
+					m.actions.interagir(m.local.cible["genre"], m.local.cible["id"])
+					await photo("fouille_ouvert")
+					m.interface.fermer_menu()
+				break
 
 
 func _craft() -> void:
