@@ -232,7 +232,7 @@ func _hote_grande() -> void:
 func _invite_grande() -> void:
 	var j := m.local
 	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
-	ok(m.grand and m.villes.size() == 12, "l'invité reçoit la grande carte")
+	ok(m.grand and m.villes.size() == 20, "l'invité reçoit la grande carte")
 	var c := m.structures.plus_proche(m.gen.caisses[0]["pos"], 0.5, "coffre")
 	ok(c > 0, "même terrain que chez l'hôte")
 	var boss := func(): return m.entites.de_genre("zombie").filter(func(z): return z.type == "matriarche")
