@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"panneaux", "autour", "fuite", "menu_mondes",
+			"panneaux", "autour", "fuite", "menu_mondes", "styles",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "grand_fouille", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1294,3 +1294,42 @@ func _fuite() -> void:
 	for i in 40:
 		await get_tree().physics_frame
 	await photo("fuite_sortie", 3)
+
+
+## Tous les styles de zombies côte à côte, de face puis de près.
+func _styles() -> void:
+	m.ciel.heure = 13.0
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	m.local.en_cage = true
+	m.local.visible = false
+	var p := m.local.global_position + Vector3.UP * 25.0        # sur un plateau en l'air : rien ne les cache
+	var f := Vector3(0, 0, -1)
+	var sol := MeshInstance3D.new()
+	sol.mesh = BoxMesh.new()
+	sol.mesh.size = Vector3(40, 1, 40)
+	sol.mesh.material = Modeles.materiau(Color(0.36, 0.38, 0.33))
+	sol.position = p + Vector3(0, -0.5, 0)
+	m.add_child(sol)
+	var d := f.cross(Vector3.UP)
+	var types := ["rodeur", "rodeur", "coureur", "rampant", "hurleur", "gonfle", "cracheur", "blinde", "gele", "noye", "desseche", "brute"]
+	for i in types.size():
+		var q := p + f * (6.0 + 2.4 * (i / 6)) + d * ((i % 6) - 2.5) * 1.3
+		var z := m.entites.creer("zombie", {"type": types[i]}, q, atan2(-f.x, -f.z)) as Zombie
+		z.global_position = q
+		z.etat = "marche"
+		for k in 20:
+			z.animer(0.03)
+	m.entites.process_mode = Node.PROCESS_MODE_DISABLED      # ils tiennent la pose
+	for i in 12:
+		await get_tree().process_frame
+	var c := _cam(p + Vector3.UP * 0.2, p + f * 7.0)
+	for r in 2:
+		c.global_position = p + f * (-0.8 + 2.4 * r) + Vector3.UP * 1.9
+		c.look_at(p + f * (6.0 + 2.4 * r) + Vector3.UP * 0.9)
+		for z in m.entites.de_genre("zombie"):
+			z.visible = (z.type in types.slice(0, 6)) == (r == 0)
+		await photo("styles_%d" % (r + 1), 5)
+	m.entites.process_mode = Node.PROCESS_MODE_INHERIT
+	sol.queue_free()
+	c.queue_free()

@@ -370,7 +370,7 @@ func assaut(genre: String, n: int) -> void:
 		p.y = maxf(ville.monde.gen.hauteur(p.x, p.z), -0.5) + 0.2
 		var dedans := ville.plan.monde(porte["pos"] - dir * 9.0, 0.1)
 		if genre == "zombies":
-			eids.append(ville.monde.entites.creer("zombie", {"type": ville.monde._type_zombie(), "raid": dedans, "ville": ville.plan.id}, p).eid)
+			eids.append(ville.monde.entites.creer("zombie", {"type": ville.monde._type_zombie(p), "raid": dedans, "ville": ville.plan.id}, p).eid)
 		else:
 			eids.append(ville.monde.factions.recruter(genre, p, {"ville": ville.plan.id, "but": ville.plan.monde(Vector2(0, 9), 0.05)}).eid)
 	_assaut = {"genre": genre, "eids": eids, "t": 0.0, "nb": n}

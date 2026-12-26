@@ -12,6 +12,7 @@ const GROUPES := {
 	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
+	"styles": ["_styles"],
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
@@ -808,6 +809,75 @@ func _murs() -> void:
 		m.structures.detruire(s)
 
 
+func _styles() -> void:
+	print("Styles de zombies")
+	m.ciel.heure = 12.0
+	m.ciel.jour = 5
+	sans_zombies()
+	var vus := {}
+	for i in 400:
+		vus[m._type_zombie()] = true
+	ok(vus.size() == 8 and not vus.has("gele"), "huit styles rôdent partout (%s)" % ", ".join(vus.keys()))
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var armes := 0
+	for t: String in DB.ZOMBIES:
+		var z := m.entites.creer("zombie", {"type": t}, p + Vector3(30, 0.5, 0)) as Zombie
+		if z.modele.find_child("Sword", true, false):
+			armes += 1
+	ok(armes == 0, "aucun ne porte d'épée")
+	sans_zombies()
+	var f := j().fiche
+	# Le gonflé éclate
+	f["pv"] = 100.0
+	f["infection"] = 0.0
+	var z := m.entites.creer("zombie", {"type": "gonfle"}, p + Vector3(2, 0.3, 0)) as Zombie
+	z.blesser(999.0, null)
+	await attendre(1.0)
+	ok(f["pv"] < 90.0 and f["infection"] > 5.0, "le gonflé éclate (%d pv)" % f["pv"])
+	sans_zombies()
+	# Le cracheur touche de loin celui qui reste sur place
+	f["pv"] = 100.0
+	z = m.entites.creer("zombie", {"type": "cracheur"}, p + Vector3(9, 0.5, 0), -PI / 2) as Zombie
+	z._cible = j()
+	await jusqua(func(): return f["pv"] < 99.0, 4)
+	ok(f["pv"] < 99.0 and z.global_position.distance_to(j().global_position) > 3.0, "le cracheur atteint sa proie de loin")
+	sans_zombies()
+	# La hurleuse ameute
+	z = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(35, 0.5, 0), PI / 2) as Zombie
+	var h := m.entites.creer("zombie", {"type": "hurleur"}, p + Vector3(8, 0.5, 0), -PI / 2) as Zombie
+	await attendre(1.0)
+	ok(h._cible == j() and z._curieux > 0.0, "la hurleuse ameute un zombie éloigné")
+	sans_zombies()
+	# Le cuirassé
+	z = m.entites.creer("zombie", {"type": "blinde"}, p + Vector3(25, 0.5, 0)) as Zombie
+	z.blesser(10.0, null)
+	ok(is_equal_approx(z.pv, z.pv_max - 3.0), "les petits coups ricochent sur le cuirassé")
+	z.blesser(60.0, null)
+	ok(is_equal_approx(z.pv, z.pv_max - 51.0), "les gros passent")
+	sans_zombies()
+	# Le gelé glace, le rampant rampe jusqu'à sa proie
+	f["pv"] = 100.0
+	f["chaleur"] = 100.0
+	z = m.entites.creer("zombie", {"type": "gele"}, p + Vector3(2, 0.5, 0), -PI / 2) as Zombie
+	await jusqua(func(): return f["pv"] < 99.0, 6)
+	ok(f["chaleur"] < 95.0, "le gelé glace (%d)" % f["chaleur"])
+	sans_zombies()
+	f["pv"] = 100.0
+	z = m.entites.creer("zombie", {"type": "rampant"}, p + Vector3(5, 0.5, 0), -PI / 2) as Zombie
+	ok(await jusqua(func(): return f["pv"] < 99.0, 12), "le rampant arrive et griffe")
+	sans_zombies()
+	m._camps.clear()
+	m._peupler_camps()
+	var r = m.entites.de_genre("zombie").filter(func(q): return q.donnees.get("compte") == "rodeur")[0]
+	var avant: int = m._camps["camp"]["vivants"]["rodeur"]
+	r.blesser(999.0, null)
+	r.blesser(999.0, null)
+	ok(m._camps["camp"]["vivants"]["rodeur"] == avant - 1, "un résident tué manque au camp, quel que soit son style")
+	sans_zombies()
+
+
 func _fuite() -> void:
 	print("Fuir le camp")
 	sans_zombies()
@@ -935,6 +1005,7 @@ func _ville_reveil() -> void:
 	await attendre(0.3)
 	m.actions.blesser_joueur(j(), 999.0, null, {})
 	await attendre(5.2)
+	ok(j().fiche["pv"] < 8.0, "à peine vivant (%d pv)" % j().fiche["pv"])
 	ok(not j().mort and not j().en_cage and v.contient(j().global_position), "tombé devant la porte, réveillé en ville")
 	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7, "avec son sac")
 	aller(m.lieu("village")["pos"] + Vector3(30, 0, 0))
@@ -967,6 +1038,7 @@ func _capture() -> void:
 	ok(j().mort, "le joueur tombe")
 	await attendre(5.2)
 	ok(not j().mort and j().en_cage and j().fiche["prison"] >= 0, "réveil dans une cage")
+	ok(j().fiche["pv"] < 8.0, "à peine vivant (%d pv)" % j().fiche["pv"])
 	ok(Inventaire.est_vide(j().fiche["inv"]), "le sac est perdu")
 	var k: int = j().fiche["prison"]
 	ok(j().global_position.distance_to(m.gen.cages[k]) < 2.0, "bien à l'intérieur (%.1f m)" % j().global_position.distance_to(m.gen.cages[k]))
@@ -1717,6 +1789,7 @@ func _tir() -> void:
 	sans_zombies()
 	var p := plat()
 	aller(p)
+	j().fiche["pv"] = 100.0
 	vider_sac()
 	donner("arc", 1)
 	donner("fleche", 10)
