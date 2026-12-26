@@ -473,6 +473,18 @@ func enlever(k: int) -> void:
 	_choses[k] = {}
 
 
+## Oublie ce qu'une ville fondée a remplacé, et remet le reste sur le nouveau sol.
+func faire_place() -> void:
+	for k in _choses.size():
+		if _choses[k].is_empty():
+			continue
+		if _choses[k]["d"].get("retire", false):
+			enlever(k)
+		else:
+			_choses[k]["pos"] = _choses[k]["d"]["pos"]
+	redresser()
+
+
 ## Ce qui est posé dans un rectangle.
 func dans(r: Rect2) -> Array:
 	return _choses.filter(func(c): return not c.is_empty() and r.has_point(Vector2(c["pos"].x, c["pos"].z)))

@@ -306,6 +306,20 @@ func redessiner(r: Rect2) -> void:
 					_montrer(i, not vides.has(i))
 
 
+## Le terrain a changé en pleine partie : tri, affichage et troncs solides sont refaits dans cette zone.
+func refaire(r: Rect2) -> void:
+	retrier()
+	redessiner(r)
+	for b: Vector2i in _corps.keys():
+		if r.intersects(Rect2(Vector2(b) * BLOC, Vector2.ONE * BLOC)):
+			if _corps[b]:
+				_corps[b].queue_free()
+			_corps.erase(b)
+			for i in _blocs.get(b, PackedInt32Array()):
+				_formes.erase(i)
+	_t = 0.0
+
+
 func _transform(i: int, centre: Vector3) -> Transform3D:
 	var e := gen.nat_ech[i]
 	return Transform3D(Basis(Vector3.UP, gen.nat_rot[i]).scaled(Vector3.ONE * e), gen.nat_pos[i] - centre)

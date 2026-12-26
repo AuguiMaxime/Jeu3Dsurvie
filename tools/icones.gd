@@ -32,6 +32,8 @@ func _ready() -> void:
 		liste.append([id, Modeles.maille(DB.OBJETS[id]["modele"]), DB.OBJETS[id].get("teinte", null), DB.OBJETS[id]["type"]])
 	for id: String in DB.CONSTRUCTIONS:
 		liste.append(["c_" + id, Pieces.obtenir(id)["maille"], null, ""])
+	for id: String in DB.BATISSES:
+		liste.append(["c_" + id, Construction.maille_batisse(id), null, ""])
 	# Quelques noms après « -- » : on ne refait que ces icônes
 	var choix := OS.get_cmdline_user_args()
 	if not choix.is_empty():

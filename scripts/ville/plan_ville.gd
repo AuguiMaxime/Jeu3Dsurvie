@@ -14,7 +14,9 @@ const TOITS := [Color(0.42, 0.20, 0.13), Color(0.47, 0.25, 0.16), Color(0.36, 0.
 var id := "hauteroche"
 var nom := "Hauteroche"
 var faction := "libres"      # à qui elle appartient quand elle se gouverne seule
-var modele := "ville"        # "ville" (remparts, 34 bâtiments) ou "village" (palissade, une quinzaine)
+var modele := "ville"        # "ville" (remparts, 34 bâtiments), "village" (palissade, une quinzaine) ou "fondee" (une mairie, le joueur bâtit le reste)
+var quart := 0               # une ville fondée peut être tournée : nombre de quarts de tour
+var reserves: Array[Vector2] = []       # caisses de vivres et de matériaux posées dehors, avant qu'il y ait un grenier
 var dx := 74.0               # demi-longueur de l'enceinte (est-ouest)
 var dz := 61.0               # demi-largeur (nord-sud)
 var coin := 18.0             # coins coupés
@@ -39,17 +41,24 @@ var _masque: Image
 var _alea := RandomNumberGenerator.new()
 
 
-func _init(graine: int, c: Vector3, genre := "ville") -> void:
+func _init(graine: int, c: Vector3, genre := "ville", tour := 0) -> void:
 	centre = c
 	modele = genre
+	quart = tour
 	_alea.seed = graine * 31 + 7
 	if modele == "village":
 		_tracer_village()
+		_retenir()
+		return
+	if modele == "fondee":
+		_tracer_fondee()
+		_retenir()
 		return
 	_tracer_rues()
 	_tracer_enceinte()
 	_placer_batiments()
 	_placer_decor()
+	_retenir()
 
 
 ## Un village : une place, une rue, une douzaine de maisons et des champs, derrière une palissade.
@@ -98,6 +107,170 @@ func _tracer_village() -> void:
 		if _libre(q, 1.1) and dedans(q, 3.0) and not rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
 			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 5], q.x, q.y, _alea.randf() * TAU, 0.85)
 	_cultiver()
+
+
+## Une ville qu'un joueur vient de fonder : une mairie, une place autour d'un feu, une rue et de la place pour bâtir.
+func _tracer_fondee() -> void:
+	dx = RAYON_FONDEE
+	dz = RAYON_FONDEE
+	coin = 14.0
+	ouverture = 6.0
+	rondes = _tournes([Vector2(33, 0), Vector2(-33, 0), Vector2(0, 14), Vector2(18, -6), Vector2(-18, -6)])
+	groupes = _tournes([Vector2(-8, -6), Vector2(-3, 7), Vector2(8, 6), Vector2(-9, 3), Vector2(6, -6), Vector2(20, 0), Vector2(-20, 0)])
+	postes = {"chantier": tourne(Vector2(13.0, -10.0)), "bois": tourne(Vector2(-36.0, 7.0)), "epaves": [tourne(Vector2(35.0, -8.0)), tourne(Vector2(36.5, -8.4))]}
+	rues = [_tourne_rect(Rect2(-dx - 14, -3, dx * 2 + 28, 6)), _tourne_rect(Rect2(-12, -10, 24, 21))]
+	_tracer_enceinte()
+	portes = [{"pos": tourne(Vector2(dx, 0)), "rot": PI / 2 + angle()}, {"pos": tourne(Vector2(-dx, 0)), "rot": -PI / 2 + angle()}]
+	var m := tourne(Vector2(0, -17.5))
+	_batir("mairie", m.x, m.y, angle())
+	cours.append(_emprise(terrains[0]).grow(2.0))
+	for i in 5:
+		reserves.append(tourne(Vector2(10.4 + i * 1.5, -13.6)))
+	cours.append(_tourne_rect(Rect2(9, -16, 9, 6)))
+	cimetiere = _tourne_rect(Rect2(-7, -38, 14, 9))
+	lampadaires = _tournes([Vector2(-11.3, -9.3), Vector2(11.3, -9.3), Vector2(-11.3, 10.3), Vector2(11.3, 10.3)])
+	for k in 4:
+		var a := k * PI / 2 + PI / 4
+		var q := tourne(Vector2(cos(a) * 3.6, 1.0 + sin(a) * 3.6))
+		_objet("mobilier/banc", q.x, q.y, atan2(-cos(a), -sin(a)) + angle(), 1.25)
+	for o: Array in [["nature/campfire-stones", Vector2(0, 1), 1.5], ["ressources/wood-log-stack", Vector2(-36, 9.5), 1.2], ["props/sedan", Vector2(36, -11), 1.0]]:
+		var q := tourne(o[1])
+		_objet(o[0], q.x, q.y, angle() + 0.2, o[2])
+
+
+## Un point du plan d'origine, une fois la ville tournée. Même sens que Basis(Vector3.UP, angle()).
+func tourne(q: Vector2) -> Vector2:
+	return q.rotated(-angle()).snappedf(0.01)
+
+
+func angle() -> float:
+	return quart * PI / 2
+
+
+func _tournes(l: Array) -> Array[Vector2]:
+	var r: Array[Vector2] = []
+	for q: Vector2 in l:
+		r.append(tourne(q))
+	return r
+
+
+func _tourne_rect(r: Rect2) -> Rect2:
+	return Rect2(tourne(r.position), Vector2.ZERO).expand(tourne(r.end))
+
+
+# ============================================================ Ce que le propriétaire ajoute
+
+const RAYON_FONDEE := 42.0
+const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3)}     # parcelles : ni murs ni lits
+
+var _origine := {}           # ce que la ville avait avant les parcelles du propriétaire
+
+
+func _retenir() -> void:
+	_origine = {"champs": champs.duplicate(), "etals": etals.duplicate()}
+
+
+## Fiche complète d'un bâtiment à partir de ce qui est sauvegardé : type, position, rotation et graine.
+static func fiche_terrain(type: String, x: float, z: float, rot: float, g: int) -> Dictionary:
+	var d: Dictionary = Batiment.PLANS[type]
+	return {"type": type, "x": x, "z": z, "rot": rot, "l": float(d["l"][0]), "p": float(d["p"][0]), "etages": d["etages"][1], "graine": g, "style": _style(type, g),
+		"nom": d["nom"], "logement": type in ["maison", "petite_maison", "immeuble"]}
+
+
+## Ajoute un bâtiment et renvoie son numéro. Le petit bazar qui traînait là est débarrassé.
+func ajouter_terrain(type: String, x: float, z: float, rot: float, g: int) -> int:
+	var t := fiche_terrain(type, x, z, rot, g)
+	terrains.append(t)
+	cours.append(_emprise(t).grow(1.6))
+	_debarrasser(_emprise(t).grow(0.8))
+	if _masque:
+		_remplir_sous(_masque, _emprise(t).grow(1.6), Color(0, 1, 0))
+		_pas_de_porte(_masque, t)
+	return terrains.size() - 1
+
+
+func _debarrasser(r: Rect2) -> void:
+	for d in decor:
+		if r.has_point(Vector2(d["x"], d["z"])):
+			d["retire"] = true
+
+
+## Champs et étals du propriétaire, en plus de ceux d'origine.
+func regler_parcelles(l: Array) -> void:
+	champs.assign(_origine["champs"])
+	etals.assign(_origine["etals"])
+	for p: Dictionary in l:
+		if p["genre"] == "champ":
+			champs.append(rect_de("champ", p["x"], p["z"], p["rot"]))
+			_debarrasser(champs[-1].grow(0.4))
+			if _masque:
+				_remplir(_masque, champs[-1], Color(0, 0, 1))
+		else:
+			etals.append({"pos": Vector2(p["x"], p["z"]), "rot": p["rot"]})
+
+
+## Une parcelle disparaît : il reste de la terre battue.
+func rendre_a_la_terre(r: Rect2) -> void:
+	if _masque:
+		_remplir(_masque, r, Color(0, 1, 0))
+
+
+## Place au sol d'un bâtiment ou d'une parcelle.
+static func rect_de(type: String, x: float, z: float, rot: float) -> Rect2:
+	var t: Vector2 = TAILLES[type] if TAILLES.has(type) else Vector2(Batiment.PLANS[type]["l"][0], Batiment.PLANS[type]["p"][0])
+	if absf(sin(rot)) > 0.7:
+		t = Vector2(t.y, t.x)
+	return Rect2(Vector2(x, z) - t / 2, t)
+
+
+## La bande devant la façade, à garder libre pour entrer et sortir.
+static func seuil(r: Rect2, rot: float, large := 2.2) -> Rect2:
+	var dir := Vector2(roundf(sin(rot)), roundf(cos(rot)))
+	return Rect2(r.position + dir * r.size, r.size).intersection(r.grow(large))
+
+
+## Ce qui empêche de bâtir ici, ou "". Même calcul chez le joueur (fantôme) et chez l'hôte.
+func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> String:
+	var r := rect_de(type, x, z, rot)
+	for c in [r.position, r.end, Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
+		if not dedans(c, 3.4):
+			return "Reste à l'intérieur de la ville."
+	var batiment := not TAILLES.has(type)
+	var devant := seuil(r, rot) if type != "champ" else Rect2(r.position, Vector2.ZERO)
+	for i in terrains.size():
+		if etats[i][0] in ["libre", "rien"]:
+			continue
+		var e := _emprise(terrains[i])
+		if e.grow(0.9).intersects(r) or e.intersects(devant):
+			return "Trop près d'un autre bâtiment."
+		if seuil(e, terrains[i]["rot"]).intersects(r):
+			return "Tu boucherais la porte d'un bâtiment."
+	if type != "etal":
+		for rue in rues:
+			if rue.intersects(r):
+				return "Laisse la rue et la place libres."
+	elif rues[0].intersects(r):
+		return "Laisse la rue libre."
+	for c in champs + [cimetiere, halle]:
+		if c.has_area() and c.grow(0.3).intersects(r):
+			return "La place est déjà prise."
+	for e in etals:
+		if Rect2(e["pos"] - Vector2.ONE * 1.6, Vector2.ONE * 3.2).intersects(r):
+			return "La place est déjà prise."
+	var points: Array = lampadaires + reserves + [postes["chantier"], postes["bois"]] + postes["epaves"]
+	if modele == "fondee":
+		points.append(tourne(Vector2(0, 1)))
+	else:
+		if Rect2(0.5, -3.5, 7, 7).intersects(r) or Rect2(enclos - Vector2.ONE * 2.8, Vector2.ONE * 5.6).intersects(r):
+			return "La place est déjà prise."
+	for q: Vector2 in points:
+		if r.grow(0.9).has_point(q):
+			return "Quelque chose gêne ici : décale-toi un peu."
+	if batiment:
+		for g in portes:
+			if g["pos"].distance_to(r.get_center()) < 9.0:
+				return "Laisse la porte de la ville libre."
+	return ""
 
 
 func _tracer_rues() -> void:
@@ -260,17 +433,22 @@ func _placer_decor() -> void:
 ## Cultures en rangs.
 func _cultiver() -> void:
 	for i in champs.size():
-		var c := champs[i]
-		var plante: String = ["nature/crops-wheat-stage-b", "nature/crops-corn-stage-c", "nature/crop-carrot", "nature/crop-pumpkin"][i]
-		var pas := 0.9 if i < 2 else 1.1
-		var z := c.position.y + 0.8
-		while z < c.end.y - 0.4:
-			var x := c.position.x + 0.7
-			while x < c.end.x - 0.4:
-				if fposmod(x - c.position.x, 6.0) > 1.3 and _alea.randf() > 0.06:
-					decor.append({"modele": plante, "x": x, "z": z + _alea.randf_range(-0.1, 0.1), "rot": _alea.randf() * TAU, "ech": _alea.randf_range(0.75, 1.0), "solide": false})
-				x += pas
-			z += 1.1
+		decor.append_array(cultures(champs[i], i, _alea))
+
+
+static func cultures(c: Rect2, i: int, alea: RandomNumberGenerator) -> Array[Dictionary]:
+	var l: Array[Dictionary] = []
+	var plante: String = ["nature/crops-wheat-stage-b", "nature/crops-corn-stage-c", "nature/crop-carrot", "nature/crop-pumpkin"][i]
+	var pas := 0.9 if i < 2 else 1.1
+	var z := c.position.y + 0.8
+	while z < c.end.y - 0.4:
+		var x := c.position.x + 0.7
+		while x < c.end.x - 0.4:
+			if fposmod(x - c.position.x, 6.0) > 1.3 and alea.randf() > 0.06:
+				l.append({"modele": plante, "x": x, "z": z + alea.randf_range(-0.1, 0.1), "rot": alea.randf() * TAU, "ech": alea.randf_range(0.75, 1.0), "solide": false})
+			x += pas
+		z += 1.1
+	return l
 
 
 func _objet(modele: String, x: float, z: float, rot: float, ech: float) -> void:
@@ -293,9 +471,14 @@ func occupe(q: Vector2) -> bool:
 func sans_herbe(q: Vector2) -> bool:
 	if absf(q.x) > dx + 16.0 or absf(q.y) > dz + 16.0:
 		return false
+	return image_sol().get_pixel(int((q.x + dx + 16.0) / PAS), int((q.y + dz + 16.0) / PAS)).v > 0.1
+
+
+## Le masque du sol, gardé pour être retouché quand le propriétaire bâtit.
+func image_sol() -> Image:
 	if _masque == null:
 		_masque = masque()
-	return _masque.get_pixel(int((q.x + dx + 16.0) / PAS), int((q.y + dz + 16.0) / PAS)).v > 0.1
+	return _masque
 
 
 ## Position du monde -> mètres autour du centre.
@@ -330,14 +513,27 @@ func masque() -> Image:
 	_remplir(img, halle, Color(1, 0, 0))
 	# Pas de porte jusqu'à la rue
 	for t in terrains:
-		var b := repere(t)
-		var x := Batiment.creer(t).porte.x
-		for k in 5:
-			var q := local(b * Vector3(x, 0, t["p"] / 2 + k * 0.6))
-			_remplir(img, Rect2(q - Vector2.ONE * 0.9, Vector2.ONE * 1.8), Color(1, 0, 0))
+		_pas_de_porte(img, t)
 	for c in champs:
 		_remplir(img, c, Color(0, 0, 1))
 	return img
+
+
+func _pas_de_porte(img: Image, t: Dictionary) -> void:
+	var b := repere(t)
+	var x := Batiment.creer(t).porte.x
+	for k in 5:
+		var q := local(b * Vector3(x, 0, t["p"] / 2 + k * 0.6))
+		_remplir(img, Rect2(q - Vector2.ONE * 0.9, Vector2.ONE * 1.8), Color(1, 0, 0))
+
+
+## Comme _remplir, mais sans effacer les pavés déjà posés.
+func _remplir_sous(img: Image, r: Rect2, c: Color) -> void:
+	var a := Vector2i(((r.position + Vector2(dx + 16, dz + 16)) / PAS).round())
+	for z in range(a.y, a.y + int(r.size.y / PAS)):
+		for x in range(a.x, a.x + int(r.size.x / PAS)):
+			if img.get_pixel(x, z).r < 0.5:
+				img.set_pixel(x, z, c)
 
 
 func _remplir(img: Image, r: Rect2, c: Color) -> void:

@@ -68,8 +68,29 @@ func empeche_conquete(ident: String) -> String:
 func dossier(j: Joueur) -> Dictionary:
 	var d := _societe().dossier()
 	d.merge({"id": ville.plan.id, "a_moi": _societe().proprietaire == j.ident, "prix": prix(j.ident), "non_achat": empeche_achat(j.ident), "non_conquete": empeche_conquete(j.ident),
-		"maitre": ville.monde.fiches.get(_societe().proprietaire, {}).get("nom", ""), "assaut": not _assaut.is_empty()})
+		"noms": _gens(j), "ouvriers": _ouvriers(j) if _societe().proprietaire == j.ident else [], "maitre": ville.monde.fiches.get(_societe().proprietaire, {}).get("nom", ""), "assaut": not _assaut.is_empty()})
 	return d
+
+
+## Les habitants un par un, pour leur maître seulement.
+func _gens(j: Joueur) -> Array:
+	var s := _societe()
+	if s.proprietaire != j.ident:
+		return []
+	var r := []
+	for g: Dictionary in s.gens.values():
+		r.append({"id": g["id"], "nom": g["nom"], "titre": s.metier_de(g), "metier": g["metier"], "tache": g.get("tache", ""), "aime": Societe.aime(g), "deteste": Societe.deteste(g),
+			"captif": g.get("captif", 0.0), "refus": g.get("refus", -1) == _jour(), "logis": g["logis"] >= 0, "mission": g.get("mission", false)})
+	return r
+
+
+## Les blobs de ce joueur : ceux qui vivent ici, et ceux qui le suivent.
+func _ouvriers(j: Joueur) -> Array:
+	var r := []
+	for b: Blob in ville.monde.entites.blobs_de(j.ident):
+		if b.cite == ville.plan.id or (b.cite == "" and b.global_position.distance_to(ville.plan.centre) < 120.0):
+			r.append({"eid": b.eid, "nom": b.nom, "niveau": b.niveau, "ici": b.cite != "", "tache": b.tache if b.cite != "" else ""})
+	return r
 
 
 func _demandeur() -> Joueur:
@@ -193,6 +214,56 @@ func affecter(metier: String, n: int) -> void:
 	ville.monde.factions.envoyer(j)
 
 
+## Donne une tâche à un habitant ; vide = il choisit. Il l'accepte, mais garde son caractère.
+@rpc("any_peer", "call_local", "reliable")
+func confier_tache(id: int, metier: String) -> void:
+	var j := _maitre()
+	var s := _societe()
+	if j == null or not s.gens.has(id) or (metier != "" and not metier in Societe.GOUTS):
+		return
+	if s.gens[id].get("mission", false):
+		ville.monde.actions.prevenir(j, "Il est parti en expédition.")
+		return
+	ville.monde.actions.prevenir(j, s.confier(id, metier))
+	ville.monde.factions.envoyer(j)
+
+
+## Laisse partir quelqu'un. Les autres habitants le voient d'un bon œil s'il était retenu.
+@rpc("any_peer", "call_local", "reliable")
+func laisser_partir(id: int) -> void:
+	var j := _maitre()
+	var s := _societe()
+	if j == null or not s.gens.has(id) or s.gens[id].get("mission", false):
+		return
+	if s.gens[id].get("captif", 0.0) > 0.0:
+		s.humeur = minf(s.humeur + 0.03, 1.0)
+	s.noter(_jour(), "%s quitte la ville." % s.gens[id]["nom"])
+	s.gens.erase(id)
+	s.partants.append([id, "depart"])
+	s._embaucher()
+	ville._appliquer()
+	ville.monde.factions.envoyer(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func renommer(nom: String) -> void:
+	var j := _maitre()
+	nom = nom.strip_edges().replace("\n", " ").left(22)
+	if j == null or nom.length() < 2 or nom == ville.plan.nom:
+		return
+	if ville.monde.villes.values().any(func(v: Ville): return v.plan.nom.to_lower() == nom.to_lower()):
+		ville.monde.actions.prevenir(j, "Une ville porte déjà ce nom.")
+		return
+	_societe().noter(_jour(), "La ville s'appelle maintenant %s." % nom)
+	_renommer.rpc(nom)
+	ville.monde.factions.envoyer(j)
+
+
+@rpc("authority", "call_local", "reliable")
+func _renommer(nom: String) -> void:
+	ville.renommer(nom)
+
+
 ## n > 0 : le joueur verse au trésor ; n < 0 : il se sert.
 @rpc("any_peer", "call_local", "reliable")
 func tresor(n: int) -> void:
@@ -224,6 +295,7 @@ func battement(delta: float) -> void:
 	var s := _societe()
 	if s.defenses != _montre:
 		maj()
+	_compter_ouvriers()
 	if s.revoltee():
 		var j := s.proprietaire
 		ville.monde.factions.changer(j, s.faction, -40)
@@ -231,10 +303,33 @@ func battement(delta: float) -> void:
 	_suivre_assaut(delta)
 	# Certaines nuits, une horde descend sur la ville
 	var ciel := ville.monde.ciel
-	if ciel.heure > 21.5 and _nuit_horde != ciel.jour:
+	if ciel.heure > 21.5 and _nuit_horde != ciel.jour and (not s.fondee or s.gens.size() >= Societe.PETIT_BOURG):
 		_nuit_horde = ciel.jour
 		if ciel.jour >= 4 and _assaut.is_empty() and randf() < 0.25:
 			assaut("zombies", clampi(3 + ciel.jour / 3, 4, mini(14, 2 + s.gens.size() / 6)))
+
+
+## Les blobs employés ici ajoutent leurs bras à ceux des habitants.
+func _compter_ouvriers() -> void:
+	var s := _societe()
+	s.ouvriers.clear()
+	if s.proprietaire == "" and not _avait_ouvriers:
+		return
+	_avait_ouvriers = false
+	for b: Blob in ville.monde.entites.de_genre("blob"):
+		if b.cite != ville.plan.id:
+			continue
+		if b.maitre != s.proprietaire:         # la ville a changé de mains : il attend son maître dehors
+			b.changer_ordre("rester", b.global_position)
+			continue
+		_avait_ouvriers = true
+		s.ouvriers[b.tache] = s.ouvriers.get(b.tache, 0.0) + b.force_en_ville()
+		# Envoyé de loin, il arrive quand personne ne regarde
+		if not ville.contient(b.global_position, 30.0) and not ville.monde.joueur_proche(b.global_position, 45.0):
+			b.global_position = ville.plan.monde(ville.plan.portes.pick_random()["pos"] * 0.92, 0.1)
+
+
+var _avait_ouvriers := true
 
 
 func _joueurs_concernes() -> Array:
@@ -431,26 +526,43 @@ func _montrer(c: Color, defenses: Dictionary) -> void:
 		return
 	var neuves := defenses != _montre or _ouvrages == null
 	_montre = defenses.duplicate()
+	if palissade() and ville._mur == null and ville.dressee > 0:
+		ville._palissade()
+		ville.retracer()
 	if ville.monde.headless:
 		return
 	if _tissu == null:
+		_tissu = StandardMaterial3D.new()
+		_tissu.roughness = 0.95
+		_tissu.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_hisser()
+	if not _bannieres and (ville.plan.modele != "fondee" or palissade()):
+		_hisser_aux_portes()
 	_tissu.albedo_color = c
 	if neuves:
 		_dresser()
 
 
-## Une bannière sur chaque tour de porte, un grand drapeau devant la mairie.
-func _hisser() -> void:
-	_tissu = StandardMaterial3D.new()
-	_tissu.roughness = 0.95
-	_tissu.cull_mode = BaseMaterial3D.CULL_DISABLED
+## La palissade d'une ville fondée est-elle debout ? Les autres villes ont leurs remparts dès le départ.
+func palissade() -> bool:
+	return _montre.get("palissade", 0) > 0
+
+
+var _bannieres := false
+## Une bannière sur chaque tour de porte.
+func _hisser_aux_portes() -> void:
+	_bannieres = true
 	var bois := Modeles.materiau(Color(0.25, 0.18, 0.12))
 	for k in ville.plan.portes.size():
 		for cote in [-1, 1]:
 			var t := _tour(k, cote)
 			_piece(Vector3(1.15, 2.7, 0.04), t * Transform3D(Basis(), Vector3(0, -2.2, 0.68)), _tissu)
 			_piece(Vector3(1.4, 0.09, 0.09), t * Transform3D(Basis(), Vector3(0, -0.83, 0.68)), bois)
+
+
+## Un grand drapeau devant la mairie.
+func _hisser() -> void:
+	var bois := Modeles.materiau(Color(0.25, 0.18, 0.12))
 	for i in ville.plan.terrains.size():
 		if ville.plan.terrains[i]["type"] == "mairie":
 			var b := ville._plans[i]

@@ -16,6 +16,7 @@ const PRENOMS_F := ["Alma", "Inès", "Jeanne", "Lucie", "Salomé", "Maya", "Odil
 const PRENOMS_H := ["Adam", "Basile", "Cédric", "Denis", "Émile", "Farid", "Gaspard", "Hugo", "Isaac", "Jules", "Karim", "Léon", "Marcel", "Noé", "Oscar", "Paul", "Quentin", "Rémi", "Samuel", "Théo", "Ulysse", "Victor", "Walid", "Yann", "Zacharie", "Armand", "Bastien", "Côme", "Félix", "Gabin"]
 const NOMS := ["Arnaud", "Besson", "Caron", "Delmas", "Estève", "Faure", "Garnier", "Hamdi", "Imbert", "Joly", "Kessler", "Lambert", "Marchal", "Naudin", "Ollivier", "Perrin", "Quentel", "Roussel", "Savary", "Tessier", "Urbain", "Vasseur", "Weber", "Benali", "Charpin", "Diallo", "Fontaine", "Guérin", "Leclerc", "Moreau", "Nguyen", "Pasquier", "Renard", "Simon", "Traoré", "Vidal"]
 const COFFRE := 24
+const COFFRES := 7          # réserves d'une ville ; chaque grenier ajouté en apporte cinq
 # Ce que la forge fabrique : [combien en garder, ce que ça coûte]
 const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
 	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
@@ -36,10 +37,15 @@ const HUMEUR := 0.7
 const REVOLTE := 0.18      # sous ce niveau trois jours de suite, la ville chasse son propriétaire
 const REGLABLES := ["garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
 const MAX_POSTES := 24
+const CORVEES := ["fermier", "bucheron", "macon", "ferrailleur"]      # ce qu'un blob sait faire en ville
+const BRAS_PAR_CHAMP := 8
+const PETIT_BOURG := 6     # en dessous, une ville neuve n'attire ni horde ni révolte
+const ACCUEIL := 4.0       # heures de marche d'un nouveau venu envoyé en ville
 # Structures défensives : un niveau par porte de la ville
 const DEFENSES := {
 	"archers": {"nom": "Postes d'archers", "max": 3, "cout": {"bois": 40, "ferraille": 10}, "prix": 180, "desc": "Des archers en haut des tours tirent sur les zombies et les ennemis. Une porte par niveau."},
 	"pieux": {"nom": "Pieux devant les portes", "max": 3, "cout": {"bois": 35}, "prix": 60, "desc": "Des rangées de pieux blessent les assaillants. Une porte par niveau."},
+	"palissade": {"nom": "Palissade", "max": 1, "cout": {"bois": 80}, "prix": 0, "desc": "Une enceinte de rondins avec deux portails. Les zombies ne se promènent plus en ville, et les archers ont où se poster."},
 	"cloche": {"nom": "Cloche d'alarme", "max": 1, "cout": {"ferraille": 25, "bois": 15}, "prix": 120, "desc": "Dès qu'une attaque arrive, tous les gardes accourent et les habitants s'enferment."},
 }
 
@@ -58,6 +64,11 @@ var travaux := {}           # structure en construction : {quoi, avance}
 var partage := true         # les compagnons du propriétaire se servent aussi dans les réserves
 var bilan := {}             # recettes et dépenses de la veille
 var nb_portes := 3
+var fondee := false         # partie de rien : elle n'a que ce que son fondateur bâtit
+var champs_plus := 0        # parcelles ajoutées par le propriétaire
+var etals_plus := 0
+var ouvriers := {}          # métier -> force des blobs qui travaillent ici ; recompté par Ville
+var en_route: Array = []    # [heure d'arrivée, fiche] : ceux qu'on a envoyés ici
 var gens := {}              # id -> fiche d'habitant
 var enfants: Array = []     # âge en jours ; ils restent à l'abri et on ne les voit pas dehors
 var lots: Array = []        # un par terrain : {etat, avance, vide}
@@ -83,13 +94,179 @@ var _logement: Array = []
 
 func preparer(plan: PlanVille) -> void:
 	nb_portes = plan.portes.size()
+	fondee = plan.modele == "fondee"
 	for t in plan.terrains:
-		var n := 0
-		for p in Batiment.creer(t).places:
-			n += int(p["genre"] == "lit")
-		_lits.append(n)
-		_types.append(t["type"])
-		_logement.append(t["logement"])
+		decrire_lot(t)
+
+
+## Lits et usage d'un terrain, déduits de son plan.
+func decrire_lot(t: Dictionary) -> void:
+	var n := 0
+	for p in Batiment.creer(t).places:
+		n += int(p["genre"] == "lit")
+	_lits.append(n)
+	_types.append(t["type"])
+	_logement.append(t["logement"])
+
+
+func ajouter_lot(t: Dictionary) -> void:
+	decrire_lot(t)
+	lots.append({"etat": "chantier", "avance": 0.0, "vide": 0})
+	changes.append(lots.size() - 1)
+
+
+## Une ville neuve : une mairie, des caisses vides et personne encore.
+func fonder_vide(jour: int, heure: float) -> void:
+	fait = jour * 24.0 + heure
+	tresor = 0
+	for i in COFFRES:
+		coffres.append(Inventaire.vide(COFFRE))
+	for i in _types.size():
+		lots.append({"etat": "habitee", "avance": 1.0, "vide": 0})
+	noter(jour, "La ville est fondée. Il reste tout à bâtir.")
+	histoire.append([jour, 0, 0.0])
+
+
+## Cinq caisses de plus par grenier ajouté.
+func agrandir_reserves(terrains: Array) -> void:
+	var greniers := 0
+	for i in terrains.size():
+		greniers += int(terrains[i]["type"] == "entrepot")
+	var voulu := COFFRES + 5 * (greniers - int(not fondee))
+	while coffres.size() < voulu:
+		coffres.append(Inventaire.vide(COFFRE))
+
+
+func compter_parcelles(l: Array) -> void:
+	champs_plus = l.filter(func(p): return p["genre"] == "champ").size()
+	etals_plus = l.size() - champs_plus
+
+
+## Bâtiments debout de ce type.
+func debout(type: String) -> int:
+	var n := 0
+	for i in lots.size():
+		n += int(_types[i] == type and lots[i]["etat"] == "habitee")
+	return n
+
+
+## Y a-t-il de quoi exercer ce métier ?
+func praticable(metier: String) -> bool:
+	match METIERS[metier][2]:
+		"halle":
+			return not fondee or etals_plus > 0
+		"champs", "chantier", "bois", "epaves":
+			return true
+	return debout(METIERS[metier][2]) > 0
+
+
+## Force de travail d'un métier : habitants et blobs, chacun selon son ardeur.
+func bras(metier: String) -> float:
+	var n: float = ouvriers.get(metier, 0.0)
+	for g in gens.values():
+		if g["metier"] == metier:
+			n += rendement(g)
+	return n
+
+
+## Ce que vaut une journée de cet habitant. Sans propriétaire, tout le monde se vaut.
+func rendement(g: Dictionary) -> float:
+	if proprietaire == "":
+		return 1.0
+	if g.get("refus", -1) == int(fait) / 24:
+		return 0.0
+	var r := 1.0
+	if g.get("tache", "") != "":
+		r = {aime(g): 1.3, deteste(g): 0.6}.get(g["metier"], 1.0)
+	return r * (1.0 - 0.5 * g.get("captif", 0.0))
+
+
+## Chacun a un métier qu'il aime et un qu'il déteste, pour toute la vie.
+static func aime(g: Dictionary) -> String:
+	return GOUTS[hash(g["nom"]) % GOUTS.size()]
+
+
+static func deteste(g: Dictionary) -> String:
+	return GOUTS[(hash(g["nom"]) % GOUTS.size() + 1 + hash(g["nom"] + "!") % (GOUTS.size() - 1)) % GOUTS.size()]
+
+
+const GOUTS := ["fermier", "garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
+
+
+## Le propriétaire donne une tâche ; vide = il choisit lui-même. Renvoie ce qu'il répond.
+func confier(id: int, metier: String) -> String:
+	var g: Dictionary = gens[id]
+	if metier == "":
+		g.erase("tache")
+		g.erase("refus")
+		_embaucher()
+		return "%s fera ce qu'il y a à faire." % g["nom"]
+	if not praticable(metier):
+		return "Il faut d'abord un bâtiment pour ce métier : %s." % LIEUX.get(METIERS[metier][2], METIERS[metier][2])
+	g["tache"] = metier
+	g.erase("refus")
+	_embaucher()
+	var titre := metier_de(g)
+	if metier == deteste(g):
+		return "%s devient %s, mais en traînant les pieds." % [g["nom"], titre]
+	return "%s devient %s%s." % [g["nom"], titre, " avec plaisir" if metier == aime(g) else ""]
+
+
+const LIEUX := {"halle": "un étal", "caserne": "une caserne", "boulangerie": "une boulangerie", "taverne": "une taverne", "infirmerie": "une infirmerie", "forge": "une forge", "ecole": "une école", "chapelle": "une chapelle", "entrepot": "un grenier"}
+
+
+## Quelqu'un vient vivre ici : trouvé, aidé ou enlevé. Il garde son nom et son visage.
+func accueillir(fiche: Dictionary, jour: int, captif := false) -> int:
+	var id := _suivant
+	_suivant += 1
+	var g := fiche.duplicate(true)
+	for cle in ["tache", "refus", "mission", "captif"]:
+		g.erase(cle)
+	g.merge({"id": id, "metier": "", "logis": -1, "lit": -1, "depuis": jour}, true)
+	if captif:
+		g["captif"] = 1.0
+	gens[id] = g
+	arrives.append(id)
+	_loger()
+	_embaucher()
+	noter(jour, "%s est amené%s ici de force." % [g["nom"], "e" if g["femme"] else ""] if captif else "%s s'installe en ville." % g["nom"])
+	return id
+
+
+## Une fiche neuve, sans la faire vivre ici : pour ceux qu'on rencontre dehors.
+static func fiche_neuve() -> Dictionary:
+	var s := Societe.new()
+	var id := s._naturaliser(randi_range(18, 58), 0)
+	return s.gens[id]
+
+
+## Ceux qu'on a enlevés s'habituent, ou s'enfuient. Ceux à qui on a donné une tâche peuvent bouder.
+func _caracteres(jour: int) -> void:
+	for id: int in gens.keys():
+		var g: Dictionary = gens[id]
+		if g.get("mission", false):
+			continue
+		var c: float = g.get("captif", 0.0)
+		if c > 0.0:
+			if randf() < 0.22 * c * (1.3 - humeur) / (1.0 + effectif("garde") * 0.5):
+				noter(jour, "%s s'est enfui%s pendant la nuit." % [g["nom"], "e" if g["femme"] else ""])
+				gens.erase(id)
+				partants.append([id, "depart"])
+				continue
+			c -= 0.12 + 0.2 * humeur
+			if c <= 0.05:
+				g.erase("captif")
+				noter(jour, "%s ne pense plus à partir : c'est chez lui, maintenant." % g["nom"] if not g["femme"] else "%s ne pense plus à partir : c'est chez elle, maintenant." % g["nom"])
+			else:
+				g["captif"] = c
+		if g.get("tache", "") == "":
+			continue
+		var envie := 0.03 + (0.17 if g["metier"] == deteste(g) else 0.0) + 0.3 * c + maxf(0.5 - humeur, 0.0) * 0.5
+		if g["metier"] == aime(g):
+			envie *= 0.3
+		if randf() < envie:
+			g["refus"] = jour
+			noter(jour, "%s refuse de travailler aujourd'hui." % g["nom"])
 
 
 func fonder(graine: int, jour: int, heure: float) -> void:
@@ -151,7 +328,10 @@ func stock(objet: String) -> int:
 
 ## Range des objets dans les réserves. Renvoie ce qui n'a pas trouvé de place.
 func deposer(objet: String, n: int) -> int:
-	var ordre := [0, 1, 2, 3, 4, 5, 6] if RATIONS.has(objet) else ([5, 6, 4, 3] if ATELIER.has(objet) or IMPORTS.has(objet) else [3, 4, 5, 6, 2])
+	var ordre: Array = [0, 1, 2, 3, 4, 5, 6] if RATIONS.has(objet) else ([5, 6, 4, 3] if ATELIER.has(objet) or IMPORTS.has(objet) else [3, 4, 5, 6, 2])
+	ordre += range(COFFRES, coffres.size())
+	if fondee and not RATIONS.has(objet):
+		ordre += [1, 0]            # quelques caisses pour tout ranger : on se serre
 	for i: int in ordre:
 		if n > 0:
 			n = Inventaire.ajouter(coffres[i], objet, n)
@@ -276,6 +456,8 @@ func effectif(metier: String) -> int:
 ## Combien de bras par métier pour cette population. Les champs prennent tous les autres.
 func _postes() -> Dictionary:
 	var n := gens.size()
+	if fondee:
+		return _postes_neufs(n)
 	var r := {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
 		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": clampi(n / 15, 0, 4), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
 	# Ce que le propriétaire a fixé passe avant, tant qu'il reste des bras
@@ -283,25 +465,50 @@ func _postes() -> Dictionary:
 	for m: String in REGLABLES:
 		if voulus.has(m):
 			r[m] = clampi(voulus[m], 0, maxi(libres, 0))
+		if not praticable(m):
+			r[m] = 0
+		libres -= r[m]
+	return r
+
+
+## Une ville neuve n'a pas tous les métiers : il faut des bras, et le bâtiment qui va avec.
+func _postes_neufs(n: int) -> Dictionary:
+	var ouvrage := not travaux.is_empty() or lots.any(func(l): return l["etat"] == "chantier")
+	var r := {"maire": int(n >= 8), "garde": n / 6, "soignant": clampi(n / 10, int(n >= 5), 3), "boulanger": clampi(n / 12, int(n >= 6), 3), "aubergiste": int(n >= 10), "magasinier": int(n >= 14),
+		"macon": clampi(n / 6, 1, 4) if ouvrage and n >= 2 else 0, "bucheron": clampi(n / 6, int(n >= 4), 5), "forgeron": clampi(n / 14, int(n >= 7), 2), "marchand": clampi(n / 10, int(n >= 5), 4),
+		"ferrailleur": clampi(n / 12, 0, 3), "instituteur": int(n >= 16), "pretre": int(n >= 20)}
+	var libres := n
+	for m: String in r:
+		if voulus.has(m):
+			r[m] = clampi(voulus[m], 0, libres)
+		if not praticable(m):
+			r[m] = 0
+		r[m] = mini(r[m], maxi(libres, 0))
 		libres -= r[m]
 	return r
 
 
 ## Répartit le travail en changeant le moins de monde possible.
 func _embaucher() -> void:
+	for g in gens.values():
+		var t: String = g.get("tache", "")
+		if t != "" and not g.get("mission", false):
+			g["metier"] = t if praticable(t) else "fermier"
 	var postes := _postes()
 	var disette := jours_de_vivres() < 3.0
 	for m: String in postes:
 		var ouverts: int = postes[m]
 		if disette and not voulus.has(m) and not m in ["maire", "garde", "boulanger", "soignant"]:
 			ouverts = mini(ouverts, 1)       # tout le monde aux champs
+		# Partis en mission ou nommés par le propriétaire : ceux-là gardent leur place
+		var garde := func(g: Dictionary) -> bool: return g.get("mission", false) or g.get("tache", "") == m
 		var la := gens.values().filter(func(g): return g["metier"] == m)
-		la.sort_custom(func(a, b): return a.get("mission", false) and not b.get("mission", false))
-		while la.size() > ouverts and not la[-1].get("mission", false):
+		la.sort_custom(func(a, b): return garde.call(a) and not garde.call(b))
+		while la.size() > ouverts and not garde.call(la[-1]):
 			la.pop_back()["metier"] = ""
 		if la.size() < ouverts:
 			for g in gens.values():
-				if g["metier"] in ["", "fermier"] and la.size() < ouverts and not (m == "maire" and g["age"] < 35):
+				if g["metier"] in ["", "fermier"] and g.get("tache", "") == "" and la.size() < ouverts and not (m == "maire" and g["age"] < 35):
 					g["metier"] = m
 					la.append(g)
 	for g in gens.values():
@@ -330,6 +537,10 @@ func avancer(jour: int, heure: float) -> void:
 		fait = but - 24.0 * 30
 	while fait + 1.0 <= but:
 		fait += 1.0
+		for e: Array in en_route.duplicate():
+			if fait >= e[0]:
+				en_route.erase(e)
+				accueillir(e[1], int(fait) / 24)
 		_heure(int(fait) % 24, int(fait) / 24)
 
 
@@ -347,12 +558,19 @@ func _heure(h: int, jour: int) -> void:
 		if proprietaire != "":        # une ville heureuse travaille mieux
 			ardeur *= 0.65 + humeur * 0.5
 		_travailler_aux_defenses(jour)
-		_produire("legumes", mini(effectif("fermier"), 44) * 2.35 * ardeur)
-		_produire("bois", effectif("bucheron") * 5.0 * ardeur)
-		_produire("pierre", effectif("macon") * 4.0 * ardeur)
-		_produire("ferraille", effectif("ferrailleur") * 3.0 * ardeur)
+		if proprietaire != "":
+			_avancer_chantiers(jour)
+		# Un champ occupe huit fermiers ; ceux qui n'en ont pas glanent de quoi ne pas mourir de faim
+		var fermiers := bras("fermier")
+		var aux_champs := minf(fermiers, champs_plus * BRAS_PAR_CHAMP + (0 if fondee else 44))
+		_produire("legumes", aux_champs * 2.35 * ardeur * (1.0 + 0.15 * debout("grange") if fondee else 1.0))
+		if fondee:
+			_produire("baies", (fermiers - aux_champs) * 2.6 * ardeur)
+		_produire("bois", bras("bucheron") * 5.0 * ardeur)
+		_produire("pierre", bras("macon") * 4.0 * ardeur)
+		_produire("ferraille", bras("ferrailleur") * 3.0 * ardeur)
 		# Le pain nourrit mieux que les légumes dont il est fait
-		var fournee := mini(int(effectif("boulanger") * 1.0), stock("legumes") / 2)
+		var fournee := mini(int(bras("boulanger")), stock("legumes") / 2)
 		if fournee > 0 and stock("legumes") > gens.size():
 			prelever("legumes", fournee)
 			_produire("pain", fournee * 0.8)
@@ -364,11 +582,33 @@ func _heure(h: int, jour: int) -> void:
 		_nouveau_jour(jour)
 
 
+## Dans une ville possédée, les maçons et les blobs avancent les chantiers heure par heure, l'un après l'autre.
+func _avancer_chantiers(jour: int) -> void:
+	for i in lots.size():
+		if lots[i]["etat"] == "chantier":
+			batir_un_peu(i, bras("macon") * 0.03, jour)
+			return
+
+
+## Avance un chantier. Un grand bâtiment demande plus de travail qu'une maison.
+func batir_un_peu(i: int, n: float, jour: int) -> void:
+	var l: Dictionary = lots[i]
+	l["avance"] += n * (1.0 if _types[i] in ["petite_maison", "maison"] else 0.65)
+	if l["avance"] >= 0.999:
+		l["etat"] = "habitee"
+		l["avance"] = 1.0
+		l["vide"] = 0
+		noter(jour, "%s : le chantier est terminé." % Batiment.PLANS[_types[i]]["nom"])
+		_loger()
+		_embaucher()
+	changes.append(i)
+
+
 ## Les maçons avancent la structure défensive en cours.
 func _travailler_aux_defenses(jour: int) -> void:
 	if travaux.is_empty():
 		return
-	travaux["avance"] += 0.035 * effectif("macon")
+	travaux["avance"] += 0.035 * bras("macon")
 	if travaux["avance"] >= 1.0:
 		var quoi: String = travaux["quoi"]
 		defenses[quoi] = defenses.get(quoi, 0) + 1
@@ -377,6 +617,8 @@ func _travailler_aux_defenses(jour: int) -> void:
 
 
 func niveau_max(quoi: String) -> int:
+	if quoi == "palissade":
+		return int(fondee)
 	return mini(DEFENSES[quoi]["max"], nb_portes)
 
 
@@ -389,6 +631,8 @@ func batir_defense(quoi: String) -> String:
 		return "Les maçons ont déjà un chantier de défense."
 	if defenses.get(quoi, 0) >= niveau_max(quoi):
 		return "Tout est déjà construit."
+	if fondee and quoi in ["archers", "pieux"] and defenses.get("palissade", 0) == 0:
+		return "Il faut d'abord une palissade."
 	if tresor < d["prix"]:
 		return "Il manque %d %s dans le trésor de la ville." % [d["prix"] - tresor, "éclats"]
 	if not _payer(d["cout"]):
@@ -425,6 +669,8 @@ func humeur_visee() -> float:
 		h += 0.08
 	if gens.values().any(func(g): return g["logis"] < 0):
 		h -= 0.06
+	if fondee:           # la vie n'est pas faite que de travail
+		h += 0.06 * mini(debout("taverne"), 1) + 0.04 * mini(debout("chapelle"), 1) + 0.04 * mini(debout("ecole"), 1)
 	return clampf(h, 0.0, 1.0)
 
 
@@ -434,7 +680,7 @@ func _juger(jour: int) -> void:
 	if proprietaire == "":
 		colere = 0
 		return
-	colere = colere + 1 if humeur < REVOLTE else 0
+	colere = colere + 1 if humeur < REVOLTE and (not fondee or gens.size() >= PETIT_BOURG) else 0
 	if colere == 1:
 		noter(jour, "La colère gronde : sans changement, la ville chassera son propriétaire.")
 
@@ -463,7 +709,7 @@ func gardes_presents() -> Array:
 
 
 func force_de_defense() -> float:
-	return gardes_presents().size() * (1.0 + 0.15 * defenses.get("cloche", 0)) + 2.0 * defenses.get("archers", 0) + 1.2 * defenses.get("pieux", 0)
+	return gardes_presents().size() * (1.0 + 0.15 * defenses.get("cloche", 0)) + 2.0 * defenses.get("archers", 0) + 1.2 * defenses.get("pieux", 0) + 2.0 * defenses.get("palissade", 0)
 
 
 ## Assaut que personne ne voit : le calcul remplace le combat. Renvoie les morts et si la ville a tenu.
@@ -498,7 +744,7 @@ func subir(force: float, jour: int, cause: String) -> Dictionary:
 
 ## La forge travaille la ferraille, les marchands rentrent de tournée.
 func _garnir_etals() -> void:
-	for k in effectif("forgeron") * 3:
+	for k in int(bras("forgeron") * 3.0):
 		# La commande du propriétaire d'abord, jusqu'à six fois la réserve habituelle
 		if ATELIER.has(commande) and stock(commande) < ATELIER[commande][0] * 6 and _payer(ATELIER[commande][1]):
 			deposer(commande, {"fleche": 10, "planche": 6}.get(commande, 1))
@@ -509,7 +755,7 @@ func _garnir_etals() -> void:
 		var o: String = manque.pick_random()
 		if _payer(ATELIER[o][1]):
 			deposer(o, {"fleche": 10, "planche": 6}.get(o, 1))
-	for k in effectif("marchand") * 2:
+	for k in int(bras("marchand") * 2.0):
 		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
 		if manque.is_empty() or peur > 0.6:
 			break
@@ -548,6 +794,7 @@ func _nouveau_jour(jour: int) -> void:
 	_finances(jour)
 	_juger(jour)
 	_batir(jour)
+	_caracteres(jour)
 	_garnir_etals()
 	_loger()
 	_embaucher()
@@ -564,7 +811,7 @@ func _famine(jour: int) -> void:
 	var ids := gens.keys()
 	ids.shuffle()
 	for id: int in ids.slice(0, n):
-		if gens.size() <= 4:
+		if gens.size() <= 4 and not fondee:
 			return              # un noyau s'accroche : une ville ne disparaît pas toute seule
 		if faim >= 3 and randf() < 0.45:
 			deces(id, jour, "faim")
@@ -600,13 +847,15 @@ func _batir(jour: int) -> void:
 		var l: Dictionary = lots[i]
 		if l["etat"] == "chantier":
 			en_cours = true
+			if proprietaire != "":         # voir _avancer_chantiers
+				continue
 			l["avance"] += 0.18 * macons
 			if l["avance"] >= 1.0:
 				l["etat"] = "habitee"
 				l["avance"] = 1.0
 				noter(jour, "Une nouvelle maison est terminée.")
 			changes.append(i)
-		elif l["etat"] == "habitee" and _logement[i]:
+		elif l["etat"] == "habitee" and _logement[i] and not fondee:
 			# Une maison vide trop longtemps se dégrade
 			l["vide"] = l["vide"] + 1 if _lits_pris(i).is_empty() else 0
 			if l["vide"] >= 3 and lits_libres() > 12:
@@ -630,7 +879,7 @@ func _batir(jour: int) -> void:
 # ============================================================ Sauvegarde
 
 const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
-	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan"]
+	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route"]
 
 func exporter() -> Dictionary:
 	var r := {}
@@ -668,6 +917,6 @@ func dossier() -> Dictionary:
 	r.merge({"tresor": tresor, "impot": impot, "portion": portion, "humeur": humeur, "humeur_visee": humeur_visee(), "colere": colere, "voulus": voulus.duplicate(), "commande": commande,
 		"defenses": defenses.duplicate(), "travaux": travaux.duplicate(), "partage": partage, "bilan": bilan.duplicate(), "force": force_de_defense(), "faction": faction, "gardes": gardes_presents().size(), "niveaux": DEFENSES.keys().reduce(func(d, q):
 			d[q] = niveau_max(q)
-			return d, {}), "adultes": gens.size(),
+			return d, {}), "adultes": gens.size(), "fondee": fondee, "chantiers": lots.filter(func(l): return l["etat"] == "chantier").size(), "en_route": en_route.size(),
 		"produits": {"vivres": rations(), "bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille"), "planche": stock("planche")}})
 	return r

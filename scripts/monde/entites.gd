@@ -40,7 +40,7 @@ func _process(_delta: float) -> void:
 func _endormir() -> void:
 	var js := joueurs()
 	for e: Entite in liste.values():
-		if e is Zombie or e is Animal or e is Blob or e is Soldat:
+		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant:
 			var pres := false
 			for j in js:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
@@ -128,6 +128,7 @@ func _nouvelle(genre: String) -> Entite:
 		"citoyen": return Citoyen.new()
 		"soldat": return Soldat.new()
 		"blob": return Blob.new()
+		"survivant": return Survivant.new()
 	return Sac.new()
 
 
@@ -149,6 +150,9 @@ func exporter() -> Array:
 		var d := e.donnees.duplicate()
 		d["pv"] = e.pv
 		if e is Animal:
+			d.merge(e.exporter(), true)
+			d["porteur"] = e.porteur
+		if e is Survivant:
 			d.merge(e.exporter(), true)
 			d["porteur"] = e.porteur
 		if e is Blob:
@@ -201,7 +205,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 

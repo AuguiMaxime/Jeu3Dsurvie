@@ -5,7 +5,8 @@ extends Node3D
 const DOSSIER := "user://mondes/"
 const GROUPES_BLOBS := 8
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
-const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2"]
+const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2",
+	"fondee_1", "fondee_2", "fondee_3", "fondee_4", "fondee_5", "fondee_6", "fondee_7", "fondee_8"]      # celles des joueurs
 const RETOUR_BOSS := 7           # jours avant qu'un monstre de grotte ne revienne
 
 var gen: Generateur = Generateur.new()
@@ -19,6 +20,8 @@ var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
 var factions: Factions
+var fondations: Fondations
+var recrues: Recrues
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -57,6 +60,8 @@ func _ready() -> void:
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
 	factions = _enfant(Factions.new(), "Factions")
+	fondations = _enfant(Fondations.new(), "Fondations")
+	recrues = _enfant(Recrues.new(), "Recrues")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -125,7 +130,7 @@ func _demarrer_hote() -> void:
 	else:
 		_choisir_carte(s.get("carte", 1), Retouches.depuis_paquet(s["retouches"]) if s.has("retouches") else null)
 	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
-	await _construire(g)
+	await _construire(g, s.get("fondees", []))
 	charge = true
 	if s.is_empty():
 		_peupler()
@@ -157,7 +162,7 @@ func _bases_existantes(s: Dictionary) -> Array:
 	return r
 
 
-func _construire(g: int) -> void:
+func _construire(g: int, fondees := []) -> void:
 	interface.chargement(0.05, "Création du monde...")
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -166,6 +171,8 @@ func _construire(g: int) -> void:
 	while fil.is_alive():
 		await get_tree().process_frame
 	fil.wait_to_finish()
+	for f: Dictionary in fondees:
+		gen.fonder(f)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
 	interface.chargement(0.75, "Plantation des forêts...")
 	await get_tree().process_frame
@@ -326,7 +333,8 @@ func _declarer_soigneurs() -> void:
 			p.y = gen.hauteur(p.x, p.z)
 			elevage.ajouter_soigneur(h["soigneur"], h["nom"], p)
 	for id: String in villes:
-		elevage.ajouter_soigneur(id, "l'infirmerie", villes[id].devant_infirmerie())
+		if villes[id].a_debout("infirmerie"):
+			elevage.ajouter_soigneur(id, "l'infirmerie", villes[id].devant_infirmerie())
 
 
 ## Les repaires : camps de zombies et grottes. Sur la grande carte, ils ne prennent vie que près des joueurs.
@@ -406,7 +414,8 @@ func zone_sure(p: Vector3) -> bool:
 	for l in gen.lieux:
 		if l["type"] == "village" and Vector2(p.x - l["pos"].x, p.z - l["pos"].z).length() < maxf(62.0, l["rayon"] + 14.0):
 			return true
-	return ville_en(p, 40.0) != null
+	var v := ville_en(p, 40.0)
+	return v != null and (v.plan.modele != "fondee" or v.mairie.palissade())
 
 
 ## Bêtes et blobs de la grande carte : ils vivent autour des joueurs, selon le milieu, et s'effacent au loin.
@@ -544,6 +553,7 @@ func _battement() -> void:
 	commerce.battement()
 	elevage.battement()
 	factions.battement()
+	recrues.battement()
 	_peupler_camps()
 
 
@@ -757,17 +767,17 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, 2 if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray())
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, 2 if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array) -> void:
 	if gen.graine != 0:
 		return
 	_choisir_carte(version, Retouches.depuis_paquet(retouches))
 	gen.graine = g
 	gen.eviter = eviter
-	await _construire(g)
+	await _construire(g, fondees)
 	_t_demande = 0.0
 
 
@@ -777,7 +787,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "cages": cages_fermees, "villes": _par_ville("etat_pour_invite")})
+		"entites": entites.exporter(), "cages": cages_fermees, "villes": _par_ville("etat_pour_invite"), "fondees": gen.fondees})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -788,6 +798,9 @@ func _etat(e: Dictionary) -> void:
 	nature.charger(e["vides"])
 	structures.importer(e["structures"])
 	entites.importer(e["entites"])
+	for f: Dictionary in e["fondees"]:         # fondée pendant qu'on chargeait
+		if not villes.has(f["id"]):
+			fondations.appliquer(f)
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
 	_declarer_soigneurs()
@@ -840,7 +853,8 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "carte": 2 if grand else 1}
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "carte": 2 if grand else 1,
+		"fondees": gen.fondees, "recrues": recrues.exporter()}
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
@@ -879,5 +893,6 @@ func _restaurer(s: Dictionary) -> void:
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))
+	recrues.importer(s.get("recrues", {}))
 	_peupler_blobs()
 	_ouvrir_marches()

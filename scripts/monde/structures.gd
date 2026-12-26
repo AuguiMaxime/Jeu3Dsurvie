@@ -289,6 +289,10 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	corps.global_transform = t
 	s["noeud"] = corps
 	pieces[sid] = s
+	if multiplayer.is_server():
+		var v := monde.ville_en(t.origin, 16.0)
+		if v:
+			v.boucher_piece(type, t)
 	if not charge:
 		Sons.jouer("construction", t.origin)
 		monde.effets.eclats(t.origin + Vector3.UP * 0.5, Color(0.5, 0.36, 0.22), 14)
@@ -317,6 +321,10 @@ func _retirer(sid: int) -> void:
 	Sons.jouer("destruction", s["t"].origin)
 	s["noeud"].queue_free()
 	pieces.erase(sid)
+	if multiplayer.is_server():
+		var v := monde.ville_en(s["t"].origin, 16.0)
+		if v:
+			v.retracer()
 
 
 @rpc("authority", "call_local", "unreliable")

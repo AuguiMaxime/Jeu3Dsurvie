@@ -1,0 +1,179 @@
+class_name Survivant
+extends Humain
+## Quelqu'un qui n'a pas de ville : un rescapé à aider, un compagnon qui te suit, ou un habitant enlevé.
+## Les règles sont dans Recrues ; ici, il attend, marche, se laisse porter ou s'écroule.
+
+const MARCHE := 2.6
+const COURSE := 5.6
+
+var fiche := {}                # la même qu'un habitant : nom, visage, âge (voir Societe)
+var besoin := ""               # ce qu'il lui faut avant de suivre quelqu'un (voir Recrues.BESOINS), "" = rien
+var maitre := ""               # joueur qu'il suit, ou qui l'a enlevé
+var captif := false            # ligoté
+var ordre := "suivre"          # suivre ou rester
+var porteur := 0               # eid du joueur qui le porte
+var _assise: Assise
+var _echelle := Vector3.ONE
+var _etiquette: Label3D
+var _t_soin := 0.0
+
+
+func initialiser() -> void:
+	fiche = donnees["fiche"]
+	nom = fiche["nom"]
+	pv_max = 80.0
+	pv = donnees.get("pv", pv_max)
+	collision_layer = 8
+	collision_mask = 1 | 2
+	taille = fiche["taille"]
+	pas_cales = true
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "touche": "HitRecieve", "salut": "Wave", "assis": "Idle_Neutral"}
+	charger_modele(Apparence.MODELE, taille)
+	Apparence.habiller(modele, fiche["apparence"])
+	_echelle = modele.scale
+	capsule(0.3, taille)
+	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 3
+		mi.visibility_range_end = Citoyen.PORTEE
+	_assise = Assise.new()
+	(modele.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(_assise)
+	posture = _assise
+	_etiquette = Label3D.new()
+	_etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_etiquette.font_size = 36
+	_etiquette.outline_size = 11
+	_etiquette.pixel_size = 0.0048
+	_etiquette.visibility_range_end = 20.0
+	add_child(_etiquette)
+	menager(1.2, taille)
+	recevoir_infos(donnees)
+	porteur = donnees.get("porteur", 0)
+	if porteur != 0:
+		process_physics_priority = 1
+
+
+func infos() -> Dictionary:
+	return {"besoin": besoin, "maitre": maitre, "captif": captif, "ordre": ordre}
+
+
+func recevoir_infos(d: Dictionary) -> void:
+	besoin = d.get("besoin", "")
+	maitre = d.get("maitre", "")
+	captif = d.get("captif", false)
+	ordre = d.get("ordre", "suivre")
+	if not a_terre() and etat == "assis":
+		etat = "repos"
+	maj_etiquette()
+
+
+func exporter() -> Dictionary:
+	var d := donnees.duplicate()
+	d.merge(infos(), true)
+	d["pos"] = global_position
+	return d
+
+
+## Assis par terre : ligoté, blessé ou à bout de forces.
+func a_terre() -> bool:
+	return captif or besoin != ""
+
+
+func maj_etiquette() -> void:
+	_etiquette.visible = porteur == 0
+	_etiquette.position.y = 1.35 if a_terre() else taille + 0.28
+	_etiquette.text = nom + ("\n" + Recrues.BESOINS[besoin]["etat"] if besoin != "" else ("\nligoté%s" % ("e" if fiche["femme"] else "") if captif else ""))
+	_etiquette.modulate = Color(1.0, 0.82, 0.45) if besoin != "" else Color(0.95, 0.92, 0.82)
+
+
+func _physics_process(delta: float) -> void:
+	if porteur != 0:
+		_sur_les_epaules()
+		return
+	animer(delta)
+	_montrer(delta)
+	if not simule():
+		suivre_reseau(delta)
+		return
+	if mort:
+		if recul.length() > 0.2 or not is_on_floor():
+			avancer(global_position, 0.0, delta)
+		return
+	if a_terre():
+		etat = "assis"
+		if not is_on_floor():
+			avancer(global_position, 0.0, delta)
+		return
+	_t_soin += delta
+	if _t_soin > 2.0:
+		_t_soin = 0.0
+		pv = minf(pv + 1.5, pv_max)
+	_suivre(delta)
+
+
+func _montrer(delta: float) -> void:
+	_assise.assis = move_toward(_assise.assis, 1.0 if etat == "assis" else 0.0, delta * 3.0)
+	# La posture assise est celle d'une chaise : sans chaise, il descend jusqu'au sol
+	modele.transform = Transform3D(Basis().scaled(_echelle), Vector3(0, -0.36 * _assise.assis, 0))
+	_assise.droite = {"poids": 1.0, "pos": Vector3(0.05, 0.78, 0.2)} if captif else {}
+	_assise.gauche = {"poids": 1.0, "pos": Vector3(-0.05, 0.78, 0.2)} if captif else {}
+	var regard := Vector2(0.45 if a_terre() else 0.0, 0.0)
+	if monde.local and not mort:
+		var vers := monde.local.global_position - global_position
+		var ecart := angle_difference(rotation.y, atan2(vers.x, vers.z))
+		if vers.length() < 7.0 and absf(ecart) < 1.7:
+			regard = Vector2(-0.35 if a_terre() else 0.0, clampf(ecart, -1.1, 1.1))
+	_assise.tete = _assise.tete.lerp(regard, 1.0 - exp(-5.0 * delta))
+
+
+## En travers des épaules, le ventre contre la nuque de celui qui le porte.
+func _sur_les_epaules() -> void:
+	var j = monde.entites.liste.get(porteur)
+	if not j is Joueur:
+		return
+	j.porte = eid
+	etat = "repos"
+	animer(get_physics_process_delta_time())
+	_assise.assis = 0.45
+	_assise.droite = {}
+	_assise.gauche = {}
+	modele.transform = Transform3D(Basis().scaled(_echelle), Vector3.ZERO)
+	var bas: float = j.posture.bas * 0.4 if j.posture else 0.0
+	# Tête à droite, pieds à gauche, le visage vers le sol
+	var couche := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0))
+	global_transform = j.global_transform * Transform3D(couche, Vector3(0, 1.62 - bas, -0.10)) * Transform3D(Basis(), Vector3(0, -taille * 0.58, 0))
+
+
+func _suivre(delta: float) -> void:
+	var j := monde.entites.joueur_par_id(maitre)
+	if j == null or ordre != "suivre" or j.en_cage:
+		etat = "repos"
+		avancer(global_position, 0.0, delta)
+		return
+	var d := global_position.distance_to(j.global_position)
+	if d > 60.0 and j.is_on_floor():
+		global_position = j.global_position - j.avant() * 2.0 + Vector3.UP * 0.3
+		return
+	var ecart := 2.6 + (eid % 4) * 0.8
+	if d > ecart + 4.0:
+		etat = "course"
+		avancer(j.global_position, COURSE if d < 16.0 else 7.4, delta)
+	elif d > ecart:
+		etat = "marche"
+		avancer(j.global_position, MARCHE, delta)
+	else:
+		etat = "repos"
+		avancer(global_position, 0.0, delta)
+		tourner_vers(j.global_position - global_position, delta, 4.0)
+
+
+func blesser(degats: float, source: Entite, _infos := {}) -> void:
+	if mort or source is Joueur:
+		return
+	pv -= degats
+	monde.entites.montrer_coup(self, degats, source)
+	if pv <= 0.0:
+		mort = true
+		etat = "mort"
+		collision_layer = 0
+		collision_mask = 1
+		monde.recrues.mort(self)

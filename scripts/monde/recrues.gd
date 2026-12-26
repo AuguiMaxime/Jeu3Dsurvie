@@ -1,0 +1,277 @@
+class_name Recrues
+extends Node
+## Les humains qu'on fait venir dans sa ville : rescapés à aider dans les ruines, prisonniers des camps, habitants enlevés.
+## L'hôte décide. Celui qu'on a aidé suit, puis rejoint une ville où il travaille à sa façon (voir Societe).
+
+const BESOINS := {
+	"faim": {"etat": "affamé", "geste": "Donner à manger à %s", "demande": ["Je n'ai rien avalé depuis des jours...", "Tu aurais quelque chose à manger ? N'importe quoi."], "manque": "Il te faut de quoi manger dans ton sac."},
+	"blessure": {"etat": "blessé", "geste": "Soigner %s (bandage)", "demande": ["Ma jambe... je ne peux plus marcher.", "Avec un bandage, je pourrais me relever."], "manque": "Il te faut un bandage."},
+	"infection": {"etat": "infecté", "geste": "Soigner %s (antidote)", "demande": ["Ne t'approche pas trop. J'ai été mordu.", "On dit qu'un antidote suffit, si on le prend à temps."], "manque": "Il te faut un antidote."},
+	"lien": {"etat": "ligoté", "geste": "Détacher %s", "demande": [], "manque": ""},
+}
+const MERCI := ["Merci. Je croyais que plus personne ne s'arrêtait.", "Je te suis. Je n'ai nulle part où aller.", "Tu m'as sauvé la vie. Dis-moi où je peux être utile."]
+const PRES := 95.0
+const EVASION := 24.0            # heures avant qu'un captif abandonné ne se libère
+
+var monde: Monde
+var _prochain := {}              # lieu -> heure où l'on peut de nouveau y trouver quelqu'un
+var _abandon := {}               # eid d'un captif laissé par terre -> heure de son évasion
+
+
+func _heure() -> float:
+	return monde.elevage.heure()
+
+
+# ============================================================ Apparitions
+
+## Appelé toutes les deux secondes.
+func battement() -> void:
+	var h := _heure()
+	for j in monde.entites.joueurs():
+		for l: Dictionary in monde.gen.lieux:
+			if not l["type"] in ["ruine", "camp", "metropole"] or l["pos"].distance_to(j.global_position) > PRES + l["rayon"]:
+				continue
+			var cle: String = l.get("id", l["nom"])
+			if h < _prochain.get(cle, -1.0) or monde.entites.de_genre("survivant").any(func(s): return s.donnees.get("lieu", "") == cle and s.maitre == ""):
+				continue
+			var premier := not _prochain.has(cle)
+			_prochain[cle] = h + randf_range(4.0, 7.0) * 24.0
+			if premier or randf() < 0.6:
+				var p := _coin(l)
+				if p != Vector3.INF:
+					apparaitre(p, "lien" if l["type"] == "camp" else ["faim", "faim", "blessure", "infection"].pick_random(), cle)
+	for id: int in _abandon.keys():
+		var s = monde.entites.liste.get(id)
+		if not s is Survivant or s.porteur != 0 or not s.captif:
+			_abandon.erase(id)
+		elif h > _abandon[id]:
+			_abandon.erase(id)
+			monde.entites.prevenir(s.maitre, "%s a défait ses liens et s'est enfui." % s.nom)
+			monde.entites.retirer(id)
+
+
+## Un endroit plat et dégagé de ce lieu.
+func _coin(l: Dictionary) -> Vector3:
+	var espace := monde.get_world_3d().direct_space_state
+	var forme := PhysicsShapeQueryParameters3D.new()
+	forme.shape = SphereShape3D.new()
+	forme.shape.radius = 0.55
+	forme.collision_mask = 1 | 2
+	for essai in 20:
+		var a := randf() * TAU
+		var p: Vector3 = l["pos"] + Vector3(cos(a), 0, sin(a)) * randf_range(4.0, 12.0)
+		p.y = monde.gen.hauteur(p.x, p.z)
+		if p.y < 0.5 or absf(p.y - monde.gen.hauteur(p.x + 1.0, p.z + 1.0)) > 0.5:
+			continue
+		forme.transform = Transform3D(Basis(), p + Vector3.UP * 1.0)
+		if espace.intersect_shape(forme, 1).is_empty():
+			return p + Vector3.UP * 0.1
+	return Vector3.INF
+
+
+func apparaitre(p: Vector3, besoin: String, lieu := "") -> Survivant:
+	return monde.entites.creer("survivant", {"fiche": Societe.fiche_neuve(), "besoin": besoin, "lieu": lieu}, p, randf() * TAU) as Survivant
+
+
+func synchro(s: Survivant) -> void:
+	_infos.rpc(s.eid, s.infos())
+
+
+@rpc("authority", "call_local", "reliable")
+func _infos(id: int, d: Dictionary) -> void:
+	if monde.entites.liste.get(id) is Survivant:
+		monde.entites.liste[id].recevoir_infos(d)
+
+
+# ============================================================ Aider, faire suivre, installer
+
+## Ce que propose un survivant tout proche. Tourne chez le joueur.
+func usage(j: Joueur, s: Survivant) -> Dictionary:
+	if s.mort or s.porteur != 0:
+		return {}
+	if s.captif:
+		return {"genre": "captif", "id": s.eid, "texte": "Porter %s (ligoté%s)" % [s.nom, "e" if s.fiche["femme"] else ""]}
+	if s.besoin != "":
+		return {"genre": "survivant", "id": s.eid, "texte": BESOINS[s.besoin]["geste"] % s.nom, "maintenir": 1.6}
+	if s.maitre != j.ident:
+		return {"genre": "survivant", "id": s.eid, "texte": "Parler à " + s.nom}
+	return {"genre": "survivant", "id": s.eid, "texte": "Dire à %s quoi faire" % s.nom}
+
+
+func aborder(j: Joueur, s: Survivant) -> void:
+	if s.mort or s.captif or s.porteur != 0 or s.global_position.distance_to(j.global_position) > 5.0:
+		return
+	if s.besoin != "":
+		_aider(j, s)
+	elif s.maitre == j.ident:
+		_installer(j, s)
+	elif s.maitre == "":
+		_adopter(j, s)
+	else:
+		monde.actions.montrer_dialogue(j, s.nom, ["Je suis déjà avec quelqu'un. Mais merci."])
+
+
+func _aider(j: Joueur, s: Survivant) -> void:
+	var a := monde.actions
+	var sac: Array = j.fiche["inv"]
+	var donne := ""
+	match s.besoin:
+		"faim":              # il prend ce qui nourrit le moins : on garde le bon ragoût
+			for c in sac:
+				if c != null and DB.OBJETS[c["id"]].get("faim", 0) >= 6 and DB.OBJETS[c["id"]].get("infection", 0) <= 3:
+					if donne == "" or DB.OBJETS[c["id"]]["faim"] < DB.OBJETS[donne]["faim"]:
+						donne = c["id"]
+		"blessure":
+			donne = "bandage" if Inventaire.compter(sac, "bandage") > 0 else ""
+		"infection":
+			donne = "antidote" if Inventaire.compter(sac, "antidote") > 0 else ""
+	if donne == "" and s.besoin != "lien":
+		a.montrer_dialogue(j, s.nom, BESOINS[s.besoin]["demande"] + [BESOINS[s.besoin]["manque"]])
+		return
+	if donne != "":
+		Inventaire.retirer(sac, donne, 1)
+		a.maj_main(j)
+		a.salir(j)
+	monde.entites.montrer_action(j, "utiliser")
+	s.besoin = ""
+	s.pv = s.pv_max
+	_adopter(j, s)
+	a.gagner(j, "resistance", 8.0)
+	a.evenement(j, "aider", "", 1)
+
+
+func _adopter(j: Joueur, s: Survivant) -> void:
+	s.maitre = j.ident
+	s.ordre = "suivre"
+	synchro(s)
+	monde.entites.montrer_action(s, "salut")
+	monde.actions.montrer_dialogue(j, s.nom, [MERCI.pick_random()])
+	var suite := "Il te suit. Amène-le dans une ville à toi, ou fonde la tienne." if ville_de(j.ident) == null else "Il te suit. Parle-lui encore ({interagir}) pour l'envoyer dans ta ville."
+	monde.actions.prevenir(j, suite if not s.fiche["femme"] else suite.replace("Il te", "Elle te").replace("-le ", "-la "))
+
+
+## La ville de ce joueur la plus proche, ou null.
+func ville_de(ident: String, p := Vector3.INF) -> Ville:
+	var r: Ville = null
+	for v: Ville in monde.villes.values():
+		if v.societe.proprietaire == ident and (r == null or (p != Vector3.INF and v.plan.centre.distance_squared_to(p) < r.plan.centre.distance_squared_to(p))):
+			r = v
+	return r
+
+
+func _installer(j: Joueur, s: Survivant) -> void:
+	var a := monde.actions
+	var v := ville_de(j.ident, j.global_position)
+	if v == null:
+		s.ordre = "rester" if s.ordre == "suivre" else "suivre"
+		synchro(s)
+		a.prevenir(j, "%s %s" % [s.nom, "t'attend ici." if s.ordre == "rester" else "te suit."])
+		return
+	if v.contient(s.global_position, 10.0):
+		var p := s.global_position
+		var rot := s.rotation.y
+		monde.entites.retirer(s.eid)
+		_loger(v, s.fiche, false, p, rot)
+		a.prevenir(j, "%s s'installe à %s. Donne-lui une tâche dans Royaume, Habitants." % [s.nom, v.plan.nom])
+		return
+	v.societe.en_route.append([v.societe.fait + Societe.ACCUEIL, s.fiche])
+	monde.entites.montrer_action(s, "salut")
+	monde.entites.retirer(s.eid)
+	a.prevenir(j, "%s part pour %s et y sera dans %d heures." % [s.nom, v.plan.nom, int(Societe.ACCUEIL)])
+
+
+## Le nouvel habitant apparaît là où il se trouvait, pas à la porte de la ville.
+func _loger(v: Ville, fiche: Dictionary, captif: bool, p: Vector3, rot: float) -> void:
+	var id := v.societe.accueillir(fiche, monde.ciel.jour, captif)
+	if v._presente:
+		v.societe.arrives.erase(id)
+		var c := v._incarner(id)
+		c.placer(Vector3(p.x, v.sol(p), p.z), rot)
+		c.lieu = v.batiment_a(p)
+	v._appliquer()
+
+
+func mort(s: Survivant) -> void:
+	monde.entites._mourir.rpc(s.eid)
+	monde.entites.prevenir(s.maitre, "%s est mort%s. Personne ne prendra sa place." % [s.nom, "e" if s.fiche["femme"] else ""])
+	monde.entites._enlever_plus_tard(s.eid, 60.0)
+
+
+# ============================================================ Enlever
+
+## Ligoter un habitant et l'emporter. Vu par quelqu'un, c'est un crime ; et lui n'oubliera pas tout de suite.
+func ligoter(j: Joueur, c: Citoyen) -> void:
+	var a := monde.actions
+	var v := c.ville
+	if c.mort or not v.societe.gens.has(c.id) or j.porte != 0 or j.objet_main != "corde" or c.global_position.distance_to(j.global_position) > 4.0:
+		return
+	if v.societe.proprietaire == j.ident:
+		a.prevenir(j, "%s vit déjà dans ta ville." % c.nom)
+		return
+	if c.metier == "garde" or c.sort == "combat":
+		a.prevenir(j, "Un garde ne se laisse pas faire.")
+		return
+	Inventaire.retirer(j.fiche["inv"], "corde", 1)
+	var temoin: Citoyen = null
+	for x: Citoyen in v._corps.values():
+		if x != c and not x.mort and x.etat != "dort" and x.global_position.distance_to(j.global_position) < 20.0 and x.voit(j):
+			temoin = x
+	var fiche: Dictionary = v.societe.gens[c.id].duplicate(true)
+	var p := c.global_position
+	p.y = v.sol(p)
+	v.societe.gens.erase(c.id)
+	v.societe.peur = minf(v.societe.peur + 0.05, 1.0)
+	v.societe.noter(monde.ciel.jour, "%s a disparu." % c.nom if temoin == null else "%s a été enlevé%s sous nos yeux." % [c.nom, "e" if fiche["femme"] else ""])
+	v.societe._embaucher()
+	v._corps.erase(c.id)
+	v._liberer(c)
+	monde.entites.retirer(c.eid)
+	var s := monde.entites.creer("survivant", {"fiche": fiche, "captif": true, "maitre": j.ident}, p, c.rotation.y) as Survivant
+	porter(j, s)
+	a.maj_main(j)
+	a.salir(j)
+	if temoin:
+		a.prevenir(j, "%s t'a vu !" % temoin.nom)
+		v._declarer_ennemi(j)
+		if v.societe.proprietaire == "":
+			monde.factions.crime(j, v.societe.faction, "enlevement")
+		v._alerter(p, j)
+	else:
+		a.prevenir(j, "Personne n'a rien vu. Emmène %s dans une ville à toi et pose-%s ({interagir})." % [s.nom, "la" if fiche["femme"] else "le"])
+
+
+func porter(j: Joueur, s: Survivant) -> void:
+	if not s.captif or s.porteur != 0 or j.porte != 0 or j.mort or j.en_cage or s.global_position.distance_to(j.global_position) > 5.0:
+		return
+	monde.entites.montrer_action(j, "ramasser")
+	monde.elevage._porter.rpc(s.eid, j.eid)
+
+
+## Après l'avoir posé : dans une ville à soi, il devient habitant malgré lui.
+func depose(j: Joueur, s: Survivant) -> void:
+	var v := monde.ville_en(s.global_position)
+	if v and v.societe.proprietaire == j.ident:
+		var p := s.global_position
+		monde.entites.retirer(s.eid)
+		_loger(v, s.fiche, true, p, s.rotation.y)
+		monde.actions.prevenir(j, "%s vit maintenant à %s, contre son gré. Des gardes et une ville heureuse l'empêcheront de fuir." % [s.nom, v.plan.nom])
+		return
+	_abandon[s.eid] = _heure() + EVASION
+
+
+# ============================================================ Sauvegarde
+
+func exporter() -> Dictionary:
+	var l := []
+	for s: Survivant in monde.entites.de_genre("survivant"):
+		if not s.mort:
+			l.append(s.exporter())
+	return {"prochain": _prochain.duplicate(), "gens": l}
+
+
+func importer(d: Dictionary) -> void:
+	_prochain = d.get("prochain", {}).duplicate()
+	for x: Dictionary in d.get("gens", []):
+		var s := monde.entites.creer("survivant", x.duplicate(true), x["pos"] + Vector3.UP * 0.1, randf() * TAU) as Survivant
+		if s.captif:
+			_abandon[s.eid] = _heure() + EVASION

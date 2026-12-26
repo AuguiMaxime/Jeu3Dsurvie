@@ -21,7 +21,7 @@ const TRAQUE := -60              # à partir de là, on envoie des hommes à tes
 const DON := 12.0                # éclats pour gagner un point
 const TRIBUT := 120              # versé chaque jour par une faction soumise
 # Crimes : [relation perdue, dette]. Le vol ajoute deux fois la valeur prise.
-const CRIMES := {"coup": [-10, 40], "vol": [-14, 0], "meurtre": [-40, 350], "conquete": [-80, 1500]}
+const CRIMES := {"coup": [-10, 40], "vol": [-14, 0], "meurtre": [-40, 350], "conquete": [-80, 1500], "enlevement": [-30, 250]}
 
 var monde: Monde
 var etats := {}                  # faction -> {force, soumise (joueur ou "")}

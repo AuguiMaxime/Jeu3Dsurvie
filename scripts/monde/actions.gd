@@ -60,6 +60,12 @@ func _maj_base(j: Joueur) -> void:
 		for c in monde.structures.pieces[sid]["contenu"]:
 			if c != null:
 				stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
+	var v := _ma_ville(j)
+	if v:                      # chez soi, les réserves de la ville servent aussi
+		for cases in v.societe.coffres:
+			for c in cases:
+				if c != null:
+					stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
 	var stations := []
 	for s in ["feu", "etabli", "four"]:
 		if monde.structures.station_proche(j.global_position, s):
@@ -67,6 +73,12 @@ func _maj_base(j: Joueur) -> void:
 	j.fiche["stock"] = stock
 	j.fiche["stations"] = stations
 	j.fiche["pos"] = j.global_position
+
+
+## La ville où se tient ce joueur, si ses réserves lui sont ouvertes.
+func _ma_ville(j: Joueur) -> Ville:
+	var v := monde.ville_en(j.global_position, 12.0)
+	return v if v and v.est_chez_lui(j) else null
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -361,7 +373,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 		return
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or e is Joueur or e is Pnj or e is Sac or (e is Animal and not e.sauvage()):
+		if e.mort or e is Joueur or e is Pnj or e is Sac or e is Survivant or (e is Animal and not e.sauvage()):
 			continue
 		var v := e.global_position - j.global_position
 		if absf(v.y) > 2.5:
@@ -464,7 +476,7 @@ func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
 
 
 func _impact(j: Joueur, e: Entite, degats: float) -> void:
-	if e is Pnj or e.mort or (e is Animal and not e.sauvage()):
+	if e is Pnj or e is Survivant or e.mort or (e is Animal and not e.sauvage()):
 		return
 	e.blesser(degats, j)
 	gagner(j, "tir", 3.0 if not e is Blob else 0.4)
@@ -494,7 +506,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if j.porte != 0 and monde.entites.liste.has(j.porte):
 		var nom: String = monde.entites.liste[j.porte].nom
 		var id := monde.elevage.soigneur_proche(p)
-		if id != "":
+		if id != "" and monde.entites.liste[j.porte] is Animal:
 			return {"genre": "confier", "id": j.porte, "texte": "Confier %s à %s" % [nom, monde.elevage.soigneurs[id]["nom"]]}
 		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
@@ -532,8 +544,14 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			note = d
 			if e is Pnj:
 				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
+			elif e is Survivant:
+				var u := monde.recrues.usage(j, e)
+				if not u.is_empty():
+					meilleur = u
 			elif e is Citoyen:
-				if not e.mort:
+				if not e.mort and j.objet_main == "corde" and e.metier != "garde":
+					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
+				elif not e.mort:
 					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
 			elif e is Sac:
 				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
@@ -625,6 +643,18 @@ func interagir(genre: String, id: Variant) -> void:
 		"citoyen":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				monde.entites.liste[id].ville.parler(j, monde.entites.liste[id])
+		"survivant":
+			if id is int and monde.entites.liste.get(id) is Survivant:
+				monde.recrues.aborder(j, monde.entites.liste[id])
+		"captif":
+			if id is int and monde.entites.liste.get(id) is Survivant:
+				monde.recrues.porter(j, monde.entites.liste[id])
+		"ligoter":
+			if id is int and monde.entites.liste.get(id) is Citoyen:
+				monde.recrues.ligoter(j, monde.entites.liste[id])
+		"chantier":
+			if id is String and monde.villes.has(id.get_slice(":", 0)):
+				monde.villes[id.get_slice(":", 0)].chantiers.aider(j, int(id.get_slice(":", 1)))
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
@@ -830,7 +860,18 @@ func capturer_blob(j: Joueur, b: Blob) -> void:
 func ordonner_blob(eid: int, ordre: String) -> void:
 	var j := _joueur()
 	var b = monde.entites.liste.get(eid)
-	if j == null or not b is Blob or b.maitre != j.ident or not (ordre in ["suivre", "rester"] or DB.METIERS.has(ordre)):
+	if j == null or not b is Blob or b.maitre != j.ident:
+		return
+	if ordre.begins_with("cite:"):
+		var v: Ville = monde.villes.get(ordre.get_slice(":", 1))
+		if v and v.societe.proprietaire == j.ident and ordre.get_slice(":", 2) in Societe.CORVEES:
+			b.employer(v.plan.id, ordre.get_slice(":", 2))
+			b.crier("travail")
+			evenement(j, "employer", "", 1)
+			prevenir(j, "%s travaille maintenant pour %s." % [b.nom, v.plan.nom])
+			monde.factions.envoyer(j)
+		return
+	if not (ordre in ["suivre", "rester"] or DB.METIERS.has(ordre)):
 		return
 	# Changer de métier un blob resté loin ne déplace pas son lieu de travail
 	var loin: bool = b.global_position.distance_to(j.global_position) > 50.0
@@ -1103,6 +1144,7 @@ static func payable(f: Dictionary, cout: Dictionary, fois := 1) -> bool:
 
 func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
 	var coffres := monde.structures.coffres_autour(j.global_position)
+	var v := _ma_ville(j)
 	for o: String in cout:
 		var reste := Inventaire.retirer(j.fiche["inv"], o, cout[o] * fois)
 		for sid: int in coffres:
@@ -1110,6 +1152,11 @@ func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
 				break
 			reste = Inventaire.retirer(monde.structures.pieces[sid]["contenu"], o, reste)
 			conteneur_change("s:%d" % sid)
+		if v and reste > 0:
+			v.prelever(o, reste)
+	if v:
+		for i: int in v.coffres:
+			conteneur_change("v:%s:%d" % [v.plan.id, i])
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1149,8 +1196,9 @@ func construire(type: String, t: Transform3D) -> void:
 	if t.origin.distance_to(j.global_position) > 16.0 or not monde.structures.placement_valide(type, t):
 		return
 	var v := monde.ville_en(t.origin, 2.0)
-	if v and not v.peut_batir(t.origin, j.ident):
-		prevenir(j, "On ne bâtit pas dans les murs d'une ville." if v.societe.proprietaire != j.ident else "Tu ne peux pas encore bâtir dans ta ville. Ça viendra.")
+	var non := v.empeche_piece(t.origin, j) if v else ""
+	if non != "":
+		prevenir(j, non)
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[type]["cout"]
 	_maj_base(j)

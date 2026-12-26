@@ -190,17 +190,17 @@ func porter(j: Joueur, a: Animal) -> void:
 @rpc("authority", "call_local", "reliable")
 func _porter(id: int, eid_joueur: int) -> void:
 	if monde.entites.liste.has(id) and monde.entites.liste.has(eid_joueur):
-		var a: Animal = monde.entites.liste[id]
+		var a: Entite = monde.entites.liste[id]
 		a.porteur = eid_joueur
 		a.process_physics_priority = 1       # se place après le déplacement du porteur
 		a.set_physics_process(true)
 		monde.entites.liste[eid_joueur].porte = id
 
 
-## Pose l'animal devant le joueur, ou à l'endroit donné.
+## Pose l'animal ou le captif devant le joueur, ou à l'endroit donné.
 func poser(j: Joueur, p := Vector3.INF, rot := 0.0) -> void:
 	var a = monde.entites.liste.get(j.porte)
-	if not a is Animal:
+	if not (a is Animal or a is Survivant):
 		j.porte = 0
 		return
 	if p == Vector3.INF:
@@ -210,13 +210,15 @@ func poser(j: Joueur, p := Vector3.INF, rot := 0.0) -> void:
 		p.y = maxf(p.y, monde.gen.hauteur(p.x, p.z) + 0.1)
 		rot = j.rotation.y + PI / 2
 	_poser.rpc(a.eid, p, rot)
+	if a is Survivant:
+		monde.recrues.depose(j, a)
 
 
 @rpc("authority", "call_local", "reliable")
 func _poser(id: int, p: Vector3, rot: float) -> void:
 	if not monde.entites.liste.has(id):
 		return
-	var a: Animal = monde.entites.liste[id]
+	var a: Entite = monde.entites.liste[id]
 	var j = monde.entites.liste.get(a.porteur)
 	if j is Joueur:
 		j.porte = 0

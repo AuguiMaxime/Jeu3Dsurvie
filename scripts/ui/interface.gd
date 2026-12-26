@@ -667,8 +667,19 @@ func _creer_catalogue(o: String) -> void:
 	_details[o] = dv
 
 
+## Tout ce qui se bâtit : les pièces de la base et les bâtiments de ville.
+static var _batir := {}
+static func _fiches(o: String) -> Dictionary:
+	if o == "Fabrication":
+		return DB.RECETTES
+	if _batir.is_empty():
+		_batir = DB.CONSTRUCTIONS.duplicate()
+		_batir.merge(DB.BATISSES)
+	return _batir
+
+
 func _elements(o: String) -> Array:
-	var source: Dictionary = DB.RECETTES if o == "Fabrication" else DB.CONSTRUCTIONS
+	var source := _fiches(o)
 	return source.keys().filter(func(k): return source[k]["cat"] == _cat[o])
 
 
@@ -695,7 +706,7 @@ func _maj_catalogue(o: String) -> void:
 			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.alignment = BoxContainer.ALIGNMENT_CENTER
 			v.add_child(Style.image(DB.icone(id if o == "Fabrication" else "c_" + id), 66))
-			var l := Style.label(DB.nom_objet(id) if o == "Fabrication" else DB.CONSTRUCTIONS[id]["nom"], 15)
+			var l := Style.label(DB.nom_objet(id) if o == "Fabrication" else _fiches(o)[id]["nom"], 15)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(l)
@@ -713,7 +724,7 @@ func _maj_catalogue(o: String) -> void:
 		b.modulate = Color.WHITE if _possible(o, id) else Color(1, 1, 1, 0.45)
 	# Détail
 	var id: String = _choix[o]
-	var def: Dictionary = DB.RECETTES[id] if o == "Fabrication" else DB.CONSTRUCTIONS[id]
+	var def: Dictionary = _fiches(o)[id]
 	var cle := [id, f["inv"].map(func(c): return [c["id"], c["n"]] if c != null else 0), f.get("stock", {}), f.get("stations", [])]
 	var h := hash(cle)
 	var d: VBoxContainer = _details[o]
@@ -741,7 +752,7 @@ func _maj_catalogue(o: String) -> void:
 		l.add_child(Style.label("%d / %d" % [sac + base, def["cout"][r]], 18, Style.VERT if sac + base >= def["cout"][r] else Style.ROUGE))
 		d.add_child(l)
 	if not f.get("stock", {}).is_empty():
-		d.add_child(Style.label("Coffres de la base inclus", 15, Style.DOUX))
+		d.add_child(Style.label("Coffres de la base et réserves de ta ville inclus", 15, Style.DOUX))
 	var pied := HBoxContainer.new()
 	d.add_child(pied)
 	for n in ([1, 5] if o == "Fabrication" else [1]):
@@ -755,7 +766,7 @@ func _maj_catalogue(o: String) -> void:
 func _possible(o: String, id: String, n := 1) -> bool:
 	var f := monde.local.fiche
 	if o == "Construction":
-		return Actions.payable(f, DB.CONSTRUCTIONS[id]["cout"])
+		return Actions.payable(f, _fiches(o)[id]["cout"])
 	var r: Dictionary = DB.RECETTES[id]
 	return Actions.payable(f, r["cout"], n) and (r.get("station", "") == "" or r["station"] in f.get("stations", []))
 

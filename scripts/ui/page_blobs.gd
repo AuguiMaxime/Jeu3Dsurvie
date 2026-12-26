@@ -36,7 +36,7 @@ func oublier() -> void:
 func maj() -> void:
 	var moi := monde.local.global_position
 	var miens := monde.entites.blobs_de(monde.local.ident)
-	var h := hash(miens.map(func(b): return [b.eid, b.ordre, b.niveau]))
+	var h := hash(miens.map(func(b): return [b.eid, b.ordre, b.niveau, b.cite]))
 	if h == _hash:
 		return
 	_hash = h
@@ -77,7 +77,10 @@ func _ligne(b: Blob, moi: Vector3) -> Control:
 	t.custom_minimum_size.x = 294
 	t.add_theme_constant_override("separation", 0)
 	t.add_child(Style.label("%s   niv. %d" % [b.nom, b.niveau], 20, Style.TEXTE, true))
-	t.add_child(Style.label("Doué pour : %s   à %d m" % [DB.METIERS[b.don]["nom"].to_lower(), b.global_position.distance_to(moi)], 15, Style.DOUX))
+	if b.cite != "" and monde.villes.has(b.cite):
+		t.add_child(Style.label("Employé à %s" % monde.villes[b.cite].plan.nom, 15, Style.ACCENT))
+	else:
+		t.add_child(Style.label("Doué pour : %s   à %d m" % [DB.METIERS[b.don]["nom"].to_lower(), b.global_position.distance_to(moi)], 15, Style.DOUX))
 	h.add_child(t)
 	_ordres(h, b.ordre, [b])
 	if b.global_position.distance_to(moi) < 8.0:

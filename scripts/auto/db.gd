@@ -98,7 +98,7 @@ const RECETTES := {
 	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
 }
 
-const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Élevage", "Défense", "Confort"]
+const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Élevage", "Défense", "Confort", "Ville"]
 # accroche : libre (posé au sol), fondation, mur (sur un bord), sol (en haut des murs), toit, escalier
 const CONSTRUCTIONS := {
 	"fondation": {"nom": "Fondation", "cat": "Structure", "accroche": "fondation", "pv": 400, "cout": {"bois": 6}, "desc": "Le sol de ta base. S'accroche aux autres fondations."},
@@ -118,6 +118,25 @@ const CONSTRUCTIONS := {
 	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
 	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
+}
+
+# Ce qui se bâtit dans une ville à soi (voir Chantiers). plan : son nom dans Batiment.PLANS ou PlanVille.TAILLES
+const BATISSES := {
+	"fonder": {"nom": "Fonder une ville", "cat": "Ville", "cout": {"bois": 60, "pierre": 40, "planche": 20}, "desc": "Une mairie, une place et de la terre pour bâtir, là où tu veux. Tu en deviens le maître. Il faut un grand terrain, loin des autres lieux."},
+	"petite_maison": {"nom": "Petite maison", "cat": "Ville", "cout": {"bois": 30, "pierre": 10}, "desc": "Un toit pour les premiers habitants. Sans lit, personne ne vient s'installer."},
+	"maison": {"nom": "Maison", "cat": "Ville", "cout": {"bois": 45, "pierre": 25}, "desc": "Deux étages, plus de lits."},
+	"immeuble": {"nom": "Immeuble", "cat": "Ville", "cout": {"bois": 80, "pierre": 60, "planche": 20}, "desc": "Trois étages de chambres."},
+	"champ": {"nom": "Champ", "cat": "Ville", "cout": {"bois": 8, "fibre": 10}, "desc": "Occupe huit fermiers. Sans champ, une ville neuve ne fait que glaner."},
+	"grange": {"nom": "Grange", "cat": "Ville", "cout": {"bois": 45, "pierre": 8}, "desc": "Dans une ville fondée, chaque grange donne 15 % de récolte en plus."},
+	"entrepot": {"nom": "Grenier", "cat": "Ville", "cout": {"bois": 55, "pierre": 20}, "desc": "Cinq grandes caisses de plus pour les réserves de la ville."},
+	"etal": {"nom": "Étal de marché", "cat": "Ville", "cout": {"bois": 10, "tissu": 2}, "desc": "Un marchand s'y installe : tu peux acheter et vendre chez toi."},
+	"forge": {"nom": "Forge", "cat": "Ville", "cout": {"bois": 35, "pierre": 50, "ferraille": 10}, "desc": "Les forgerons font des outils et des armes avec la ferraille des réserves."},
+	"boulangerie": {"nom": "Boulangerie", "cat": "Ville", "cout": {"bois": 45, "pierre": 40}, "desc": "Le pain nourrit deux fois mieux que les légumes."},
+	"caserne": {"nom": "Caserne", "cat": "Ville", "cout": {"bois": 60, "pierre": 50}, "desc": "Il en faut une pour avoir des gardes. Ils y dorment."},
+	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et un endroit où guérir tes animaux blessés."},
+	"taverne": {"nom": "Taverne", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "On y passe ses soirées. Les habitants sont plus heureux."},
+	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Pour les enfants. Les habitants sont plus heureux."},
+	"chapelle": {"nom": "Chapelle", "cat": "Ville", "cout": {"bois": 40, "pierre": 60}, "desc": "Un lieu calme, près des tombes. Les habitants sont plus heureux."},
 }
 
 # Ressources naturelles du monde. outil : bois / roche / main
@@ -225,7 +244,9 @@ const QUETES := [
 	{"titre": "Construire une mangeoire pour ton enclos ({menu}, Construction)", "evt": "construire", "cible": "mangeoire", "nb": 1},
 	{"titre": "Faire naître un petit : un mâle et une femelle nourris à l'enclos", "evt": "naissance", "cible": "", "nb": 1},
 	{"titre": "Faire un don à une faction : vois Sacha, le messager du village", "evt": "donner", "cible": "", "nb": 100},
-	{"titre": "Devenir maître d'une ville : lis le registre de sa mairie", "evt": "gouverner", "cible": "", "nb": 1},
+	{"titre": "Devenir maître d'une ville : achète-la à sa mairie, prends-la ou fonde la tienne", "evt": "gouverner", "cible": "", "nb": 1},
+	{"titre": "Bâtir dans ta ville ({menu}, Construction, Ville)", "evt": "batir_ville", "cible": "", "nb": 1},
+	{"titre": "Aider un survivant perdu : ils se cachent dans les hameaux en ruine", "evt": "aider", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]

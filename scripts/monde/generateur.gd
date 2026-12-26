@@ -23,6 +23,7 @@ var grottes: Array[Dictionary] = []
 var routes: Array[PackedVector3Array] = []
 var retouches: Retouches                # ce que l'éditeur de carte a changé, ou null
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
+var fondees: Array = []                 # fiches des villes fondées par les joueurs {id, nom, faction, centre, quart, graine}
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 
 # Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)
@@ -246,6 +247,97 @@ func _fonder_ville() -> void:
 		hauteurs = neuf
 		nat_pos[i].y += hauteur(p.x, p.z) - ancien
 	lieux.append({"type": "ville", "id": ville.id, "nom": ville.nom, "faction": ville.faction, "pos": c, "rayon": r})
+
+
+# --- Villes fondées par les joueurs ---
+
+const PLAT_FONDEE := 52.0
+const BORD_FONDEE := 86.0
+
+## Hauteur moyenne du terrain où l'on veut fonder une ville.
+func _niveau(p: Vector3) -> float:
+	var somme := hauteur(p.x, p.z)
+	for k in 24:
+		var q := Vector2.from_angle(k * TAU / 12) * (22.0 if k < 12 else 44.0)
+		somme += hauteur(p.x + q.x, p.z + q.y)
+	return maxf(somme / 25.0, 1.6)
+
+
+## Ce qui empêche de fonder une ville ici, ou "".
+func empeche_fonder(p: Vector3) -> String:
+	if absf(p.x) > demi - 130.0 or absf(p.z) > demi - 130.0:
+		return "C'est trop près du bout du monde."
+	for l in lieux:
+		var d := Vector2(l["pos"].x - p.x, l["pos"].z - p.z).length()
+		if d < l["rayon"] + 74.0:
+			return "Trop près d'ici : %s. Éloigne-toi encore de %d m." % [l["nom"], ceili(l["rayon"] + 74.0 - d)]
+	var bas := INF
+	var haut := -INF
+	for k in 36:
+		var q: Vector2 = Vector2.from_angle(k * TAU / 12) * [16.0, 32.0, 50.0][k / 12]
+		var h := hauteur(p.x + q.x, p.z + q.y)
+		bas = minf(bas, h)
+		haut = maxf(haut, h)
+	if bas < 0.4:
+		return "Il y a trop d'eau ici."
+	if haut - bas > 22.0:
+		return "Le terrain est trop pentu : cherche un endroit plus plat."
+	for l: Array in [batiments]:
+		for b: Dictionary in l:
+			if Vector2(b["pos"].x - p.x, b["pos"].z - p.z).length() < PLAT_FONDEE + 12.0:
+				return "Une vieille maison occupe déjà ce terrain."
+	return ""
+
+
+## Aplanit le terrain, retire ce qui pousse et inscrit la ville. Même fiche, même résultat chez tout le monde.
+func fonder(f: Dictionary) -> PlanVille:
+	var c: Vector3 = f["centre"]
+	var plan := PlanVille.new(f["graine"], c, "fondee", f["quart"])
+	plan.id = f["id"]
+	plan.nom = f["nom"]
+	plan.faction = f["faction"]
+	var avant := hauteurs
+	var neuf := hauteurs.duplicate()
+	for iz in range(maxi(int((c.z - BORD_FONDEE + demi) / PAS), 0), mini(int((c.z + BORD_FONDEE + demi) / PAS) + 2, points)):
+		for ix in range(maxi(int((c.x - BORD_FONDEE + demi) / PAS), 0), mini(int((c.x + BORD_FONDEE + demi) / PAS) + 2, points)):
+			var x := ix * PAS - demi
+			var z := iz * PAS - demi
+			var g := 1.0 - smoothstep(PLAT_FONDEE, BORD_FONDEE, Vector2(x - c.x, z - c.z).length())
+			if g <= 0.0:
+				continue
+			for l in lieux:
+				g *= smoothstep(l["rayon"] * 1.05, l["rayon"] * 1.05 + 20.0, Vector2(x - l["pos"].x, z - l["pos"].z).length())
+			var i := iz * points + ix
+			neuf[i] = lerpf(avant[i], c.y, g)
+	hauteurs = neuf
+	var ecart := func(p: Vector3) -> float:
+		hauteurs = avant
+		var h := hauteur(p.x, p.z)
+		hauteurs = neuf
+		return hauteur(p.x, p.z) - h
+	for i in nat_pos.size():
+		var p := nat_pos[i]
+		if absf(p.x - c.x) > BORD_FONDEE + 2.0 or absf(p.z - c.z) > BORD_FONDEE + 2.0 or nat_type[i] == "":
+			continue
+		if plan.occupe(Vector2(p.x - c.x, p.z - c.z)):
+			nat_type[i] = ""
+			nat_pos[i].y = -1000.0
+		elif nat_type[i] != "nenuphar":
+			nat_pos[i].y += ecart.call(p)
+	for l: Array in [decors, batiments, caisses]:
+		for k in range(l.size() - 1, -1, -1):
+			var p: Vector3 = l[k]["pos"]
+			if absf(p.x - c.x) > BORD_FONDEE or absf(p.z - c.z) > BORD_FONDEE:
+				continue
+			if is_same(l, decors) and plan.occupe(Vector2(p.x - c.x, p.z - c.z)):
+				l[k]["retire"] = true
+				l.remove_at(k)
+			else:
+				l[k]["pos"].y += ecart.call(p)
+	villes.append(plan)
+	fondees.append(f)
+	lieux.append({"type": "ville", "id": plan.id, "nom": plan.nom, "faction": plan.faction, "pos": c, "rayon": PlanVille.RAYON_FONDEE, "fondee": true})
+	return plan
 
 
 ## Le grand terrain le plus plat, loin des autres lieux et des bases des joueurs.

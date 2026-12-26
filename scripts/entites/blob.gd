@@ -14,6 +14,8 @@ const NIVEAU_MAX := 10
 var maitre := ""                 # joueur propriétaire, "" = sauvage, "#village" = à vendre là-bas
 var ordre := "suivre"            # suivre, rester, ou un métier de DB.METIERS
 var poste := Vector3.ZERO
+var cite := ""                   # ville où il travaille quand son ordre est « cite »
+var tache := ""                  # et ce qu'il y fait (voir Societe.CORVEES)
 var niveau := 1
 var xp := 0.0
 var don := ""                    # métier pour lequel il est doué
@@ -59,6 +61,8 @@ func initialiser() -> void:
 	maitre = donnees.get("maitre", "")
 	ordre = donnees.get("ordre", "suivre")
 	poste = donnees.get("poste", position)
+	cite = donnees.get("cite", "")
+	tache = donnees.get("tache", "")
 	prix = donnees.get("prix", 0)
 	contenu = donnees.get("contenu", Inventaire.vide(TAILLE_SAC))
 	taille = donnees.get("taille", 1.0)
@@ -110,11 +114,11 @@ func maj_infos() -> void:
 	else:
 		_etiquette.text = "%s  niv. %d" % [nom, niveau]
 		_etiquette.modulate = Color(0.80, 0.75, 1.0)
-	corps.equiper(ordre if travaille() else "")
+	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine"}.get(tache, "") if cite != "" else (ordre if travaille() else ""))
 
 
 func infos() -> Dictionary:
-	return {"nom": nom, "niveau": niveau, "maitre": maitre, "ordre": ordre, "prix": prix}
+	return {"nom": nom, "niveau": niveau, "maitre": maitre, "ordre": ordre, "prix": prix, "cite": cite, "tache": tache}
 
 
 func recevoir_infos(d: Dictionary) -> void:
@@ -123,6 +127,8 @@ func recevoir_infos(d: Dictionary) -> void:
 	maitre = d["maitre"]
 	ordre = d["ordre"]
 	prix = d["prix"]
+	cite = d["cite"]
+	tache = d["tache"]
 	maj_infos()
 
 
@@ -218,6 +224,8 @@ func _physics_process(delta: float) -> void:
 		_suivre(delta)
 	elif ordre == "rester":
 		_au_poste(delta)
+	elif ordre == "cite":
+		_citadin(delta)
 	else:
 		_travailler(delta)
 
@@ -494,6 +502,11 @@ func _au_poste(delta: float) -> void:
 func changer_ordre(o: String, p: Vector3) -> void:
 	ordre = o
 	poste = p
+	if o != "cite":
+		cite = ""
+		tache = ""
+	_chemin = PackedVector3Array()
+	_pas = 0
 	_but = Vector3.INF
 	_sieste = 0.0
 	oublier_tache()
@@ -506,6 +519,62 @@ func oublier_tache() -> void:
 	_t = 0.0
 	_galere = 0.0
 	_detour = Vector3.INF
+
+
+# --- En ville ---
+
+const LIEUX_CORVEE := {"fermier": "champs", "bucheron": "bois", "macon": "chantier", "ferrailleur": "epaves"}
+var _chemin := PackedVector3Array()
+var _pas := 0
+var _geste_ville := "repos"
+
+func employer(ville: String, metier: String) -> void:
+	changer_ordre("cite", global_position)
+	cite = ville
+	tache = metier
+	monde.entites.synchro_blob(self)
+
+
+## Ce que son travail rapporte à la ville, comparé à celui d'un habitant.
+func force_en_ville() -> float:
+	return 0.6 * (1.0 + 0.08 * (niveau - 1))
+
+
+## Il va d'un poste à l'autre par les rues, comme les habitants, et dort sur la place.
+func _citadin(delta: float) -> void:
+	var v: Ville = monde.villes.get(cite)
+	if v == null:
+		changer_ordre("rester", global_position)
+		return
+	if _pas < _chemin.size():
+		etat = "marche"
+		var pas_ := (_chemin[_pas] - global_position) * Vector3(1, 0, 1)
+		tourner_vers(pas_, delta, 8.0)
+		global_position = global_position.move_toward(_chemin[_pas], MARCHE * 1.35 * delta)
+		if global_position.distance_squared_to(_chemin[_pas]) < 0.01:
+			_pas += 1
+		return
+	_t -= delta
+	_immobile(delta, _geste_ville)
+	if _t > 0.0:
+		return
+	if not v.contient(global_position):
+		_aller(v.plan.monde(v.plan.portes[0]["pos"] * 0.9), 3.0, COURSE, delta)
+		if v.contient(global_position):
+			_t = 0.2
+		return
+	var h := monde.ciel.heure
+	var jour := h > 7.0 and h < 18.5
+	if not jour and _geste_ville == "dort":
+		_t = 10.0
+		return
+	_t = randf_range(14.0, 26.0) if jour else 5.0
+	var b := v.poste_dehors(eid, LIEUX_CORVEE.get(tache, "champs")) if jour else v._point(v.plan.groupes[eid % v.plan.groupes.size()] + Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5)), 0.0)
+	_geste_ville = ("cueille" if tache == "fermier" else "frappe") if jour else "dort"
+	if b.is_empty():
+		return
+	_chemin = v.trajet(global_position, v.batiment_a(global_position), b)
+	_pas = 0
 
 
 # --- Travail ---

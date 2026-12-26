@@ -3,7 +3,7 @@ extends HBoxContainer
 ## Onglet « Royaume » : les factions, et les villes que l'on gouverne ou que l'on visite.
 ## Tout vient de l'hôte (voir Factions.page) ; ici, on affiche et on demande.
 
-const RAYONS := ["Vue d'ensemble", "Travail", "Vivres et impôts", "Défense"]
+const RAYONS := ["Vue d'ensemble", "Habitants", "Travail", "Vivres et impôts", "Défense"]
 const STATUTS := {"guerre": ["En guerre", Style.ROUGE], "hostile": ["Hostile", Style.ROUGE], "neutre": ["Neutre", Style.TEXTE], "allié": ["Allié", Style.VERT]}
 const NOMS_POSTES := {"garde": ["Gardes", "défendent la ville"], "bucheron": ["Bûcherons", "bois"], "macon": ["Maçons", "pierre, maisons et défenses"], "ferrailleur": ["Ferrailleurs", "ferraille"],
 	"forgeron": ["Forgerons", "outils et armes"], "marchand": ["Marchands", "étals et tournées"], "boulanger": ["Boulangers", "pain"], "soignant": ["Soignants", "infirmerie"]}
@@ -46,6 +46,8 @@ func _process(delta: float) -> void:
 		_t = 1.5
 		monde.factions.demander.rpc_id(1, "")
 	# On ne refait pas la page sous un clic en cours
+	if get_viewport().gui_get_focus_owner() is LineEdit:       # on est en train d'écrire un nom
+		return
 	if _hash == 0 and not _d.is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_afficher()
 
@@ -85,7 +87,7 @@ func _afficher() -> void:
 	for id: String in _d["villes"]:
 		_choix(_menu, _d["villes"][id]["nom"], _vue == id, func(): _vue = id)
 	if not _d["villes"].values().any(func(v): return v["a_moi"]):
-		_menu.add_child(_texte("Tu ne possèdes aucune ville. Parle au maire d'une ville, ou lis son registre à la mairie.", Style.DOUX, 16))
+		_menu.add_child(_texte("Tu ne possèdes aucune ville. Parle au maire d'une ville, lis son registre à la mairie, ou fonde la tienne : Construction, Ville.", Style.DOUX, 16))
 	if _d["roi"]:
 		_menu.add_child(Style.label("Roi du monde", 22, Style.ACCENT, true))
 	if _vue == "factions":
@@ -325,6 +327,14 @@ func _afficher_ville(v: Dictionary) -> void:
 	var l := Style.label(qui, 18, Style.ACCENT if v["a_moi"] else Style.DOUX)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
+	if v["a_moi"]:
+		var nom := LineEdit.new()
+		nom.placeholder_text = "Nouveau nom"
+		nom.max_length = 22
+		nom.custom_minimum_size.x = 170
+		nom.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		nom.text_submitted.connect(func(t: String): _mairie(v).renommer.rpc_id(1, t))
+		h.add_child(nom)
 	if v["assaut"]:
 		h.add_child(Style.label("ATTAQUÉE !", 22, Style.ROUGE, true))
 	if not v["a_moi"]:
@@ -336,6 +346,7 @@ func _afficher_ville(v: Dictionary) -> void:
 	for r: String in RAYONS:
 		_choix(onglets, r, r == _rayon, func(): _rayon = r)
 	match _rayon:
+		"Habitants": _habitants(v)
 		"Travail": _travail(v)
 		"Vivres et impôts": _vivres(v)
 		"Défense": _defense(v)
@@ -419,6 +430,79 @@ func _ensemble(v: Dictionary) -> void:
 		c[1].add_child(_texte("Jour %d : %s" % v["journal"][k], Style.TEXTE, 16))
 
 
+## Chacun par son nom : ce qu'il aime, ce qu'on lui demande, et s'il veut bien.
+func _habitants(v: Dictionary) -> void:
+	_corps.add_child(_texte("Donne une tâche à qui tu veux ; les autres se débrouillent seuls. Ils s'y tiennent, mais à leur façon : un métier aimé rapporte plus, un métier détesté finit en bouderie."))
+	var p := _defilant()
+	_corps.add_child(p.get_parent())
+	if v["en_route"] > 0:
+		p.add_child(_texte("%d personne%s en route vers la ville." % [v["en_route"], "s" if v["en_route"] > 1 else ""], Style.ACCENT))
+	if v["noms"].is_empty():
+		p.add_child(_texte("Personne pour l'instant. Bâtis une maison et un champ, puis aide les rescapés des hameaux en ruine et les prisonniers des camps. Avec des vivres et des lits libres, des gens viendront aussi d'eux-mêmes.", Style.TEXTE, 18))
+	for g: Dictionary in v["noms"]:
+		p.add_child(_habitant(v, g))
+	if not v["ouvriers"].is_empty():
+		p.add_child(Style.label("Tes blobs", 22, Style.TEXTE, true))
+	for b: Dictionary in v["ouvriers"]:
+		p.add_child(_ouvrier(v, b))
+
+
+func _nom_metier(m: String) -> String:
+	return "Fermier" if m == "fermier" else NOMS_POSTES[m][0].trim_suffix("s")
+
+
+func _habitant(v: Dictionary, g: Dictionary) -> Control:
+	var c := _carte()
+	var h := _ligne(12)
+	c[1].add_child(h)
+	var t := VBoxContainer.new()
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_theme_constant_override("separation", 0)
+	h.add_child(t)
+	t.add_child(Style.label("%s, %s" % [g["nom"], g["titre"]], 19, Style.TEXTE, true))
+	var notes := ["Aime : %s. Déteste : %s." % [_nom_metier(g["aime"]).to_lower(), _nom_metier(g["deteste"]).to_lower()]]
+	if not g["logis"]:
+		notes.append("Dort dehors.")
+	t.add_child(Style.label(" ".join(notes), 15, Style.DOUX))
+	if g["captif"] > 0.0:
+		t.add_child(Style.label("Retenu ici de force : il s'habitue (%d %%), mais peut s'enfuir la nuit." % roundi((1.0 - g["captif"]) * 100), 15, Style.ROUGE))
+	if g["refus"]:
+		t.add_child(Style.label("Refuse de travailler aujourd'hui.", 15, Style.ROUGE))
+	if g["mission"]:
+		h.add_child(Style.label("En expédition", 17, Style.ACCENT))
+		return c[0]
+	var choix := OptionButton.new()
+	choix.focus_mode = Control.FOCUS_NONE
+	choix.custom_minimum_size.x = 210
+	choix.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var metiers: Array = [""] + Societe.GOUTS
+	for m: String in metiers:
+		choix.add_item("Libre de choisir" if m == "" else _nom_metier(m))
+	choix.select(metiers.find(g["tache"]))
+	choix.item_selected.connect(func(i: int): _mairie(v).confier_tache.rpc_id(1, g["id"], metiers[i]))
+	h.add_child(choix)
+	var b := _grave("Laisser partir", "partir_%d" % g["id"], func(): _mairie(v).laisser_partir.rpc_id(1, g["id"]))
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(b)
+	return c[0]
+
+
+func _ouvrier(v: Dictionary, b: Dictionary) -> Control:
+	var c := _carte()
+	var h := _ligne(8)
+	c[1].add_child(h)
+	var l := Style.label("%s   niv. %d" % [b["nom"], b["niveau"]], 19, Style.TEXTE, true)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	for x: Array in [["fermier", "Champs"], ["bucheron", "Bois"], ["macon", "Pierre et chantiers"], ["ferrailleur", "Ferraille"], ["", "Me suivre"]]:
+		var ordre: String = "suivre" if x[0] == "" else "cite:%s:%s" % [v["id"], x[0]]
+		var bouton := Style.bouton(x[1], func(): monde.actions.ordonner_blob.rpc_id(1, b["eid"], ordre), 16)
+		bouton.toggle_mode = true
+		bouton.set_pressed_no_signal(b["ici"] and b["tache"] == x[0] or not b["ici"] and x[0] == "")
+		h.add_child(bouton)
+	return c[0]
+
+
 func _travail(v: Dictionary) -> void:
 	_corps.add_child(_texte("Choisis combien de gens travaillent à chaque poste. Tous les autres vont aux champs. « Auto » laisse la ville décider."))
 	var h := _ligne(18)
@@ -453,7 +537,7 @@ func _travail(v: Dictionary) -> void:
 	c = _carte()
 	h.add_child(c[0])
 	c[1].add_child(Style.label("%d aux champs" % v["metiers"]["fermier"], 24, Style.VERT if v["vivres"] > 4.0 else Style.ACCENT, true))
-	c[1].add_child(_texte("Il en faut environ un pour deux habitants. En réserve : %d bois, %d pierre, %d ferraille, %d planches. Tu peux te servir à l'entrepôt." % [v["produits"]["bois"], v["produits"]["pierre"], v["produits"]["ferraille"], v["produits"]["planche"]], Style.TEXTE))
+	c[1].add_child(_texte(("Un champ occupe huit fermiers ; les autres glanent des baies." if v["fondee"] else "Il en faut environ un pour deux habitants.") + " En réserve : %d bois, %d pierre, %d ferraille, %d planches. Tu peux te servir à l'entrepôt." % [v["produits"]["bois"], v["produits"]["pierre"], v["produits"]["ferraille"], v["produits"]["planche"]], Style.TEXTE))
 	c[1].add_child(Style.label("La forge fabrique d'abord", 20, Style.TEXTE, true))
 	var choix := GridContainer.new()
 	choix.columns = 2
@@ -497,6 +581,8 @@ func _defense(v: Dictionary) -> void:
 	for q: String in Societe.DEFENSES:
 		var def: Dictionary = Societe.DEFENSES[q]
 		var n: int = v["defenses"].get(q, 0)
+		if v["niveaux"][q] <= 0:
+			continue
 		var c := _carte()
 		p.add_child(c[0])
 		var h := _ligne(16)
@@ -520,4 +606,6 @@ func _defense(v: Dictionary) -> void:
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.disabled = n >= v["niveaux"][q] or not travaux.is_empty() or v["tresor"] < def["prix"] or def["cout"].keys().any(func(o): return v["produits"][o] < def["cout"][o])
 			h.add_child(b)
+	if v["fondee"] and v["defenses"].get("palissade", 0) == 0:
+		p.add_child(_texte("Il faut d'abord une palissade : sans elle, les zombies entrent comme chez eux, et tours et pieux n'ont rien à quoi s'accrocher.", Style.ACCENT))
 	p.add_child(_texte("Les maçons construisent pendant la journée : plus ils sont nombreux, plus ça va vite.", Style.DOUX, 16))

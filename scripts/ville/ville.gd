@@ -17,7 +17,7 @@ var societe: Societe         # seulement chez l'hôte
 var etals: Array[Transform3D] = []    # places des marchands sous la halle
 var etats: Array = []        # état affiché de chaque terrain : [etat, avance]
 var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
-var coffres: Array = []      # positions des caisses de la réserve
+var coffres := {}            # numéro de réserve -> position de sa caisse
 var registre := Vector3.INF
 var enclos := Vector3.INF     # blobs à vendre, sur la place
 var ennemis := {}            # joueur -> heure absolue où la ville lui pardonne
@@ -44,12 +44,19 @@ var _tombes: Array[Node3D] = []
 var _compte := 0             # objets en réserve avant le mouvement en cours
 var _valeur := 0             # et leur valeur
 var mairie := Gouvernement.new()     # propriétaire, réglages, défenses
+var chantiers := Chantiers.new()     # ce que le propriétaire bâtit lui-même
+var _mur: Node3D              # palissade
+var _objets := {}             # numéro de décor -> ses noeuds
+var _tex_sol: ImageTexture
 
 
 func _ready() -> void:
 	mairie.name = "Mairie"
 	mairie.ville = self
 	add_child(mairie)
+	chantiers.name = "Chantiers"
+	chantiers.ville = self
+	add_child(chantiers)
 
 
 # ============================================================ Construction (chez tout le monde)
@@ -62,14 +69,14 @@ func construire(progres: Callable) -> void:
 		etats.append(["habitee", 1.0])
 	for e in plan.etals:
 		etals.append(Transform3D(Basis(Vector3.UP, e["rot"]), plan.monde(e["pos"], 0.04)))
-	enclos = plan.monde(plan.enclos)
+	enclos = plan.monde(plan.enclos) if plan.modele != "fondee" else Vector3.INF
 	_reperer_reserves()
 	if multiplayer.is_server():
-		_tracer_trajets()
 		societe = Societe.new()
 		societe.nom = plan.nom
 		societe.faction = plan.faction
 		societe.preparer(plan)
+		_tracer_trajets()
 	# Une ville proche du départ se dresse pendant le chargement, les autres quand on s'en approche
 	if monde.gen.depart.distance_to(plan.centre) < APPROCHE:
 		await dresser(progres)
@@ -80,15 +87,17 @@ func dresser(progres := Callable()) -> void:
 	if dressee > 0:
 		return
 	dressee = 1
-	for f: Callable in [_sol, _remparts, _place_et_halle, _decor]:
+	for f: Callable in [_sol, _remparts, _place_et_halle if plan.modele != "fondee" else _place_fondee, _decor]:
 		f.call()
 		if not progres.is_valid():
 			await get_tree().process_frame
 	var faits := {}
-	for i in plan.terrains.size():
+	var i := -1
+	while i + 1 < plan.terrains.size():        # un bâtiment peut s'ajouter pendant qu'on dresse les autres
+		i += 1
 		if not progres.is_valid() and not monde.headless:
 			# Le calcul des murs se fait à côté, l'affichage au retour
-			var tache := WorkerThreadPool.add_task(func(): faits[i] = [etats[i].duplicate(), _plans[i].batir(etats[i][0], etats[i][1])] if etats[i][0] != "libre" else [])
+			var tache := WorkerThreadPool.add_task(func(): faits[i] = [etats[i].duplicate(), _plans[i].batir(etats[i][0], etats[i][1])] if not etats[i][0] in ["libre", "rien"] else [])
 			while not WorkerThreadPool.is_task_completed(tache):
 				await get_tree().process_frame
 			WorkerThreadPool.wait_for_task_completion(tache)
@@ -108,23 +117,33 @@ func dresser(progres := Callable()) -> void:
 var _pret := {}
 
 
+## Caisses dehors d'une ville neuve et grenier d'origine : 0 à 4. Chaque grenier ajouté en apporte cinq de plus.
 func _reperer_reserves() -> void:
+	coffres.clear()
+	for k in plan.reserves.size():
+		coffres[k] = plan.monde(plan.reserves[k], 0.05)
+	var rang := 0 if plan.reserves.is_empty() else 1
 	for i in _plans.size():
+		var k := 0 if rang == 0 else Societe.COFFRES + (rang - 1) * 5
 		for p in _plans[i].places:
 			if p["genre"] == "reserve":
-				coffres.append(plan.repere(plan.terrains[i]) * p["pos"])
+				if etats[i][0] in ["habitee", "abandonnee"]:
+					coffres[k] = plan.repere(plan.terrains[i]) * p["pos"]
+				k += 1
 			elif p["genre"] == "registre":
 				registre = plan.repere(plan.terrains[i]) * p["pos"]
+		rang += int(plan.terrains[i]["type"] == "entrepot")
 
 
 func _sol() -> void:
 	if monde.headless:
 		return
+	_tex_sol = ImageTexture.create_from_image(plan.image_sol())
 	var p := PlaneMesh.new()
 	p.size = Vector2(plan.dx * 2 + 32, plan.dz * 2 + 32)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/shaders/paves.gdshader")
-	mat.set_shader_parameter("masque", ImageTexture.create_from_image(plan.masque()))
+	mat.set_shader_parameter("masque", _tex_sol)
 	mat.set_shader_parameter("beton", load(Matieres.DOSSIER + "beton_c.webp"))
 	p.material = mat
 	var mi := MeshInstance3D.new()
@@ -197,6 +216,8 @@ func _poser(i: int) -> void:
 	_batis[i] = racine
 	portes[i] = null
 	var etat: String = etats[i][0]
+	if etat == "rien":          # rasé par le propriétaire
+		return
 	if etat == "libre":
 		_terrain_vague(racine, t)
 		return
@@ -273,6 +294,10 @@ func _porte(i: int, b: Batiment, racine: Node3D, etat: String) -> void:
 
 ## Palissade de rondins d'un village, avec deux portails sous une traverse.
 func _palissade() -> void:
+	if _mur:
+		_mur.queue_free()
+	_mur = Node3D.new()
+	add_child(_mur)
 	var m := Maillage.new()
 	m.dehors = 1.0
 	var alea := RandomNumberGenerator.new()
@@ -317,7 +342,7 @@ func _palissade() -> void:
 			m.boite(rondin, Vector3(1.4, 0.08, 0.08), guet + Vector3(0, 0.95, -0.6), Vector3.ZERO, false, base)
 			if not monde.headless:
 				var f := Effets.flamme(0.8)
-				add_child(f)
+				_mur.add_child(f)
 				f.position = base * Vector3(x, 2.6, 0.5)
 				m.cylindre(["metal", Color(0.2, 0.2, 0.2)], 0.05, 0.35, base * Vector3(x, 2.3, 0.5), false, 6, 0.14)
 		m.boite(rondin, Vector3(plan.ouverture + 1.6, 0.4, 0.4), Vector3(0, 4.7, 0), Vector3.ZERO, false, base)
@@ -332,14 +357,18 @@ func _palissade() -> void:
 				n.modulate = Color(0.12, 0.09, 0.06)
 				n.outline_size = 0
 				n.visibility_range_end = 90.0
-				add_child(n)
+				_mur.add_child(n)
 				n.transform = base * Transform3D(Basis(Vector3.UP, face * PI), Vector3(0, 4.0, 0.18 if face == 0 else 0.06))
-	_ajouter(m, self)
+	_ajouter(m, _mur)
 
 
 func _remparts() -> void:
 	if plan.modele == "village":
 		_palissade()
+		return
+	if plan.modele == "fondee":
+		if mairie.palissade():
+			_palissade()
 		return
 	var m := Maillage.new()
 	m.dehors = 1.0
@@ -450,18 +479,8 @@ func _place_et_halle() -> void:
 		var haut2 := milieu + Vector3(0, h + hf, -s * lz)
 		m.polygone(["tuiles", Color(0.40, 0.21, 0.14), 0.35], [bas1, bas2, haut2, haut1])
 		m.polygone(["planches", Color(1.1, 0.95, 0.8)], [bas2 - Vector3.UP * 0.1, bas1 - Vector3.UP * 0.1, haut1 - Vector3.UP * 0.1, haut2 - Vector3.UP * 0.1])
-	# Étals
-	var toiles := [Color(0.50, 0.17, 0.13), Color(0.20, 0.32, 0.36), Color(0.52, 0.42, 0.20), Color(0.28, 0.35, 0.20), Color(0.45, 0.28, 0.16), Color(0.33, 0.24, 0.35)]
-	var produits := [["ressources/food-crate-large-apples", "ressources/food-basket-a-berries"], ["ressources/food-cheese", "ressources/food-flour"], ["ressources/textiles-a", "ressources/textiles-b"], ["ressources/parts-pile-small", "ressources/containers-crate-small-grey"], ["ressources/food-basket-b-berries", "ressources/food-crate-small-berries"], ["ressources/containers-box-small", "ressources/textiles-c"]]
 	for i in etals.size():
-		var b := etals[i] * Transform3D(Basis(), Vector3(0, 0, 0.95))
-		m.boite(Meubles.BOIS, Vector3(2.4, 0.06, 0.9), Vector3(0, 0.88, 0), Vector3.ZERO, false, b)
-		m.boite(["tissu", toiles[i]], Vector3(2.42, 0.6, 0.03), Vector3(0, 0.6, 0.45), Vector3.ZERO, false, b)
-		m.boites.append([Vector3(2.4, 0.95, 0.9), b * Transform3D(Basis(), Vector3(0, 0.47, 0))])
-		for x in [-1.12, 1.12]:
-			m.boite(Meubles.BOIS_FONCE, Vector3(0.07, 0.9, 0.8), Vector3(x, 0.45, 0), Vector3.ZERO, false, b)
-		_modele(self, produits[i][0], b * Transform3D(Basis(), Vector3(-0.6, 0.91, 0)), 1, 60.0)
-		_modele(self, produits[i][1], b * Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.45, 0.91, 0)), 1, 60.0)
+		_etal(m, self, etals[i], i)
 	var cloture := StaticBody3D.new()
 	cloture.collision_layer = 1
 	cloture.collision_mask = 0
@@ -469,7 +488,45 @@ func _place_et_halle() -> void:
 	cloture.position = enclos
 	cloture.rotation.y = PI
 	Structures._habiller(cloture, "#enclos_blobs")
-	# Lampadaires
+	_eclairer(m)
+	_grille_du_cimetiere(m)
+	_ajouter(m, self)
+
+
+## Le cœur d'une ville neuve : un feu, des caisses, quatre lampadaires et un coin pour les morts.
+func _place_fondee() -> void:
+	var m := Maillage.new()
+	m.dehors = 1.0
+	for q in plan.reserves:
+		var t := Transform3D(Basis(Vector3.UP, plan.angle()), plan.monde(q))
+		m.boite(Meubles.BOIS, Vector3(1.2, 0.8, 0.8), Vector3(0, 0.42, 0), Vector3.ZERO, true, t)
+		m.boite(Meubles.BOIS_FONCE, Vector3(1.28, 0.1, 0.88), Vector3(0, 0.86, 0), Vector3.ZERO, false, t)
+		for x in [-0.45, 0.45]:
+			m.boite(Meubles.BOIS_FONCE, Vector3(0.1, 0.82, 0.84), Vector3(x, 0.42, 0), Vector3.ZERO, false, t)
+	if not monde.headless:
+		var f := Effets.flamme(1.5)
+		add_child(f)
+		f.position = plan.monde(plan.tourne(Vector2(0, 1)), 0.25)
+	_eclairer(m)
+	_grille_du_cimetiere(m)
+	_ajouter(m, self)
+
+
+func _etal(m: Maillage, parent: Node3D, place: Transform3D, i: int) -> void:
+	var toiles := [Color(0.50, 0.17, 0.13), Color(0.20, 0.32, 0.36), Color(0.52, 0.42, 0.20), Color(0.28, 0.35, 0.20), Color(0.45, 0.28, 0.16), Color(0.33, 0.24, 0.35)]
+	var produits := [["ressources/food-crate-large-apples", "ressources/food-basket-a-berries"], ["ressources/food-cheese", "ressources/food-flour"], ["ressources/textiles-a", "ressources/textiles-b"], ["ressources/parts-pile-small", "ressources/containers-crate-small-grey"], ["ressources/food-basket-b-berries", "ressources/food-crate-small-berries"], ["ressources/containers-box-small", "ressources/textiles-c"]]
+	i %= produits.size()
+	var b := place * Transform3D(Basis(), Vector3(0, 0, 0.95))
+	m.boite(Meubles.BOIS, Vector3(2.4, 0.06, 0.9), Vector3(0, 0.88, 0), Vector3.ZERO, false, b)
+	m.boite(["tissu", toiles[i]], Vector3(2.42, 0.6, 0.03), Vector3(0, 0.6, 0.45), Vector3.ZERO, false, b)
+	m.boites.append([Vector3(2.4, 0.95, 0.9), b * Transform3D(Basis(), Vector3(0, 0.47, 0))])
+	for x in [-1.12, 1.12]:
+		m.boite(Meubles.BOIS_FONCE, Vector3(0.07, 0.9, 0.8), Vector3(x, 0.45, 0), Vector3.ZERO, false, b)
+	_modele(parent, produits[i][0], b * Transform3D(Basis(), Vector3(-0.6, 0.91, 0)), 1, 60.0)
+	_modele(parent, produits[i][1], b * Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.45, 0.91, 0)), 1, 60.0)
+
+
+func _eclairer(m: Maillage) -> void:
 	for i in plan.lampadaires.size():
 		var q := plan.monde(plan.lampadaires[i])
 		var fer := ["metal", Color(0.13, 0.14, 0.14)]
@@ -488,7 +545,9 @@ func _place_et_halle() -> void:
 			l.position = q + Vector3.UP * 3.6
 			add_child(l)
 			_lampes.append([l, -1])
-	# Grille du cimetière
+
+
+func _grille_du_cimetiere(m: Maillage) -> void:
 	var k := plan.cimetiere
 	for s: Array in [[Vector2(k.position.x, k.position.y), Vector2(k.end.x, k.position.y)], [Vector2(k.end.x, k.position.y), Vector2(k.end.x, k.end.y)], [Vector2(k.position.x, k.position.y), Vector2(k.position.x, k.end.y)]]:
 		var long: float = s[0].distance_to(s[1])
@@ -499,12 +558,14 @@ func _place_et_halle() -> void:
 		for i in int(long / 0.3):
 			m.boite(["metal", Color(0.14, 0.14, 0.14)], Vector3(0.03, 1.0, 0.03), Vector3(-long / 2 + i * 0.3, 0.8, 0), Vector3.ZERO, false, b)
 		m.boite(["metal", Color(0.14, 0.14, 0.14)], Vector3(long, 0.04, 0.04), Vector3(0, 1.15, 0), Vector3.ZERO, false, b)
-	_ajouter(m, self)
 
 
 func _decor() -> void:
 	var groupes := {}
-	for d in plan.decor:
+	for k in plan.decor.size():
+		var d := plan.decor[k]
+		if d.get("retire", false):
+			continue
 		var t := Transform3D(Basis(Vector3.UP, d["rot"]).scaled(Vector3.ONE * d["ech"]), plan.monde(Vector2(d["x"], d["z"]), 0.03))
 		if d["solide"]:
 			var corps := StaticBody3D.new()
@@ -522,11 +583,27 @@ func _decor() -> void:
 			corps.add_child(c)
 			if not d["modele"].begins_with("foret/bush"):
 				add_child(corps)
-			_modele(self, d["modele"], t, 1, 140.0)
+			var n := Node3D.new()
+			add_child(n)
+			_modele(n, d["modele"], t, 1, 140.0)
+			_objets[k] = [corps, n]
 		else:
 			if not groupes.has(d["modele"]):
 				groupes[d["modele"]] = []
 			groupes[d["modele"]].append(t)
+	_semer(groupes, self)
+
+
+## Le propriétaire a bâti par-dessus : ce qui traînait là disparaît.
+func debarrasser() -> void:
+	for k: int in _objets.keys():
+		if plan.decor[k].get("retire", false):
+			for n: Node3D in _objets[k]:
+				n.queue_free()
+			_objets.erase(k)
+
+
+func _semer(groupes: Dictionary, parent: Node3D) -> void:
 	if monde.headless:
 		return
 	for nom: String in groupes:
@@ -539,7 +616,7 @@ func _decor() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.visibility_range_end = 160.0
-		add_child(mi)
+		parent.add_child(mi)
 
 
 ## Une pierre par habitant perdu, avec son nom.
@@ -592,39 +669,50 @@ func _tracer_trajets() -> void:
 	_grille.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grille.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grille.update()
+	_grille.fill_solid_region(_grille.region, false)
 	_grille.fill_weight_scale_region(_grille.region, 2.4)
-	for r in plan.rues:
+	for r in plan.rues.map(func(x: Rect2): return x.intersection(Rect2(_grille.region))):
 		_grille.fill_weight_scale_region(Rect2i(_case(r.position), Vector2i(r.size)), 1.0)
 	# Remparts, sauf aux portes
+	var clos: bool = plan.modele != "fondee" or societe.defenses.get("palissade", 0) > 0
 	for z in range(_grille.region.position.y, _grille.region.end.y):
 		for x in range(_grille.region.position.x, _grille.region.end.x):
 			var q := Vector2(x + 0.5, z + 0.5)
-			if plan.dedans(q, -1.2) and not plan.dedans(q, 1.2) and not plan.portes.any(func(g): return q.distance_to(g["pos"]) < plan.ouverture / 2 - 0.4):
+			if clos and plan.dedans(q, -1.2) and not plan.dedans(q, 1.2) and not plan.portes.any(func(g): return q.distance_to(g["pos"]) < plan.ouverture / 2 - 0.4):
 				_grille.set_point_solid(Vector2i(x, z))
-	for t in plan.terrains:
-		_boucher(plan._emprise(t).grow(0.15))
+	for i in plan.terrains.size():
+		if etats[i][0] != "rien":
+			_boucher(plan._emprise(plan.terrains[i]).grow(0.15))
 	for e in plan.etals:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
-	_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
 	_boucher(plan.cimetiere)
-	_boucher(Rect2(plan.enclos - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
+	if plan.modele == "fondee":
+		for q in plan.reserves:
+			_boucher(Rect2(q - Vector2.ONE * 0.8, Vector2.ONE * 1.6))
+	else:
+		_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
+		_boucher(Rect2(plan.enclos - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
 	for d in plan.decor:
-		if d["solide"]:
+		if d["solide"] and not d.get("retire", false):
 			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
 			var r := clampf(maxf(b.x, b.z) / 2, 0.3, 2.6) if not d["modele"].begins_with("foret/tree") else 0.4
 			_boucher(Rect2(Vector2(d["x"], d["z"]) - Vector2.ONE * r, Vector2.ONE * r * 2))
-	for i in 4:           # poteaux de la halle
+	for i in 4 if plan.halle.has_area() else 0:           # poteaux de la halle
 		for x in [plan.halle.position.x, plan.halle.end.x]:
 			_boucher(Rect2(x - 0.6, lerpf(plan.halle.position.y, plan.halle.end.y, i / 3.0) - 0.6, 1.2, 1.2))
-	for g in plan.portes:  # vantaux ouverts et tours
+	for g in plan.portes if clos else []:  # vantaux ouverts et tours
 		var b := Transform2D(-g["rot"], g["pos"])
 		for c in [-1, 1]:
 			var r := b * Rect2(c * plan.ouverture / 2 - 0.8, -4.9, 1.6, 6.6)
 			_boucher(r)
 	for q in plan.lampadaires:
 		_boucher(Rect2(q - Vector2.ONE * 0.5, Vector2.ONE))
+	for s: Dictionary in monde.structures.pieces.values():
+		boucher_piece(s["type"], s["t"])
 	# Le pas des portes reste toujours libre
 	for i in plan.terrains.size():
+		if etats[i][0] == "rien":
+			continue
 		var devant := plan.local(plan.repere(plan.terrains[i]) * _plans[i].noeuds[0])
 		_grille.set_point_solid(_case(devant), false)
 
@@ -633,6 +721,34 @@ func _boucher(r: Rect2) -> void:
 	var a := Vector2i(floori(r.position.x + 0.3), floori(r.position.y + 0.3))
 	var b := Vector2i(ceili(r.end.x - 0.3), ceili(r.end.y - 0.3))
 	_grille.fill_solid_region(Rect2i(a, b - a).intersection(_grille.region))
+
+
+## Ce qu'un joueur pose en ville fait un détour de plus pour les habitants.
+func boucher_piece(type: String, t: Transform3D) -> void:
+	if not contient(t.origin, 14.0) or absf(t.origin.y - plan.centre.y) > 2.0:
+		return
+	match DB.CONSTRUCTIONS[type]["accroche"]:
+		"sol", "toit":
+			return
+		"fondation", "escalier":
+			_boucher(Rect2(plan.local(t.origin) - Vector2.ONE * 1.8, Vector2.ONE * 3.6))
+		_:
+			var demi := 1.5 if DB.CONSTRUCTIONS[type]["accroche"] == "mur" or type in ["palissade", "cloture", "pieux"] else 0.4
+			for k in range(-3, 4):
+				_grille.set_point_solid(_case(plan.local(t * Vector3(k * demi / 3.0, 0, 0))))
+
+
+var _a_retracer := false
+## Refait la carte des trajets, une seule fois même si dix pièces tombent ensemble.
+func retracer() -> void:
+	if plan and multiplayer.is_server() and not _a_retracer:
+		_a_retracer = true
+		_retracer.call_deferred()
+
+
+func _retracer() -> void:
+	_a_retracer = false
+	_tracer_trajets()
 
 
 ## Case libre la plus proche.
@@ -731,7 +847,7 @@ func batiment_a(p: Vector3) -> int:
 	if plan == null or not plan.dedans(plan.local(p)):
 		return -1
 	for i in plan.terrains.size():
-		if etats[i][0] == "libre":
+		if etats[i][0] in ["libre", "rien"]:
 			continue
 		var q := plan.repere(plan.terrains[i]).affine_inverse() * p
 		if absf(q.x) < _plans[i].l / 2 and absf(q.z) < _plans[i].p / 2 and q.y < _plans[i].hauteur_totale() + 0.5:
@@ -739,10 +855,14 @@ func batiment_a(p: Vector3) -> int:
 	return -1
 
 
+func a_debout(type: String) -> bool:
+	return range(plan.terrains.size()).any(func(i: int): return plan.terrains[i]["type"] == type and etats[i][0] == "habitee")
+
+
 ## Devant la porte de l'infirmerie, côté rue : c'est là qu'on soignera les animaux.
 func devant_infirmerie() -> Vector3:
 	for i in plan.terrains.size():
-		if plan.terrains[i]["type"] == "infirmerie":
+		if plan.terrains[i]["type"] == "infirmerie" and etats[i][0] == "habitee":
 			var q := plan.repere(plan.terrains[i]) * Vector3(_plans[i].porte.x, 0, _plans[i].p / 2 + 3.0)
 			return plan.monde(Vector2(_case_libre(plan.local(q))) + Vector2(0.5, 0.5), 0.03)
 	return plan.centre
@@ -769,11 +889,15 @@ func contient(p: Vector3, marge := 0.0) -> bool:
 # ============================================================ Population (hôte)
 
 func demarrer(sauvegarde: Dictionary) -> void:
-	if sauvegarde.is_empty():
+	chantiers.importer(sauvegarde.get("chantiers", {}))
+	if sauvegarde.is_empty() and plan.modele == "fondee":
+		societe.fonder_vide(monde.ciel.jour, monde.ciel.heure)
+	elif sauvegarde.is_empty():
 		societe.fonder(monde.gen.graine, monde.ciel.jour, monde.ciel.heure)
 	else:
 		societe.importer(sauvegarde["societe"])
 		ennemis = sauvegarde.get("ennemis", {})
+	societe.agrandir_reserves(plan.terrains)
 	for i in societe.lots.size():
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
@@ -781,6 +905,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
 			cibles[o] = t[o][0]
+	retracer()
 	mairie.maj()
 	monde.commerce.creer_marche(plan.id, "Marché de " + societe.nom, cibles, enclos, self)
 
@@ -789,7 +914,7 @@ func exporter() -> Dictionary:
 	for id: int in _corps:
 		if societe.gens.has(id):
 			societe.gens[id]["pv"] = _corps[id].pv
-	return {"societe": societe.exporter(), "ennemis": ennemis}
+	return {"societe": societe.exporter(), "ennemis": ennemis, "chantiers": chantiers.exporter()}
 
 
 func _incarner(id: int) -> Citoyen:
@@ -836,7 +961,14 @@ func _changer_lot(i: int) -> void:
 func _lot(i: int, etat: String, avance: float) -> void:
 	if plan == null or etats[i] == [etat, avance]:
 		return
+	var avant: String = etats[i][0]
 	etats[i] = [etat, avance]
+	if avant != etat:
+		_reperer_reserves()
+		if plan.terrains[i]["type"] == "infirmerie" and etat == "habitee" and monde.charge:
+			monde.elevage.ajouter_soigneur(plan.id, "l'infirmerie", devant_infirmerie())
+		if etat == "rien":
+			_chemins.erase(i)
 	if dressee == 2 or _batis[i]:
 		_poser(i)
 
@@ -872,7 +1004,7 @@ func _physics_process(delta: float) -> void:
 	var avant := societe.fait
 	societe.avancer(monde.ciel.jour, monde.ciel.heure)
 	if societe.fait != avant:
-		for i in coffres.size():
+		for i: int in coffres:
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
 	_reveiller()
 	mairie.battement(1.0)
@@ -970,6 +1102,8 @@ var _t_pres := 0.0
 ## Ce que fait un habitant à cette heure : dort, travaille, mange ou se promène.
 func activite(c: Citoyen) -> String:
 	var g: Dictionary = societe.gens[c.id]
+	if g.get("refus", -1) == monde.ciel.jour:          # il boude : personne ne le fera travailler aujourd'hui
+		return "loisir" if monde.ciel.heure > 7.0 and monde.ciel.heure < 22.0 else "dort"
 	var h := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 100.0 * 1.2 - 0.6, 24.0)
 	if g["metier"] == "garde" and c.id % 2 == 0:       # la moitié des gardes veille la nuit
 		if h > 19.0 or h < 7.5:
@@ -1112,7 +1246,9 @@ func _lit(i: int, n: int) -> Dictionary:
 func _dans(type: String, genres: Array, c: Citoyen) -> Dictionary:
 	for i in plan.terrains.size():
 		if plan.terrains[i]["type"] == type:
-			return _dans_lieu(i, genres, c)
+			var b := _dans_lieu(i, genres, c)
+			if not b.is_empty():
+				return b
 	return {}
 
 
@@ -1128,26 +1264,42 @@ func _dans_lieu(i: int, genres: Array, c: Citoyen) -> Dictionary:
 
 
 func _point(q: Vector2, rot: float, etat := "travaille", duree := 30.0) -> Dictionary:
+	var k := _case(q)
+	if _grille.is_in_boundsv(k) and _grille.is_point_solid(k):      # on a bâti ici depuis
+		q = Vector2(_case_libre(q)) + Vector2(0.5, 0.5)
 	return {"lieu": -1, "pos": plan.monde(q, 0.03), "rot": rot, "etat": etat, "duree": duree}
 
 
 func _au_travail(c: Citoyen, g: Dictionary) -> Dictionary:
 	var ou: String = Societe.METIERS[g["metier"]][2]
+	var dehors := poste_dehors(c.id, ou)
+	if not dehors.is_empty():
+		return dehors
+	var b := _dans(ou, ["travail"], c)
+	return b if not b.is_empty() else _dans(ou, ["debout", "assis", "soin"], c)
+
+
+## Le poste de ceux qui travaillent dehors, habitants ou blobs. Rien pour ceux qui travaillent dans un bâtiment.
+func poste_dehors(id: int, ou: String) -> Dictionary:
 	match ou:
 		"champs":
-			var r := plan.champs[c.id % plan.champs.size()].grow(-1.0)
+			if plan.champs.is_empty():        # sans champ, on cherche des baies et des racines le long de l'enceinte
+				return _point(Vector2.from_angle(randf() * TAU) * randf_range(26.0, 34.0), randf() * TAU)
+			var r := plan.champs[id % plan.champs.size()].grow(-1.0)
 			return _point(Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y)), randf() * TAU)
 		"halle":
+			if plan.etals.is_empty():
+				return _point(plan.groupes[id % plan.groupes.size()], randf() * TAU, "repos")
 			var rang := 0
 			for h in societe.gens.values():
 				if h["metier"] == "marchand":
-					if h["id"] == c.id:
+					if h["id"] == id:
 						break
 					rang += 1
 			var e: Dictionary = plan.etals[rang % plan.etals.size()]
 			return _point(e["pos"], e["rot"], "repos", 90.0)
 		"caserne":
-			var poste := c.id / 2 % 9
+			var poste := id / 2 % 9
 			if poste < 6:
 				var p: Dictionary = plan.portes[poste % plan.portes.size()]
 				var lateral := Vector2(cos(p["rot"]), -sin(p["rot"])) * (2.3 if poste < 3 else -2.3)
@@ -1165,9 +1317,8 @@ func _au_travail(c: Citoyen, g: Dictionary) -> Dictionary:
 		"bois":
 			return _point(plan.postes["bois"] + Vector2(randf_range(-2.0, 1.5), 0), 0.0)
 		"epaves":
-			return _point(plan.postes["epaves"][c.id % plan.postes["epaves"].size()] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if c.id % 3 != 1 else -1))
-	var b := _dans(ou, ["travail"], c)
-	return b if not b.is_empty() else _dans(ou, ["debout", "assis", "soin"], c)
+			return _point(plan.postes["epaves"][id % plan.postes["epaves"].size()] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if id % 3 != 1 else -1))
+	return {}
 
 
 ## Petits groupes qui bavardent sur la place et le long de la grand-rue.
@@ -1183,6 +1334,8 @@ func _sur_la_place(c: Citoyen) -> Dictionary:
 		var b := _point(groupes[k] + Vector2(sin(a), cos(a)) * 0.85, a + PI, "repos", 25.0)
 		b["cle"] = cle
 		return b
+	if plan.modele == "fondee":
+		return _point(Vector2.from_angle(randf() * TAU) * randf_range(5.0, 9.0), randf() * TAU, "repos", 12.0)
 	return _point(Vector2(randf_range(-15, 15), randf_range(-11, -4)), randf() * TAU, "repos", 12.0)
 
 
@@ -1232,17 +1385,24 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 		return {}
 	var meilleur := {}
 	var note := 2.0
-	for i in coffres.size():
+	for i: int in coffres:
 		var v: Vector3 = coffres[i] - p
-		if v.length() < note and absf(v.y) < 2.0 and (v.length() < 0.7 or dir.angle_to(-_sens_reserve(i)) < 1.4):
+		if v.length() < note and absf(v.y) < 2.0 and (v.length() < 0.7 or dir.angle_to(-_sens_reserve(i)) < 1.4 or (dir.angle_to(v) < 0.7 and v.length() < 1.6)):
 			note = v.length()
 			meilleur = {"genre": "conteneur", "id": "v:%s:%d" % [plan.id, i], "texte": "Ouvrir la réserve : " + ("vivres" if i < 3 else "matériaux")}
+	if meilleur.is_empty():
+		var i := chantiers.a_cote(p)
+		if i >= 0:
+			meilleur = {"genre": "chantier", "id": "%s:%d" % [plan.id, i], "maintenir": 2.2,
+				"texte": "Aider au chantier : %s (%d %%)" % [plan.terrains[i]["nom"].to_lower(), roundi(etats[i][1] * 100)]}
 	if registre.distance_to(p) < note:
 		meilleur = {"genre": "registre", "id": plan.id, "texte": "Lire le registre de la ville"}
 	return meilleur
 
 
-func _sens_reserve(_i: int) -> Vector3:
+func _sens_reserve(i: int) -> Vector3:
+	if i < plan.reserves.size():
+		return Basis(Vector3.UP, plan.angle()) * Vector3.BACK
 	for t in plan.terrains:
 		if t["type"] == "entrepot":
 			return Basis(Vector3.UP, t["rot"]) * Vector3.BACK
@@ -1261,12 +1421,23 @@ func prelever(objet: String, n: int) -> int:
 	return societe.prelever(objet, n)
 
 
-## Personne ne bâtit dans les murs. Pour ouvrir la construction au propriétaire, il faudra
-## que les trajets des habitants (_grille) tiennent compte de ce qu'il pose.
-const BATIR_CHEZ_SOI := false
-
-func peut_batir(p: Vector3, ident: String) -> bool:
-	return plan == null or not contient(p, 2.0) or (BATIR_CHEZ_SOI and societe.proprietaire == ident)
+## Ce qui empêche ce joueur de poser une pièce ici, ou "". Seuls le maître des lieux et ses compagnons bâtissent en ville.
+func empeche_piece(p: Vector3, j: Joueur) -> String:
+	if plan == null or not contient(p, 2.0):
+		return ""
+	if not est_chez_lui(j):
+		return "On ne bâtit pas dans les murs d'une ville qui n'est pas à toi."
+	var q := plan.local(p)
+	for i in plan.terrains.size():
+		if etats[i][0] in ["rien", "libre"]:
+			continue
+		var r := plan._emprise(plan.terrains[i])
+		if PlanVille.seuil(r, plan.terrains[i]["rot"]).has_point(q):
+			return "Tu boucherais la porte d'un bâtiment."
+	for g in plan.portes:
+		if g["pos"].distance_to(q) < plan.ouverture / 2:
+			return "Laisse la porte de la ville libre."
+	return ""
 
 
 func largeur_porte() -> float:
@@ -1275,7 +1446,7 @@ func largeur_porte() -> float:
 
 ## Cases d'une réserve, si le joueur est devant.
 func reserve(i: int, p: Vector3) -> Variant:
-	if i < 0 or i >= coffres.size() or coffres[i].distance_to(p) > 6.0:
+	if not coffres.has(i) or i >= societe.coffres.size() or coffres[i].distance_to(p) > 6.0:
 		return null
 	_compte = _compter_reserves()
 	_valeur = _valeur_reserves()
@@ -1528,13 +1699,32 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
+	chantiers.importer(d["chantiers"])
+	renommer(d["nom"])
 	for i in d["lots"].size():
 		_lot(i, d["lots"][i][0], d["lots"][i][1])
 		if portes[i]:
 			portes[i]["ouverte"] = d["portes"][i]
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
+
+
+## Nouveau nom, choisi par le propriétaire.
+func renommer(nom: String) -> void:
+	if plan == null or plan.nom == nom:
+		return
+	plan.nom = nom
+	if societe:
+		societe.nom = nom
+	var l := monde.lieu_par_id(plan.id)
+	if not l.is_empty():
+		l["nom"] = nom
+	if _mur:
+		_palissade()
+	for f: Dictionary in monde.gen.fondees:
+		if f["id"] == plan.id:
+			f["nom"] = nom
