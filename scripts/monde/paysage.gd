@@ -314,11 +314,26 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 	var s := CollisionShape3D.new()
 	s.shape = r["forme"]
 	corps.add_child(s)
+	var a := RandomNumberGenerator.new()
+	a.seed = plan.graine
+	# Traces de ceux qui sont entrés
+	var antre := plan.antre()
+	for i in 14:
+		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
+		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked"][a.randi() % 3]
+		var t := Transform3D(Basis(Vector3.UP, a.randf() * TAU).scaled(Vector3.ONE * a.randf_range(0.6, 0.9)), q - n.position)
+		if q.distance_to(antre) < 13.0:
+			nom = "ressources/stone-chunks-small"
+		if nom.begins_with("decor/"):
+			var f := CollisionShape3D.new()
+			f.shape = Modeles.forme(nom)
+			f.transform = t
+			corps.add_child(f)
+		if not monde.headless:
+			_montrer(n, Modeles.maille(nom), 1, 0.0, 60.0).transform = t
 	if monde.headless:
 		return
 	_montrer(n, r["maille"], 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
-	var a := RandomNumberGenerator.new()
-	a.seed = plan.graine
 	for q: Array in plan.lumieres:
 		# Une grappe de cristaux qui éclaire
 		var g := Node3D.new()
@@ -329,7 +344,7 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 			var p := PrismMesh.new()
 			var h := a.randf_range(0.4, 1.3)
 			p.size = Vector3(0.22, h, 0.2)
-			p.material = Modeles.materiau(teinte, 1.6)
+			p.material = Modeles.materiau(teinte.lerp(Color(teinte.r * teinte.r, teinte.g * teinte.g, teinte.b * teinte.b), 0.8), 0.75)
 			var mi := MeshInstance3D.new()
 			mi.mesh = p
 			mi.position = Vector3(a.randf_range(-0.5, 0.5), h * 0.4, a.randf_range(-0.5, 0.5))
@@ -347,17 +362,6 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 		l.distance_fade_begin = 55.0
 		l.distance_fade_length = 15.0
 		g.add_child(l)
-	# Ossements et traces de ceux qui sont entrés
-	var antre := plan.antre()
-	for i in 14:
-		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.0, 5.5), 0.3)
-		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked", "decor/rubble-half"][a.randi() % 4]
-		if q.distance_to(antre) < 13.0:
-			nom = "ressources/stone-chunks-small"
-		var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 60.0)
-		mi.position = q - n.position
-		mi.rotation.y = a.randf() * TAU
-		mi.scale = Vector3.ONE * a.randf_range(0.6, 1.1)
 
 
 func _creer_decor(n: Node3D, d: Dictionary) -> void:

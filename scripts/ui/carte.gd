@@ -2,6 +2,7 @@ class_name Carte
 extends Control
 ## Carte de l'île avec les lieux connus, la base, les animaux et les joueurs.
 
+const IMPORTANCE := ["ville", "metropole", "village", "grotte", "camp", "ruine"]
 const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95)}
 const CONNUS := ["refuge", "camp", "hauteroche"]        # lieux dont on a entendu parler dès le début
 const FICHIER := "user://decouvertes.cfg"
@@ -160,7 +161,11 @@ func _draw() -> void:
 	draw_texture_rect(_tex, Rect2(_vers(Vector3(-monde.gen.demi, 0, -monde.gen.demi)), Vector2(c, c)), false)
 	for s in monde.structures.pieces.values():
 		draw_rect(Rect2(_vers(s["t"].origin) - Vector2.ONE * 1.5, Vector2.ONE * 3), Color(1.0, 0.8, 0.45))
-	for i: int in decouverts:
+	# Les noms les plus importants d'abord : ceux qui les recouvriraient attendent qu'on zoome
+	var ordre := decouverts.keys()
+	ordre.sort_custom(func(a, b): return IMPORTANCE.find(monde.gen.lieux[a]["type"]) < IMPORTANCE.find(monde.gen.lieux[b]["type"]))
+	var pris: Array[Rect2] = []
+	for i: int in ordre:
 		var l: Dictionary = monde.gen.lieux[i]
 		var p := _vers(l["pos"])
 		var col: Color = COULEURS[l["type"]]
@@ -175,6 +180,11 @@ func _draw() -> void:
 			add_child.call_deferred(_noms[i])
 		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34 + gros)
 		_noms[i].visible = (l["type"] != "ruine" or zoom > 2.0 or not monde.grand) and Rect2(Vector2.ZERO, size).has_point(p)
+		var r := Rect2(_noms[i].position + Vector2(0, 3), _noms[i].size - Vector2(0, 6))
+		if _noms[i].visible and pris.any(func(q: Rect2): return q.intersects(r)):
+			_noms[i].visible = false
+		if _noms[i].visible:
+			pris.append(r)
 	for e: Entite in monde.entites.liste.values():
 		if e is Animal and monde.local and e.maitre == monde.local.ident:
 			var ou := _vers(e.global_position)

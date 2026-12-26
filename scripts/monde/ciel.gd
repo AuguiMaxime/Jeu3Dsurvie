@@ -97,11 +97,26 @@ func ambiance(m: Vector4, noir: float, oeil: Vector3, delta: float) -> void:
 		_flocons.spread = 18.0
 		_flocons.gravity = Vector3.ZERO
 		var q := QuadMesh.new()
-		q.size = Vector2.ONE * 0.045
+		q.size = Vector2.ONE * 0.055
 		var mat := StandardMaterial3D.new()
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mat.vertex_color_use_as_albedo = true
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var degrade := Gradient.new()
+		degrade.set_color(0, Color.WHITE)
+		degrade.set_color(1, Color(1, 1, 1, 0))
+		degrade.set_offset(0, 0.45)
+		var rond := GradientTexture2D.new()
+		rond.gradient = degrade
+		rond.width = 32
+		rond.height = 32
+		rond.fill = GradientTexture2D.FILL_RADIAL
+		rond.fill_from = Vector2(0.5, 0.5)
+		rond.fill_to = Vector2(1.0, 0.5)
+		mat.albedo_texture = rond
+		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		mat.distance_fade_min_distance = 1.0
+		mat.distance_fade_max_distance = 3.0
 		q.material = mat
 		_flocons.mesh = q
 		_flocons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

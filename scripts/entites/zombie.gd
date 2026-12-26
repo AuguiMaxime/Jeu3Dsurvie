@@ -42,6 +42,36 @@ func initialiser() -> void:
 	_teindre(modele)
 	capsule(0.35 * def.get("largeur", 1.0), def["hauteur"])
 	_flanc = randf_range(-1.0, 1.0)
+	if def.has("boss") and not monde.headless:
+		_parer()
+
+
+## Le monstre porte l'arme qu'il garde, et une lueur le précède dans le noir.
+func _parer() -> void:
+	var l := OmniLight3D.new()
+	l.light_color = (def["lueur"] as Color).lerp(Color.WHITE, 0.35)
+	l.light_energy = 2.0
+	l.omni_range = 7.0
+	l.position = Vector3(0.6, taille * 0.85, 2.0)
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 60.0
+	l.distance_fade_length = 10.0
+	add_child(l)
+	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
+	for i in sq.get_bone_count():
+		var n := sq.get_bone_name(i)
+		if n.ends_with("R") and (n.begins_with("Wrist") or n.begins_with("Hand") or n.begins_with("Palm")):
+			var attache := BoneAttachment3D.new()
+			sq.add_child(attache)
+			attache.bone_name = n
+			var support := Node3D.new()
+			attache.add_child(support)
+			support.scale = Vector3.ONE * taille / 1.8 / maxf(sq.global_basis.get_scale().y, 0.0001)
+			var mi := Modeles.objet(def["tresor"])
+			mi.basis = Basis(Vector3.BACK, 2.15).scaled(mi.scale)
+			mi.position = Vector3(0, 0.09, 0.02)
+			support.add_child(mi)
+			break
 
 
 func _teindre(n: Node) -> void:

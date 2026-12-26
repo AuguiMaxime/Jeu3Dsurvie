@@ -270,6 +270,9 @@ func _creer_herbe(cle: Vector2i) -> MultiMeshInstance3D:
 		var h := gen.hauteur(x, z)
 		if h < (1.5 if m.z < 0.5 else 0.15) or h > 55.0 or gen.normale(x, z).y < 0.85:
 			continue
+		var ici := gen.milieux(x, z)
+		if ici.x + ici.y > 0.3:
+			continue
 		var e := alea.randf_range(0.35, 0.8) * (1.0 + m.z * 0.7)
 		ts.append(Transform3D(Basis(Vector3.UP, alea.randf() * TAU).scaled(Vector3.ONE * e), Vector3(x, h - 0.03, z)))
 	if ts.is_empty():

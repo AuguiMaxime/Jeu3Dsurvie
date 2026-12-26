@@ -91,8 +91,9 @@ func _grand_ruine() -> void: await _milieu_vue("valmorte", "grand_ruine", 16.0, 
 
 
 func _grand_tour() -> void:
-	var t: Dictionary = m.gen.tours[0]
-	await _vue(t["pos"] + Vector3(20, 0, 26), t["pos"] + Vector3.UP * 8.0, 1.7, "grand_tour", 10.0)
+	var c: Vector3 = m.lieu_par_id("valmorte")["pos"]
+	await _vue(c + Vector3(2, 0, 100), c + Vector3(0, 9, 0), 2.2, "grand_tour", 17.0)
+	await _vue(c + Vector3(-70, 0, 60), c + Vector3(0, 6, 0), 26.0, "grand_toits", 10.0)
 
 
 func _grand_village() -> void:
@@ -106,8 +107,9 @@ func _grand_refuge() -> void:
 
 
 func _grand_hameau() -> void:
-	var b: Dictionary = m.gen.batiments[8]
-	await _vue(b["pos"] + Vector3(14, 0, 16), b["pos"] + Vector3(0, 2, 0), 2.5, "grand_hameau", 15.0)
+	var l: Dictionary = m.gen.lieux.filter(func(q): return q["type"] == "ruine")[0]
+	var b := {"pos": l["pos"]}
+	await _vue(b["pos"] + Vector3(6, 0, 34), b["pos"] + Vector3(0, 2, 0), 4.5, "grand_hameau", 15.0)
 
 
 func _grand_route() -> void:
@@ -125,7 +127,9 @@ func _grand_grotte() -> void:
 
 func _grand_boss() -> void:
 	var g: PlanGrotte = m.lieu_par_id("grotte_foret")["plan"]
-	await _vue(g.monde(g.antre_local() + Vector2(1, 9)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss", 10.0)
+	await _vue(g.monde(g.antre_local() + Vector2(1, 8)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss", 10.0)
+	g = m.lieu_par_id("grotte_neige")["plan"]
+	await _vue(g.monde(g.antre_local() + Vector2(1, 8)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss_2", 10.0)
 
 
 func _grand_carte() -> void:

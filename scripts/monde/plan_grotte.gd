@@ -108,6 +108,7 @@ func tailler() -> Array:
 	f.fill(1.0)
 	var dedans := PackedFloat32Array()
 	dedans.resize(n * n * ny)
+	dedans.fill(-9.0)
 	for iz in n:
 		for ix in n:
 			var q := Vector2(ix * PAS - RAYON, iz * PAS - RAYON)

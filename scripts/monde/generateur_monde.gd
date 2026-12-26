@@ -547,6 +547,17 @@ func _metropole(l: Dictionary) -> void:
 			var a := Vector2(d, -bout) if sens == 0 else Vector2(-bout, d)
 			var b := Vector2(d, bout) if sens == 0 else Vector2(bout, d)
 			_poser_route(PackedVector2Array([Vector2(c.x, c.z) + a, Vector2(c.x, c.z) + b]), 4.6)
+	# Entre les rues, le sol est un vieux trottoir crevé par la terre
+	var tache := _bruit(9, 0.05, 3)
+	var demi_ville := int(178.0 / PAS)
+	var ci := int((c.x + demi) / PAS)
+	var cj := int((c.z + demi) / PAS)
+	for dz in range(-demi_ville, demi_ville + 1):
+		for dx in range(-demi_ville, demi_ville + 1):
+			var loin := Vector2(dx, dz).length() * PAS
+			var i := (cj + dz) * points + ci + dx
+			var t := (0.42 + tache.get_noise_2d(dx * PAS, dz * PAS) * 0.55) * (1.0 - smoothstep(130.0, 178.0, loin))
+			masque_route[i] = maxi(masque_route[i], int(255.0 * clampf(t, 0.0, 0.62)))
 	for iz in 6:
 		for ix in 6:
 			var m := c + Vector3((ix - 2.5) * ilot, 0, (iz - 2.5) * ilot)
@@ -570,6 +581,13 @@ func _metropole(l: Dictionary) -> void:
 				_poser("nature/statue-obelisk", m, Vector2.ZERO, 0.0, 1.0)
 				_poser("rue/car-taxi", m, Vector2(8, 5), _alea.randf() * TAU, 1.0)
 				_caisse(m, Vector2(3, -3), "ville")
+			# Gravats tombés des façades, au bord des rues
+			for k in 3:
+				var bord := _alea.randf_range(-22, 22)
+				var ou := Vector2(bord, -23.0) if _alea.randf() < 0.5 else Vector2(-23.0, bord)
+				_poser(["decor/rubble-half", "decor/rubble-large", "rue/dumpster"][_alea.randi() % 3], m, ou, _alea.randf() * TAU, _alea.randf_range(0.5, 0.8))
+			_poser("rue/trafficlight-a", m, Vector2(-23.2, -23.2), PI / 4, 1.0)
+			_poser("rue/firehydrant", m, Vector2(23.0, _alea.randf_range(-18, 18)), 0.0, 1.0)
 			for k in 2:
 				_poser("rue/streetlight", m, Vector2(-23.5 + k * 47, _alea.randf_range(-16, 16)), PI / 2 if k == 0 else -PI / 2, 1.0)
 			for k in _alea.randi_range(0, 2):
