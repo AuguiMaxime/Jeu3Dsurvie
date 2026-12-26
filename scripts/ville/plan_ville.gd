@@ -125,7 +125,7 @@ func _batir(type: String, x: float, z: float, rot: float, taille := Vector2.ZERO
 		"graine": g, "style": _style(type, g), "nom": d["nom"], "logement": logement})
 
 
-func _style(type: String, g: int) -> Dictionary:
+static func _style(type: String, g: int) -> Dictionary:
 	var a := RandomNumberGenerator.new()
 	a.seed = g
 	var mur: Array

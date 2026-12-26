@@ -3,10 +3,11 @@ extends RefCounted
 ## Fabrique la carte à partir d'une graine : la même graine donne toujours la même île.
 ## Rien d'autre que la graine n'a besoin d'être envoyé aux joueurs qui rejoignent.
 
-const TAILLE := 1024.0          # largeur de l'île en mètres
 const PAS := 2.0                # une hauteur tous les 2 m
-const N := 513                  # nombre de points par côté
-const DEMI := TAILLE / 2.0
+
+var taille := 1024.0            # largeur de la carte en mètres
+var points := 513               # nombre de hauteurs par côté
+var demi := 512.0
 
 var graine := 0
 var hauteurs := PackedFloat32Array()
@@ -16,6 +17,11 @@ var caisses: Array[Dictionary] = []   # butin {pos, rot, table}
 var cages: Array[Vector3] = []
 var depart := Vector3.ZERO
 var ville: PlanVille                    # la grande ville, ajoutée après tout le reste
+var villes: Array[PlanVille] = []       # toutes les villes et tous les villages vivants
+var batiments: Array[Dictionary] = []   # maisons isolées où l'on peut entrer {t, pos, rot, etat}
+var grottes: Array[Dictionary] = []
+var routes: Array[PackedVector3Array] = []
+var retouches: Retouches                # ce que l'éditeur de carte a changé, ou null
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 
@@ -67,18 +73,18 @@ func _generer_relief() -> void:
 	var zone := _bruit(3, 0.0022, 2)
 	var cote := _bruit(4, 0.006, 3)
 	_foret = _bruit(5, 0.008, 3)
-	hauteurs.resize(N * N)
+	hauteurs.resize(points * points)
 	var i := 0
-	for iz in N:
-		var z := iz * PAS - DEMI
-		for ix in N:
-			var x := ix * PAS - DEMI
+	for iz in points:
+		var z := iz * PAS - demi
+		for ix in points:
+			var x := ix * PAS - demi
 			var h := 7.0 + collines.get_noise_2d(x, z) * 17.0
 			var zm := smoothstep(0.05, 0.45, zone.get_noise_2d(x, z))
 			if zm > 0.0:
 				h += zm * (montagnes.get_noise_2d(x, z) * 0.5 + 0.5) * 48.0
 			# L'île descend vers la mer sur les bords
-			var d := sqrt(x * x + z * z) / DEMI + cote.get_noise_2d(x, z) * 0.10
+			var d := sqrt(x * x + z * z) / demi + cote.get_noise_2d(x, z) * 0.10
 			h = lerpf(h, -14.0, smoothstep(0.78, 0.98, d))
 			hauteurs[i] = h
 			i += 1
@@ -86,24 +92,66 @@ func _generer_relief() -> void:
 
 ## Hauteur exacte du sol, avec le même découpage en triangles que le maillage.
 func hauteur(x: float, z: float) -> float:
-	var fx := clampf((x + DEMI) / PAS, 0.0, N - 1.001)
-	var fz := clampf((z + DEMI) / PAS, 0.0, N - 1.001)
+	var fx := clampf((x + demi) / PAS, 0.0, points - 1.001)
+	var fz := clampf((z + demi) / PAS, 0.0, points - 1.001)
 	var ix := int(fx)
 	var iz := int(fz)
 	fx -= ix
 	fz -= iz
-	var i := iz * N + ix
+	var i := iz * points + ix
 	var h10 := hauteurs[i + 1]
-	var h01 := hauteurs[i + N]
+	var h01 := hauteurs[i + points]
 	if fx + fz <= 1.0:
 		var h00 := hauteurs[i]
 		return h00 + (h10 - h00) * fx + (h01 - h00) * fz
-	var h11 := hauteurs[i + N + 1]
+	var h11 := hauteurs[i + points + 1]
 	return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
 
 
 func normale(x: float, z: float) -> Vector3:
 	return Vector3(hauteur(x - 1, z) - hauteur(x + 1, z), 2.0, hauteur(x, z - 1) - hauteur(x, z + 1)).normalized()
+
+
+## Part de chaque milieu en un point : x = neige, y = désert, z = marais, w = ville morte ; le reste est de la forêt.
+func milieux(_x: float, _z: float) -> Vector4:
+	return Vector4.ZERO
+
+
+func milieu_en(x: float, z: float) -> String:
+	var m := milieux(x, z)
+	var i := m.max_axis_index()
+	return ["neige", "desert", "marais", "ruine"][i] if m[i] > 0.5 else "foret"
+
+
+## 1 au milieu d'une route, 0 ailleurs.
+func route_en(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## Faction dont c'est le territoire, "" si personne.
+func faction_en(_p: Vector3) -> String:
+	return ""
+
+
+## Le lieu le plus proche parmi ces types.
+func lieu_proche(p: Vector3, types: Array) -> Dictionary:
+	var r := {}
+	var mieux := INF
+	for l in lieux:
+		if l["type"] in types:
+			var d := Vector2(l["pos"].x - p.x, l["pos"].z - p.z).length()
+			if d < mieux:
+				mieux = d
+				r = l
+	return r
+
+
+## Le décor d'une carte change-t-il l'herbe ici ?
+func sans_herbe(x: float, z: float) -> bool:
+	for v in villes:
+		if v.sans_herbe(Vector2(x - v.centre.x, z - v.centre.z)):
+			return true
+	return false
 
 
 func _choisir_lieux() -> void:
@@ -152,15 +200,15 @@ func _chercher_plat(rayon: float, portee: float, eviter: Array, distance: float)
 func _aplanir(p: Vector3, rayon: float) -> void:
 	var cible := maxf(p.y, 2.5)
 	var bord := rayon * 1.9
-	var x0 := maxi(int((p.x - bord + DEMI) / PAS), 0)
-	var x1 := mini(int((p.x + bord + DEMI) / PAS) + 1, N - 1)
-	var z0 := maxi(int((p.z - bord + DEMI) / PAS), 0)
-	var z1 := mini(int((p.z + bord + DEMI) / PAS) + 1, N - 1)
+	var x0 := maxi(int((p.x - bord + demi) / PAS), 0)
+	var x1 := mini(int((p.x + bord + demi) / PAS) + 1, points - 1)
+	var z0 := maxi(int((p.z - bord + demi) / PAS), 0)
+	var z1 := mini(int((p.z + bord + demi) / PAS) + 1, points - 1)
 	for iz in range(z0, z1 + 1):
 		for ix in range(x0, x1 + 1):
-			var d := Vector2(ix * PAS - DEMI - p.x, iz * PAS - DEMI - p.z).length()
+			var d := Vector2(ix * PAS - demi - p.x, iz * PAS - demi - p.z).length()
 			var f := 1.0 - smoothstep(rayon, bord, d)
-			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], cible, f)
+			hauteurs[iz * points + ix] = lerpf(hauteurs[iz * points + ix], cible, f)
 
 
 ## La ville arrive en dernier : l'île et ses ressources gardent les mêmes numéros que dans les anciennes parties.
@@ -170,17 +218,18 @@ func _fonder_ville() -> void:
 	var r := PlanVille.RAYON
 	var bord := r + 48.0
 	var avant := hauteurs.duplicate()
-	for iz in range(maxi(int((c.z - bord + DEMI) / PAS), 0), mini(int((c.z + bord + DEMI) / PAS) + 2, N)):
-		for ix in range(maxi(int((c.x - bord + DEMI) / PAS), 0), mini(int((c.x + bord + DEMI) / PAS) + 2, N)):
-			var x := ix * PAS - DEMI
-			var z := iz * PAS - DEMI
+	for iz in range(maxi(int((c.z - bord + demi) / PAS), 0), mini(int((c.z + bord + demi) / PAS) + 2, points)):
+		for ix in range(maxi(int((c.x - bord + demi) / PAS), 0), mini(int((c.x + bord + demi) / PAS) + 2, points)):
+			var x := ix * PAS - demi
+			var z := iz * PAS - demi
 			var f := 1.0 - smoothstep(r, bord, Vector2(x - c.x, z - c.z).length())
 			for l in lieux:
 				f *= smoothstep(l["rayon"], l["rayon"] * 1.6, Vector2(x - l["pos"].x, z - l["pos"].z).length())
 			for e: Vector3 in eviter:
 				f *= smoothstep(16.0, 34.0, Vector2(x - e.x, z - e.z).length())
-			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], c.y, f)
+			hauteurs[iz * points + ix] = lerpf(hauteurs[iz * points + ix], c.y, f)
 	ville = PlanVille.new(graine, c)
+	villes = [ville]
 	# Les ressources suivent le nouveau sol ; celles qui gênent la ville sont retirées sans changer les numéros
 	var neuf := hauteurs
 	for i in nat_pos.size():
@@ -335,11 +384,11 @@ func _ajouter(type: String, modele: String, x: float, z: float, ech: float, enfo
 func _semer() -> void:
 	# Arbres : une grille irrégulière, plus dense au cœur des forêts
 	var c := 5.5
-	var n := int(TAILLE / c)
+	var n := int(taille / c)
 	for iz in n:
 		for ix in n:
-			var x := (ix + _alea.randf_range(0.1, 0.9)) * c - DEMI
-			var z := (iz + _alea.randf_range(0.1, 0.9)) * c - DEMI
+			var x := (ix + _alea.randf_range(0.1, 0.9)) * c - demi
+			var z := (iz + _alea.randf_range(0.1, 0.9)) * c - demi
 			var tirage := _alea.randf()
 			var h := hauteur(x, z)
 			if h < 1.6 or h > 40.0:
@@ -372,8 +421,8 @@ func _parsemer(type: String, modeles: Array, nb: int, h_min: float, h_max: float
 	for essai in nb * 6:
 		if poses >= nb:
 			return
-		var x := _alea.randf_range(-DEMI, DEMI)
-		var z := _alea.randf_range(-DEMI, DEMI)
+		var x := _alea.randf_range(-demi, demi)
+		var z := _alea.randf_range(-demi, demi)
 		var h := hauteur(x, z)
 		if h < h_min or h > h_max or normale(x, z).y < 0.75 or not _libre(x, z, -6.0):
 			continue
