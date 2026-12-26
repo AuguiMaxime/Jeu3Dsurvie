@@ -24,8 +24,8 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"panneaux", "autour", "fuite",
-			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
+			"panneaux", "autour", "fuite", "menu_mondes",
+			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "grand_fouille", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -461,6 +461,47 @@ func _autour() -> void:
 	m.actions.interagir("autour", 0)
 	await photo("autour_liste")
 	m.interface.tas.fermer()
+
+
+## La liste des mondes et la confirmation, sur le vrai menu.
+func _menu_mondes() -> void:
+	m.enregistrer()
+	var menu: Control = load("res://scenes/menu_principal.tscn").instantiate()
+	var c := CanvasLayer.new()
+	c.layer = 100
+	add_child(c)
+	c.add_child(menu)
+	menu._choix_monde(false)
+	await photo("menu_mondes")
+	menu._confirmer_suppression("captures", false)
+	await photo("menu_supprimer")
+	c.queue_free()
+
+
+## Dans une maison abandonnée de chaque région, devant un meuble.
+func _grand_fouille() -> void:
+	m.ciel.heure = 12.0
+	var vus := {}
+	for b: Dictionary in m.gen.batiments:
+		var region: String = m.gen.milieu_en(b["pos"].x, b["pos"].z)
+		var bat := Batiment.connu(b["t"])
+		if vus.size() >= 3 or vus.has(b["t"]["type"]) or b["etat"] != "abandonnee":
+			continue
+		for k: int in bat.presents("abandonnee"):
+			if bat.meubles[k]["nom"] in ["armoire", "cuisine", "commode", "bibliotheque", "rayonnage"]:
+				vus[b["t"]["type"]] = true
+				var t: Transform3D = Fouille._repere(b) * (bat.meubles[k]["t"] as Transform3D)
+				m.paysage.preparer(b["pos"])
+				aller(t * Vector3(0.3, 0, 1.6), t.origin, -0.15)
+				RenderingServer.render_loop_enabled = false
+				await get_tree().create_timer(1.5).timeout
+				RenderingServer.render_loop_enabled = true
+				await photo("fouille_%s_%s" % [region, b["t"]["type"]])
+				if vus.size() == 1 and m.local.cible.has("id"):
+					m.actions.interagir(m.local.cible["genre"], m.local.cible["id"])
+					await photo("fouille_ouvert")
+					m.interface.fermer_menu()
+				break
 
 
 func _craft() -> void:

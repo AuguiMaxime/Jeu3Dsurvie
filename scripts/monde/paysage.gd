@@ -314,16 +314,9 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 	var s := CollisionShape3D.new()
 	s.shape = r["forme"]
 	corps.add_child(s)
-	var a := RandomNumberGenerator.new()
-	a.seed = plan.graine
-	# Traces de ceux qui sont entrés
-	var antre := plan.antre()
-	for i in 14:
-		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
-		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked"][a.randi() % 3]
-		var t := Transform3D(Basis(Vector3.UP, a.randf() * TAU).scaled(Vector3.ONE * a.randf_range(0.6, 0.9)), q - n.position)
-		if q.distance_to(antre) < 13.0:
-			nom = "ressources/stone-chunks-small"
+	for o: Array in traces(c["d"]):
+		var nom: String = o[0]
+		var t: Transform3D = o[1]
 		if nom.begins_with("decor/"):
 			var f := CollisionShape3D.new()
 			f.shape = Modeles.forme(nom)
@@ -334,6 +327,8 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 	if monde.headless:
 		return
 	_montrer(n, r["maille"], 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	var a := RandomNumberGenerator.new()
+	a.seed = plan.graine + 1
 	for q: Array in plan.lumieres:
 		# Une grappe de cristaux qui éclaire
 		var g := Node3D.new()
@@ -362,6 +357,23 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 		l.distance_fade_begin = 55.0
 		l.distance_fade_length = 15.0
 		g.add_child(l)
+
+
+## Traces de ceux qui sont entrés dans une grotte : [modèle, place par rapport à l'entrée]. Toujours les mêmes.
+static func traces(d: Dictionary) -> Array:
+	var plan: PlanGrotte = d["plan"]
+	var a := RandomNumberGenerator.new()
+	a.seed = plan.graine
+	var antre := plan.antre()
+	var r := []
+	for i in 14:
+		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
+		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked"][a.randi() % 3]
+		var t := Transform3D(Basis(Vector3.UP, a.randf() * TAU).scaled(Vector3.ONE * a.randf_range(0.6, 0.9)), q - d["pos"])
+		if q.distance_to(antre) < 13.0:
+			nom = "ressources/stone-chunks-small"
+		r.append([nom, t])
+	return r
 
 
 func _creer_decor(n: Node3D, d: Dictionary) -> void:
