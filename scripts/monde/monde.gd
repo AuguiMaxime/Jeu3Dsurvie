@@ -106,6 +106,8 @@ func _construire(g: int) -> void:
 	interface.chargement(0.9, "Traces du monde d'avant...")
 	await get_tree().process_frame
 	_construire_decors()
+	interface.chargement(0.96, "Réveil des créatures...")
+	await effets.prechauffer()
 	_genere = true
 
 

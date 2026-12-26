@@ -205,12 +205,20 @@ func tracer(de: Vector3, a: Vector3) -> void:
 	if _muet():
 		return
 	var dir := (a - de).normalized()
+	_eclair(de + dir * 0.4)
+	nuage(de + dir * 0.5, Color(0.7, 0.7, 0.7, 0.4), 9, 0.5, dir, 2.4, 1.1)
+	eclats(a, Color(0.8, 0.7, 0.5), 8, -dir)
+	nuage(a, Color(0.55, 0.5, 0.42, 0.4), 6, 0.5, -dir, 1.0, 0.9)
+	Sons.jouer("fusil", de, 200.0)
+
+
+func _eclair(pos: Vector3) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = Color(1, 0.8, 0.5)
 	l.light_energy = 6.0
 	l.omni_range = 9.0
 	add_child(l)
-	l.global_position = de + dir * 0.4
+	l.global_position = pos
 	var eclair := MeshInstance3D.new()
 	var m := QuadMesh.new()
 	m.size = Vector2.ONE * 0.55
@@ -224,8 +232,51 @@ func tracer(de: Vector3, a: Vector3) -> void:
 	m.material = mat
 	eclair.mesh = m
 	l.add_child(eclair)
-	nuage(de + dir * 0.5, Color(0.7, 0.7, 0.7, 0.4), 9, 0.5, dir, 2.4, 1.1)
-	eclats(a, Color(0.8, 0.7, 0.5), 8, -dir)
-	nuage(a, Color(0.55, 0.5, 0.42, 0.4), 6, 0.5, -dir, 1.0, 0.9)
-	Sons.jouer("fusil", de, 200.0)
 	get_tree().create_timer(0.06).timeout.connect(l.queue_free)
+
+
+## Montre chaque effet et chaque créature une fois derrière l'écran de chargement :
+## la carte graphique prépare tout ici, au lieu de figer l'image au premier combat.
+func prechauffer() -> void:
+	if _muet():
+		return
+	var haut := Vector3(0, 400, 0)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.look_at_from_position(haut + Vector3(0, 0.5, 6), haut)
+	cam.make_current()
+	var decor := Node3D.new()
+	add_child(decor)
+	decor.global_position = haut
+	var x := -3.0
+	var modeles := {}
+	for table: Dictionary in [DB.ZOMBIES, DB.ANIMAUX]:
+		for t: String in table:
+			modeles[table[t]["modele"]] = true
+	for nom: String in modeles:
+		var n := Modeles.scene(nom)
+		decor.add_child(n)
+		n.position.x = x
+		x += 1.2
+	var sol := MeshInstance3D.new()
+	sol.mesh = BoxMesh.new()
+	sol.scale = Vector3(8, 0.2, 3)
+	sol.position.y = -1.0
+	decor.add_child(sol)
+	decor.add_child(flamme(1.3))
+	var voile := Trainee.new()
+	decor.add_child(voile)
+	for k in 8:
+		if k % 3 == 0:
+			eclats(haut, Color(0.7, 0.5, 0.3), 6)
+			nuage(haut, Color(0.6, 0.6, 0.6, 0.4), 4)
+			tache(haut - Vector3.UP * 0.9, Color(0.3, 0.05, 0.05, 0.8), 0.8)
+			chiffre(haut, "0", Color.WHITE)
+			_eclair(haut)
+		voile.ajouter(haut + Vector3(k * 0.1, 0, 0), haut + Vector3(k * 0.1, 0.6, 0))
+		await get_tree().process_frame
+	for d in _taches:
+		d.queue_free()
+	_taches.clear()
+	decor.queue_free()
+	cam.queue_free()
