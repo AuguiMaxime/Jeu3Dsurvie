@@ -1,0 +1,304 @@
+class_name Generateur
+extends RefCounted
+## Fabrique la carte à partir d'une graine : la même graine donne toujours la même île.
+## Rien d'autre que la graine n'a besoin d'être envoyé aux joueurs qui rejoignent.
+
+const TAILLE := 1024.0          # largeur de l'île en mètres
+const PAS := 2.0                # une hauteur tous les 2 m
+const N := 513                  # nombre de points par côté
+const DEMI := TAILLE / 2.0
+
+var graine := 0
+var hauteurs := PackedFloat32Array()
+var lieux: Array[Dictionary] = []     # village, camp, ruines
+var decors: Array[Dictionary] = []    # modèles fixes {modele, pos, rot, ech, solide}
+var caisses: Array[Dictionary] = []   # butin {pos, rot, table}
+var cages: Array[Vector3] = []
+var depart := Vector3.ZERO
+
+# Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)
+var nat_type := PackedStringArray()
+var nat_modele := PackedStringArray()
+var nat_pos := PackedVector3Array()
+var nat_rot := PackedFloat32Array()
+var nat_ech := PackedFloat32Array()
+
+var _foret := FastNoiseLite.new()
+var _alea := RandomNumberGenerator.new()
+
+const ARBRES := ["foret/tree-4-a", "foret/tree-5-a", "foret/tree-5-c", "foret/tree-5-e", "foret/tree-4-b", "foret/tree-1-a", "foret/tree-1-b", "foret/tree-7-a"]
+const MORTS := ["foret/tree-bare-1-a", "foret/tree-bare-2-a", "foret/tree-bare-1-c"]
+
+
+func generer(g: int) -> void:
+	graine = g
+	_alea.seed = g
+	_generer_relief()
+	_choisir_lieux()
+	for l in lieux:
+		_aplanir(l["pos"], l["rayon"])
+	for l in lieux:
+		l["pos"].y = hauteur(l["pos"].x, l["pos"].z)
+	for l in lieux:
+		match l["type"]:
+			"village": _village(l)
+			"camp": _camp(l)
+			"ruine": _ruine(l)
+	_semer()
+
+
+func _bruit(decalage: int, frequence: float, octaves: int) -> FastNoiseLite:
+	var b := FastNoiseLite.new()
+	b.seed = graine + decalage
+	b.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	b.frequency = frequence
+	b.fractal_octaves = octaves
+	return b
+
+
+func _generer_relief() -> void:
+	var collines := _bruit(1, 0.0035, 4)
+	var montagnes := _bruit(2, 0.0045, 4)
+	montagnes.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	var zone := _bruit(3, 0.0022, 2)
+	var cote := _bruit(4, 0.006, 3)
+	_foret = _bruit(5, 0.008, 3)
+	hauteurs.resize(N * N)
+	var i := 0
+	for iz in N:
+		var z := iz * PAS - DEMI
+		for ix in N:
+			var x := ix * PAS - DEMI
+			var h := 7.0 + collines.get_noise_2d(x, z) * 17.0
+			var zm := smoothstep(0.05, 0.45, zone.get_noise_2d(x, z))
+			if zm > 0.0:
+				h += zm * (montagnes.get_noise_2d(x, z) * 0.5 + 0.5) * 48.0
+			# L'île descend vers la mer sur les bords
+			var d := sqrt(x * x + z * z) / DEMI + cote.get_noise_2d(x, z) * 0.10
+			h = lerpf(h, -14.0, smoothstep(0.78, 0.98, d))
+			hauteurs[i] = h
+			i += 1
+
+
+## Hauteur exacte du sol, avec le même découpage en triangles que le maillage.
+func hauteur(x: float, z: float) -> float:
+	var fx := clampf((x + DEMI) / PAS, 0.0, N - 1.001)
+	var fz := clampf((z + DEMI) / PAS, 0.0, N - 1.001)
+	var ix := int(fx)
+	var iz := int(fz)
+	fx -= ix
+	fz -= iz
+	var i := iz * N + ix
+	var h10 := hauteurs[i + 1]
+	var h01 := hauteurs[i + N]
+	if fx + fz <= 1.0:
+		var h00 := hauteurs[i]
+		return h00 + (h10 - h00) * fx + (h01 - h00) * fz
+	var h11 := hauteurs[i + N + 1]
+	return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
+
+
+func normale(x: float, z: float) -> Vector3:
+	return Vector3(hauteur(x - 1, z) - hauteur(x + 1, z), 2.0, hauteur(x, z - 1) - hauteur(x, z + 1)).normalized()
+
+
+func _choisir_lieux() -> void:
+	# Le village d'abord, puis le camp assez loin, puis les ruines.
+	var village := _chercher_plat(34.0, 330.0, [], 0.0)
+	lieux.append({"type": "village", "nom": "Refuge des Cendres", "pos": village, "rayon": 34.0})
+	var camp := _chercher_plat(34.0, 370.0, [village], 260.0)
+	lieux.append({"type": "camp", "nom": "Camp des Affamés", "pos": camp, "rayon": 34.0})
+	var noms := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lotissement mort"]
+	for i in noms.size():
+		var pris := []
+		for l in lieux:
+			pris.append(l["pos"])
+		var p := _chercher_plat(20.0, 400.0, pris, 130.0)
+		lieux.append({"type": "ruine", "nom": noms[i], "pos": p, "rayon": 20.0})
+
+
+func _chercher_plat(rayon: float, portee: float, eviter: Array, distance: float) -> Vector3:
+	var meilleur := Vector3.ZERO
+	var note_min := INF
+	for essai in 400:
+		var a := _alea.randf() * TAU
+		var r := sqrt(_alea.randf()) * portee
+		var x := cos(a) * r
+		var z := sin(a) * r
+		var c := hauteur(x, z)
+		var note := 0.0
+		if c < 3.0 or c > 24.0:
+			note += 60.0
+		for k in 12:
+			var b := k * TAU / 12
+			var h := hauteur(x + cos(b) * rayon, z + sin(b) * rayon)
+			note += absf(h - c)
+			if h < 1.0:
+				note += 15.0
+		for e: Vector3 in eviter:
+			var d := Vector2(x - e.x, z - e.z).length()
+			if d < distance:
+				note += 100.0 + (distance - d)
+		if note < note_min:
+			note_min = note
+			meilleur = Vector3(x, c, z)
+	return meilleur
+
+
+func _aplanir(p: Vector3, rayon: float) -> void:
+	var cible := maxf(p.y, 2.5)
+	var bord := rayon * 1.9
+	var x0 := maxi(int((p.x - bord + DEMI) / PAS), 0)
+	var x1 := mini(int((p.x + bord + DEMI) / PAS) + 1, N - 1)
+	var z0 := maxi(int((p.z - bord + DEMI) / PAS), 0)
+	var z1 := mini(int((p.z + bord + DEMI) / PAS) + 1, N - 1)
+	for iz in range(z0, z1 + 1):
+		for ix in range(x0, x1 + 1):
+			var d := Vector2(ix * PAS - DEMI - p.x, iz * PAS - DEMI - p.z).length()
+			var f := 1.0 - smoothstep(rayon, bord, d)
+			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], cible, f)
+
+
+func _poser(modele: String, centre: Vector3, decalage: Vector2, rot: float, ech: float, solide := true, dy := 0.0) -> void:
+	var x := centre.x + decalage.x
+	var z := centre.z + decalage.y
+	decors.append({"modele": modele, "pos": Vector3(x, hauteur(x, z) + dy, z), "rot": rot, "ech": ech, "solide": solide})
+
+
+func _caisse(centre: Vector3, decalage: Vector2, table: String) -> void:
+	var x := centre.x + decalage.x
+	var z := centre.z + decalage.y
+	caisses.append({"pos": Vector3(x, hauteur(x, z), z), "rot": _alea.randf() * TAU, "table": table})
+
+
+func _village(l: Dictionary) -> void:
+	var c: Vector3 = l["pos"]
+	var maisons := ["maisons/building-type-a", "maisons/building-type-c", "maisons/building-type-g", "maisons/building-type-h", "maisons/building-type-m"]
+	for i in maisons.size():
+		var a := i * TAU / maisons.size() + 0.35
+		_poser(maisons[i], c, Vector2(cos(a), sin(a)) * 21.0, -a - PI / 2, 1.0)
+	_poser("nature/tent-detailed-open", c, Vector2(9, 3), -2.0, 1.0)
+	_poser("nature/tent-small-open", c, Vector2(-9, 5), 1.7, 1.0)
+	_poser("nature/campfire-stones", c, Vector2.ZERO, 0.0, 1.0, false)
+	_poser("nature/log", c, Vector2(0, 2.6), PI / 2, 1.0)
+	_poser("nature/log", c, Vector2(2.4, -1.4), 0.6, 1.0)
+	_poser("decor/table-medium", c, Vector2(-5, -6), 0.4, 1.0)
+	_poser("decor/crates-stacked", c, Vector2(-7.5, -7), 0.9, 1.0)
+	_poser("decor/barrel-large", c, Vector2(7, -6), 0.0, 1.0)
+	_poser("nature/crops-corn-stage-d", c, Vector2(12, -3), 0.0, 1.0, false)
+	_poser("nature/crop-pumpkin", c, Vector2(13, -4), 0.0, 1.0, false)
+	_poser("nature/crop-carrot", c, Vector2(12.5, -5.2), 0.0, 1.0, false)
+	_poser("nature/sign", c, Vector2(3, 28), PI, 1.0, false)
+	_caisse(c, Vector2(-6, -9), "ruine")
+	depart = c + Vector3(5, 0, 6)
+	depart.y = hauteur(depart.x, depart.z)
+
+
+func _camp(l: Dictionary) -> void:
+	var c: Vector3 = l["pos"]
+	# Enceinte de pieux avec deux ouvertures
+	var n := 52
+	for i in n:
+		var a := i * TAU / n
+		if absf(angle_difference(a, 0.0)) < 0.24 or absf(angle_difference(a, 2.6)) < 0.18:
+			continue
+		if _alea.randf() < 0.05:
+			continue
+		var q := c + Vector3(cos(a), 0, sin(a)) * 27.0
+		decors.append({"modele": "#palissade", "pos": Vector3(q.x, hauteur(q.x, q.z), q.z), "rot": -a - PI / 2 + _alea.randf_range(-0.08, 0.08), "ech": 1.0, "solide": true})
+	_poser("nature/tent-detailed-closed", c, Vector2(-12, 9), 0.6, 1.3)
+	_poser("nature/tent-detailed-open", c, Vector2(-15, -4), 1.6, 1.3)
+	_poser("nature/tent-small-open", c, Vector2(6, 16), 3.4, 1.4)
+	_poser("props/truck", c, Vector2(13, -13), 0.8, 1.0)
+	_poser("props/police_car", c, Vector2(16, 9), 2.2, 1.0)
+	_poser("nature/campfire-stones", c, Vector2(-1, 1), 0.0, 1.6, false)
+	_poser("nature/log-stack-large", c, Vector2(4, -17), 0.2, 1.0)
+	_poser("decor/barrel-large", c, Vector2(-7, -13), 0.0, 1.0)
+	_poser("decor/barrel-large", c, Vector2(-8.4, -13.5), 0.0, 1.0)
+	_poser("decor/crates-stacked", c, Vector2(-11, -11), 0.5, 1.0)
+	_caisse(c, Vector2(-14, 4), "camp")
+	_caisse(c, Vector2(10, 14), "camp")
+	_caisse(c, Vector2(-6, -16), "camp")
+	_caisse(c, Vector2(-3, -6), "chef")
+	for d: Vector2 in [Vector2(9, -4), Vector2(9, 2)]:
+		cages.append(Vector3(c.x + d.x, hauteur(c.x + d.x, c.z + d.y), c.z + d.y))
+
+
+func _ruine(l: Dictionary) -> void:
+	var c: Vector3 = l["pos"]
+	var types := ["b", "d", "f", "k", "n", "s"]
+	var n := _alea.randi_range(2, 3)
+	var base := _alea.randf() * TAU
+	for i in n:
+		var a := base + i * TAU / n
+		_poser("maisons/building-type-" + types[_alea.randi() % types.size()], c, Vector2(cos(a), sin(a)) * 12.5, -a - PI / 2 + _alea.randf_range(-0.2, 0.2), 1.0, true, -0.25)
+	_poser(["props/sedan", "props/van", "props/truck"][_alea.randi() % 3], c, Vector2(2, 1), _alea.randf() * TAU, 1.0)
+	_poser("decor/barrel-large", c, Vector2(-4, 4), 0.0, 1.0)
+	for i in _alea.randi_range(2, 4):
+		_caisse(c, Vector2.from_angle(_alea.randf() * TAU) * _alea.randf_range(4.0, 7.0), "ruine")
+
+
+func _libre(x: float, z: float, marge := 0.0) -> bool:
+	for l in lieux:
+		var p: Vector3 = l["pos"]
+		var r: float = l["rayon"] + marge
+		if (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < r * r:
+			return false
+	return true
+
+
+func _ajouter(type: String, modele: String, x: float, z: float, ech: float, enfonce := 0.0) -> void:
+	nat_type.append(type)
+	nat_modele.append(modele)
+	nat_pos.append(Vector3(x, hauteur(x, z) - enfonce, z))
+	nat_rot.append(_alea.randf() * TAU)
+	nat_ech.append(ech)
+
+
+func _semer() -> void:
+	# Arbres : une grille irrégulière, plus dense au cœur des forêts
+	var c := 5.5
+	var n := int(TAILLE / c)
+	for iz in n:
+		for ix in n:
+			var x := (ix + _alea.randf_range(0.1, 0.9)) * c - DEMI
+			var z := (iz + _alea.randf_range(0.1, 0.9)) * c - DEMI
+			var tirage := _alea.randf()
+			var h := hauteur(x, z)
+			if h < 1.6 or h > 40.0:
+				continue
+			var f := _foret.get_noise_2d(x, z)
+			var chance := smoothstep(-0.25, 0.4, f) * 0.62 + 0.05
+			if h > 28.0:
+				chance *= 0.4
+			if tirage > chance or normale(x, z).y < 0.8 or not _libre(x, z, 2.0):
+				continue
+			if _alea.randf() < 0.05:
+				_ajouter("arbre_mort", MORTS[_alea.randi() % MORTS.size()], x, z, _alea.randf_range(0.9, 1.4), 0.1)
+			else:
+				# Sapins en hauteur et au nord, feuillus ailleurs
+				var sapin := f + h * 0.012 + _alea.randf_range(-0.35, 0.35) > 0.1
+				var m: String = ARBRES[_alea.randi() % 5] if sapin else ARBRES[5 + _alea.randi() % 3]
+				_ajouter("arbre", m, x, z, _alea.randf_range(0.85, 1.45), 0.1)
+	_parsemer("rocher", ["foret/rock-3-a", "foret/rock-3-b", "foret/rock-3-c", "foret/rock-3-d"], 420, 1.4, 45.0, Vector2(0.8, 1.3), 0.25)
+	_parsemer("filon_fer", ["ressources/iron-nugget-large"], 130, 9.0, 55.0, Vector2(0.9, 1.3), 0.15)
+	_parsemer("branche", ["nature/branches"], 1500, 1.4, 30.0, Vector2(0.8, 1.2), 0.0)
+	_parsemer("caillou", ["ressources/stone-chunks-small"], 1100, 0.6, 45.0, Vector2(0.8, 1.2), 0.0)
+	_parsemer("herbe", ["foret/grass-2-c-singlesided"], 1500, 1.4, 26.0, Vector2(0.9, 1.3), 0.0)
+	_parsemer("buisson", ["foret/bush-1-e"], 600, 1.8, 26.0, Vector2(0.8, 1.2), 0.05)
+	_parsemer("champignon", ["nature/mushroom-tan-group"], 350, 1.6, 26.0, Vector2(0.9, 1.4), 0.0)
+	_parsemer("fleur", ["nature/flower-purple-a"], 350, 1.8, 22.0, Vector2(0.9, 1.3), 0.0)
+
+
+func _parsemer(type: String, modeles: Array, nb: int, h_min: float, h_max: float, ech: Vector2, enfonce: float) -> void:
+	var poses := 0
+	for essai in nb * 6:
+		if poses >= nb:
+			return
+		var x := _alea.randf_range(-DEMI, DEMI)
+		var z := _alea.randf_range(-DEMI, DEMI)
+		var h := hauteur(x, z)
+		if h < h_min or h > h_max or normale(x, z).y < 0.75 or not _libre(x, z, -6.0):
+			continue
+		_ajouter(type, modeles[_alea.randi() % modeles.size()], x, z, _alea.randf_range(ech.x, ech.y), enfonce)
+		poses += 1

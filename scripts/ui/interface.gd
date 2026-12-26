@@ -1,0 +1,930 @@
+class_name Interface
+extends CanvasLayer
+## Tout ce qui s'affiche à l'écran pendant la partie.
+
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Carte"]
+
+var monde: Monde
+var _racine: Control
+var _hud: Control
+var _barres := {}
+var _cases_barre: Array[Case] = []
+var _objectif: Label
+var _objectif_n: Label
+var _heure: Label
+var _boussole: Control
+var _invite: PanelContainer
+var _invite_txt: Label
+var _jauge: ProgressBar
+var _jauge_txt: Label
+var _messages: VBoxContainer
+var _gains: VBoxContainer
+var _aide: PanelContainer
+var _aide_txt: Label
+var _nom_objet: Label
+var _munitions: Label
+var _rouge: ColorRect
+var _noir: ColorRect
+var _noir_txt: Label
+var _viseur: Control
+var _attente: Control
+var _attente_barre: ProgressBar
+var _attente_txt: Label
+
+var _menu: PanelContainer
+var _onglet := ""
+var _boutons_onglets := {}
+var _pages := {}
+var _cases_sac: Array[Case] = []
+var _cases_boite: Array[Case] = []
+var _boite: VBoxContainer
+var _boite_grille: GridContainer
+var _boite_titre: Label
+var _cle := ""
+var _detail: VBoxContainer
+var _equip := {}
+var carte: Carte
+
+var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
+var _choix := {"Fabrication": "", "Construction": ""}
+var _dialogue: PanelContainer
+var _dialogue_nom: Label
+var _dialogue_txt: Label
+var _dialogue_suite: Array = []
+var _pause: PanelContainer
+var _t := 0.0
+
+
+func _ready() -> void:
+	layer = 5
+	_racine = Control.new()
+	_racine.theme = Style.theme()
+	_racine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_racine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_racine)
+	_creer_hud()
+	_creer_menu()
+	_creer_dialogue()
+	_creer_pause()
+	_noir = ColorRect.new()
+	_noir.color = Color.BLACK
+	_noir.modulate.a = 0.0
+	_noir.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_noir.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_racine.add_child(_noir)
+	_noir_txt = Style.label("", 34, Style.TEXTE, true)
+	_noir_txt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_noir_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_noir_txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_noir.add_child(_noir_txt)
+	_creer_attente()
+
+
+func _plein(n: Control) -> Control:
+	n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return n
+
+
+## Place un élément sur un coin ou un bord de l'écran.
+func _ancrer(n: Control, preset: int, marge := 24) -> void:
+	n.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, marge)
+	if preset in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_RIGHT]:
+		n.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	elif preset in [Control.PRESET_CENTER_TOP, Control.PRESET_CENTER_BOTTOM, Control.PRESET_CENTER]:
+		n.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	if preset in [Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_BOTTOM]:
+		n.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	elif preset in [Control.PRESET_CENTER, Control.PRESET_CENTER_RIGHT]:
+		n.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+# ============================================================ HUD
+
+func _creer_hud() -> void:
+	_rouge = ColorRect.new()
+	_plein(_rouge)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/vignette.gdshader")
+	_rouge.material = mat
+	_racine.add_child(_rouge)
+	_hud = _plein(Control.new())
+	_racine.add_child(_hud)
+	# Viseur
+	_viseur = Control.new()
+	_viseur.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_viseur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_viseur.draw.connect(func():
+		_viseur.draw_circle(Vector2.ZERO, 3.2, Color(0, 0, 0, 0.5))
+		_viseur.draw_circle(Vector2.ZERO, 2.0, Color(1, 1, 1, 0.85)))
+	_hud.add_child(_viseur)
+	# Jauges de survie
+	var bas := VBoxContainer.new()
+	bas.add_theme_constant_override("separation", 5)
+	_hud.add_child(bas)
+	for d in [["pv", "Vie", Style.ROUGE, 260, 16], ["souffle", "Souffle", Color(0.80, 0.78, 0.55), 260, 9]]:
+		bas.add_child(_barre(d[0], d[1], d[2], d[3], d[4]))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 5)
+	for d in [["faim", "Faim", Color(0.86, 0.60, 0.28)], ["soif", "Soif", Color(0.36, 0.66, 0.86)], ["chaleur", "Chaleur", Color(0.90, 0.42, 0.26)], ["infection", "Infection", Color(0.60, 0.74, 0.25)]]:
+		g.add_child(_barre(d[0], d[1], d[2], 125, 9))
+	bas.add_child(g)
+	_ancrer(bas, Control.PRESET_BOTTOM_LEFT)
+	# Barre d'objets
+	var centre := VBoxContainer.new()
+	centre.add_theme_constant_override("separation", 6)
+	_nom_objet = Style.ombre(Style.label("", 18))
+	_nom_objet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	centre.add_child(_nom_objet)
+	var rangee := HBoxContainer.new()
+	rangee.add_theme_constant_override("separation", 6)
+	rangee.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in DB.TAILLE_BARRE:
+		var c := Case.new(monde, "inv", i, 62, str(i + 1))
+		_cases_barre.append(c)
+		rangee.add_child(c)
+	centre.add_child(rangee)
+	_hud.add_child(centre)
+	_ancrer(centre, Control.PRESET_CENTER_BOTTOM)
+	_munitions = Style.ombre(Style.label("", 30, Style.TEXTE, true))
+	_hud.add_child(_munitions)
+	_ancrer(_munitions, Control.PRESET_BOTTOM_RIGHT, 36)
+	# Objectif
+	var obj := VBoxContainer.new()
+	obj.add_theme_constant_override("separation", 0)
+	obj.add_child(Style.ombre(Style.label("OBJECTIF", 16, Style.ACCENT, true)))
+	_objectif = Style.ombre(Style.label("", 20))
+	_objectif.custom_minimum_size.x = 380
+	_objectif.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj.add_child(_objectif)
+	_objectif_n = Style.ombre(Style.label("", 17, Style.DOUX))
+	obj.add_child(_objectif_n)
+	_hud.add_child(obj)
+	_ancrer(obj, Control.PRESET_TOP_LEFT)
+	# Boussole et heure
+	_boussole = Control.new()
+	_boussole.custom_minimum_size = Vector2(420, 34)
+	_boussole.clip_contents = true
+	_boussole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boussole.draw.connect(_dessiner_boussole)
+	_hud.add_child(_boussole)
+	_ancrer(_boussole, Control.PRESET_CENTER_TOP, 16)
+	_heure = Style.ombre(Style.label("", 18, Style.TEXTE))
+	_hud.add_child(_heure)
+	_ancrer(_heure, Control.PRESET_TOP_RIGHT)
+	# Invite et jauge
+	var milieu := VBoxContainer.new()
+	milieu.add_theme_constant_override("separation", 8)
+	milieu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_invite = PanelContainer.new()
+	_invite.add_theme_stylebox_override("panel", Style.boite(Color(0.04, 0.05, 0.04, 0.78), 6, 8))
+	_invite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_invite.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var touche := PanelContainer.new()
+	touche.add_theme_stylebox_override("panel", Style.boite(Style.ACCENT, 4, 3))
+	var lt := Style.label(" E ", 17, Color(0.08, 0.07, 0.05), true)
+	touche.add_child(lt)
+	h.add_child(touche)
+	_invite_txt = Style.label("", 18)
+	h.add_child(_invite_txt)
+	_invite.add_child(h)
+	milieu.add_child(_invite)
+	_jauge_txt = Style.ombre(Style.label("", 16))
+	_jauge_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	milieu.add_child(_jauge_txt)
+	_jauge = ProgressBar.new()
+	_jauge.max_value = 1.0
+	_jauge.step = 0.001
+	_jauge.show_percentage = false
+	_jauge.custom_minimum_size = Vector2(260, 10)
+	_jauge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	milieu.add_child(_jauge)
+	_hud.add_child(milieu)
+	milieu.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
+	milieu.offset_top = 90
+	_invite.modulate.a = 0.0
+	_jauge.visible = false
+	# Messages et gains
+	_messages = VBoxContainer.new()
+	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_messages)
+	_messages.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_messages.offset_top = 86
+	_gains = VBoxContainer.new()
+	_gains.alignment = BoxContainer.ALIGNMENT_END
+	_gains.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_gains)
+	_ancrer(_gains, Control.PRESET_CENTER_RIGHT)
+	# Aide du mode construction
+	_aide = PanelContainer.new()
+	_aide.add_theme_stylebox_override("panel", Style.boite(Color(0.04, 0.05, 0.04, 0.82), 8, 12))
+	_aide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_aide_txt = Style.label("", 17)
+	_aide_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_aide.add_child(_aide_txt)
+	_hud.add_child(_aide)
+	_aide.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_aide.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_aide.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_aide.offset_bottom = -150
+	_aide.offset_top = -150
+	_aide.visible = false
+
+
+func _barre(cle: String, titre: String, c: Color, l: float, h: float) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var t := Style.ombre(Style.label(titre, 14, Style.TEXTE))
+	v.add_child(t)
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(l, h)
+	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	v.add_child(b)
+	_barres[cle] = [b, t, titre, c]
+	return v
+
+
+func _dessiner_boussole() -> void:
+	if monde.local == null:
+		return
+	var l := _boussole.size.x
+	var f := Style.police(700, true)
+	var cap := monde.local.lacet
+	_boussole.draw_rect(Rect2(l / 2 - 1, 26, 2, 7), Style.ACCENT)
+	var reperes := []
+	for k in 8:
+		reperes.append([-k * PI / 4, ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][k], Style.TEXTE if k % 2 == 0 else Style.DOUX, 22 if k % 2 == 0 else 15])
+	for i: int in carte.decouverts:
+		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
+		var t: String = monde.gen.lieux[i]["type"]
+		if t != "ruine" and Vector2(d.x, d.z).length() > 45.0:
+			reperes.append([atan2(-d.x, -d.z), "Village" if t == "village" else "Camp", Style.VERT if t == "village" else Style.ROUGE, 15])
+	for r in reperes:
+		var a := angle_difference(cap, r[0])
+		if absf(a) < 1.3:
+			var x: float = l / 2 - a / 1.3 * l / 2
+			var larg := f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3]).x
+			var c: Color = r[2]
+			c.a = 1.0 - pow(absf(a) / 1.3, 3)
+			_boussole.draw_string_outline(f, Vector2(x - larg / 2, 21), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], 5, Color(0, 0, 0, 0.6 * c.a))
+			_boussole.draw_string(f, Vector2(x - larg / 2, 21), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], c)
+
+
+func _process(delta: float) -> void:
+	if monde.local == null or monde.local.fiche.is_empty():
+		return
+	_t -= delta
+	_boussole.queue_redraw()
+	var j := monde.local
+	_barres["souffle"][0].max_value = j.souffle_max
+	_barres["souffle"][0].value = j.souffle
+	var danger := 0.0
+	if j.fiche["pv"] < 30.0:
+		danger = (1.0 - j.fiche["pv"] / 30.0) * 0.5 + sin(Time.get_ticks_msec() * 0.005) * 0.06
+	var v: float = _rouge.material.get_shader_parameter("force") if _rouge.material.get_shader_parameter("force") != null else 0.0
+	_rouge.material.set_shader_parameter("force", maxf(v - delta * 1.2, danger))
+	if _t <= 0.0:
+		_t = 0.5
+		carte.reperer()
+		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis" % roundi(j.fiche.get("ressenti", 15.0))
+		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_viseur.visible = _onglet == ""
+	var capture := monde.jeu_actif()
+	var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != mode:
+		Input.mouse_mode = mode
+
+
+func fiche_changee() -> void:
+	if monde.local == null:
+		return
+	var f := monde.local.fiche
+	for k in ["pv", "faim", "soif", "chaleur", "infection"]:
+		var b: Array = _barres[k]
+		if k == "pv":
+			b[0].max_value = f["pv_max"]
+		b[0].value = f[k]
+		b[1].text = "%s  %d" % [b[2], roundi(f[k])]
+		var alerte: bool = f[k] < 20.0 if k != "infection" else f[k] > 60.0
+		b[1].add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if alerte else Style.TEXTE)
+	for i in DB.TAILLE_BARRE:
+		_cases_barre[i].maj(f["inv"][i], i == f["main"])
+	var c = f["inv"][f["main"]]
+	_nom_objet.text = DB.nom_objet(c["id"]) if c != null else ""
+	_munitions.text = ""
+	if c != null and DB.OBJETS[c["id"]].has("munition"):
+		_munitions.text = "%d" % Inventaire.compter(f["inv"], DB.OBJETS[c["id"]]["munition"])
+	if f["quete"] < DB.QUETES.size():
+		var q: Dictionary = DB.QUETES[f["quete"]]
+		_objectif.text = q["titre"]
+		_objectif_n.text = "%d / %d" % [f["quete_n"], q["nb"]] if q["nb"] > 1 else ""
+	else:
+		_objectif.text = "Survivre, explorer, agrandir ta base"
+		_objectif_n.text = ""
+	if _onglet != "":
+		_maj_page()
+
+
+func message(texte: String) -> void:
+	for e in _messages.get_children():
+		if e.text == texte:
+			return
+	var l := Style.ombre(Style.label(texte, 21))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_messages.add_child(l)
+	if _messages.get_child_count() > 4:
+		_messages.get_child(0).queue_free()
+	var tw := l.create_tween()
+	tw.tween_interval(3.5 + texte.length() * 0.03)
+	tw.tween_property(l, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(l.queue_free)
+
+
+func gain(id: String, n: int) -> void:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_child(Style.ombre(Style.label("+%d  %s" % [n, DB.nom_objet(id)], 18)))
+	h.add_child(Style.image(DB.icone(id), 34))
+	_gains.add_child(h)
+	var tw := h.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(h, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(h.queue_free)
+
+
+func invite(cible: Dictionary) -> void:
+	_invite.modulate.a = 0.0 if cible.is_empty() else 1.0
+	if not cible.is_empty():
+		_invite_txt.text = cible["texte"]
+
+
+func jauge(v: float, texte := "") -> void:
+	_jauge.visible = v >= 0.0
+	_jauge.value = v
+	_jauge_txt.text = texte if v >= 0.0 else ""
+
+
+func aide_construction(nom: String) -> void:
+	_aide.visible = nom != ""
+	if nom == "Démolition":
+		_aide_txt.text = "Démolition : vise une construction\nClic gauche : démolir (rend la moitié)      Clic droit : quitter"
+	else:
+		_aide_txt.text = nom + "\nClic gauche : poser      R : tourner      Clic droit : quitter"
+
+
+func blessure(degats: float) -> void:
+	_rouge.material.set_shader_parameter("force", clampf(0.35 + degats * 0.02, 0.0, 0.9))
+
+
+func ecran_capture() -> void:
+	fermer_menu()
+	_noir_txt.text = ""
+	var tw := create_tween()
+	tw.tween_property(_noir, "modulate:a", 1.0, 1.8)
+	tw.tween_callback(func(): _noir_txt.text = "Des mains glacées te traînent dans la nuit...")
+	tw.tween_interval(3.6)
+	tw.tween_callback(func(): _noir_txt.text = "")
+	tw.tween_property(_noir, "modulate:a", 0.0, 1.6)
+
+
+func fondu(texte: String) -> void:
+	_noir_txt.text = texte
+	var tw := create_tween()
+	_noir.modulate.a = 1.0
+	tw.tween_interval(1.8)
+	tw.tween_property(_noir, "modulate:a", 0.0, 1.4)
+
+
+func sauvegarde_faite() -> void:
+	message("Partie sauvegardée")
+
+
+# ============================================================ Chargement
+
+func _creer_attente() -> void:
+	_attente = ColorRect.new()
+	_attente.color = Color(0.045, 0.055, 0.048)
+	_attente.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_racine.add_child(_attente)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_attente.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_attente_txt = Style.label("", 26, Style.TEXTE, true)
+	_attente_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_attente_txt)
+	_attente_barre = ProgressBar.new()
+	_attente_barre.max_value = 1.0
+	_attente_barre.step = 0.01
+	_attente_barre.show_percentage = false
+	_attente_barre.custom_minimum_size = Vector2(420, 8)
+	v.add_child(_attente_barre)
+	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement."].pick_random(), 18, Style.DOUX)
+	astuce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(astuce)
+
+
+func chargement(v: float, texte := "") -> void:
+	_attente.visible = v >= 0.0
+	_attente_barre.value = v
+	if texte != "":
+		_attente_txt.text = texte
+
+
+# ============================================================ Menu
+
+func occupe() -> bool:
+	return _onglet != "" or _dialogue.visible or _pause.visible or _attente.visible
+
+
+func conteneur_ouvert() -> String:
+	return _cle
+
+
+func _creer_menu() -> void:
+	_menu = PanelContainer.new()
+	_racine.add_child(_menu)
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu.offset_left = 130
+	_menu.offset_right = -130
+	_menu.offset_top = 60
+	_menu.offset_bottom = -60
+	_menu.visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	_menu.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	v.add_child(h)
+	for o: String in ONGLETS:
+		var b := Style.bouton(o, func(): ouvrir_menu(o), 21)
+		b.add_theme_font_override("font", Style.police(700, true))
+		b.toggle_mode = true
+		h.add_child(b)
+		_boutons_onglets[o] = b
+	var vide := Control.new()
+	vide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(vide)
+	h.add_child(Style.bouton("Fermer (Tab)", fermer_menu))
+	for o: String in ONGLETS:
+		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux"] else HBoxContainer.new()
+		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		p.add_theme_constant_override("separation", 22)
+		p.visible = false
+		v.add_child(p)
+		_pages[o] = p
+	_creer_sac(_pages["Sac"])
+	for o in ["Fabrication", "Construction"]:
+		_creer_catalogue(o)
+	carte = Carte.new()
+	carte.monde = monde
+	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pages["Carte"].add_child(carte)
+
+
+func _creer_sac(p: Container) -> void:
+	_boite = VBoxContainer.new()
+	_boite.add_theme_constant_override("separation", 10)
+	var th := HBoxContainer.new()
+	_boite_titre = Style.label("", 24, Style.TEXTE, true)
+	_boite_titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th.add_child(_boite_titre)
+	th.add_child(Style.bouton("Tout prendre", func(): monde.actions.tout_prendre.rpc_id(1, _cle)))
+	_boite.add_child(th)
+	_boite_grille = GridContainer.new()
+	_boite_grille.columns = 6
+	_boite.add_child(_boite_grille)
+	p.add_child(_boite)
+	var sac := VBoxContainer.new()
+	sac.add_theme_constant_override("separation", 10)
+	sac.add_child(Style.label("Sac à dos", 24, Style.TEXTE, true))
+	var g := GridContainer.new()
+	g.columns = 8
+	for i in DB.TAILLE_INVENTAIRE:
+		var c := Case.new(monde, "inv", i, 72, str(i + 1) if i < DB.TAILLE_BARRE else "")
+		c.survol.connect(_montrer_objet)
+		_cases_sac.append(c)
+		g.add_child(c)
+	sac.add_child(g)
+	sac.add_child(Style.label("Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nLa première rangée est ta barre rapide (touches 1 à 8).", 15, Style.DOUX))
+	p.add_child(sac)
+	var droite := VBoxContainer.new()
+	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	droite.add_theme_constant_override("separation", 10)
+	droite.add_child(Style.label("Équipement", 24, Style.TEXTE, true))
+	for e in [["corps", "Vêtement"], ["armure", "Armure"]]:
+		var b := Style.bouton("", func(): monde.actions.retirer_equipement.rpc_id(1, e[0]))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.expand_icon = true
+		b.custom_minimum_size.y = 52
+		droite.add_child(b)
+		_equip[e[0]] = [b, e[1]]
+	_detail = VBoxContainer.new()
+	_detail.add_theme_constant_override("separation", 6)
+	droite.add_child(_detail)
+	p.add_child(droite)
+
+
+func _montrer_objet(id: String) -> void:
+	Style.vider(_detail)
+	var o: Dictionary = DB.OBJETS[id]
+	_detail.add_child(Style.image(DB.icone(id), 90))
+	_detail.add_child(Style.label(o["nom"], 24, Style.ACCENT, true))
+	_detail.add_child(_paragraphe(o["desc"]))
+	var infos := []
+	for k in [["degats", "Dégâts"], ["bois", "Coupe du bois"], ["roche", "Minage"], ["faim", "Faim"], ["soif", "Soif"], ["pv", "Vie"], ["chaleur", "Chaleur"], ["infection", "Infection"]]:
+		if o.has(k[0]):
+			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
+	if not infos.is_empty():
+		_detail.add_child(_paragraphe("\n".join(infos), Style.TEXTE))
+
+
+func _paragraphe(t: String, c := Style.DOUX) -> Label:
+	var l := Style.label(t, 17, c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+# --- Fabrication et construction : catégories, grille, détail ---
+
+var _cat_boutons := {}
+var _grilles := {}
+var _details := {}
+
+func _creer_catalogue(o: String) -> void:
+	var p: Container = _pages[o]
+	var gauche := VBoxContainer.new()
+	gauche.custom_minimum_size.x = 170
+	p.add_child(gauche)
+	_cat_boutons[o] = {}
+	for c: String in (DB.CATEGORIES_CRAFT if o == "Fabrication" else DB.CATEGORIES_CONSTRUCTION):
+		var b := Style.bouton(c, func():
+			_cat[o] = c
+			_choix[o] = ""
+			_maj_page())
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		gauche.add_child(b)
+		_cat_boutons[o][c] = b
+	if o == "Construction":
+		var e := Control.new()
+		e.custom_minimum_size.y = 20
+		gauche.add_child(e)
+		gauche.add_child(Style.bouton("Démolir", func():
+			fermer_menu()
+			monde.local.construction.demolir()))
+	var defile := ScrollContainer.new()
+	defile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(defile)
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	defile.add_child(g)
+	_grilles[o] = g
+	var d := PanelContainer.new()
+	d.add_theme_stylebox_override("panel", Style.boite(Style.FOND2, 8, 18))
+	d.custom_minimum_size.x = 380
+	p.add_child(d)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 9)
+	d.add_child(dv)
+	_details[o] = dv
+
+
+func _elements(o: String) -> Array:
+	var source: Dictionary = DB.RECETTES if o == "Fabrication" else DB.CONSTRUCTIONS
+	return source.keys().filter(func(k): return source[k]["cat"] == _cat[o])
+
+
+func _maj_catalogue(o: String) -> void:
+	var f := monde.local.fiche
+	var ids := _elements(o)
+	if not _choix[o] in ids:
+		_choix[o] = ids[0]
+	for c: String in _cat_boutons[o]:
+		_cat_boutons[o][c].set_pressed_no_signal(c == _cat[o])
+	# La grille n'est refaite que si la catégorie change
+	var g: GridContainer = _grilles[o]
+	if g.get_meta("cat", "") != _cat[o]:
+		g.set_meta("cat", _cat[o])
+		Style.vider(g)
+		for id: String in ids:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(118, 126)
+			b.focus_mode = Control.FOCUS_NONE
+			b.toggle_mode = true
+			b.set_meta("id", id)
+			var v := VBoxContainer.new()
+			v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.alignment = BoxContainer.ALIGNMENT_CENTER
+			v.add_child(Style.image(DB.icone(id if o == "Fabrication" else "c_" + id), 66))
+			var l := Style.label(DB.nom_objet(id) if o == "Fabrication" else DB.CONSTRUCTIONS[id]["nom"], 15)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(l)
+			b.add_child(v)
+			b.gui_input.connect(func(ev: InputEvent):
+				if ev is InputEventMouseButton and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+					_valider(o, id, 1))
+			b.pressed.connect(func():
+				_choix[o] = id
+				_maj_page())
+			g.add_child(b)
+	for b in g.get_children():
+		var id: String = b.get_meta("id")
+		b.set_pressed_no_signal(id == _choix[o])
+		b.modulate = Color.WHITE if _possible(o, id) else Color(1, 1, 1, 0.45)
+	# Détail
+	var id: String = _choix[o]
+	var def: Dictionary = DB.RECETTES[id] if o == "Fabrication" else DB.CONSTRUCTIONS[id]
+	var cle := [id, f["inv"].map(func(c): return [c["id"], c["n"]] if c != null else 0), f.get("stock", {}), f.get("stations", [])]
+	var h := hash(cle)
+	var d: VBoxContainer = _details[o]
+	if d.get_meta("cle", 0) == h:
+		return
+	d.set_meta("cle", h)
+	Style.vider(d)
+	d.add_child(Style.image(DB.icone(id if o == "Fabrication" else "c_" + id), 110))
+	var titre: String = DB.nom_objet(id) if o == "Fabrication" else def["nom"]
+	if def.get("nb", 1) > 1:
+		titre += "  x%d" % def["nb"]
+	d.add_child(Style.label(titre, 26, Style.ACCENT, true))
+	d.add_child(_paragraphe(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"]))
+	if o == "Fabrication" and def.get("station", "") != "":
+		var ok: bool = def["station"] in f.get("stations", [])
+		d.add_child(Style.label("%s : %s" % [DB.CONSTRUCTIONS[def["station"]]["nom"], "à portée" if ok else "trop loin ou à construire"], 17, Style.VERT if ok else Style.ROUGE))
+	for r: String in def["cout"]:
+		var sac := Inventaire.compter(f["inv"], r)
+		var base: int = f.get("stock", {}).get(r, 0)
+		var l := HBoxContainer.new()
+		l.add_child(Style.image(DB.icone(r), 34))
+		var n := Style.label(DB.nom_objet(r), 17)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(n)
+		l.add_child(Style.label("%d / %d" % [sac + base, def["cout"][r]], 18, Style.VERT if sac + base >= def["cout"][r] else Style.ROUGE))
+		d.add_child(l)
+	if not f.get("stock", {}).is_empty():
+		d.add_child(Style.label("Coffres de la base inclus", 15, Style.DOUX))
+	var pied := HBoxContainer.new()
+	d.add_child(pied)
+	for n in ([1, 5] if o == "Fabrication" else [1]):
+		var b := Style.bouton(("Fabriquer" if n == 1 else "x5") if o == "Fabrication" else "Placer", func(): _valider(o, id, n), 20)
+		b.disabled = not _possible(o, id, n)
+		if n == 1:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pied.add_child(b)
+
+
+func _possible(o: String, id: String, n := 1) -> bool:
+	var f := monde.local.fiche
+	if o == "Construction":
+		return Actions.payable(f, DB.CONSTRUCTIONS[id]["cout"])
+	var r: Dictionary = DB.RECETTES[id]
+	return Actions.payable(f, r["cout"], n) and (r.get("station", "") == "" or r["station"] in f.get("stations", []))
+
+
+func _valider(o: String, id: String, n: int) -> void:
+	if not _possible(o, id, n):
+		return
+	if o == "Fabrication":
+		monde.actions.fabriquer.rpc_id(1, id, n)
+	else:
+		fermer_menu()
+		monde.local.construction.commencer(id)
+
+
+# --- Compétences et animaux ---
+
+func _maj_competences() -> void:
+	var p: Container = _pages["Compétences"]
+	Style.vider(p)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 50)
+	g.add_theme_constant_override("v_separation", 24)
+	p.add_child(Style.label("Tu progresses dans ce que tu fais.", 18, Style.DOUX))
+	p.add_child(g)
+	var f := monde.local.fiche
+	for c: String in DB.COMPETENCES:
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(Style.label("%s   %d" % [DB.COMPETENCES[c]["nom"], f["niv"][c]], 24, Style.TEXTE, true))
+		var b := ProgressBar.new()
+		b.show_percentage = false
+		b.custom_minimum_size = Vector2(300, 9)
+		b.max_value = DB.xp_pour_niveau(f["niv"][c])
+		b.step = 0.01
+		b.value = f["xp"][c]
+		v.add_child(b)
+		v.add_child(Style.label(DB.COMPETENCES[c]["desc"], 16, Style.DOUX))
+		g.add_child(v)
+
+
+var _hash_animaux := 0
+func _maj_animaux() -> void:
+	var p: Container = _pages["Animaux"]
+	var miens := monde.entites.de_genre("animal").filter(func(a): return a.maitre == monde.local.ident)
+	var h := hash(miens.map(func(a): return [a.eid, a.ordre, a.niveau, roundi(a.pv), a.mort]))
+	if h == _hash_animaux and p.get_child_count() > 0:
+		return
+	_hash_animaux = h
+	Style.vider(p)
+	if miens.is_empty():
+		p.add_child(_paragraphe("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement, prends-le en main, regarde un animal et maintiens le clic gauche. Un animal blessé cède plus vite.", Style.TEXTE))
+		return
+	for a: Animal in miens:
+		var l := HBoxContainer.new()
+		l.add_theme_constant_override("separation", 14)
+		var n := Style.label("%s   niv. %d" % [a.nom, a.niveau], 22, Style.TEXTE, true)
+		n.custom_minimum_size.x = 220
+		l.add_child(n)
+		l.add_child(Style.label("À terre" if a.mort else "Vie %d / %d" % [roundi(a.pv), roundi(a.pv_max)], 18, Style.DOUX))
+		for o in [["suivre", "Suivre"], ["rester", "Rester"], ["travailler", "Travailler"]]:
+			var b := Style.bouton(o[1], func(): monde.actions.ordonner.rpc_id(1, a.eid, o[0]))
+			b.toggle_mode = true
+			b.button_pressed = a.ordre == o[0]
+			l.add_child(b)
+		p.add_child(l)
+
+
+# --- Ouverture et mise à jour ---
+
+func ouvrir_menu(o: String) -> void:
+	if monde.local == null or monde.local.fiche.is_empty() or monde.local.mort:
+		return
+	monde.local.construction.arreter()
+	if o != "Sac" and _cle != "":
+		_fermer_boite()
+	_onglet = o
+	_menu.visible = true
+	_hud.visible = false
+	for k: String in ONGLETS:
+		_pages[k].visible = k == o
+		_boutons_onglets[k].set_pressed_no_signal(k == o)
+	_boite.visible = _cle != ""
+	_hash_animaux = 0
+	_maj_page()
+
+
+func _maj_page() -> void:
+	var f := monde.local.fiche
+	match _onglet:
+		"Sac":
+			for i in _cases_sac.size():
+				_cases_sac[i].maj(f["inv"][i], i == f["main"])
+			for e: String in _equip:
+				var b: Button = _equip[e][0]
+				var id: String = f[e]
+				b.text = "%s : %s" % [_equip[e][1], DB.nom_objet(id) if id != "" else "aucun"]
+				b.icon = DB.icone(id) if id != "" else null
+		"Fabrication", "Construction":
+			_maj_catalogue(_onglet)
+		"Compétences":
+			_maj_competences()
+		"Animaux":
+			_maj_animaux()
+
+
+func fermer_menu() -> void:
+	if _onglet == "":
+		return
+	_onglet = ""
+	_menu.visible = false
+	_hud.visible = true
+	_fermer_boite()
+
+
+func _fermer_boite() -> void:
+	if _cle != "":
+		_cle = ""
+		_boite.visible = false
+		monde.actions.fermer_conteneur.rpc_id(1)
+
+
+func montrer_conteneur(cle: String, titre: String, cases: Array) -> void:
+	if _cle != cle or _cases_boite.size() != cases.size():
+		_cle = cle
+		Style.vider(_boite_grille)
+		_cases_boite.clear()
+		for i in cases.size():
+			var c := Case.new(monde, cle, i, 72)
+			c.survol.connect(_montrer_objet)
+			_cases_boite.append(c)
+			_boite_grille.add_child(c)
+	_boite_titre.text = titre
+	for i in cases.size():
+		_cases_boite[i].maj(cases[i])
+	if _onglet != "Sac":
+		ouvrir_menu("Sac")
+
+
+# ============================================================ Dialogues et pause
+
+func _creer_dialogue() -> void:
+	_dialogue = PanelContainer.new()
+	_racine.add_child(_dialogue)
+	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_dialogue.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dialogue.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dialogue.custom_minimum_size = Vector2(860, 0)
+	_dialogue.offset_bottom = -60
+	_dialogue.offset_top = -60
+	_dialogue.visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_dialogue.add_child(v)
+	_dialogue_nom = Style.label("", 26, Style.ACCENT, true)
+	v.add_child(_dialogue_nom)
+	_dialogue_txt = Style.label("", 21)
+	_dialogue_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_txt.custom_minimum_size = Vector2(820, 84)
+	v.add_child(_dialogue_txt)
+	var b := Style.bouton("Suite (E)", _dialogue_suivant)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.add_child(b)
+
+
+func dialogue(nom: String, textes: Array) -> void:
+	fermer_menu()
+	_dialogue_nom.text = nom
+	_dialogue_suite = textes.duplicate()
+	_dialogue.visible = true
+	_dialogue_suivant()
+
+
+func _dialogue_suivant() -> void:
+	if _dialogue_suite.is_empty():
+		_dialogue.visible = false
+		return
+	_dialogue_txt.text = _dialogue_suite.pop_front()
+
+
+func _creer_pause() -> void:
+	_pause = PanelContainer.new()
+	_racine.add_child(_pause)
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_pause.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause.visible = false
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 460
+	v.add_theme_constant_override("separation", 12)
+	_pause.add_child(v)
+	v.add_child(Style.label("Pause", 34, Style.TEXTE, true))
+	v.add_child(Style.bouton("Reprendre", func(): _pause.visible = false, 20))
+	v.add_child(Reglages_UI.creer())
+	v.add_child(Style.bouton("Sauvegarder", func(): monde.enregistrer(), 20))
+	v.add_child(Style.bouton("Quitter vers le menu", func(): monde.quitter(), 20))
+	v.add_child(Style.label(Commandes.RESUME, 16, Style.DOUX))
+
+
+func _input(ev: InputEvent) -> void:
+	if not monde.charge or monde.local == null:
+		return
+	if ev.is_action_pressed("echap"):
+		if _dialogue.visible:
+			_dialogue.visible = false
+		elif _onglet != "":
+			fermer_menu()
+		elif monde.local.construction.active():
+			monde.local.construction.arreter()
+		else:
+			_pause.visible = not _pause.visible
+		get_viewport().set_input_as_handled()
+	elif _dialogue.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("sauter"):
+			_dialogue_suivant()
+			get_viewport().set_input_as_handled()
+	elif _pause.visible:
+		return
+	elif ev.is_action_pressed("menu"):
+		if _onglet == "":
+			ouvrir_menu("Sac")
+		else:
+			fermer_menu()
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("interagir") and _onglet != "":
+		fermer_menu()
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("construire"):
+		if _onglet == "Construction":
+			fermer_menu()
+		else:
+			ouvrir_menu("Construction")
+	elif ev.is_action_pressed("carte"):
+		if _onglet == "Carte":
+			fermer_menu()
+		else:
+			ouvrir_menu("Carte")

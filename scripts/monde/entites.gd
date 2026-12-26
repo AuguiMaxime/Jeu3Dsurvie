@@ -1,0 +1,393 @@
+class_name Entites
+extends Node3D
+## Registre de tout ce qui vit : création, synchronisation réseau, apparitions, morts.
+
+var monde: Monde
+var liste := {}            # eid -> Entite
+var _suivant := 1
+var _t_snap := 0.0
+var _t_tri := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	if not monde.charge or not multiplayer.is_server():
+		return
+	_t_tri -= delta
+	if _t_tri <= 0.0:
+		_t_tri = 0.7
+		_endormir()
+	_t_snap -= delta
+	if _t_snap <= 0.0 and Reseau.en_ligne:
+		_t_snap = 1.0 / 15.0
+		_diffuser()
+
+
+## Les créatures loin de tout joueur ne sont pas simulées.
+func _endormir() -> void:
+	var js := joueurs()
+	for e: Entite in liste.values():
+		if e is Zombie or e is Animal:
+			var pres := false
+			for j in js:
+				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
+					pres = true
+					break
+			if e is Animal and not e.sauvage() and e.ordre == "travailler":
+				pres = true
+			e.set_physics_process(pres)
+
+
+func _diffuser() -> void:
+	var ids := PackedInt32Array()
+	var pos := PackedVector3Array()
+	var rot := PackedFloat32Array()
+	var et := PackedByteArray()
+	for e: Entite in liste.values():
+		if e is Sac or e is Pnj or not e.is_physics_processing():
+			continue
+		ids.append(e.eid)
+		pos.append(e.global_position)
+		rot.append(e.rotation.y)
+		et.append(indice_etat(e.etat))
+		if ids.size() >= 45:
+			_etat.rpc(ids, pos, rot, et)
+			ids = PackedInt32Array()
+			pos = PackedVector3Array()
+			rot = PackedFloat32Array()
+			et = PackedByteArray()
+	if not ids.is_empty():
+		_etat.rpc(ids, pos, rot, et)
+
+
+func indice_etat(e: String) -> int:
+	return maxi(Entite.ETATS.find(e), 0)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _etat(ids: PackedInt32Array, pos: PackedVector3Array, rot: PackedFloat32Array, et: PackedByteArray) -> void:
+	for i in ids.size():
+		if liste.has(ids[i]):
+			liste[ids[i]].recevoir(pos[i], rot[i], et[i])
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func envoyer_joueur(p: Vector3, rot: float, e: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var j := joueur_de(Reseau.expediteur())
+	if j and p.is_finite() and e >= 0 and e < Entite.ETATS.size():
+		j.recevoir(p, rot, e)
+
+
+# --- Création ---
+
+func creer(genre: String, donnees: Dictionary, p: Vector3, rot := 0.0) -> Entite:
+	var id := _suivant
+	_suivant += 1
+	_apparaitre.rpc(id, genre, donnees, p, rot)
+	return liste[id]
+
+
+@rpc("authority", "call_local", "reliable")
+func _apparaitre(id: int, genre: String, donnees: Dictionary, p: Vector3, rot: float) -> void:
+	if not monde.charge or liste.has(id):
+		return
+	var e := _nouvelle(genre)
+	e.monde = monde
+	e.eid = id
+	e.genre = genre
+	e.donnees = donnees
+	e.name = "E%d" % id
+	e.placer(p, rot)
+	add_child(e)
+	e.initialiser()
+	liste[id] = e
+	if e is Joueur and e.local:
+		monde.local = e
+
+
+func _nouvelle(genre: String) -> Entite:
+	match genre:
+		"joueur": return Joueur.new()
+		"zombie": return Zombie.new()
+		"animal": return Animal.new()
+		"pnj": return Pnj.new()
+	return Sac.new()
+
+
+func retirer(id: int) -> void:
+	_disparaitre.rpc(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _disparaitre(id: int) -> void:
+	if liste.has(id):
+		liste[id].queue_free()
+		liste.erase(id)
+
+
+## Tout ce qu'un nouveau venu doit créer chez lui.
+func exporter() -> Array:
+	var r := []
+	for e: Entite in liste.values():
+		var d := e.donnees.duplicate()
+		d["pv"] = e.pv
+		if e is Animal:
+			d.merge(e.exporter(), true)
+		if e is Joueur:
+			d["main"] = e.objet_main
+		r.append([e.eid, e.genre, d, e.global_position, e.rotation.y])
+	return r
+
+
+func importer(l: Array) -> void:
+	for e: Array in l:
+		_apparaitre(e[0], e[1], e[2], e[3], e[4])
+
+
+# --- Recherche ---
+
+func joueurs() -> Array[Joueur]:
+	var r: Array[Joueur] = []
+	for e in liste.values():
+		if e is Joueur:
+			r.append(e)
+	return r
+
+
+func de_genre(g: String) -> Array:
+	return liste.values().filter(func(e): return e.genre == g)
+
+
+func joueur_de(pair: int) -> Joueur:
+	for j in joueurs():
+		if j.pair == pair:
+			return j
+	return null
+
+
+func joueur_par_id(id: String) -> Joueur:
+	for j in joueurs():
+		if j.ident == id:
+			return j
+	return null
+
+
+var _proies: Array[Entite] = []
+var _proies_image := -1
+## Ce que les zombies attaquent : joueurs et animaux apprivoisés.
+func proies() -> Array[Entite]:
+	if _proies_image != Engine.get_physics_frames():
+		_proies_image = Engine.get_physics_frames()
+		_proies.clear()
+		for e: Entite in liste.values():
+			if not e.mort and (e is Joueur or (e is Animal and not e.sauvage())):
+				_proies.append(e)
+	return _proies
+
+
+func animal_vise(j: Joueur, dir: Vector3) -> Animal:
+	var meilleur: Animal = null
+	var note := INF
+	for e in liste.values():
+		if e is Animal and e.sauvage() and not e.mort:
+			var v: Vector3 = e.global_position - j.global_position
+			var d := v.length()
+			v.y = 0
+			if d < 9.0 and (d < 2.5 or dir.angle_to(v) < 0.6) and d < note:
+				note = d
+				meilleur = e
+	return meilleur
+
+
+# --- Effets synchronisés ---
+
+func montrer_action(e: Entite, cle: String, vitesse := 1.0) -> void:
+	_action.rpc(e.eid, cle, vitesse)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _action(id: int, cle: String, vitesse: float) -> void:
+	if liste.has(id):
+		var e: Entite = liste[id]
+		e.action(e.clips.get(cle, ""), vitesse)
+		if e is Zombie:
+			Sons.jouer("zombie_attaque", e.global_position)
+		elif e is Animal:
+			Sons.jouer(e.type + "_attaque", e.global_position)
+		elif cle == "attaque":
+			Sons.jouer("frappe", e.global_position)
+
+
+func crier(e: Entite, son: String) -> void:
+	_son.rpc(son, e.global_position)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _son(son: String, p: Vector3) -> void:
+	Sons.jouer(son, p, 60.0)
+
+
+func montrer_coup(e: Entite, degats: float) -> void:
+	synchro_pv(e)
+	var h := 1.6
+	monde.effets.chiffre.rpc(e.global_position + Vector3.UP * h, str(roundi(degats)), Color(1, 0.9, 0.5))
+	monde.effets.sang.rpc(e.global_position + Vector3.UP * 1.1, Color(0.25, 0.32, 0.08) if e is Zombie else Color(0.5, 0.05, 0.05))
+	_touche.rpc(e.eid)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _touche(id: int) -> void:
+	if liste.has(id) and not liste[id].mort:
+		var e: Entite = liste[id]
+		if e.anim and e.clips.get("touche", "") != "" and e._anim_action <= 0.0:
+			e.action(e.clips["touche"], 1.4)
+
+
+func synchro_pv(e: Entite) -> void:
+	_pv.rpc(e.eid, e.pv, e.pv_max)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _pv(id: int, pv: float, m: float) -> void:
+	if liste.has(id):
+		liste[id].pv = pv
+		liste[id].pv_max = m
+
+
+@rpc("authority", "call_local", "reliable")
+func _mourir(id: int) -> void:
+	if liste.has(id):
+		var e: Entite = liste[id]
+		e.mort = true
+		e.etat = "mort"
+		e.collision_layer = 0
+		Sons.jouer(e.genre + "_mort", e.global_position)
+
+
+func relever(e: Entite) -> void:
+	_relever.rpc(e.eid)
+
+
+@rpc("authority", "call_local", "reliable")
+func _relever(id: int) -> void:
+	if liste.has(id):
+		liste[id].mort = false
+		liste[id].etat = "repos"
+		liste[id].collision_layer = 8
+
+
+@rpc("authority", "call_local", "reliable")
+func tenir(id: int, objet: String) -> void:
+	if liste.has(id):
+		liste[id].tenir(objet)
+
+
+func prevenir(ident: String, texte: String) -> void:
+	var j := joueur_par_id(ident)
+	if j:
+		monde.actions.prevenir(j, texte)
+
+
+# --- Morts et butin ---
+
+func _tueur(source: Entite) -> Joueur:
+	if source is Joueur:
+		return source
+	if source is Animal and not source.sauvage():
+		return joueur_par_id(source.maitre)
+	return null
+
+
+func _butin(e: Entite, table: Dictionary) -> void:
+	var cases := Inventaire.vide(8)
+	for o: String in table:
+		var n := randi_range(table[o][0], table[o][1])
+		if n > 0:
+			Inventaire.ajouter(cases, o, n)
+	if not Inventaire.est_vide(cases):
+		creer_sac(e.global_position, cases, "Butin : " + e.nom)
+
+
+func mort_zombie(z: Zombie, source: Entite) -> void:
+	_mourir.rpc(z.eid)
+	_butin(z, z.def["butin"])
+	var j := _tueur(source)
+	if j:
+		monde.actions.evenement(j, "tuer", z.type, 1)
+	if source is Animal:
+		source.gagner_xp(10.0)
+	if z.camp != Vector3.INF:
+		monde.mort_resident(z.type)
+	_enlever_plus_tard(z.eid, 12.0)
+
+
+func mort_animal(a: Animal, source: Entite) -> void:
+	_mourir.rpc(a.eid)
+	_butin(a, a.def["butin"])
+	var j := _tueur(source)
+	if j:
+		monde.actions.evenement(j, "tuer", a.type, 1)
+	_enlever_plus_tard(a.eid, 10.0)
+
+
+func _enlever_plus_tard(id: int, delai: float) -> void:
+	await get_tree().create_timer(delai).timeout
+	if is_inside_tree() and liste.has(id):
+		retirer(id)
+
+
+func creer_sac(p: Vector3, cases: Array, titre: String, a_joueur := false) -> Sac:
+	p.y = maxf(p.y, monde.gen.hauteur(p.x, p.z))
+	var s := creer("sac", {"nom": titre, "joueur": a_joueur}, p) as Sac
+	s.contenu = cases.duplicate(true)
+	if not a_joueur:
+		_enlever_sac_plus_tard(s.eid)
+	return s
+
+
+func _enlever_sac_plus_tard(id: int) -> void:
+	await get_tree().create_timer(600.0).timeout
+	if is_inside_tree() and liste.has(id):
+		retirer(id)
+
+
+# --- Apprivoisement ---
+
+func apprivoiser(a: Animal, j: Joueur) -> void:
+	Inventaire.retirer(j.fiche["inv"], "collier", 1)
+	a.maitre = j.ident
+	a.capture = 0.0
+	a.ordre = "suivre"
+	a._cible = null
+	a.mort = false
+	a.pv = a.pv_max
+	a.niveau = 1 + j.niveau("dressage") / 5
+	a._calculer_pv()
+	a.pv = a.pv_max
+	synchro_animal(a)
+	monde.actions.gagner(j, "dressage", 25.0)
+	monde.actions.maj_main(j)
+	monde.actions.prevenir(j, "%s apprivoisé ! F : changer son ordre (suivre, rester, travailler)." % a.nom)
+	monde.actions.evenement(j, "apprivoiser", a.type, 1)
+
+
+func synchro_animal(a: Animal) -> void:
+	_animal.rpc(a.eid, a.nom, a.niveau, a.maitre, a.ordre, a.pv, a.pv_max)
+
+
+@rpc("authority", "call_local", "reliable")
+func _animal(id: int, nom_: String, niveau: int, maitre: String, ordre: String, pv: float, m: float) -> void:
+	if not liste.has(id):
+		return
+	var a: Animal = liste[id]
+	if a.maitre == "" and maitre != "":
+		monde.effets.eclats(a.global_position + Vector3.UP, Color(0.4, 0.9, 1.0), 40)
+		Sons.jouer("apprivoise", a.global_position)
+	a.nom = nom_
+	a.niveau = niveau
+	a.maitre = maitre
+	a.ordre = ordre
+	a.pv = pv
+	a.pv_max = m
+	a.maj_etiquette()

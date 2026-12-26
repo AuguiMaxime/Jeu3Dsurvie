@@ -1,0 +1,121 @@
+extends Node
+## Essai de la coop : un hôte et un invité, deux processus.
+##   ... res://tests/coop.tscn -- hote     puis     ... -- invite
+
+var m: Monde
+var echecs := 0
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	reparent(get_tree().root)
+	get_tree().current_scene = null
+	var hote := "hote" in OS.get_cmdline_user_args()
+	Reglages.pseudo = "Hote" if hote else "Invite"
+	if hote:
+		DirAccess.remove_absolute(Monde.chemin("coop_auto"))
+		ok(Reseau.heberger("coop_auto", 42) == OK, "serveur ouvert")
+	else:
+		await attendre(1.0)          # se connecte pendant que l'hôte charge encore
+		ok(Reseau.rejoindre("127.0.0.1") == OK, "connexion lancée")
+	ok(await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 40), "monde chargé")
+	m = get_tree().current_scene
+	if m == null:
+		get_tree().quit(1)
+		return
+	await call("_hote" if hote else "_invite")
+	print("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs)
+	get_tree().quit(mini(echecs, 1))
+
+
+func ok(c: bool, q: String) -> void:
+	print(("  ok     " if c else "  ÉCHEC  ") + q)
+	echecs += int(not c)
+
+
+func attendre(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func jusqua(f: Callable, s: float) -> bool:
+	var t := 0.0
+	while t < s:
+		if f.call():
+			return true
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	return false
+
+
+func _hote() -> void:
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	# Posé avant l'arrivée ou pendant le chargement de l'invité
+	var p: Vector3 = m.gen.depart + Vector3(4, 0, 4)
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.structures.poser("coffre", Transform3D(Basis(), p))
+	m.nature.recolter(3)
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
+	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	ok(inv.nom == "Invite", "son pseudo est connu")
+	# Une clairière dégagée, loin des tentes du village
+	var clairiere := inv.global_position
+	for k in 3000:
+		var q := Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		q.y = m.gen.hauteur(q.x, q.z)
+		if q.y > 3.0 and m.gen.normale(q.x, q.z).y > 0.99 and m.gen._libre(q.x, q.z, 60.0) and m.nature.autour(q, 9.0, ["arbre", "arbre_mort", "rocher", "filon_fer"]).is_empty():
+			clairiere = q
+			break
+	m.actions.teleporter(inv, clairiere + Vector3.UP * 0.2)
+	await attendre(0.5)
+	m.actions.donner(inv, "bois", 20)
+	m.actions.donner(inv, "pierre", 10)
+	m.actions.donner(inv, "fibre", 10)
+	var p0 := inv.global_position
+	ok(await jusqua(func(): return inv.global_position.distance_to(p0) > 3.0, 15), "on le voit marcher")
+	print("    vu à %s, départ %s, cible %s" % [inv.global_position, p0, inv._cible_pos])
+	ok(await jusqua(func(): return m.structures.plus_proche(inv.global_position, 10.0, "etabli") > 0, 15), "il construit un établi")
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, inv.global_position + Vector3(4, 0.3, 0)) as Zombie
+	ok(await jusqua(func(): return inv.fiche["pv"] < 99.0, 15), "un zombie l'attaque")
+	ok(await jusqua(func(): return z.pv < z.pv_max, 15), "il se défend")
+	m.entites.retirer(z.eid)
+	m.actions.blesser_joueur(inv, 999.0, null, {})
+	ok(await jusqua(func(): return inv.en_cage, 10), "il est capturé")
+	ok(await jusqua(func(): return not inv.en_cage, 15), "il s'échappe")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 20), "il quitte, l'hôte continue")
+	ok(m.fiches.size() == 2, "sa fiche est gardée pour son retour")
+
+
+func _invite() -> void:
+	var j := m.local
+	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
+	ok(m.structures.pieces.size() >= 1, "constructions de l'hôte visibles")
+	ok(m.nature.vides.has(3), "arbre déjà coupé absent")
+	ok(m.entites.joueurs().size() == 2, "l'autre joueur est là")
+	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
+	Input.action_press("avant")
+	var depart := j.global_position
+	await attendre(1.5)
+	Input.action_release("avant")
+	print("    marché %.1f m, jeu actif %s" % [j.global_position.distance_to(depart), m.jeu_actif()])
+	await attendre(0.5)
+	var p := j.global_position + j.avant() * 2.0
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.actions.construire.rpc_id(1, "etabli", Transform3D(Basis(), p))
+	ok(await jusqua(func(): return m.structures.plus_proche(p, 1.0, "etabli") > 0, 5), "ma construction apparaît")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") == 12, 5), "matériaux dépensés")
+	ok(await jusqua(func(): return m.entites.de_genre("zombie").size() > 0, 10), "je vois le zombie")
+	ok(await jusqua(func(): return j.fiche["pv"] < 99.0, 15), "il me blesse")
+	var z = m.entites.de_genre("zombie")[0]
+	for k in 5:
+		if is_instance_valid(z):
+			var d: Vector3 = (z.global_position - j.global_position).normalized()
+			m.actions.attaquer.rpc_id(1, d, d)
+		await attendre(0.7)
+	ok(await jusqua(func(): return j.fiche.get("prison", -1) >= 0, 15), "me voilà en cage")
+	await attendre(0.5)
+	ok(j.global_position.distance_to(m.gen.cages[j.fiche["prison"]]) < 2.0 and not j.mort, "téléporté dans le camp, debout")
+	m.actions.interagir.rpc_id(1, "cage", j.fiche["prison"])
+	ok(await jusqua(func(): return j.fiche["prison"] < 0, 5), "cage ouverte")
+	await attendre(0.5)

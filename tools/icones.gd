@@ -1,0 +1,55 @@
+extends Node
+## Fabrique toutes les icônes du jeu à partir des modèles 3D :
+##   godot --path . res://tools/icones.tscn
+## À relancer après l'ajout d'un objet ou d'une construction.
+
+func _ready() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(128, 128)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0, 0, 0, 0)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.85, 0.9, 1.0)
+	env.environment.ambient_light_energy = 0.75
+	vp.add_child(env)
+	var l := DirectionalLight3D.new()
+	l.rotation = Vector3(-0.8, 0.6, 0)
+	l.light_energy = 1.4
+	vp.add_child(l)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	vp.add_child(cam)
+	cam.look_at_from_position(Vector3(4, 3.2, 6), Vector3.ZERO)
+	var liste := []
+	for id: String in DB.OBJETS:
+		liste.append([id, Modeles.maille(DB.OBJETS[id]["modele"]), DB.OBJETS[id].get("teinte", null), DB.OBJETS[id]["type"]])
+	for id: String in DB.CONSTRUCTIONS:
+		liste.append(["c_" + id, Pieces.obtenir(id)["maille"], null, ""])
+	for e in liste:
+		var mi := MeshInstance3D.new()
+		mi.mesh = e[1]
+		if e[2] != null:
+			mi.material_overlay = Modeles._voile(e[2])
+		var p := Node3D.new()
+		p.add_child(mi)
+		if e[3] in ["outil", "arme"]:
+			p.rotation = Vector3(0, 0.5, -0.75)
+		elif e[3] == "tir" or e[0] == "fleche":
+			p.rotation = Vector3(0.6, 0.9, 0.3)
+		vp.add_child(p)
+		var b: AABB = (cam.global_transform.affine_inverse() * p.transform) * e[1].get_aabb()
+		mi.position = -e[1].get_aabb().get_center()
+		cam.size = maxf(b.size.x, b.size.y) * 1.06
+		for i in 3:
+			await get_tree().process_frame
+		vp.get_texture().get_image().save_png("res://assets/icones/%s.png" % e[0])
+		p.free()
+	print("%d icônes" % liste.size())
+	get_tree().quit()

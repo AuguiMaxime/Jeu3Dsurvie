@@ -1,0 +1,41 @@
+# The Forest en mieux
+
+Jeu de survie 3D en monde ouvert, fait avec Godot 4.7.2. Solo et coop jusqu'à 6.
+
+## Jouer
+
+Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendant environ une minute.
+
+| Touche | Action |
+|---|---|
+| Z Q S D | Bouger |
+| Maj / Espace / Ctrl | Courir / sauter / s'accroupir |
+| Clic gauche / clic droit | Frapper / viser |
+| E | Utiliser, ramasser, parler, ouvrir |
+| Tab | Sac et fabrication |
+| B / M | Construction / carte |
+| F | Changer l'ordre de l'animal le plus proche |
+| 1 à 8, molette | Choisir un objet |
+| G | Jeter l'objet en main |
+| Échap | Pause et réglages |
+
+## Coop
+
+L'hôte choisit « Héberger une partie » ; les autres « Rejoindre un ami » avec son adresse IP.
+En dehors du même réseau, l'hôte doit ouvrir le port UDP 24545 sur sa box, ou tout le monde peut utiliser un réseau privé du type Tailscale ou Radmin VPN.
+
+## Ajouter ses sons
+
+Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des noms de [la liste](assets/sons/LISTE.md). Il est joué automatiquement.
+
+## Organisation du code
+
+- `scripts/auto/db.gd` : objets, recettes, constructions, créatures, quêtes. C'est là qu'on ajoute du contenu.
+- `scripts/monde/histoire.gd` : dialogues.
+- `scripts/monde/` : génération de l'île, règles, sauvegarde. L'hôte décide de tout, les invités demandent.
+- `scripts/entites/` : joueur, zombies, animaux, habitants.
+- `scripts/ui/` : interface.
+- `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
+- `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
+
+Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).

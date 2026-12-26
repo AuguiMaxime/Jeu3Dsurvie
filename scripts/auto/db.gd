@@ -1,0 +1,183 @@
+extends Node
+## Toutes les données du jeu : objets, recettes, constructions, créatures, quêtes.
+## Pour ajouter un objet ou une recette, il suffit d'ajouter une ligne ici.
+
+const TAILLE_INVENTAIRE := 32
+const TAILLE_BARRE := 8
+const TAILLE_COFFRE := 24
+const RAYON_BASE := 30.0
+
+# type : ressource, conso (se consomme), outil, arme, tir, munition, equip, special
+# taille : longueur en mètres quand l'objet est tenu en main
+const OBJETS := {
+	# --- Ressources ---
+	"bois": {"nom": "Bois", "type": "ressource", "pile": 50, "modele": "ressources/wood-log-a", "desc": "Une bûche. La base de toute construction."},
+	"branche": {"nom": "Branche", "type": "ressource", "pile": 50, "modele": "armes/wand-stick", "desc": "Se ramasse au sol ou en coupant des arbres."},
+	"pierre": {"nom": "Pierre", "type": "ressource", "pile": 50, "modele": "ressources/stone-chunks-small", "desc": "Se ramasse au sol ou se mine."},
+	"fibre": {"nom": "Fibre", "type": "ressource", "pile": 50, "modele": "foret/grass-2-c-singlesided", "desc": "Fibre végétale, pour les cordes et les tissus."},
+	"minerai_fer": {"nom": "Minerai de fer", "type": "ressource", "pile": 50, "modele": "ressources/iron-nuggets", "teinte": Color(0.55, 0.25, 0.12, 1.0), "desc": "À fondre dans un four."},
+	"lingot_fer": {"nom": "Lingot de fer", "type": "ressource", "pile": 50, "modele": "ressources/iron-bar", "desc": "Métal solide pour les bons outils."},
+	"planche": {"nom": "Planche", "type": "ressource", "pile": 50, "modele": "ressources/wood-plank-a", "desc": "Bois scié à l'établi."},
+	"corde": {"nom": "Corde", "type": "ressource", "pile": 30, "modele": "ressources/textiles-c", "desc": "Trois fibres tressées."},
+	"tissu": {"nom": "Tissu", "type": "ressource", "pile": 30, "modele": "ressources/textiles-b", "desc": "Trouvé dans les ruines ou tissé."},
+	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
+	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},
+	# --- Nourriture et soins ---
+	"baies": {"nom": "Baies", "type": "conso", "pile": 20, "modele": "ressources/food-berry-blue", "faim": 8, "soif": 5, "desc": "Un peu de faim, un peu de soif."},
+	"champignon": {"nom": "Champignon", "type": "conso", "pile": 20, "modele": "nature/mushroom-tan", "faim": 6, "infection": 3, "desc": "Comestible... à peu près. Sert aux antidotes."},
+	"fleur": {"nom": "Fleur médicinale", "type": "ressource", "pile": 20, "modele": "nature/flower-purple-a", "desc": "Sert aux bandages et aux antidotes."},
+	"viande_crue": {"nom": "Viande crue", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.8, 0.25, 0.25), "faim": 12, "infection": 15, "desc": "Risque d'infection ! Mieux vaut la cuire."},
+	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
+	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
+	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau (E)."},
+	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 5, "modele": "armes/potion-medium-green", "soif": 40, "infection": 12, "rend": "gourde_vide", "desc": "À faire bouillir sur un feu de camp."},
+	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 5, "modele": "armes/potion-medium-blue", "soif": 60, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
+	"bandage": {"nom": "Bandage", "type": "conso", "pile": 10, "modele": "ressources/textiles-stack-small", "pv": 35, "desc": "Rend 35 points de vie."},
+	"antidote": {"nom": "Antidote", "type": "conso", "pile": 10, "modele": "armes/potion-small-green", "infection": -60, "desc": "Fait reculer l'infection."},
+	# --- Outils ---
+	"hache_pierre": {"nom": "Hache en pierre", "type": "outil", "pile": 1, "modele": "armes/axe-a", "taille": 0.75, "degats": 12, "bois": 18, "roche": 4, "cadence": 0.75, "portee": 2.6, "desc": "Pour couper les arbres."},
+	"pioche_pierre": {"nom": "Pioche en pierre", "type": "outil", "pile": 1, "modele": "decor/pickaxe", "taille": 0.8, "degats": 11, "bois": 5, "roche": 18, "cadence": 0.8, "portee": 2.6, "desc": "Pour miner la roche et le fer."},
+	"hache_fer": {"nom": "Hache en fer", "type": "outil", "pile": 1, "modele": "armes/axe-1handed", "taille": 0.8, "degats": 22, "bois": 36, "roche": 6, "cadence": 0.7, "portee": 2.7, "desc": "Deux fois plus efficace."},
+	"pioche_fer": {"nom": "Pioche en fer", "type": "outil", "pile": 1, "modele": "decor/pickaxe", "taille": 0.9, "degats": 18, "bois": 8, "roche": 36, "cadence": 0.75, "portee": 2.7, "teinte": Color(0.75, 0.85, 1.0), "desc": "Deux fois plus efficace."},
+	"torche": {"nom": "Torche", "type": "outil", "pile": 1, "modele": "decor/torch-lit", "taille": 0.6, "degats": 8, "bois": 3, "roche": 2, "cadence": 0.7, "portee": 2.4, "lumiere": true, "desc": "Éclaire et réchauffe un peu."},
+	# --- Armes ---
+	"massue": {"nom": "Massue cloutée", "type": "arme", "pile": 1, "modele": "armes/hammer-c", "taille": 0.85, "degats": 24, "bois": 4, "roche": 4, "cadence": 0.85, "portee": 2.6, "desc": "Lourde et brutale."},
+	"lance": {"nom": "Lance", "type": "arme", "pile": 1, "modele": "armes/spear-a", "taille": 1.8, "degats": 20, "bois": 3, "roche": 2, "cadence": 0.7, "portee": 3.6, "desc": "Garde les zombies à distance."},
+	"machette": {"nom": "Machette", "type": "arme", "pile": 1, "modele": "armes/skeleton-blade", "taille": 0.85, "degats": 34, "bois": 12, "roche": 2, "cadence": 0.55, "portee": 2.7, "desc": "Rapide et tranchante."},
+	"arc": {"nom": "Arc", "type": "tir", "pile": 1, "modele": "armes/bow-with-string", "taille": 1.1, "degats": 32, "cadence": 0.9, "munition": "fleche", "vitesse": 42.0, "bruit": 8, "desc": "Silencieux. Clic droit pour viser."},
+	"fusil": {"nom": "Fusil à pompe", "type": "tir", "pile": 1, "modele": "armes/shotgun", "taille": 0.78, "degats": 90, "cadence": 1.1, "munition": "cartouche", "vitesse": 0.0, "bruit": 90, "desc": "Dévastateur, mais attire tous les zombies du coin."},
+	"fleche": {"nom": "Flèche", "type": "munition", "pile": 50, "modele": "armes/arrow-bow", "desc": "Munition pour l'arc."},
+	"cartouche": {"nom": "Cartouche", "type": "munition", "pile": 30, "modele": "armes/potion-small-red", "desc": "Munition pour le fusil à pompe."},
+	# --- Équipement ---
+	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
+	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
+	# --- Spécial ---
+	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens le clic gauche. Plus il est blessé, plus c'est facile."},
+}
+
+const CATEGORIES_CRAFT := ["Outils", "Armes", "Survie", "Matériaux", "Équipement"]
+# station : "" (à la main), "feu", "etabli", "four"
+const RECETTES := {
+	"hache_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 3, "fibre": 2}},
+	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
+	"torche": {"cat": "Outils", "cout": {"branche": 2, "fibre": 3}},
+	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
+	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
+	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
+	"lance": {"cat": "Armes", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
+	"massue": {"cat": "Armes", "station": "etabli", "cout": {"bois": 3, "ferraille": 3}},
+	"machette": {"cat": "Armes", "station": "etabli", "cout": {"lingot_fer": 4, "cuir": 1}},
+	"arc": {"cat": "Armes", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
+	"fleche": {"cat": "Armes", "nb": 5, "cout": {"branche": 2, "pierre": 1, "fibre": 1}},
+	"fusil": {"cat": "Armes", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
+	"cartouche": {"cat": "Armes", "nb": 4, "station": "etabli", "cout": {"ferraille": 2, "minerai_fer": 1}},
+	"bandage": {"cat": "Survie", "cout": {"tissu": 1, "fleur": 1}},
+	"antidote": {"cat": "Survie", "station": "feu", "cout": {"fleur": 2, "champignon": 1, "eau_propre": 1}, "rend": {"gourde_vide": 1}},
+	"viande_cuite": {"cat": "Survie", "station": "feu", "cout": {"viande_crue": 1}},
+	"soupe": {"cat": "Survie", "station": "feu", "cout": {"champignon": 2, "baies": 2, "eau_propre": 1}, "rend": {"gourde_vide": 1}},
+	"gourde_vide": {"cat": "Survie", "cout": {"cuir": 1, "corde": 1}},
+	"eau_propre": {"cat": "Survie", "station": "feu", "cout": {"eau_sale": 1}},
+	"corde": {"cat": "Matériaux", "cout": {"fibre": 3}},
+	"tissu": {"cat": "Matériaux", "cout": {"fibre": 6}},
+	"planche": {"cat": "Matériaux", "nb": 2, "station": "etabli", "cout": {"bois": 1}},
+	"lingot_fer": {"cat": "Matériaux", "station": "four", "cout": {"minerai_fer": 2, "bois": 1}},
+	"manteau": {"cat": "Équipement", "cout": {"cuir": 5, "corde": 2}},
+	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
+}
+
+const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Défense", "Confort"]
+# accroche : libre (posé au sol), fondation, mur (sur un bord), sol (en haut des murs), toit, escalier
+const CONSTRUCTIONS := {
+	"fondation": {"nom": "Fondation", "cat": "Structure", "accroche": "fondation", "pv": 400, "cout": {"bois": 6}, "desc": "Le sol de ta base. S'accroche aux autres fondations."},
+	"mur": {"nom": "Mur", "cat": "Structure", "accroche": "mur", "pv": 250, "cout": {"bois": 4}, "desc": "Se pose au bord d'une fondation ou d'un étage."},
+	"mur_fenetre": {"nom": "Mur avec fenêtre", "cat": "Structure", "accroche": "mur", "pv": 200, "cout": {"bois": 4}, "desc": "Pour surveiller dehors."},
+	"mur_porte": {"nom": "Mur avec porte", "cat": "Structure", "accroche": "mur", "pv": 220, "cout": {"bois": 5}, "desc": "La porte s'ouvre avec E."},
+	"etage": {"nom": "Plancher d'étage", "cat": "Structure", "accroche": "sol", "pv": 200, "cout": {"bois": 4}, "desc": "Se pose en haut des murs."},
+	"toit": {"nom": "Toit en pente", "cat": "Structure", "accroche": "toit", "pv": 200, "cout": {"bois": 4, "fibre": 4}, "desc": "Se pose en haut des murs."},
+	"escalier": {"nom": "Escalier", "cat": "Structure", "accroche": "escalier", "pv": 200, "cout": {"bois": 5}, "desc": "Pour monter à l'étage."},
+	"feu": {"nom": "Feu de camp", "cat": "Production", "accroche": "libre", "pv": 80, "station": "feu", "cout": {"branche": 5, "pierre": 4}, "desc": "Cuit, fait bouillir, réchauffe et éclaire."},
+	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
+	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
+	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
+	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
+	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
+	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
+	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin (E)."},
+}
+
+# Ressources naturelles du monde. outil : bois / roche / main
+const NATURE := {
+	"arbre": {"nom": "Arbre", "outil": "bois", "pv": 60, "rayon": 0.35, "repousse": 3.0, "butin": {"bois": [4, 6], "branche": [1, 3]}, "xp": "recolte"},
+	"arbre_mort": {"nom": "Arbre mort", "outil": "bois", "pv": 35, "rayon": 0.3, "repousse": 3.0, "butin": {"bois": [2, 3], "branche": [3, 5]}, "xp": "recolte"},
+	"rocher": {"nom": "Rocher", "outil": "roche", "pv": 70, "rayon": 0.9, "repousse": 3.0, "butin": {"pierre": [6, 9]}, "xp": "recolte"},
+	"filon_fer": {"nom": "Filon de fer", "outil": "roche", "pv": 90, "rayon": 0.9, "repousse": 4.0, "butin": {"minerai_fer": [4, 6], "pierre": [2, 3]}, "xp": "recolte"},
+	"branche": {"nom": "Branches", "outil": "main", "repousse": 1.0, "butin": {"branche": [1, 3]}},
+	"caillou": {"nom": "Cailloux", "outil": "main", "repousse": 1.0, "butin": {"pierre": [1, 3]}},
+	"herbe": {"nom": "Hautes herbes", "outil": "main", "repousse": 1.0, "butin": {"fibre": [2, 4]}},
+	"buisson": {"nom": "Buisson à baies", "outil": "main", "repousse": 1.0, "butin": {"baies": [2, 4], "fibre": [0, 1]}},
+	"champignon": {"nom": "Champignon", "outil": "main", "repousse": 1.0, "butin": {"champignon": [1, 2]}},
+	"fleur": {"nom": "Fleur médicinale", "outil": "main", "repousse": 1.5, "butin": {"fleur": [1, 2]}},
+}
+
+const ZOMBIES := {
+	"rodeur": {"nom": "Rôdeur", "modele": "personnages/worker", "hauteur": 1.8, "pv": 60, "degats": 9, "vitesse": 1.5, "course": 2.9, "cadence": 1.4, "infection": 7, "peau": Color(0.42, 0.52, 0.36), "habits": Color(0.30, 0.28, 0.24), "butin": {"tissu": [0, 1], "ferraille": [0, 1]}},
+	"coureur": {"nom": "Coureur", "modele": "personnages/hooded_adventurer", "hauteur": 1.75, "pv": 40, "degats": 7, "vitesse": 2.2, "course": 5.3, "cadence": 0.9, "infection": 6, "peau": Color(0.55, 0.55, 0.45), "habits": Color(0.35, 0.18, 0.16), "butin": {"tissu": [0, 2]}},
+	"brute": {"nom": "Brute", "modele": "personnages/worker", "hauteur": 2.6, "largeur": 1.35, "pv": 240, "degats": 26, "vitesse": 1.3, "course": 3.2, "cadence": 2.0, "infection": 12, "peau": Color(0.38, 0.42, 0.44), "habits": Color(0.16, 0.14, 0.18), "butin": {"ferraille": [2, 4], "tissu": [1, 2], "cartouche": [0, 3]}},
+}
+
+const ANIMAUX := {
+	"loup": {"nom": "Loup", "modele": "animaux/wolf", "longueur": 1.7, "pv": 70, "degats": 12, "vitesse": 2.0, "course": 6.4, "cadence": 1.1, "caractere": "agressif", "vue": 13.0, "difficulte": 0.45, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [1, 2]}, "poids": 0.35},
+	"cerf": {"nom": "Cerf", "modele": "animaux/stag", "longueur": 2.1, "pv": 80, "degats": 9, "vitesse": 1.6, "course": 7.0, "cadence": 1.4, "caractere": "craintif", "vue": 14.0, "difficulte": 0.6, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 3]}, "poids": 0.3},
+	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "difficulte": 0.75, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "poids": 0.35},
+}
+
+const COMPETENCES := {
+	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
+	"force": {"nom": "Force", "desc": "Monte en frappant au corps à corps. Plus de dégâts."},
+	"tir": {"nom": "Tir", "desc": "Monte en touchant à distance. Plus de dégâts."},
+	"resistance": {"nom": "Résistance", "desc": "Monte en encaissant. Moins de dégâts reçus et plus de vie."},
+	"recolte": {"nom": "Récolte", "desc": "Monte en coupant et minant. Plus rapide."},
+	"artisanat": {"nom": "Artisanat", "desc": "Monte en fabriquant et construisant. Chances d'économiser des matériaux."},
+	"dressage": {"nom": "Dressage", "desc": "Monte en apprivoisant. Capture plus rapide, animaux plus forts."},
+	"discretion": {"nom": "Discrétion", "desc": "Monte en marchant accroupi près des ennemis. Moins repérable."},
+}
+const NIVEAU_MAX := 50
+
+# Petites quêtes de départ, dans l'ordre. evt = type d'évènement, cible = objet visé
+const QUETES := [
+	{"titre": "Parler à Mado, l'ancienne du village", "evt": "parler", "cible": "mado", "nb": 1},
+	{"titre": "Ramasser des branches au sol (E)", "evt": "obtenir", "cible": "branche", "nb": 6},
+	{"titre": "Ramasser des pierres au sol (E)", "evt": "obtenir", "cible": "pierre", "nb": 6},
+	{"titre": "Ramasser de la fibre dans les hautes herbes (E)", "evt": "obtenir", "cible": "fibre", "nb": 6},
+	{"titre": "Fabriquer une hache en pierre (Tab, Fabrication)", "evt": "fabriquer", "cible": "hache_pierre", "nb": 1},
+	{"titre": "Couper des arbres (clic gauche)", "evt": "obtenir", "cible": "bois", "nb": 20},
+	{"titre": "Construire un feu de camp (Tab, Construction)", "evt": "construire", "cible": "feu", "nb": 1},
+	{"titre": "Poser une fondation pour ta base", "evt": "construire", "cible": "fondation", "nb": 1},
+	{"titre": "Construire un coffre", "evt": "construire", "cible": "coffre", "nb": 1},
+	{"titre": "Construire un établi", "evt": "construire", "cible": "etabli", "nb": 1},
+	{"titre": "Fabriquer un collier d'apprivoisement", "evt": "fabriquer", "cible": "collier", "nb": 1},
+	{"titre": "Apprivoiser un animal", "evt": "apprivoiser", "cible": "", "nb": 1},
+	{"titre": "Fabriquer une vraie arme : lance, massue, arc...", "evt": "fabriquer_type", "cible": "arme", "nb": 1},
+	{"titre": "Éliminer la Brute du camp de zombies (crâne sur la carte)", "evt": "tuer", "cible": "brute", "nb": 1},
+	{"titre": "Reparler à Mado", "evt": "parler", "cible": "mado", "nb": 1},
+]
+
+# Table de butin des caisses : [objet, min, max, poids]
+const BUTIN_CAISSES := {
+	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2]],
+	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2]],
+	"chef": [["fusil", 1, 1, 1]],
+}
+
+
+func nom_objet(id: String) -> String:
+	return OBJETS[id]["nom"] if OBJETS.has(id) else id
+
+
+func icone(id: String) -> Texture2D:
+	var chemin := "res://assets/icones/%s.png" % id
+	return load(chemin) if ResourceLoader.exists(chemin) else null
+
+
+func xp_pour_niveau(niveau: int) -> float:
+	return 20.0 * pow(niveau + 1, 1.45)

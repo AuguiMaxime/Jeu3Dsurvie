@@ -1,0 +1,138 @@
+extends Control
+## Menu d'accueil : jouer seul, héberger, rejoindre.
+
+var _contenu: VBoxContainer
+var _info: Label
+
+
+func _ready() -> void:
+	theme = Style.theme()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var fond := TextureRect.new()
+	fond.texture = load("res://assets/fond_menu.jpg") if ResourceLoader.exists("res://assets/fond_menu.jpg") else null
+	fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fond.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fond.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(fond)
+	var voile := TextureRect.new()
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0.03, 0.04, 0.035, 0.95), Color(0.03, 0.04, 0.035, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_to = Vector2(1, 0)
+	voile.texture = gt
+	voile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	voile.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	voile.anchor_right = 0.75
+	add_child(voile)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	m.add_theme_constant_override("margin_left", 90)
+	m.add_theme_constant_override("margin_top", 90)
+	m.add_theme_constant_override("margin_bottom", 60)
+	add_child(m)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 500
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	v.add_child(Style.label("THE FOREST\nEN MIEUX", 76, Style.TEXTE, true))
+	v.add_child(Style.label("Première version jouable", 20, Style.ACCENT))
+	var e := Control.new()
+	e.custom_minimum_size.y = 20
+	v.add_child(e)
+	_contenu = VBoxContainer.new()
+	_contenu.add_theme_constant_override("separation", 10)
+	v.add_child(_contenu)
+	_info = Style.label(Reseau.message_menu, 18, Style.ACCENT)
+	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_info)
+	Reseau.message_menu = ""
+	Reseau.connexion_echouee.connect(func(): _info.text = "Connexion impossible. Vérifie l'adresse et que l'hôte est bien en partie.")
+	_accueil()
+
+
+func _bouton(t: String, f: Callable) -> void:
+	var b := Style.bouton(t, f, 23)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_contenu.add_child(b)
+
+
+func _accueil() -> void:
+	Style.vider(_contenu)
+	var mondes := Monde.mondes()
+	if not mondes.is_empty():
+		_bouton("Continuer : " + mondes[0], func(): Reseau.jouer_solo(mondes[0], 0))
+	_bouton("Jouer seul", func(): _choix_monde(false))
+	_bouton("Héberger une partie", func(): _choix_monde(true))
+	_bouton("Rejoindre un ami", _rejoindre)
+	_bouton("Réglages", _reglages)
+	_bouton("Quitter", func(): get_tree().quit())
+
+
+func _choix_monde(heberge: bool) -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Héberger" if heberge else "Jouer seul", 32, Style.TEXTE, true))
+	if heberge:
+		_pseudo()
+	for nom: String in Monde.mondes().slice(0, 5):
+		_bouton("Reprendre : " + nom, func(): _lancer(nom, 0, heberge))
+	_contenu.add_child(Style.label("Nouveau monde", 20, Style.DOUX))
+	var champ := LineEdit.new()
+	champ.text = "Monde %d" % (Monde.mondes().size() + 1)
+	champ.max_length = 24
+	_contenu.add_child(champ)
+	_bouton("Créer ce monde", func():
+		var nom := champ.text.strip_edges()
+		if nom == "" or nom in Monde.mondes():
+			_info.text = "Choisis un nom qui n'existe pas déjà."
+			return
+		_lancer(nom, randi_range(1, 2000000000), heberge))
+	_bouton("Retour", _accueil)
+
+
+func _lancer(nom: String, g: int, heberge: bool) -> void:
+	if not heberge:
+		Reseau.jouer_solo(nom, g)
+	elif Reseau.heberger(nom, g) != OK:
+		_info.text = "Impossible d'héberger : une partie est peut-être déjà ouverte sur ce PC."
+
+
+func _pseudo() -> void:
+	_contenu.add_child(Style.label("Ton pseudo", 18, Style.DOUX))
+	var p := LineEdit.new()
+	p.text = Reglages.pseudo
+	p.max_length = 20
+	p.text_changed.connect(func(t: String):
+		Reglages.pseudo = t.strip_edges() if t.strip_edges() != "" else "Survivant"
+		Reglages.enregistrer())
+	_contenu.add_child(p)
+
+
+func _rejoindre() -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Rejoindre un ami", 32, Style.TEXTE, true))
+	_pseudo()
+	_contenu.add_child(Style.label("Adresse IP de l'hôte", 18, Style.DOUX))
+	var ip := LineEdit.new()
+	ip.text = Reglages.derniere_ip
+	_contenu.add_child(ip)
+	_bouton("Se connecter", func():
+		Reglages.derniere_ip = ip.text.strip_edges()
+		Reglages.enregistrer()
+		_info.text = "Connexion..."
+		if Reseau.rejoindre(Reglages.derniere_ip) != OK:
+			_info.text = "Adresse invalide.")
+	_bouton("Retour", func():
+		Reseau.fermer()
+		_accueil())
+
+
+func _reglages() -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Réglages", 32, Style.TEXTE, true))
+	_contenu.add_child(Reglages_UI.creer())
+	_contenu.add_child(Style.label(Commandes.RESUME, 16, Style.DOUX))
+	_bouton("Retour", _accueil)

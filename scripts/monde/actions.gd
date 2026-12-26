@@ -1,0 +1,984 @@
+class_name Actions
+extends Node
+## Règles du jeu côté hôte : combat, récolte, craft, survie, quêtes.
+## Les joueurs demandent, l'hôte vérifie et applique.
+
+var monde: Monde
+var _sales := {}          # joueurs dont la fiche doit être renvoyée
+var _t_envoi := 0.0
+var _t_survie := 0.0
+var _ouverts := {}        # pair -> clé du conteneur ouvert
+var _recharge := {}       # pair -> instant de la prochaine attaque permise
+var _dormeurs := {}
+
+
+# ============================================================ Fiche du joueur
+
+static func fiche_neuve(id: String, nom: String) -> Dictionary:
+	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
+		"corps": "", "armure": "", "pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "modele": "personnages/adventurer"}
+	for c in DB.COMPETENCES:
+		f["niv"][c] = 0
+		f["xp"][c] = 0.0
+	Inventaire.ajouter(f["inv"], "torche", 1)
+	Inventaire.ajouter(f["inv"], "gourde_vide", 1)
+	Inventaire.ajouter(f["inv"], "bandage", 2)
+	Inventaire.ajouter(f["inv"], "baies", 4)
+	return f
+
+
+func salir(j: Joueur) -> void:
+	_sales[j.pair] = true
+
+
+func _physics_process(delta: float) -> void:
+	if not monde.charge or not multiplayer.is_server():
+		return
+	_t_survie += delta
+	if _t_survie >= 0.5:
+		for j in monde.entites.joueurs():
+			_survie(j, _t_survie)
+		_t_survie = 0.0
+	_t_envoi -= delta
+	if _t_envoi <= 0.0:
+		_t_envoi = 0.2
+		for j in monde.entites.joueurs():
+			if _sales.has(j.pair):
+				_maj_base(j)
+				if j.local:
+					monde.interface.fiche_changee()
+				else:
+					_fiche.rpc_id(j.pair, j.fiche)
+		_sales.clear()
+
+
+## Ce que la base apporte au craft : contenu des coffres et stations proches.
+func _maj_base(j: Joueur) -> void:
+	var stock := {}
+	for sid: int in monde.structures.coffres_autour(j.global_position):
+		for c in monde.structures.pieces[sid]["contenu"]:
+			if c != null:
+				stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
+	var stations := []
+	for s in ["feu", "etabli", "four"]:
+		if monde.structures.station_proche(j.global_position, s):
+			stations.append(s)
+	j.fiche["stock"] = stock
+	j.fiche["stations"] = stations
+	j.fiche["pos"] = j.global_position
+
+
+@rpc("authority", "call_remote", "reliable")
+func _fiche(f: Dictionary) -> void:
+	if monde.local:
+		monde.local.fiche = f
+		monde.local.pv = f["pv"]
+		monde.interface.fiche_changee()
+
+
+func prevenir(j: Joueur, texte: String) -> void:
+	if j.local:
+		monde.interface.message(texte)
+	elif j.pair in multiplayer.get_peers():
+		_message.rpc_id(j.pair, texte)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _message(texte: String) -> void:
+	monde.interface.message(texte)
+
+
+func annoncer(texte: String) -> void:
+	for j in monde.entites.joueurs():
+		prevenir(j, texte)
+
+
+func _joueur() -> Joueur:
+	return monde.entites.joueur_de(Reseau.expediteur())
+
+
+## Donne des objets ; ce qui ne rentre pas tombe au sol.
+func donner(j: Joueur, id: String, n: int, trouve := true) -> void:
+	var reste := Inventaire.ajouter(j.fiche["inv"], id, n)
+	if n - reste > 0:
+		_gain(j, id, n - reste)
+	if reste > 0:
+		var cases := Inventaire.vide(4)
+		Inventaire.ajouter(cases, id, reste)
+		monde.entites.creer_sac(j.global_position + j.avant(), cases, "Objets au sol")
+		prevenir(j, "Sac plein !")
+	if trouve:
+		evenement(j, "obtenir", id, n)
+	maj_main(j)
+	salir(j)
+
+
+func _gain(j: Joueur, id: String, n: int) -> void:
+	if j.local:
+		monde.interface.gain(id, n)
+	else:
+		_gain_distant.rpc_id(j.pair, id, n)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _gain_distant(id: String, n: int) -> void:
+	monde.interface.gain(id, n)
+
+
+# ============================================================ Survie
+
+func _survie(j: Joueur, dt: float) -> void:
+	var f := j.fiche
+	if j.mort:
+		return
+	var effort := 1.5 if j.etat == "course" else 1.0
+	f["faim"] = maxf(f["faim"] - dt * 0.060 * effort, 0.0)
+	f["soif"] = maxf(f["soif"] - dt * 0.082 * effort, 0.0)
+	# Froid
+	var ressenti: float = monde.ciel.temperature(j.global_position.y)
+	for e in ["corps", "armure"]:
+		if f[e] != "":
+			ressenti += DB.OBJETS[f[e]].get("chaleur", 0)
+	if j.objet_main == "torche":
+		ressenti += 3.0
+	var eau := j.global_position.y < -0.5
+	if eau:
+		ressenti -= 14.0
+	var feu := monde.structures.chaleur(j.global_position)
+	for l in monde.gen.lieux:       # feux du village et du camp
+		if l["type"] != "ruine" and l["pos"].distance_to(j.global_position) < 6.0:
+			feu = 1.0
+	ressenti = maxf(ressenti, lerpf(ressenti, 24.0, feu))
+	f["ressenti"] = ressenti
+	if ressenti < 9.0:
+		f["chaleur"] = maxf(f["chaleur"] - (9.0 - ressenti) * 0.03 * dt, 0.0)
+	else:
+		f["chaleur"] = minf(f["chaleur"] + (1.0 + feu * 4.0) * dt, 100.0)
+	# Infection
+	if f["infection"] >= 30.0:
+		f["infection"] = minf(f["infection"] + 0.035 * dt, 100.0)
+	else:
+		f["infection"] = maxf(f["infection"] - 0.03 * dt, 0.0)
+	# Vie
+	f["pv_max"] = 100.0 + f["niv"]["resistance"] * 2.0
+	var perte := 0.0
+	if f["faim"] <= 0.0:
+		perte += 0.6
+	if f["soif"] <= 0.0:
+		perte += 0.8
+	if f["chaleur"] <= 0.0:
+		perte += 1.0
+	if f["infection"] >= 100.0:
+		perte += 1.2
+	if perte > 0.0:
+		f["pv"] -= perte * dt
+		if f["pv"] <= 0.0:
+			_mourir(j)
+	elif f["faim"] > 35.0 and f["soif"] > 35.0:
+		f["pv"] = minf(f["pv"] + 0.45 * dt, f["pv_max"])
+	j.pv = f["pv"]
+	# Compétences qui montent à l'usage
+	if j.etat == "course":
+		gagner(j, "endurance", dt * 0.55)
+	elif j.etat == "accroupi":
+		for z in monde.entites.de_genre("zombie"):
+			if not z.mort and z._cible == null and z.global_position.distance_to(j.global_position) < 22.0:
+				gagner(j, "discretion", dt * 1.2)
+				break
+	if j.etat == "course":
+		monde.bruit(j.global_position, 11.0)
+	if _dormeurs.has(j.pair) and (not monde.ciel.nuit() or j.etat != "repos"):
+		_dormeurs.erase(j.pair)
+	salir(j)
+
+
+func gagner(j: Joueur, comp: String, n: float) -> void:
+	var f := j.fiche
+	if f["niv"][comp] >= DB.NIVEAU_MAX:
+		return
+	f["xp"][comp] += n
+	var besoin := DB.xp_pour_niveau(f["niv"][comp])
+	while f["xp"][comp] >= besoin and f["niv"][comp] < DB.NIVEAU_MAX:
+		f["xp"][comp] -= besoin
+		f["niv"][comp] += 1
+		prevenir(j, "%s niveau %d !" % [DB.COMPETENCES[comp]["nom"], f["niv"][comp]])
+		besoin = DB.xp_pour_niveau(f["niv"][comp])
+	salir(j)
+
+
+func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
+	if j.mort or j.en_cage:
+		return
+	var f := j.fiche
+	var armure := minf(f["niv"]["resistance"] * 0.01, 0.4)
+	for e in ["corps", "armure"]:
+		if f[e] != "":
+			armure += DB.OBJETS[f[e]].get("armure", 0.0)
+	degats *= 1.0 - minf(armure, 0.75)
+	f["pv"] -= degats
+	f["infection"] = minf(f["infection"] + infos.get("infection", 0.0), 100.0)
+	j.pv = f["pv"]
+	_dormeurs.erase(j.pair)
+	gagner(j, "resistance", degats * 0.6)
+	monde.effets.sang.rpc(j.global_position + Vector3.UP * 1.2, Color(0.5, 0.05, 0.05))
+	monde.entites.montrer_action(j, "touche", 1.6)
+	if j.local:
+		_coup_recu(degats)
+	else:
+		_coup_recu.rpc_id(j.pair, degats)
+	if source:
+		for a in monde.entites.de_genre("animal"):
+			if a.maitre == j.ident:
+				a.aider(source)
+	salir(j)
+	if f["pv"] <= 0.0:
+		_mourir(j)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _coup_recu(degats: float) -> void:
+	monde.interface.blessure(degats)
+	if monde.local:
+		monde.local.secouer(0.03)
+	Sons.jouer("joueur_blesse")
+
+
+## À zéro, on ne meurt pas : les zombies ramènent le joueur dans leur camp.
+func _mourir(j: Joueur) -> void:
+	if j.mort:
+		return
+	var f := j.fiche
+	f["pv"] = 0.0
+	monde.entites._mourir.rpc(j.eid)
+	_ecran_capture(j)
+	await get_tree().create_timer(4.5).timeout
+	if not is_instance_valid(j) or not j.is_inside_tree():
+		return
+	var camp := monde.lieu("camp")
+	if not Inventaire.est_vide(f["inv"]):
+		var p: Vector3 = camp["pos"] + Vector3(-4.5 + randf_range(-1, 1), 0, -4.5 + randf_range(-1, 1))
+		monde.entites.creer_sac(p, f["inv"], "Sac de " + j.nom, true)
+	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	f["pv"] = 45.0
+	f["faim"] = maxf(f["faim"], 40.0)
+	f["soif"] = maxf(f["soif"], 40.0)
+	f["chaleur"] = maxf(f["chaleur"], 70.0)
+	f["infection"] = minf(f["infection"], 45.0)
+	j.pv = 45.0
+	var k := monde.enfermer(j)
+	monde.entites._relever.rpc(j.eid)
+	j.collision_layer = 4
+	teleporter(j, monde.gen.cages[k] + Vector3.UP * 0.2)
+	for z: Zombie in monde.entites.de_genre("zombie"):
+		if z._cible == j:
+			z.oublier()
+	maj_main(j)
+	salir(j)
+	prevenir(j, "Tu es dans la cage des zombies. Ton sac est près de la caisse du chef.")
+
+
+func _ecran_capture(j: Joueur) -> void:
+	if j.local:
+		_capture_locale()
+	else:
+		_capture_locale.rpc_id(j.pair)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _capture_locale() -> void:
+	monde.interface.ecran_capture()
+
+
+func teleporter(j: Joueur, p: Vector3) -> void:
+	_teleporter.rpc(j.eid, p)
+
+
+@rpc("authority", "call_local", "reliable")
+func _teleporter(eid: int, p: Vector3) -> void:
+	if monde.entites.liste.has(eid):
+		var j: Joueur = monde.entites.liste[eid]
+		j.placer(p, j.rotation.y)
+		j.velocity = Vector3.ZERO
+		j.mort = false
+		j.collision_layer = 4
+
+
+# ============================================================ Combat et récolte
+
+@rpc("any_peer", "call_local", "reliable")
+func choisir(i: int) -> void:
+	var j := _joueur()
+	if j and i >= 0 and i < DB.TAILLE_BARRE:
+		j.fiche["main"] = i
+		maj_main(j)
+		salir(j)
+
+
+func maj_main(j: Joueur) -> void:
+	var c = j.fiche["inv"][j.fiche["main"]]
+	var id: String = c["id"] if c != null else ""
+	if id != j.objet_main:
+		monde.entites.tenir.rpc(j.eid, id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func attaquer(dir: Vector3, regard: Vector3) -> void:
+	var j := _joueur()
+	if j == null or j.mort or not dir.is_finite() or not regard.is_finite():
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	if _recharge.get(j.pair, 0.0) > t:
+		return
+	var arme: Dictionary = DB.OBJETS.get(j.objet_main, {})
+	var cadence: float = arme.get("cadence", 0.6)
+	_recharge[j.pair] = t + cadence * 0.85
+	if arme.get("type", "") == "tir":
+		_tirer(j, arme, dir.normalized())
+		return
+	monde.entites.montrer_action(j, "poing" if arme.is_empty() else "attaque", 1.25 / maxf(cadence, 0.4) * 0.75)
+	await get_tree().create_timer(0.28).timeout
+	if not is_instance_valid(j) or j.mort:
+		return
+	_frapper(j, arme, regard)
+
+
+func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
+	var portee: float = arme.get("portee", 2.0)
+	var plat := Vector3(regard.x, 0, regard.z).normalized()
+	var cibles := []
+	for e: Entite in monde.entites.liste.values():
+		if e.mort or e is Joueur or e is Pnj or e is Sac or (e is Animal and not e.sauvage()):
+			continue
+		var v := e.global_position - j.global_position
+		if absf(v.y) > 2.5:
+			continue
+		v.y = 0
+		var d := v.length()
+		if d < portee and (d < 0.9 or plat.angle_to(v) < 0.75):
+			cibles.append([d, e])
+	cibles.sort_custom(func(a, b): return a[0] < b[0])
+	if not cibles.is_empty():
+		var degats: float = arme.get("degats", 7.0) * (1.0 + j.niveau("force") * 0.02)
+		for k in mini(2, cibles.size()):
+			var e: Entite = cibles[k][1]
+			e.blesser(degats * (1.0 if k == 0 else 0.5), j)
+			_soutien(j, e)
+		gagner(j, "force", 2.0)
+		monde.bruit(j.global_position, 10.0)
+		return
+	var i := monde.nature.visee(j.global_position, regard, portee + 0.3, false)
+	if i < 0:
+		return
+	var def: Dictionary = DB.NATURE[monde.gen.nat_type[i]]
+	var puissance: float = arme.get(def["outil"], 2.0 if def["outil"] == "bois" else 1.0)
+	puissance *= 1.0 + j.niveau("recolte") * 0.02
+	monde.bruit(monde.gen.nat_pos[i], 26.0)
+	if arme.get(def["outil"], 0.0) < 10.0:
+		_conseil(j, "Il te faut une hache." if def["outil"] == "bois" else "Il te faut une pioche.")
+	var butin := monde.nature.frapper(i, puissance, j.global_position)
+	gagner(j, "recolte", 1.2)
+	for o: String in butin:
+		donner(j, o, butin[o])
+
+
+var _conseils := {}
+func _conseil(j: Joueur, texte: String) -> void:
+	var t := Time.get_ticks_msec()
+	if _conseils.get([j.pair, texte], -100000) < t - 12000:
+		_conseils[[j.pair, texte]] = t
+		prevenir(j, texte)
+
+
+func _soutien(j: Joueur, e: Entite) -> void:
+	for a in monde.entites.de_genre("animal"):
+		if a.maitre == j.ident:
+			a.aider(e)
+
+
+func _tirer(j: Joueur, arme: Dictionary, dir: Vector3) -> void:
+	if Inventaire.compter(j.fiche["inv"], arme["munition"]) <= 0:
+		return
+	Inventaire.retirer(j.fiche["inv"], arme["munition"], 1)
+	salir(j)
+	monde.entites.montrer_action(j, "tir", 1.0)
+	monde.bruit(j.global_position, arme["bruit"])
+	var de := j.global_position + Vector3.UP * 1.42 + dir * 0.5
+	var degats: float = arme["degats"] * (1.0 + j.niveau("tir") * 0.02)
+	if arme["vitesse"] > 0.0:
+		_fleche.rpc(de, dir * arme["vitesse"], j.eid, degats)
+		return
+	# Fusil : six plombs dispersés
+	var fin := de + dir * 40.0
+	var touches := {}
+	for k in 6:
+		var d := (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.045).normalized()
+		var r := _rayon(de, de + d * 40.0, j)
+		if not r.is_empty():
+			fin = r["position"]
+			if r["collider"] is Entite:
+				var recul := clampf(1.3 - de.distance_to(r["position"]) / 40.0, 0.3, 1.0)
+				touches[r["collider"]] = touches.get(r["collider"], 0.0) + degats / 6.0 * recul
+	monde.effets.tracer.rpc(de, fin)
+	for e in touches:
+		_impact(j, e, touches[e])
+
+
+func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(de, a, 1 | 2 | 8, [j.get_rid()] if is_instance_valid(j) else [])
+	return j.get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _impact(j: Joueur, e: Entite, degats: float) -> void:
+	if e is Pnj or e.mort or (e is Animal and not e.sauvage()):
+		return
+	e.blesser(degats, j)
+	gagner(j, "tir", 3.0)
+	_soutien(j, e)
+
+
+@rpc("authority", "call_local", "reliable")
+func _fleche(de: Vector3, vitesse: Vector3, tireur: int, degats: float) -> void:
+	if not monde.charge:
+		return
+	Sons.jouer("arc", de)
+	var f := Fleche.new()
+	f.monde = monde
+	f.vitesse = vitesse
+	f.tireur = tireur
+	f.degats = degats
+	monde.effets.add_child(f)
+	f.global_position = de
+
+
+# ============================================================ Interactions
+
+## Cherche ce que le joueur peut utiliser. Tourne chez le joueur, juste pour l'affichage.
+func trouver_cible(j: Joueur) -> Dictionary:
+	var p := j.global_position
+	var dir := j.avant_camera()
+	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
+		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
+	# Ce qu'on regarde directement : constructions
+	var q := PhysicsRayQueryParameters3D.create(j.camera.global_position, j.camera.global_position - j.camera.global_basis.z * 8.0, 1 | 2, [j.get_rid()])
+	var r := j.get_world_3d().direct_space_state.intersect_ray(q)
+	if not r.is_empty() and r["collider"].has_meta("sid") and r["position"].distance_to(p + Vector3.UP) < 3.6:
+		var sid: int = r["collider"].get_meta("sid")
+		var s: Dictionary = monde.structures.pieces.get(sid, {})
+		match s.get("type", ""):
+			"mur_porte":
+				return {"genre": "porte", "id": sid, "texte": "Fermer la porte" if s["ouverte"] else "Ouvrir la porte"}
+			"coffre":
+				return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
+			"lit":
+				return {"genre": "lit", "id": sid, "texte": "Dormir jusqu'au matin", "maintenir": 1.0}
+			"feu", "etabli", "four":
+				return {"genre": "station", "id": sid, "texte": "Fabriquer (%s)" % DB.CONSTRUCTIONS[s["type"]]["nom"]}
+	# Personnages, animaux et sacs
+	var meilleur := {}
+	var note := 3.2
+	for e: Entite in monde.entites.liste.values():
+		if e == j or e is Zombie or e is Joueur or (e is Animal and (e.sauvage() or e.maitre != j.ident)):
+			continue
+		var v := e.global_position - p
+		v.y = 0
+		var d := v.length()
+		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
+			note = d
+			if e is Pnj:
+				meilleur = {"genre": "pnj", "id": e.eid, "texte": "Parler à " + e.nom}
+			elif e is Sac:
+				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
+			elif e is Animal and not e.mort:
+				var suite: String = {"suivre": "rester ici", "rester": "travailler ici", "travailler": "me suivre"}[e.ordre]
+				meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
+	for i in monde.gen.caisses.size():
+		var v: Vector3 = monde.gen.caisses[i]["pos"] - p
+		if absf(v.y) > 2.5:
+			continue
+		v.y = 0
+		var d := v.length()
+		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
+			note = d
+			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "")}
+	if not meilleur.is_empty():
+		return meilleur
+	var n := monde.nature.visee(p, dir, 2.4, true)
+	if n >= 0:
+		return {"genre": "nature", "id": n, "texte": "Ramasser : " + DB.NATURE[monde.gen.nat_type[n]]["nom"]}
+	if pres_eau(p, dir):
+		var tenu := Inventaire.compter(j.fiche.get("inv", []), "gourde_vide") > 0
+		return {"genre": "eau", "id": 0, "texte": "Remplir la gourde" if tenu else "Boire (risque d'infection)"}
+	return {}
+
+
+func pres_eau(p: Vector3, dir: Vector3) -> bool:
+	return p.y < 0.6 and monde.gen.hauteur(p.x + dir.x * 1.6, p.z + dir.z * 1.6) < -0.05
+
+
+@rpc("any_peer", "call_local", "reliable")
+func interagir(genre: String, id: Variant) -> void:
+	var j := _joueur()
+	if j == null or j.mort:
+		return
+	var p := j.global_position
+	match genre:
+		"nature":
+			if id is int and id >= 0 and id < monde.gen.nat_type.size() and monde.gen.nat_pos[id].distance_to(p) < 5.0 and DB.NATURE[monde.gen.nat_type[id]]["outil"] == "main":
+				var butin := monde.nature.recolter(id, p)
+				if not butin.is_empty():
+					monde.entites.montrer_action(j, "prendre", 1.8)
+					Sons.jouer("ramasser", p)
+					gagner(j, "recolte", 0.8)
+				for o: String in butin:
+					donner(j, o, butin[o])
+		"porte":
+			if _structure_proche(id, p):
+				monde.structures.basculer_porte(id)
+		"station":
+			_ouvrir_menu(j, "Fabrication")
+		"lit":
+			if _structure_proche(id, p):
+				_dormir(j)
+		"conteneur":
+			if id is String:
+				_ouvrir(j, id)
+		"pnj":
+			if id is int and monde.entites.liste.get(id) is Pnj and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
+				_parler(j, monde.entites.liste[id])
+		"animal":
+			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].maitre == j.ident:
+				_ordre(j, monde.entites.liste[id])
+		"eau":
+			if p.y < 1.0:
+				if Inventaire.compter(j.fiche["inv"], "gourde_vide") > 0:
+					Inventaire.retirer(j.fiche["inv"], "gourde_vide", 1)
+					donner(j, "eau_sale", 1)
+				else:
+					j.fiche["soif"] = minf(j.fiche["soif"] + 25.0, 100.0)
+					j.fiche["infection"] = minf(j.fiche["infection"] + 4.0, 100.0)
+					salir(j)
+				monde.entites.montrer_action(j, "prendre", 1.5)
+				Sons.jouer("eau", p)
+		"cage":
+			if id is int and id == j.fiche["prison"]:
+				monde.ouvrir_cage(id)
+				prevenir(j, "La cage est ouverte. Accroupis-toi (Ctrl) pour rester discret.")
+
+
+func _structure_proche(sid: Variant, p: Vector3) -> bool:
+	return sid is int and monde.structures.pieces.has(sid) and monde.structures.pieces[sid]["t"].origin.distance_to(p) < 6.0
+
+
+func _ouvrir_menu(j: Joueur, onglet: String) -> void:
+	if j.local:
+		_menu(onglet)
+	else:
+		_menu.rpc_id(j.pair, onglet)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _menu(onglet: String) -> void:
+	monde.interface.ouvrir_menu(onglet)
+
+
+func _dormir(j: Joueur) -> void:
+	if not monde.ciel.nuit():
+		prevenir(j, "Tu ne peux dormir que la nuit.")
+		return
+	for z in monde.entites.de_genre("zombie"):
+		if not z.mort and z.global_position.distance_to(j.global_position) < 25.0:
+			prevenir(j, "Impossible de dormir : des zombies rôdent.")
+			return
+	_dormeurs[j.pair] = true
+	var js := monde.entites.joueurs()
+	if _dormeurs.size() < js.size():
+		annoncer("%s veut dormir (%d/%d)." % [j.nom, _dormeurs.size(), js.size()])
+		return
+	_dormeurs.clear()
+	if monde.ciel.heure > 12.0:
+		monde.ciel.jour += 1
+	monde.ciel.heure = 6.5
+	monde.ciel.regler.rpc(monde.ciel.jour, monde.ciel.heure)
+	for k in js:
+		k.fiche["faim"] = maxf(k.fiche["faim"] - 15.0, 5.0)
+		k.fiche["soif"] = maxf(k.fiche["soif"] - 18.0, 5.0)
+		k.fiche["pv"] = minf(k.fiche["pv"] + 40.0, k.fiche["pv_max"])
+		salir(k)
+	_reveil.rpc()
+	monde.enregistrer()
+
+
+@rpc("authority", "call_local", "reliable")
+func _reveil() -> void:
+	monde.interface.fondu("Un nouveau jour se lève...")
+
+
+# --- Animaux ---
+
+@rpc("any_peer", "call_local", "reliable")
+func dresser(eid: int) -> void:
+	var j := _joueur()
+	if j == null or j.objet_main != "collier" or not monde.entites.liste.get(eid) is Animal:
+		return
+	var a: Animal = monde.entites.liste[eid]
+	if a.mort or not a.sauvage() or a.global_position.distance_to(j.global_position) > 10.0:
+		return
+	a.canaliser(j)
+	if j.local:
+		_progres(a.capture)
+	else:
+		_progres.rpc_id(j.pair, a.capture)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _progres(v: float) -> void:
+	monde.interface.jauge(clampf(v, 0.02, 1.0), "Apprivoisement")
+
+
+func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
+	if ordre == "":
+		ordre = {"suivre": "rester", "rester": "travailler", "travailler": "suivre"}[a.ordre]
+	a.ordre = ordre
+	a.poste = a.global_position if ordre == "rester" else j.global_position
+	a.sac = {}
+	a._tache = -1
+	monde.entites.synchro_animal(a)
+	if ordre == "travailler" and monde.structures.coffres_autour(a.poste, 40.0).is_empty():
+		prevenir(j, "%s va récolter, mais il lui faut un coffre à moins de 40 m." % a.nom)
+	else:
+		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "travailler": "récolte et remplit le coffre"}[ordre]])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func ordre_rapide() -> void:
+	var j := _joueur()
+	if j == null:
+		return
+	var proche: Animal = null
+	for a in monde.entites.de_genre("animal"):
+		if a.maitre == j.ident and not a.mort and a.global_position.distance_to(j.global_position) < 25.0:
+			if proche == null or a.global_position.distance_to(j.global_position) < proche.global_position.distance_to(j.global_position):
+				proche = a
+	if proche:
+		_ordre(j, proche)
+	else:
+		prevenir(j, "Aucun de tes animaux n'est à portée de voix.")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func ordonner(eid: int, ordre: String) -> void:
+	var j := _joueur()
+	var a = monde.entites.liste.get(eid)
+	if j and a is Animal and a.maitre == j.ident and ordre in ["suivre", "rester", "travailler"]:
+		_ordre(j, a, ordre)
+
+
+# ============================================================ Inventaire et conteneurs
+
+## Renvoie les cases d'un conteneur si le joueur y a accès, sinon null.
+func cases(j: Joueur, cle: String) -> Variant:
+	if cle == "inv":
+		return j.fiche["inv"]
+	var id := int(cle.substr(2))
+	match cle.left(2):
+		"s:":
+			if _structure_proche(id, j.global_position) and monde.structures.pieces[id].has("contenu"):
+				return monde.structures.pieces[id]["contenu"]
+		"c:":
+			if id >= 0 and id < monde.gen.caisses.size() and monde.gen.caisses[id]["pos"].distance_to(j.global_position) < 6.0:
+				return monde.contenu_caisse(id)
+		"e:":
+			var e = monde.entites.liste.get(id)
+			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
+				return e.contenu
+	return null
+
+
+func _titre(cle: String) -> String:
+	match cle.left(2):
+		"s:": return "Coffre"
+		"c:": return "Caisse"
+		"e:": return monde.entites.liste[int(cle.substr(2))].nom
+	return ""
+
+
+func _ouvrir(j: Joueur, cle: String) -> void:
+	var c = cases(j, cle)
+	if c == null:
+		return
+	_ouverts[j.pair] = cle
+	_envoyer_conteneur(j, cle, c)
+	Sons.jouer("coffre", j.global_position)
+
+
+func _envoyer_conteneur(j: Joueur, cle: String, c: Array) -> void:
+	if j.local:
+		_conteneur(cle, _titre(cle), c)
+	else:
+		_conteneur.rpc_id(j.pair, cle, _titre(cle), c)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _conteneur(cle: String, titre: String, c: Array) -> void:
+	monde.interface.montrer_conteneur(cle, titre, c)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func fermer_conteneur() -> void:
+	var pair := Reseau.expediteur()
+	var cle: String = _ouverts.get(pair, "")
+	_ouverts.erase(pair)
+	# Un sac vidé disparaît
+	if cle.begins_with("e:"):
+		var e = monde.entites.liste.get(int(cle.substr(2)))
+		if e is Sac and Inventaire.est_vide(e.contenu) and not _ouverts.values().has(cle):
+			monde.entites.retirer(e.eid)
+
+
+func conteneur_change(cle: String) -> void:
+	for pair: int in _ouverts:
+		if _ouverts[pair] == cle:
+			var j := monde.entites.joueur_de(pair)
+			var c = cases(j, cle) if j else null
+			if c != null:
+				_envoyer_conteneur(j, cle, c)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func deplacer(de: String, i: int, vers: String, k: int, moitie: bool) -> void:
+	var j := _joueur()
+	if j == null:
+		return
+	var a = cases(j, de)
+	var b = cases(j, vers)
+	if a == null or b == null:
+		return
+	if k < 0:
+		Inventaire.transferer(a, i, b)
+	else:
+		Inventaire.deplacer(a, i, b, k, moitie)
+	_apres_mouvement(j, [de, vers])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func tout_prendre(cle: String) -> void:
+	var j := _joueur()
+	if j == null or cle == "inv":
+		return
+	var c = cases(j, cle)
+	if c == null:
+		return
+	for i in c.size():
+		if c[i] != null:
+			var id: String = c[i]["id"]
+			var avant: int = c[i]["n"]
+			Inventaire.transferer(c, i, j.fiche["inv"])
+			var pris: int = avant - (c[i]["n"] if c[i] != null else 0)
+			if pris > 0:
+				evenement(j, "obtenir", id, pris)
+				_gain(j, id, pris)
+	_apres_mouvement(j, [cle])
+
+
+func _apres_mouvement(j: Joueur, cles: Array) -> void:
+	for c: String in cles:
+		if c != "inv":
+			conteneur_change(c)
+	maj_main(j)
+	salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func jeter(cle: String, i: int) -> void:
+	var j := _joueur()
+	if j == null:
+		return
+	var c = cases(j, cle)
+	if c == null or i < 0 or i >= c.size() or c[i] == null:
+		return
+	var s := Inventaire.vide(8)
+	s[0] = c[i]
+	c[i] = null
+	monde.entites.creer_sac(j.global_position + j.avant() * 1.0, s, DB.nom_objet(s[0]["id"]))
+	_apres_mouvement(j, [cle])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func utiliser(i: int) -> void:
+	var j := _joueur()
+	if j == null or j.mort or i < 0 or i >= DB.TAILLE_INVENTAIRE or j.fiche["inv"][i] == null:
+		return
+	var f := j.fiche
+	var id: String = f["inv"][i]["id"]
+	var o: Dictionary = DB.OBJETS[id]
+	match o["type"]:
+		"conso":
+			f["inv"][i]["n"] -= 1
+			if f["inv"][i]["n"] <= 0:
+				f["inv"][i] = null
+			f["faim"] = clampf(f["faim"] + o.get("faim", 0), 0, 100)
+			f["soif"] = clampf(f["soif"] + o.get("soif", 0), 0, 100)
+			f["chaleur"] = clampf(f["chaleur"] + o.get("chaleur", 0), 0, 100)
+			f["infection"] = clampf(f["infection"] + o.get("infection", 0), 0, 100)
+			f["pv"] = minf(f["pv"] + o.get("pv", 0), f["pv_max"])
+			if o.has("rend"):
+				donner(j, o["rend"], 1, false)
+			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
+		"equip":
+			var ancien: String = f[o["emplacement"]]
+			f[o["emplacement"]] = id
+			f["inv"][i] = {"id": ancien, "n": 1} if ancien != "" else null
+	maj_main(j)
+	salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func retirer_equipement(emplacement: String) -> void:
+	var j := _joueur()
+	if j == null or not emplacement in ["corps", "armure"] or j.fiche[emplacement] == "":
+		return
+	if Inventaire.ajouter(j.fiche["inv"], j.fiche[emplacement], 1) == 0:
+		j.fiche[emplacement] = ""
+	salir(j)
+
+
+# ============================================================ Fabrication et construction
+
+## Peut-on payer ce coût avec le sac et les coffres de la base ?
+static func payable(f: Dictionary, cout: Dictionary, fois := 1) -> bool:
+	for o: String in cout:
+		if Inventaire.compter(f["inv"], o) + f.get("stock", {}).get(o, 0) < cout[o] * fois:
+			return false
+	return true
+
+
+func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
+	var coffres := monde.structures.coffres_autour(j.global_position)
+	for o: String in cout:
+		var reste := Inventaire.retirer(j.fiche["inv"], o, cout[o] * fois)
+		for sid: int in coffres:
+			if reste <= 0:
+				break
+			reste = Inventaire.retirer(monde.structures.pieces[sid]["contenu"], o, reste)
+			conteneur_change("s:%d" % sid)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func fabriquer(id: String, fois: int) -> void:
+	var j := _joueur()
+	if j == null or j.mort or not DB.RECETTES.has(id) or fois < 1 or fois > 50:
+		return
+	var r: Dictionary = DB.RECETTES[id]
+	_maj_base(j)
+	if r.get("station", "") != "" and not r["station"] in j.fiche["stations"]:
+		prevenir(j, "Il faut être près de : %s." % DB.CONSTRUCTIONS[r["station"]]["nom"])
+		return
+	if not payable(j.fiche, r["cout"], fois):
+		prevenir(j, "Il manque des ressources.")
+		return
+	_payer(j, r["cout"], fois)
+	# L'artisanat fait parfois économiser
+	if randf() < j.niveau("artisanat") * 0.01:
+		var eco: String = r["cout"].keys().pick_random()
+		donner(j, eco, 1, false)
+	for o: String in r.get("rend", {}):
+		donner(j, o, r["rend"][o] * fois, false)
+	donner(j, id, r.get("nb", 1) * fois)
+	gagner(j, "artisanat", 3.0 * fois)
+	evenement(j, "fabriquer", id, fois)
+	if DB.OBJETS[id]["type"] in ["arme", "tir"]:
+		evenement(j, "fabriquer_type", "arme", 1)
+	monde.bruit(j.global_position, 8.0)
+	Sons.jouer("fabriquer", j.global_position)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func construire(type: String, t: Transform3D) -> void:
+	var j := _joueur()
+	if j == null or j.mort or not DB.CONSTRUCTIONS.has(type) or not t.is_finite():
+		return
+	if t.origin.distance_to(j.global_position) > 16.0 or not monde.structures.placement_valide(type, t):
+		return
+	var cout: Dictionary = DB.CONSTRUCTIONS[type]["cout"]
+	_maj_base(j)
+	if not payable(j.fiche, cout):
+		prevenir(j, "Il manque des ressources.")
+		return
+	_payer(j, cout)
+	monde.structures.poser(type, t)
+	gagner(j, "artisanat", 4.0)
+	evenement(j, "construire", type, 1)
+	monde.bruit(t.origin, 18.0)
+	maj_main(j)
+	salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func demolir(sid: int) -> void:
+	var j := _joueur()
+	if j == null or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
+		return
+	var cout: Dictionary = DB.CONSTRUCTIONS[monde.structures.pieces[sid]["type"]]["cout"]
+	monde.structures.detruire(sid)
+	for o: String in cout:
+		if cout[o] / 2 > 0:
+			donner(j, o, cout[o] / 2, false)
+
+
+# ============================================================ Quêtes et dialogues
+
+func evenement(j: Joueur, evt: String, id: String, n: int) -> void:
+	var f := j.fiche
+	if f["quete"] >= DB.QUETES.size():
+		return
+	var q: Dictionary = DB.QUETES[f["quete"]]
+	if q["evt"] != evt or (q["cible"] != "" and q["cible"] != id):
+		return
+	f["quete_n"] += n
+	if f["quete_n"] >= q["nb"]:
+		_quete_suivante(j)
+	salir(j)
+
+
+func _quete_suivante(j: Joueur) -> void:
+	var f := j.fiche
+	prevenir(j, "Objectif atteint : " + DB.QUETES[f["quete"]]["titre"])
+	Sons.jouer("objectif")
+	f["quete"] += 1
+	f["quete_n"] = 0
+	# Saute ce qui est déjà accompli
+	while f["quete"] < DB.QUETES.size():
+		var q: Dictionary = DB.QUETES[f["quete"]]
+		var fait := 0
+		match q["evt"]:
+			"obtenir", "fabriquer":
+				fait = Inventaire.compter(f["inv"], q["cible"])
+			"construire":
+				for s in monde.structures.pieces.values():
+					fait += int(s["type"] == q["cible"])
+			"apprivoiser":
+				for a in monde.entites.de_genre("animal"):
+					fait += int(a.maitre == j.ident)
+			"fabriquer_type":
+				for c in f["inv"]:
+					fait += int(c != null and DB.OBJETS[c["id"]]["type"] in ["arme", "tir"])
+		if fait < q["nb"]:
+			f["quete_n"] = fait
+			break
+		f["quete"] += 1
+
+
+func _parler(j: Joueur, p: Pnj) -> void:
+	monde.entites.montrer_action(p, "salut")
+	var textes := Histoire.dialogue(p.donnees["role"], j.fiche)
+	if j.local:
+		_dialogue(p.nom, textes)
+	else:
+		_dialogue.rpc_id(j.pair, p.nom, textes)
+	evenement(j, "parler", p.donnees["role"], 1)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _dialogue(nom: String, textes: Array) -> void:
+	monde.interface.dialogue(nom, textes)

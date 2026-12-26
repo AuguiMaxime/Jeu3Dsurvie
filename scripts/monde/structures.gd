@@ -1,0 +1,350 @@
+class_name Structures
+extends Node3D
+## Constructions des joueurs : pose, accroche, solidité, portes et coffres.
+
+const G := Pieces.G
+const H := Pieces.H
+
+var monde: Monde
+var pieces := {}      # sid -> {type, t, pv, noeud, contenu?, ouverte?}
+var _suivant := 1
+
+
+# --- Recherche ---
+
+func proche(p: Vector3, rayon: float) -> bool:
+	for s in pieces.values():
+		if s["t"].origin.distance_squared_to(p) < rayon * rayon:
+			return true
+	return false
+
+
+func station_proche(p: Vector3, station: String, rayon := 12.0) -> bool:
+	for s in pieces.values():
+		if DB.CONSTRUCTIONS[s["type"]].get("station", "") == station and s["t"].origin.distance_to(p) < rayon:
+			return true
+	return false
+
+
+func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
+	var r := []
+	for sid: int in pieces:
+		if pieces[sid].has("contenu") and pieces[sid]["t"].origin.distance_to(p) < rayon:
+			r.append(sid)
+	return r
+
+
+func plus_proche(p: Vector3, rayon: float, type := "") -> int:
+	var meilleur := -1
+	var dmin := rayon
+	for sid: int in pieces:
+		if type != "" and pieces[sid]["type"] != type:
+			continue
+		var d: float = pieces[sid]["t"].origin.distance_to(p)
+		if d < dmin:
+			dmin = d
+			meilleur = sid
+	return meilleur
+
+
+## Chaleur des feux à proximité (0 à 1).
+func chaleur(p: Vector3) -> float:
+	var c := 0.0
+	for s in pieces.values():
+		if s["type"] in ["feu", "four", "torchere"]:
+			var portee := 7.0 if s["type"] != "torchere" else 2.5
+			c = maxf(c, 1.0 - s["t"].origin.distance_to(p) / portee)
+	return clampf(c * 2.0, 0.0, 1.0)
+
+
+# --- Accroche : calcule où la pièce se poserait ---
+
+func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
+	var acc: String = DB.CONSTRUCTIONS[type]["accroche"]
+	var candidats: Array[Transform3D] = []
+	var quart := snappedf(rot, PI / 2)
+	for s in pieces.values():
+		var t: Transform3D = s["t"]
+		if t.origin.distance_squared_to(point) > 64.0:
+			continue
+		var genre: String = DB.CONSTRUCTIONS[s["type"]]["accroche"]
+		match acc:
+			"fondation":
+				if genre == "fondation":
+					for d in [Vector3(G, 0, 0), Vector3(-G, 0, 0), Vector3(0, 0, G), Vector3(0, 0, -G)]:
+						candidats.append(Transform3D(t.basis, t * d))
+			"mur":
+				if genre == "fondation" or genre == "sol":
+					for k in 4:
+						var b := t.basis * Basis(Vector3.UP, k * PI / 2)
+						candidats.append(Transform3D(b, t.origin + b * Vector3(0, 0, G / 2)))
+				elif genre == "mur":
+					candidats.append(Transform3D(t.basis, t.origin + Vector3.UP * H))
+			"sol", "toit":
+				if genre == "mur":
+					for c in [1, -1]:
+						candidats.append(Transform3D(t.basis, t * Vector3(0, H, c * G / 2)))
+				elif genre == "sol" or (acc == "toit" and genre == "toit"):
+					var base := t.basis
+					for d in [Vector3(G, 0, 0), Vector3(-G, 0, 0), Vector3(0, 0, G), Vector3(0, 0, -G)]:
+						candidats.append(Transform3D(base, t * d))
+			"escalier":
+				if genre == "fondation" or genre == "sol":
+					candidats.append(t)
+			"libre":
+				if type == "palissade" and s["type"] == "palissade":
+					for c in [1, -1]:
+						var q: Vector3 = t * Vector3(c * G, 0, 0)
+						q.y = monde.gen.hauteur(q.x, q.z)
+						candidats.append(Transform3D(t.basis, q))
+	var meilleur := Transform3D.IDENTITY
+	var dmin := 2.4 if type != "palissade" else 1.3
+	var trouve := false
+	for t in candidats:
+		# On vise le milieu de la pièce, pas son pied
+		var centre := t.origin + (Vector3.UP * H * 0.4 if acc == "mur" else Vector3.ZERO)
+		var d := centre.distance_to(point)
+		if d < dmin and not _occupe(type, t):
+			dmin = d
+			meilleur = t
+			trouve = true
+	if trouve:
+		if acc in ["toit", "escalier"]:
+			meilleur.basis = meilleur.basis * Basis(Vector3.UP, quart)
+		return {"t": meilleur, "ok": true, "accroche": true}
+	var libre := Transform3D(Basis(Vector3.UP, rot), point)
+	if acc == "fondation":
+		var haut := -INF
+		var bas := INF
+		for c in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1), Vector3.ZERO]:
+			var q: Vector3 = libre * (c * G / 2)
+			var h := monde.gen.hauteur(q.x, q.z)
+			haut = maxf(haut, h)
+			bas = minf(bas, h)
+		libre.origin.y = haut + 0.2
+		return {"t": libre, "ok": haut - bas < 2.6 and bas > 0.2 and not _occupe(type, libre), "accroche": false}
+	if acc == "libre":
+		var ok := point.y > 0.2 and monde.gen.normale(point.x, point.z).y > 0.7
+		return {"t": libre, "ok": ok and not _occupe(type, libre), "accroche": false}
+	return {"t": libre, "ok": false, "accroche": false}
+
+
+func _occupe(type: String, t: Transform3D) -> bool:
+	var acc: String = DB.CONSTRUCTIONS[type]["accroche"]
+	var marge := {"fondation": G * 0.8, "mur": 0.5, "sol": G * 0.6, "toit": G * 0.6, "escalier": 1.0, "libre": 0.8}[acc] as float
+	for s in pieces.values():
+		var genre: String = DB.CONSTRUCTIONS[s["type"]]["accroche"]
+		var meme := genre == acc or (genre in ["sol", "toit"] and acc in ["sol", "toit"])
+		if meme and s["t"].origin.distance_to(t.origin) < marge:
+			return true
+	return false
+
+
+# --- Côté hôte ---
+
+func poser(type: String, t: Transform3D) -> int:
+	var sid := _suivant
+	_suivant += 1
+	_ajouter.rpc(sid, type, t, float(DB.CONSTRUCTIONS[type]["pv"]), false)
+	return sid
+
+
+func placement_valide(type: String, t: Transform3D) -> bool:
+	if _occupe(type, t):
+		return false
+	if DB.CONSTRUCTIONS[type]["accroche"] in ["libre", "fondation"]:
+		return true
+	return _voisins(type, t).size() > 0
+
+
+## Pièces qui touchent vraiment celle-ci et peuvent la porter.
+func _voisins(type: String, t: Transform3D) -> Array:
+	var r := []
+	var g1: String = DB.CONSTRUCTIONS[type]["accroche"]
+	for sid: int in pieces:
+		var g2: String = DB.CONSTRUCTIONS[pieces[sid]["type"]]["accroche"]
+		if g2 == "libre":
+			continue
+		var d: Vector3 = pieces[sid]["t"].origin - t.origin
+		var plat := Vector2(d.x, d.z).length()
+		var dy := absf(d.y)
+		var plancher1 := g1 in ["fondation", "sol", "toit"]
+		var plancher2 := g2 in ["fondation", "sol", "toit"]
+		var lie := false
+		if g1 == "mur" and g2 == "mur":
+			lie = plat < 0.3 and dy < H + 0.1
+		elif (g1 == "mur" and plancher2) or (plancher1 and g2 == "mur"):
+			lie = plat < G * 0.55 and (dy < 0.1 or absf(dy - H) < 0.1)
+		elif g1 == "escalier" or g2 == "escalier":
+			lie = plat < 0.3 and dy < 0.1
+		elif g1 != "fondation" and g2 != "fondation":
+			lie = plat < G * 1.05 and dy < 0.1
+		if lie:
+			r.append(sid)
+	return r
+
+
+func blesser(sid: int, degats: float) -> void:
+	if not pieces.has(sid):
+		return
+	pieces[sid]["pv"] -= degats
+	if pieces[sid]["pv"] <= 0.0:
+		detruire(sid)
+	else:
+		_maj_pv.rpc(sid, pieces[sid]["pv"])
+
+
+func detruire(sid: int) -> void:
+	if not pieces.has(sid):
+		return
+	_lacher_contenu(sid)
+	_retirer.rpc(sid)
+	_effondrer()
+
+
+func _lacher_contenu(sid: int) -> void:
+	var s: Dictionary = pieces[sid]
+	if s.has("contenu") and not Inventaire.est_vide(s["contenu"]):
+		monde.entites.creer_sac(s["t"].origin + Vector3.UP * 0.3, s["contenu"], "Restes du coffre")
+
+
+## Les murs, étages et toits qui ne tiennent plus à une fondation s'écroulent.
+func _effondrer() -> void:
+	var tenus := {}
+	var file := []
+	for sid: int in pieces:
+		if DB.CONSTRUCTIONS[pieces[sid]["type"]]["accroche"] in ["fondation", "libre"]:
+			tenus[sid] = true
+			if DB.CONSTRUCTIONS[pieces[sid]["type"]]["accroche"] == "fondation":
+				file.append(sid)
+	while not file.is_empty():
+		var p: Dictionary = pieces[file.pop_back()]
+		for v: int in _voisins(p["type"], p["t"]):
+			if not tenus.has(v):
+				tenus[v] = true
+				file.append(v)
+	for sid: int in pieces.keys():
+		if not tenus.has(sid):
+			_lacher_contenu(sid)
+			_retirer.rpc(sid)
+
+
+func basculer_porte(sid: int) -> void:
+	if pieces.has(sid) and pieces[sid]["type"] == "mur_porte":
+		_porte.rpc(sid, not pieces[sid]["ouverte"])
+
+
+# --- Chez tout le monde ---
+
+@rpc("authority", "call_local", "reliable")
+func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -> void:
+	if not monde.charge:
+		return
+	_suivant = maxi(_suivant, sid + 1)
+	var def: Dictionary = DB.CONSTRUCTIONS[type]
+	var s := {"type": type, "t": t, "pv": pv}
+	if def.get("conteneur", false):
+		s["contenu"] = Inventaire.vide(DB.TAILLE_COFFRE)
+	var corps := StaticBody3D.new()
+	corps.collision_layer = 2
+	corps.collision_mask = 0
+	corps.set_meta("sid", sid)
+	_habiller(corps, type)
+	if type == "mur_porte":
+		s["ouverte"] = false
+		var porte := AnimatableBody3D.new()
+		porte.sync_to_physics = false
+		porte.name = "Porte"
+		porte.collision_layer = 2
+		porte.collision_mask = 0
+		porte.set_meta("sid", sid)
+		porte.position = Vector3(-0.58, 0, 0)
+		_habiller(porte, "porte")
+		corps.add_child(porte)
+	match type:
+		"feu":
+			corps.add_child(Effets.flamme(1.0))
+			corps.get_child(-1).position.y = 0.3
+		"torchere":
+			corps.add_child(Effets.flamme(0.8))
+			corps.get_child(-1).position.y = 2.2
+		"four":
+			var l := OmniLight3D.new()
+			l.light_color = Color(1, 0.5, 0.2)
+			l.omni_range = 5.0
+			l.position = Vector3(0, 0.6, 1.0)
+			corps.add_child(l)
+	add_child(corps)
+	corps.global_transform = t
+	s["noeud"] = corps
+	pieces[sid] = s
+	if not charge:
+		Sons.jouer("construction", t.origin)
+		monde.effets.eclats(t.origin + Vector3.UP * 0.5, Color(0.5, 0.36, 0.22), 14)
+
+
+static func _habiller(corps: Node3D, type: String) -> void:
+	var p := Pieces.obtenir(type)
+	var mi := MeshInstance3D.new()
+	mi.mesh = p["maille"]
+	corps.add_child(mi)
+	for b in p["boites"]:
+		var c := CollisionShape3D.new()
+		var f := BoxShape3D.new()
+		f.size = b[0]
+		c.shape = f
+		c.transform = b[1]
+		corps.add_child(c)
+
+
+@rpc("authority", "call_local", "reliable")
+func _retirer(sid: int) -> void:
+	if not pieces.has(sid):
+		return
+	var s: Dictionary = pieces[sid]
+	monde.effets.eclats(s["t"].origin + Vector3.UP, Color(0.45, 0.32, 0.2), 30)
+	Sons.jouer("destruction", s["t"].origin)
+	s["noeud"].queue_free()
+	pieces.erase(sid)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _maj_pv(sid: int, pv: float) -> void:
+	if pieces.has(sid):
+		pieces[sid]["pv"] = pv
+		monde.effets.eclats(pieces[sid]["t"].origin + Vector3.UP, Color(0.45, 0.32, 0.2), 6)
+		Sons.jouer("coup_bois", pieces[sid]["t"].origin)
+
+
+@rpc("authority", "call_local", "reliable")
+func _porte(sid: int, ouverte: bool) -> void:
+	if not pieces.has(sid):
+		return
+	pieces[sid]["ouverte"] = ouverte
+	var porte: Node3D = pieces[sid]["noeud"].get_node("Porte")
+	Sons.jouer("porte", porte.global_position)
+	create_tween().tween_property(porte, "rotation:y", -1.7 if ouverte else 0.0, 0.3)
+
+
+# --- Sauvegarde et arrivée d'un joueur ---
+
+func exporter(avec_contenu: bool) -> Array:
+	var r := []
+	for sid: int in pieces:
+		var s: Dictionary = pieces[sid]
+		var e := {"sid": sid, "type": s["type"], "t": s["t"], "pv": s["pv"]}
+		if s.has("ouverte"):
+			e["ouverte"] = s["ouverte"]
+		if avec_contenu and s.has("contenu"):
+			e["contenu"] = s["contenu"]
+		r.append(e)
+	return r
+
+
+func importer(liste: Array) -> void:
+	for e: Dictionary in liste:
+		_ajouter(e["sid"], e["type"], e["t"], e["pv"], true)
+		if e.has("contenu"):
+			pieces[e["sid"]]["contenu"] = e["contenu"]
+		if e.get("ouverte", false):
+			_porte(e["sid"], true)

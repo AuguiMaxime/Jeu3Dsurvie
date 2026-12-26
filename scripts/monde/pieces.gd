@@ -1,0 +1,234 @@
+class_name Pieces
+extends RefCounted
+## Fabrique le maillage et les collisions des pièces de construction (rondins et planches).
+
+const G := 3.0       # largeur d'une case de construction
+const H := 2.8       # hauteur d'un étage
+const BOIS := Color(0.40, 0.26, 0.15)
+const BOIS2 := Color(0.47, 0.32, 0.19)
+const BOIS3 := Color(0.34, 0.22, 0.13)
+const PIERRE := Color(0.42, 0.42, 0.40)
+const PAILLE := Color(0.50, 0.42, 0.20)
+
+static var _cache := {}
+
+var _st := {}
+var _boites := []   # [taille, transform]
+
+
+## Renvoie {maille, boites}. boites = [[taille, transform], ...]
+static func obtenir(type: String) -> Dictionary:
+	if not _cache.has(type):
+		var p := Pieces.new()
+		p._construire(type)
+		_cache[type] = {"maille": p._finir(), "boites": p._boites}
+	return _cache[type]
+
+
+func _ajout(mesh: PrimitiveMesh, t: Transform3D, c: Color) -> void:
+	if not _st.has(c):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_st[c] = st
+	_st[c].append_from(mesh, 0, t)
+
+
+func _boite(taille: Vector3, pos: Vector3, c: Color, rot := Vector3.ZERO) -> void:
+	var b := BoxMesh.new()
+	b.size = taille
+	_ajout(b, Transform3D(Basis.from_euler(rot), pos), c)
+
+
+func _rondin(rayon: float, longueur: float, pos: Vector3, c: Color, rot := Vector3.ZERO, pointe := false) -> void:
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.02 if pointe else rayon
+	cy.bottom_radius = rayon
+	cy.height = longueur
+	cy.radial_segments = 8
+	cy.rings = 1
+	_ajout(cy, Transform3D(Basis.from_euler(rot), pos), c)
+
+
+func _solide(taille: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
+	_boites.append([taille, Transform3D(Basis.from_euler(rot), pos)])
+
+
+func _finir() -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for c: Color in _st:
+		_st[c].commit(m)
+		m.surface_set_material(m.get_surface_count() - 1, Modeles.materiau(c))
+	return m
+
+
+func _planches(y: float, ep: float, c1 := BOIS2, c2 := BOIS) -> void:
+	for i in 6:
+		_boite(Vector3(G / 6 - 0.02, ep, G), Vector3(-G / 2 + (i + 0.5) * G / 6, y, 0), c1 if i % 2 == 0 else c2)
+
+
+## Rondins horizontaux empilés entre x0 et x1, de y0 à y1.
+func _mur_rondins(x0: float, x1: float, y0: float, y1: float) -> void:
+	var n := maxi(roundi((y1 - y0) / 0.28), 1)
+	var pas := (y1 - y0) / n
+	for i in n:
+		_rondin(pas * 0.56, x1 - x0, Vector3((x0 + x1) / 2, y0 + (i + 0.5) * pas, 0), BOIS if i % 2 == 0 else BOIS2, Vector3(0, 0, PI / 2))
+	_solide(Vector3(x1 - x0, y1 - y0, 0.25), Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0))
+
+
+func _poteaux() -> void:
+	for x in [-G / 2, G / 2]:
+		_rondin(0.15, H, Vector3(x, H / 2, 0), BOIS3)
+
+
+func _construire(type: String) -> void:
+	match type:
+		"fondation":
+			_planches(-0.08, 0.16)
+			for x in [-1, 1]:
+				_rondin(0.14, G, Vector3(x * (G / 2 - 0.14), -0.26, 0), BOIS3, Vector3(PI / 2, 0, 0))
+				for z in [-1, 1]:
+					_rondin(0.17, 3.0, Vector3(x * (G / 2 - 0.2), -1.6, z * (G / 2 - 0.2)), BOIS3)
+			_solide(Vector3(G, 0.5, G), Vector3(0, -0.25, 0))
+			for x in [-1, 1]:
+				_solide(Vector3(0.3, 2.6, G), Vector3(x * (G / 2 - 0.2), -1.8, 0))
+		"etage":
+			_planches(-0.08, 0.16)
+			_rondin(0.09, G, Vector3(0, -0.2, 0), BOIS3, Vector3(0, 0, PI / 2))
+			_solide(Vector3(G, 0.2, G), Vector3(0, -0.1, 0))
+		"mur":
+			_mur_rondins(-G / 2, G / 2, 0, H)
+			_poteaux()
+		"mur_fenetre":
+			_mur_rondins(-G / 2, G / 2, 0, 1.0)
+			_mur_rondins(-G / 2, G / 2, 2.0, H)
+			_mur_rondins(-G / 2, -0.55, 1.0, 2.0)
+			_mur_rondins(0.55, G / 2, 1.0, 2.0)
+			_poteaux()
+			_boite(Vector3(1.2, 0.08, 0.35), Vector3(0, 1.02, 0), BOIS3)
+			_boite(Vector3(0.06, 1.0, 0.06), Vector3(0, 1.5, 0), BOIS3)
+		"mur_porte":
+			_mur_rondins(-G / 2, -0.62, 0, H)
+			_mur_rondins(0.62, G / 2, 0, H)
+			_mur_rondins(-0.62, 0.62, 2.25, H)
+			_poteaux()
+			for x in [-0.62, 0.62]:
+				_boite(Vector3(0.1, 2.25, 0.34), Vector3(x, 1.125, 0), BOIS3)
+		"porte":
+			# Le pivot est sur le côté gauche
+			for i in 4:
+				_boite(Vector3(0.28, 2.18, 0.08), Vector3(0.15 + i * 0.29, 1.1, 0), BOIS2 if i % 2 == 0 else BOIS)
+			for y in [0.5, 1.7]:
+				_boite(Vector3(1.1, 0.14, 0.12), Vector3(0.58, y, 0), BOIS3)
+			_boite(Vector3(0.05, 0.2, 0.2), Vector3(1.02, 1.1, 0), Color(0.2, 0.2, 0.22))
+			_solide(Vector3(1.16, 2.2, 0.12), Vector3(0.58, 1.1, 0))
+		"toit":
+			var l := sqrt(G * G + 1.6 * 1.6)
+			var a := atan2(1.6, G)
+			for i in 6:
+				_boite(Vector3(G / 6 - 0.01, 0.14, l + 0.3), Vector3(-G / 2 + (i + 0.5) * G / 6, 0.85, 0), PAILLE if i % 2 == 0 else PAILLE.darkened(0.15), Vector3(a, 0, 0))
+			for x in [-1, 1]:
+				_rondin(0.09, l, Vector3(x * (G / 2 - 0.15), 0.72, 0), BOIS3, Vector3(a + PI / 2, 0, 0))
+			_solide(Vector3(G, 0.2, l), Vector3(0, 0.82, 0), Vector3(a, 0, 0))
+		"escalier":
+			var n := 9
+			for i in n:
+				_boite(Vector3(1.6, 0.1, 0.42), Vector3(0, (i + 1) * H / n - 0.05, G / 2 - (i + 0.5) * G / n), BOIS2 if i % 2 == 0 else BOIS)
+			var l2 := sqrt(G * G + H * H)
+			var a2 := atan2(H, G)
+			for x in [-0.75, 0.75]:
+				_boite(Vector3(0.1, 0.24, l2), Vector3(x, H / 2 - 0.08, 0), BOIS3, Vector3(a2, 0, 0))
+			_solide(Vector3(1.6, 0.12, l2 + 0.1), Vector3(0, H / 2 + 0.05, 0), Vector3(a2, 0, 0))
+		"palissade", "#palissade":
+			var alea := RandomNumberGenerator.new()
+			alea.seed = 7
+			for i in 8:
+				var h := alea.randf_range(2.3, 2.7)
+				var x := -G / 2 + (i + 0.5) * G / 8
+				_rondin(0.19, h + 0.6, Vector3(x, h / 2 - 0.3, 0), [BOIS, BOIS2, BOIS3][i % 3])
+				_rondin(0.19, 0.5, Vector3(x, h + 0.25, 0), BOIS2.lightened(0.1), Vector3.ZERO, true)
+			for y in [0.7, 1.9]:
+				_rondin(0.07, G, Vector3(0, y, 0.2), BOIS3, Vector3(0, 0, PI / 2))
+			_solide(Vector3(G, 3.4, 0.4), Vector3(0, 1.1, 0))
+		"pieux":
+			for i in 7:
+				_rondin(0.09, 1.7, Vector3(-1.2 + i * 0.4, 0.55, 0.15), BOIS if i % 2 == 0 else BOIS2, Vector3(0.8, 0, 0.12 * (i % 3 - 1)), true)
+			_rondin(0.12, 2.8, Vector3(0, 0.35, 0.0), BOIS3, Vector3(0, 0, PI / 2))
+			_solide(Vector3(2.8, 0.9, 0.5), Vector3(0, 0.4, 0.1))
+		"feu":
+			for i in 9:
+				var a := i * TAU / 9
+				var s := SphereMesh.new()
+				s.radius = 0.17
+				s.height = 0.28
+				s.radial_segments = 6
+				s.rings = 3
+				_ajout(s, Transform3D(Basis(Vector3.UP, a), Vector3(cos(a), 0.12, sin(a)) * Vector3(0.62, 1, 0.62)), PIERRE.darkened(0.1 * (i % 3)))
+			for i in 5:
+				var a := i * TAU / 5
+				_rondin(0.07, 0.8, Vector3(cos(a) * 0.18, 0.28, sin(a) * 0.18), BOIS3, Vector3(sin(a) * 0.7, 0, -cos(a) * -0.7))
+			_solide(Vector3(1.2, 0.35, 1.2), Vector3(0, 0.17, 0))
+		"etabli":
+			for i in 4:
+				_boite(Vector3(2.0, 0.1, 0.23), Vector3(0, 0.95, -0.36 + i * 0.24), BOIS2 if i % 2 == 0 else BOIS)
+			for x in [-0.85, 0.85]:
+				for z in [-0.35, 0.35]:
+					_boite(Vector3(0.13, 0.92, 0.13), Vector3(x, 0.46, z), BOIS3)
+			_boite(Vector3(1.7, 0.07, 0.7), Vector3(0, 0.3, 0), BOIS)
+			_boite(Vector3(0.3, 0.18, 0.18), Vector3(-0.7, 1.08, 0.2), Color(0.3, 0.32, 0.35))
+			_boite(Vector3(0.5, 0.04, 0.12), Vector3(0.35, 1.02, 0.1), Color(0.55, 0.56, 0.58), Vector3(0, 0.5, 0))
+			_rondin(0.03, 0.35, Vector3(0.7, 1.03, -0.15), BOIS3, Vector3(PI / 2, 0.7, 0))
+			_solide(Vector3(2.0, 1.0, 1.0), Vector3(0, 0.5, 0))
+		"four":
+			_boite(Vector3(1.5, 0.35, 1.4), Vector3(0, 0.17, 0), PIERRE.darkened(0.2))
+			for r in 4:
+				for k in 8:
+					var a := (k + 0.5 * (r % 2)) * TAU / 8
+					if r < 2 and absf(angle_difference(a, PI / 2)) < 0.45:
+						continue
+					_boite(Vector3(0.5, 0.33, 0.3), Vector3(cos(a) * (0.58 - r * 0.05), 0.5 + r * 0.33, sin(a) * (0.58 - r * 0.05)), PIERRE.darkened(0.07 * ((k + r) % 3)), Vector3(0, -a + PI / 2, 0))
+			_rondin(0.25, 0.9, Vector3(0, 1.95, 0), PIERRE.darkened(0.25))
+			_boite(Vector3(0.5, 0.35, 0.1), Vector3(0, 0.55, 0.35), Color(1.0, 0.45, 0.1))
+			_solide(Vector3(1.4, 2.0, 1.4), Vector3(0, 1.0, 0))
+		"coffre":
+			_boite(Vector3(1.2, 0.6, 0.75), Vector3(0, 0.32, 0), BOIS2)
+			_boite(Vector3(1.26, 0.22, 0.81), Vector3(0, 0.72, 0), BOIS)
+			for x in [-0.45, 0.45]:
+				_boite(Vector3(0.1, 0.84, 0.84), Vector3(x, 0.43, 0), Color(0.28, 0.29, 0.31))
+			_boite(Vector3(0.16, 0.2, 0.06), Vector3(0, 0.6, 0.41), Color(0.7, 0.6, 0.25))
+			_solide(Vector3(1.26, 0.84, 0.81), Vector3(0, 0.42, 0))
+		"torchere":
+			_rondin(0.07, 2.0, Vector3(0, 1.0, 0), BOIS3)
+			_rondin(0.13, 0.3, Vector3(0, 2.05, 0), Color(0.25, 0.22, 0.2))
+			_solide(Vector3(0.2, 2.1, 0.2), Vector3(0, 1.05, 0))
+		"lit":
+			_boite(Vector3(1.2, 0.16, 2.2), Vector3(0, 0.3, 0), BOIS)
+			for x in [-0.55, 0.55]:
+				for z in [-1.0, 1.0]:
+					_boite(Vector3(0.12, 0.6, 0.12), Vector3(x, 0.3, z), BOIS3)
+			_boite(Vector3(1.1, 0.16, 2.0), Vector3(0, 0.44, 0), PAILLE)
+			_boite(Vector3(1.12, 0.1, 1.3), Vector3(0, 0.52, 0.35), Color(0.36, 0.2, 0.18))
+			_boite(Vector3(0.8, 0.14, 0.4), Vector3(0, 0.58, -0.72), Color(0.75, 0.72, 0.62))
+			_solide(Vector3(1.2, 0.6, 2.2), Vector3(0, 0.3, 0))
+		"cage":
+			for i in 7:
+				for s in [-1.4, 1.4]:
+					if s < 0 or absi(i - 3) > 1:
+						_rondin(0.06, 2.4, Vector3(-1.4 + i * 0.466, 1.2, s), BOIS3)
+					_rondin(0.06, 2.4, Vector3(s, 1.2, -1.4 + i * 0.466), BOIS)
+			for y in [0.08, 2.4]:
+				for s in [-1.4, 1.4]:
+					_rondin(0.09, 3.0, Vector3(0, y, s), BOIS3, Vector3(0, 0, PI / 2))
+					_rondin(0.09, 3.0, Vector3(s, y, 0), BOIS3, Vector3(PI / 2, 0, 0))
+			for i in 5:
+				_rondin(0.05, 2.9, Vector3(0, 2.45, -1.0 + i * 0.5), BOIS3, Vector3(0, 0, PI / 2))
+			_solide(Vector3(3.0, 2.6, 0.2), Vector3(0, 1.2, -1.4))
+			for s in [-1.4, 1.4]:
+				_solide(Vector3(0.2, 2.6, 3.0), Vector3(s, 1.2, 0))
+				_solide(Vector3(0.7, 2.6, 0.2), Vector3(s * 0.78, 1.2, 1.4))
+			_solide(Vector3(3.0, 0.2, 3.0), Vector3(0, 2.5, 0))
+		"cage_porte":
+			for i in 5:
+				_rondin(0.055, 2.3, Vector3(0.12 + i * 0.32, 1.2, 0), BOIS2)
+			for y in [0.4, 2.0]:
+				_boite(Vector3(1.5, 0.12, 0.1), Vector3(0.75, y, 0), BOIS3)
+			_solide(Vector3(1.5, 2.4, 0.15), Vector3(0.75, 1.2, 0))

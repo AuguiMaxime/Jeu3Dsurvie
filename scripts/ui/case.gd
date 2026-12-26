@@ -1,0 +1,88 @@
+class_name Case
+extends Panel
+## Une case d'inventaire : glisser-déposer, clic droit pour utiliser, Maj+clic pour transférer.
+
+var monde: Monde
+var cle := "inv"
+var indice := 0
+var contenu = null
+var choisie := false
+var _icone: TextureRect
+var _nb: Label
+var _num: Label
+
+signal survol(id: String)
+
+
+func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
+	monde = m
+	cle = c
+	indice = i
+	custom_minimum_size = Vector2(cote, cote)
+	_icone = Style.image(null, 0)
+	_icone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	add_child(_icone)
+	_nb = Style.ombre(Style.label("", 16))
+	_nb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+	_nb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_nb.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	add_child(_nb)
+	if numero != "":
+		_num = Style.label(numero, 13, Style.DOUX)
+		_num.position = Vector2(6, 2)
+		add_child(_num)
+	_style()
+	mouse_entered.connect(func():
+		_style(true)
+		if contenu != null:
+			survol.emit(contenu["id"]))
+	mouse_exited.connect(func(): _style())
+
+
+func _style(survolee := false) -> void:
+	add_theme_stylebox_override("panel", Style.boite(Style.CASE_ if not choisie else Color(0.28, 0.22, 0.13, 0.95), 6, 0, Style.ACCENT if choisie or survolee else Style.BORD))
+
+
+func maj(c, sel := false) -> void:
+	contenu = c
+	if sel != choisie:
+		choisie = sel
+		_style()
+	_icone.texture = DB.icone(c["id"]) if c != null else null
+	_nb.text = str(c["n"]) if c != null and c["n"] > 1 else ""
+
+
+func _gui_input(ev: InputEvent) -> void:
+	if not (ev is InputEventMouseButton and ev.pressed) or contenu == null:
+		return
+	if ev.button_index == MOUSE_BUTTON_LEFT and ev.shift_pressed:
+		var autre := "inv" if cle != "inv" else monde.interface.conteneur_ouvert()
+		if autre != "":
+			monde.actions.deplacer.rpc_id(1, cle, indice, autre, -1, false)
+		accept_event()
+	elif ev.button_index == MOUSE_BUTTON_RIGHT:
+		if cle == "inv":
+			monde.actions.utiliser.rpc_id(1, indice)
+		else:
+			monde.actions.deplacer.rpc_id(1, cle, indice, "inv", -1, false)
+		accept_event()
+
+
+func _get_drag_data(_p: Vector2) -> Variant:
+	if contenu == null or Input.is_key_pressed(KEY_SHIFT):
+		return null
+	var r := Style.image(_icone.texture, 56)
+	r.size = Vector2(56, 56)
+	r.position = Vector2(-28, -28)
+	var c := Control.new()
+	c.add_child(r)
+	set_drag_preview(c)
+	return {"cle": cle, "i": indice}
+
+
+func _can_drop_data(_p: Vector2, d: Variant) -> bool:
+	return d is Dictionary and d.has("cle")
+
+
+func _drop_data(_p: Vector2, d: Variant) -> void:
+	monde.actions.deplacer.rpc_id(1, d["cle"], d["i"], cle, indice, Input.is_key_pressed(KEY_CTRL))
