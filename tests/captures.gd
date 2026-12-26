@@ -20,7 +20,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	m = get_tree().current_scene
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -416,3 +416,91 @@ func _impacts() -> void:
 		c.queue_free()
 		j.set_physics_process(true)
 	m.interface._hud.visible = true
+
+
+## Le coin du marché, avec Basile, Zora et les blobs à vendre.
+func _marche() -> void:
+	m.ciel.heure = 10.5
+	var v: Vector3 = m.lieu("village")["pos"]
+	aller(v + Vector3(3.5, 0, -3.5), v + Vector3(4.2, 0, -12), -0.1)
+	await get_tree().create_timer(1.5).timeout
+	await photo("marche", 6)
+	m.interface._hud.visible = false
+	var c := _cam(v + Vector3(6, 26, -4), v + Vector3(3, 0, -9))
+	await photo("marche_dessus", 4)
+	c.queue_free()
+	m.interface._hud.visible = true
+
+
+func _exemple(t: String, yeux: int, p: Vector3, d := {}) -> Blob:
+	p.y = m.gen.hauteur(p.x, p.z) + 0.1
+	var x := {"nom": LangueBlob.nom(), "teinte": t, "yeux": yeux, "antennes": 1 + yeux % 2, "taille": 1.0, "don": "bois", "zone": p}
+	x.merge(d, true)
+	return m.entites.creer("blob", x, p, m.local.lacet)
+
+
+## Un groupe sauvage, curieux du joueur.
+func _blobs() -> void:
+	m.ciel.heure = 15.5
+	var p := m.local.global_position
+	for k in 600:
+		p = Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		if m.gen.hauteur(p.x, p.z) > 3 and m.gen.normale(p.x, p.z).y > 0.99 and m.gen._libre(p.x, p.z, 40) and m.nature.autour(p, 9.0, ["arbre", "rocher"]).is_empty():
+			break
+	aller(p, p + Vector3(4, 0, 6), -0.16)
+	var f := m.local.avant_camera()
+	var d := f.cross(Vector3.UP)
+	var i := 0
+	for x: Array in [["violet", 1], ["vert", 2], ["orange", 3], ["bleu", 1], ["rose", 2]]:
+		var b := _exemple(x[0], x[1], p + f * (3.0 + (i % 2) * 0.9) + d * (i - 1.6) * 1.05)
+		b.changer_ordre("suivre", b.global_position)
+		b.set_physics_process(false)
+		b.etat = ["repos", "salue", "repos", "course", "assomme"][i]
+		b.rotation.y = m.local.lacet + randf_range(-0.4, 0.4)
+		for k in 60:
+			b.corps.animer(1.0 / 60.0, b.etat, 3.0, 0)
+		if i in [0, 1]:
+			b.dire(["Blob ?", "Blob blob !"][i])
+			b.corps.animer(0.1, b.etat, 0.0, 0)
+			b._bulle.scale = Vector3.ONE
+		i += 1
+	await photo("blobs", 6)
+
+
+## Chacun son métier, en gros plan.
+func _travail() -> void:
+	m.ciel.heure = 11.0
+	for b in m.entites.de_genre("blob"):
+		if b.global_position.distance_to(m.local.global_position) < 40.0:
+			m.entites.retirer(b.eid)
+	var p := m.local.global_position + m.local.avant_camera() * 5.0
+	var i := 0
+	for x: Array in [["orange", 1, "bois", "frappe", 0], ["bleu", 2, "mine", "frappe", 0], ["jaune", 3, "cueillette", "cueille", 1], ["gris", 1, "atelier", "repos", 0], ["vert", 2, "entretien", "salue", 2], ["violet", 1, "bois", "dort", 0]]:
+		var b := _exemple(x[0], x[1], p + Vector3((i - 2.5) * 1.25, 0, 0.4 * (i % 2)), {"maitre": m.local.ident, "ordre": x[2]})
+		b.set_physics_process(false)
+		b.rotation.y = 0.5 - i * 0.2
+		for k in 70:
+			b.corps.animer(1.0 / 60.0, x[3], 1.4, x[4])
+		i += 1
+	m.interface._hud.visible = false
+	var c := _cam(p + Vector3(0, 1.7, 7.0), p + Vector3(0, 0.6, 0))
+	await photo("travail", 6)
+	c.queue_free()
+	m.interface._hud.visible = true
+	m.interface.ouvrir_menu("Blobs")
+	await photo("page_blobs", 5)
+	m.interface.fermer_menu()
+
+
+func _commerce() -> void:
+	m.local.fiche["argent"] = 640
+	_remplir()
+	var b: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.donnees.get("rayon", "") == "Ressources")[0]
+	aller(b.global_position + Vector3(0, 0, 2.8), b.global_position)
+	_exemple("rose", 2, b.global_position + Vector3(-1.5, 0, 3.5), {"maitre": m.local.ident, "niveau": 3})
+	await get_tree().create_timer(0.4).timeout
+	m.commerce.ouvrir(m.local, "village", "Ressources")
+	await photo("commerce", 5)
+	m.commerce.ouvrir(m.local, "village", "Blobs")
+	await photo("commerce_blobs", 5)
+	m.interface.commerce.fermer()

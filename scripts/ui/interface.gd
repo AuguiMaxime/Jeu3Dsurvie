@@ -2,7 +2,7 @@ class_name Interface
 extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Carte"]
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Carte"]
 
 var monde: Monde
 var _racine: Control
@@ -44,6 +44,8 @@ var _cle := ""
 var _detail: VBoxContainer
 var _equip := {}
 var carte: Carte
+var commerce: CommerceUI
+var _page_blobs: PageBlobs
 
 var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
 var _choix := {"Fabrication": "", "Construction": ""}
@@ -65,6 +67,8 @@ func _ready() -> void:
 	_creer_hud()
 	_creer_menu()
 	_creer_dialogue()
+	commerce = CommerceUI.new(monde)
+	_racine.add_child(commerce)
 	_creer_pause()
 	_noir = ColorRect.new()
 	_noir.color = Color.BLACK
@@ -301,7 +305,7 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		carte.reperer()
-		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis" % roundi(j.fiche.get("ressenti", 15.0))
+		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_viseur.visible = _onglet == ""
 	var capture := monde.jeu_actif()
@@ -438,7 +442,7 @@ func _creer_attente() -> void:
 	_attente_barre.show_percentage = false
 	_attente_barre.custom_minimum_size = Vector2(420, 8)
 	v.add_child(_attente_barre)
-	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement."].pick_random(), 18, Style.DOUX)
+	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
 	astuce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(astuce)
 
@@ -453,7 +457,7 @@ func chargement(v: float, texte := "") -> void:
 # ============================================================ Menu
 
 func occupe() -> bool:
-	return _onglet != "" or _dialogue.visible or _pause.visible or _attente.visible
+	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible
 
 
 func conteneur_ouvert() -> String:
@@ -495,6 +499,8 @@ func _creer_menu() -> void:
 	_creer_sac(_pages["Sac"])
 	for o in ["Fabrication", "Construction"]:
 		_creer_catalogue(o)
+	_page_blobs = PageBlobs.new(monde)
+	_pages["Blobs"].add_child(_page_blobs)
 	carte = Carte.new()
 	carte.monde = monde
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -788,6 +794,7 @@ func ouvrir_menu(o: String) -> void:
 		_boutons_onglets[k].set_pressed_no_signal(k == o)
 	_boite.visible = _cle != ""
 	_hash_animaux = 0
+	_page_blobs.oublier()
 	_maj_page()
 
 
@@ -808,6 +815,8 @@ func _maj_page() -> void:
 			_maj_competences()
 		"Animaux":
 			_maj_animaux()
+		"Blobs":
+			_page_blobs.maj()
 
 
 func fermer_menu() -> void:
@@ -918,6 +927,8 @@ func _input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("echap"):
 		if _dialogue.visible:
 			_dialogue.visible = false
+		elif commerce.visible:
+			commerce.fermer()
 		elif _onglet != "":
 			fermer_menu()
 		elif monde.local.construction.active():
@@ -933,6 +944,10 @@ func _input(ev: InputEvent) -> void:
 		return
 	elif _onglet != "" and ev is InputEventMouseButton:
 		return      # dans un menu, les clics servent aux boutons même si une action utilise la souris
+	elif commerce.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			commerce.fermer()
+			get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("menu"):
 		if _onglet == "":
 			ouvrir_menu("Sac")

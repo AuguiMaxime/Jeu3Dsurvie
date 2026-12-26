@@ -17,7 +17,7 @@ var _dormeurs := {}
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
 		"corps": "", "armure": "", "pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
-		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null}
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "argent": DB.ARGENT_DEPART}
 	for c in DB.COMPETENCES:
 		f["niv"][c] = 0
 		f["xp"][c] = 0.0
@@ -346,6 +346,9 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	var portee: float = arme.get("portee", 2.0)
 	var plat := Vector3(regard.x, 0, regard.z).normalized()
+	if j.objet_main == "filet":
+		_lancer_filet(j, plat, portee)
+		return
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
 		if e.mort or e is Joueur or e is Pnj or e is Sac or (e is Animal and not e.sauvage()):
@@ -355,6 +358,9 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			continue
 		v.y = 0
 		var d := v.length()
+		# Un blob au travail ne prend un coup que si on le vise vraiment
+		if e is Blob and not e.sauvage() and (d > 1.8 or plat.angle_to(v) > 0.35):
+			continue
 		if d < portee and (d < 0.9 or plat.angle_to(v) < 0.75):
 			cibles.append([d, e])
 	cibles.sort_custom(func(a, b): return a[0] < b[0])
@@ -364,7 +370,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			var e: Entite = cibles[k][1]
 			e.blesser(degats * (1.0 if k == 0 else 0.5), j)
 			_soutien(j, e)
-		gagner(j, "force", 2.0)
+		gagner(j, "force", 2.0 if not cibles[0][1] is Blob else 0.3)
 		_touche_porte(j, 1.0)
 		monde.bruit(j.global_position, 10.0)
 		return
@@ -407,6 +413,8 @@ func _conseil(j: Joueur, texte: String) -> void:
 
 
 func _soutien(j: Joueur, e: Entite) -> void:
+	if e is Blob:
+		return
 	for a in monde.entites.de_genre("animal"):
 		if a.maitre == j.ident:
 			a.aider(e)
@@ -441,7 +449,7 @@ func _tirer(j: Joueur, arme: Dictionary, dir: Vector3) -> void:
 
 
 func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(de, a, 1 | 2 | 8, [j.get_rid()] if is_instance_valid(j) else [])
+	var q := PhysicsRayQueryParameters3D.create(de, a, 1 | 2 | 8 | Blob.COUCHE, [j.get_rid()] if is_instance_valid(j) else [])
 	return j.get_world_3d().direct_space_state.intersect_ray(q)
 
 
@@ -449,7 +457,7 @@ func _impact(j: Joueur, e: Entite, degats: float) -> void:
 	if e is Pnj or e.mort or (e is Animal and not e.sauvage()):
 		return
 	e.blesser(degats, j)
-	gagner(j, "tir", 3.0)
+	gagner(j, "tir", 3.0 if not e is Blob else 0.4)
 	_soutien(j, e)
 
 
@@ -502,9 +510,18 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
 			note = d
 			if e is Pnj:
-				meilleur = {"genre": "pnj", "id": e.eid, "texte": "Parler à " + e.nom}
+				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else "Parler à ") + e.nom}
 			elif e is Sac:
 				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
+			elif e is Blob:
+				var texte := "Dire bonjour au blob"
+				if e.a_vendre():
+					texte = "Voir les blobs à vendre"
+				elif e.maitre == j.ident:
+					texte = "Donner un ordre à " + e.nom
+				elif not e.sauvage():
+					texte = "Dire bonjour à " + e.nom
+				meilleur = {"genre": "blob", "id": e.eid, "texte": texte}
 			elif e is Animal and not e.mort:
 				var suite: String = {"suivre": "rester ici", "rester": "travailler ici", "travailler": "me suivre"}[e.ordre]
 				meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
@@ -562,6 +579,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"pnj":
 			if id is int and monde.entites.liste.get(id) is Pnj and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				_parler(j, monde.entites.liste[id])
+		"blob":
+			if id is int and monde.entites.liste.get(id) is Blob and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
+				_aborder_blob(j, monde.entites.liste[id])
 		"animal":
 			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].maitre == j.ident:
 				_ordre(j, monde.entites.liste[id])
@@ -666,6 +686,70 @@ func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
 		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "travailler": "récolte et remplit le coffre"}[ordre]])
 
 
+# --- Blobs ---
+
+func _aborder_blob(j: Joueur, b: Blob) -> void:
+	if b.a_vendre():
+		monde.commerce.ouvrir(j, b.maitre.substr(1), "Blobs")
+	elif b.maitre == j.ident:
+		_ouvrir_menu(j, "Blobs")
+	else:
+		b.saluer(j)
+
+
+func _lancer_filet(j: Joueur, plat: Vector3, portee: float) -> void:
+	var proche: Blob = null
+	var note := portee
+	for b: Blob in monde.entites.de_genre("blob"):
+		var v := (b.global_position - j.global_position) * Vector3(1, 0, 1)
+		if b.sauvage() and b.etat != "filet" and v.length() < note and (v.length() < 1.0 or plat.angle_to(v) < 0.8) and absf(b.global_position.y - j.global_position.y) < 2.5:
+			note = v.length()
+			proche = b
+	if proche:
+		_touche_porte(j, 0.5)
+		proche.prendre_au_filet(j)
+
+
+func capturer_blob(j: Joueur, b: Blob) -> void:
+	Inventaire.retirer(j.fiche["inv"], "filet", 1)
+	b.niveau = 1 + j.niveau("dressage") / 8
+	b.maitre = j.ident
+	b.changer_ordre("suivre", j.global_position)
+	b.crier("triste")
+	gagner(j, "dressage", 20.0)
+	maj_main(j)
+	prevenir(j, "%s est à toi ! Appuie sur {interagir} devant lui pour lui donner un métier." % b.nom)
+	evenement(j, "capturer", "", 1)
+	salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func ordonner_blob(eid: int, ordre: String) -> void:
+	var j := _joueur()
+	var b = monde.entites.liste.get(eid)
+	if j == null or not b is Blob or b.maitre != j.ident or not (ordre in ["suivre", "rester"] or DB.METIERS.has(ordre)):
+		return
+	# Changer de métier un blob resté loin ne déplace pas son lieu de travail
+	var loin: bool = b.global_position.distance_to(j.global_position) > 50.0
+	b.changer_ordre(ordre, b.poste if loin else (b.global_position if ordre == "rester" else j.global_position))
+	if not DB.METIERS.has(ordre):
+		prevenir(j, "%s %s." % [b.nom, "te suit" if ordre == "suivre" else "reste ici"])
+		return
+	b.crier("travail")
+	evenement(j, "employer", "", 1)
+	if monde.structures.coffres_autour(b.poste, Blob.PORTEE_TRAVAIL).is_empty():
+		prevenir(j, "%s part blober, mais il lui faut un coffre à moins de %d m." % [b.nom, Blob.PORTEE_TRAVAIL])
+	else:
+		prevenir(j, "%s part blober : il %s." % [b.nom, DB.METIERS[ordre]["desc"]])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func baluchon(eid: int) -> void:
+	var j := _joueur()
+	if j:
+		_ouvrir(j, "b:%d" % eid)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func ordre_rapide() -> void:
 	var j := _joueur()
@@ -676,10 +760,17 @@ func ordre_rapide() -> void:
 		if a.maitre == j.ident and not a.mort and a.global_position.distance_to(j.global_position) < 25.0:
 			if proche == null or a.global_position.distance_to(j.global_position) < proche.global_position.distance_to(j.global_position):
 				proche = a
-	if proche:
+	var blob: Blob = null
+	for b: Blob in monde.entites.blobs_de(j.ident):
+		var d := b.global_position.distance_to(j.global_position)
+		if d < 25.0 and (blob == null or d < blob.global_position.distance_to(j.global_position)):
+			blob = b
+	if blob and (proche == null or blob.global_position.distance_to(j.global_position) < proche.global_position.distance_to(j.global_position)):
+		ordonner_blob(blob.eid, "rester" if blob.ordre == "suivre" else "suivre")
+	elif proche:
 		_ordre(j, proche)
 	else:
-		prevenir(j, "Aucun de tes animaux n'est à portée de voix.")
+		prevenir(j, "Aucun animal ni blob à toi n'est à portée de voix.")
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -708,6 +799,10 @@ func cases(j: Joueur, cle: String) -> Variant:
 			var e = monde.entites.liste.get(id)
 			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
 				return e.contenu
+		"b:":
+			var b = monde.entites.liste.get(id)
+			if b is Blob and b.maitre == j.ident and b.global_position.distance_to(j.global_position) < 8.0:
+				return b.contenu
 	return null
 
 
@@ -715,6 +810,7 @@ func _titre(cle: String) -> String:
 	match cle.left(2):
 		"s:": return "Coffre"
 		"c:": return "Caisse"
+		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:": return monde.entites.liste[int(cle.substr(2))].nom
 	return ""
 
@@ -753,6 +849,8 @@ func fermer_conteneur() -> void:
 
 
 func conteneur_change(cle: String) -> void:
+	if cle.begins_with("b:"):
+		monde.entites.liste[int(cle.substr(2))]._maj_charge()
 	for pair: int in _ouverts:
 		if _ouverts[pair] == cle:
 			var j := monde.entites.joueur_de(pair)
@@ -977,6 +1075,11 @@ func _quete_suivante(j: Joueur) -> void:
 			"apprivoiser":
 				for a in monde.entites.de_genre("animal"):
 					fait += int(a.maitre == j.ident)
+			"capturer":
+				fait = monde.entites.blobs_de(j.ident).size()
+			"employer":
+				for b: Blob in monde.entites.blobs_de(j.ident):
+					fait += int(b.travaille())
 			"fabriquer_type":
 				for c in f["inv"]:
 					fait += int(c != null and DB.OBJETS[c["id"]]["type"] in ["arme", "tir"])
@@ -988,6 +1091,9 @@ func _quete_suivante(j: Joueur) -> void:
 
 func _parler(j: Joueur, p: Pnj) -> void:
 	monde.entites.montrer_action(p, "salut")
+	if p.donnees.has("rayon"):
+		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"])
+		return
 	var textes := Histoire.dialogue(p.donnees["role"], j.fiche)
 	if j.local:
 		_dialogue(p.nom, textes)

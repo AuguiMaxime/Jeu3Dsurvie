@@ -78,7 +78,7 @@ const TOUS := {
 ## Façon de frapper selon l'objet tenu.
 const COUPS := {
 	"hache_pierre": "hache", "hache_fer": "hache", "pioche_pierre": "pioche", "pioche_fer": "pioche",
-	"massue": "pioche", "lance": "estoc", "machette": "tranche", "torche": "tranche",
+	"massue": "pioche", "lance": "estoc", "machette": "tranche", "torche": "tranche", "filet": "hache",
 }
 
 

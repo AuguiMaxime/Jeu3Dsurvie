@@ -32,6 +32,10 @@ func _ready() -> void:
 		liste.append([id, Modeles.maille(DB.OBJETS[id]["modele"]), DB.OBJETS[id].get("teinte", null), DB.OBJETS[id]["type"]])
 	for id: String in DB.CONSTRUCTIONS:
 		liste.append(["c_" + id, Pieces.obtenir(id)["maille"], null, ""])
+	# Quelques noms après « -- » : on ne refait que ces icônes
+	var choix := OS.get_cmdline_user_args()
+	if not choix.is_empty():
+		liste = liste.filter(func(e): return e[0] in choix)
 	for e in liste:
 		var mi := MeshInstance3D.new()
 		mi.mesh = e[1]

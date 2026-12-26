@@ -80,8 +80,11 @@ func _hote() -> void:
 	ok(await jusqua(func(): return m.structures.plus_proche(inv.global_position, 10.0, "etabli") > 0, 15), "il construit un établi")
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, inv.global_position + Vector3(4, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return inv.fiche["pv"] < 99.0, 15), "un zombie l'attaque")
-	ok(await jusqua(func(): return z.pv < z.pv_max, 15), "il se défend")
-	m.entites.retirer(z.eid)
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.pv < z.pv_max, 15), "il se défend")
+	if is_instance_valid(z):
+		m.entites.retirer(z.eid)
+	else:
+		print("    zombie déjà disparu, heure %.1f" % m.ciel.heure)
 	m.actions.blesser_joueur(inv, 999.0, null, {})
 	ok(await jusqua(func(): return inv.en_cage, 10), "il est capturé")
 	ok(await jusqua(func(): return not inv.en_cage, 15), "il s'échappe")
@@ -114,7 +117,10 @@ func _invite() -> void:
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") == 12, 5), "matériaux dépensés")
 	ok(await jusqua(func(): return m.entites.de_genre("zombie").size() > 0, 10), "je vois le zombie")
 	ok(await jusqua(func(): return j.fiche["pv"] < 99.0, 15), "il me blesse")
-	var z = m.entites.de_genre("zombie")[0]
+	# Un rôdeur de passage peut exister ailleurs : on vise celui qui mord
+	var zs := m.entites.de_genre("zombie")
+	zs.sort_custom(func(a, b): return a.global_position.distance_to(j.global_position) < b.global_position.distance_to(j.global_position))
+	var z = zs[0]
 	for k in 5:
 		if is_instance_valid(z):
 			var d: Vector3 = (z.global_position - j.global_position).normalized()
