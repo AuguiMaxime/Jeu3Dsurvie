@@ -705,7 +705,7 @@ func niveau(comp: String) -> int:
 func visibilite() -> float:
 	var v := 1.0
 	if etat == "accroupi" or accroupi:
-		v = 0.55 - niveau("discretion") * 0.006
+		v = 0.45 - niveau("discretion") * 0.005
 	elif etat == "course":
 		v = 1.25
 	if monde.ciel.nuit() and objet_main == "torche":

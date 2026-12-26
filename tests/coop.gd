@@ -67,10 +67,10 @@ func _hote() -> void:
 	ok(inv.donnees["apparence"] == Apparence.FEMME, "son apparence est connue")
 	# Une clairière dégagée, loin des tentes du village
 	var clairiere := inv.global_position
-	for k in 3000:
+	for k in 12000:
 		var q := Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
 		q.y = m.gen.hauteur(q.x, q.z)
-		if q.y > 3.0 and m.gen.normale(q.x, q.z).y > 0.99 and m.gen._libre(q.x, q.z, 60.0) and m.nature.autour(q, 9.0, ["arbre", "arbre_mort", "rocher", "filon_fer"]).is_empty():
+		if q.y > 3.0 and m.gen.normale(q.x, q.z).y > 0.98 and m.gen._libre(q.x, q.z, 60.0) and q.distance_to(m.lieu("village")["pos"]) > 110.0 and m.nature.autour(q, 9.0, ["arbre", "arbre_mort", "rocher", "filon_fer"]).is_empty():
 			clairiere = q
 			break
 	m.actions.teleporter(inv, clairiere + Vector3.UP * 0.2)

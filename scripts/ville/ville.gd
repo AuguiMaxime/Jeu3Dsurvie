@@ -868,6 +868,19 @@ func devant_infirmerie() -> Vector3:
 	return plan.centre
 
 
+## Là où se réveille un joueur tombé en ville : devant l'infirmerie, ou sur la place.
+## Celui que la ville tient pour ennemi se réveille dehors, à l'écart d'une porte.
+func reveil(j: Joueur) -> Vector3:
+	if ennemi_public(j):
+		var g: Dictionary = plan.portes.pick_random()
+		var p := plan.monde((g["pos"] as Vector2) + Vector2(sin(g["rot"]), cos(g["rot"])) * 45.0)
+		p.y = maxf(monde.gen.hauteur(p.x, p.z), 0.0)
+		return p
+	if a_debout("infirmerie"):
+		return devant_infirmerie()
+	return plan.monde(Vector2(_case_libre(Vector2(0, 8))) + Vector2(0.5, 0.5), 0.03)
+
+
 ## Une maison habitée protège du froid.
 func abri(p: Vector3) -> bool:
 	var i := batiment_a(p)
@@ -1370,6 +1383,11 @@ func basculer_porte(i: int) -> void:
 		_porte_ouverte.rpc(i, not portes[i]["ouverte"])
 
 
+func forcer_porte(i: int) -> void:
+	if i >= 0 and i < portes.size() and portes[i] and not portes[i]["ouverte"]:
+		_porte_ouverte.rpc(i, true)
+
+
 @rpc("authority", "call_local", "reliable")
 func _porte_ouverte(i: int, ouverte: bool) -> void:
 	if plan and portes[i]:
@@ -1570,7 +1588,9 @@ func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 		elif not ennemi_public(j):
 			monde.actions.prevenir(j, "Encore un coup et la ville entière sera contre toi.")
 	_alerter(victime.global_position, source if source and est_ennemi(source) else (j if j and ennemi_public(j) else null))
-	if victime.metier != "garde" and victime.sort != "fuite":
+	if source is Zombie and victime.brave():
+		victime.attaquer(source)
+	elif victime.metier != "garde" and victime.sort != "fuite" and victime.sort != "combat":
 		if victime.etat in ["dort", "assis"]:
 			victime.placer(Vector3(victime.position.x, sol(victime.position), victime.position.z), victime.rotation.y)
 		victime.fuir()
@@ -1584,7 +1604,10 @@ func _alerter(p: Vector3, coupable: Entite) -> void:
 			if coupable:
 				c.attaquer(coupable)
 		elif c.etat != "dort":
-			c.fuir()
+			if coupable is Zombie and c.brave():
+				c.attaquer(coupable)
+			else:
+				c.fuir()
 
 
 func mort_habitant(c: Citoyen, source: Entite) -> void:
@@ -1614,7 +1637,10 @@ func societe_femme(c: Citoyen) -> bool:
 	return c.nom.get_slice(" ", 0) in Societe.PRENOMS_F
 
 
-## Les gardes surveillent : zombies et ennemis de la ville.
+const RENFORT := 35.0        # un zombie entré en ville attire les habitants jusqu'à cette distance
+const MELEE := 8             # habitants au plus contre un même zombie
+
+## Les gardes surveillent : zombies et ennemis de la ville. Contre un zombie, tout le monde s'y met.
 func _monter_la_garde() -> void:
 	var menaces := []
 	for e: Entite in monde.entites.liste.values():
@@ -1623,6 +1649,10 @@ func _monter_la_garde() -> void:
 	if menaces.is_empty():
 		return
 	var signales := {}
+	var contre := {}
+	for c: Citoyen in _corps.values():
+		if c.sort == "combat" and not c.mort:
+			contre[c._ennemi] = contre.get(c._ennemi, 0) + 1
 	for c: Citoyen in _corps.values():
 		if c.mort or c.sort == "combat":
 			continue
@@ -1630,6 +1660,13 @@ func _monter_la_garde() -> void:
 			var d := c.global_position.distance_to(e.global_position)
 			if c.metier == "garde":
 				if d < 26.0 and (d < 8.0 or c.voit(e)):
+					c.attaquer(e)
+					break
+			elif e is Zombie and c.brave():
+				if contre.get(e, 0) >= MELEE or d > RENFORT or not contient(e.global_position, 3.0):
+					continue
+				if c.etat != "dort" or d < 6.0:      # un dormeur ne se lève que si le zombie est chez lui
+					contre[e] = contre.get(e, 0) + 1
 					c.attaquer(e)
 					break
 			elif d < 18.0 and c.etat != "dort" and c.voit(e):
@@ -1641,6 +1678,15 @@ func _monter_la_garde() -> void:
 	for e: Entite in menaces:
 		if signales.has(e) or (not e is Joueur and contient(e.global_position)):
 			_appeler_gardes(e)
+
+
+## Où se trouve l'habitant le plus proche, pour un zombie entré en ville.
+func proie_pour(p: Vector3) -> Vector3:
+	var ou := Vector3.INF
+	for c: Citoyen in _corps.values():
+		if not c.mort and (ou == Vector3.INF or c.global_position.distance_squared_to(p) < ou.distance_squared_to(p)):
+			ou = c.global_position
+	return ou
 
 
 ## Les deux gardes les plus proches accourent, où qu'ils soient en ville.

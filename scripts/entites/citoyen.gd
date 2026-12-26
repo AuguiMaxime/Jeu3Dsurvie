@@ -6,6 +6,10 @@ extends Humain
 # Outil et geste de ceux qui travaillent dehors ou à la forge
 const OUTILS := {"fermier": ["pioche_pierre", "pioche"], "bucheron": ["hache_fer", "hache"], "macon": ["massue", "pioche"], "forgeron": ["massue", "pioche"], "ferrailleur": ["pioche_fer", "pioche"]}
 
+# Ce qu'attrapent les autres quand un zombie entre en ville
+const DEFENSE := ["fourche", "pied_de_biche", "massue", "machette", "batte_barbelee"]
+const COURAGE := 0.4           # sous cette part de sa vie, un habitant qui n'est pas garde s'enfuit
+
 const PORTEE := 110.0          # au-delà, on ne le dessine plus
 
 var ville: Ville
@@ -23,6 +27,7 @@ var _peur_de := Vector3.INF
 var _ennemi: Entite
 var _coup := 0.0
 var _piste := 0.0
+var _sortie := 0.0             # secondes à garder l'arme en main après un coup
 var _t_geste := 0.0            # avant le prochain geste de travail
 var _assise: Assise
 var _echelle := Vector3.ONE
@@ -107,7 +112,8 @@ func _montrer(delta: float) -> void:
 	modele.transform = Transform3D(pose.basis.scaled_local(_echelle), pose.origin + _ecart)
 	_assise.assis = move_toward(_assise.assis, 1.0 if etat == "assis" else 0.0, delta * 3.0)
 	if _arme:
-		_arme.visible = not etat in ["dort", "assis"] if metier == "garde" else etat == "travaille"
+		_sortie -= delta
+		_arme.visible = not etat in ["dort", "assis"] if metier == "garde" else (_sortie > 0.0 or (etat == "travaille" and OUTILS.has(metier)))
 	_regarder(delta)
 	if etat == "travaille":
 		_t_geste -= delta
@@ -115,6 +121,14 @@ func _montrer(delta: float) -> void:
 			_t_geste = randf_range(1.5, 3.2)
 			_lancer(OUTILS[metier][1] if OUTILS.has(metier) else ["utiliser", "utiliser", "ramasser"].pick_random())
 	_animer_geste(delta)
+
+
+func geste(cle: String, vitesse := 1.0) -> void:
+	if cle == "attaque":
+		_sortie = 4.0
+		if _arme == null:
+			_tenir(modele.find_child("Skeleton3D", true, false), DEFENSE[id % DEFENSE.size()])
+	super(cle, vitesse)
 
 
 ## Il suit des yeux le joueur qui passe.
@@ -196,16 +210,20 @@ func ecouter(j: Joueur) -> void:
 # ============================================================ Danger
 
 func attaquer(e: Entite) -> void:
-	if mort or metier != "garde":
+	if mort or (metier != "garde" and not (e is Zombie and brave())):
 		return
 	if sort != "combat":
 		_piste = 0.0
 		chemin = PackedVector3Array()
 	_ennemi = e
 	sort = "combat"
-	if etat == "dort":
-		position.y = maxf(position.y - 0.5, ville.sol(global_position))
+	if etat in ["dort", "assis"]:
+		position.y = ville.sol(global_position) if etat == "assis" else maxf(position.y - 0.5, ville.sol(global_position))
 	etat = "course"
+
+
+func brave() -> bool:
+	return pv > pv_max * COURAGE
 
 
 func fuir() -> void:
@@ -217,14 +235,16 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi):
+	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi) or (metier != "garde" and (not brave() or not ville.contient(_ennemi.global_position, 12.0))):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0
 		ville.reprendre(self)
+		if not brave() and metier != "garde":
+			fuir()
 		return
 	var d := global_position.distance_to(_ennemi.global_position)
-	if d < 2.0:
+	if d < 2.0 and atteint(_ennemi):
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_ennemi.global_position - global_position, delta, 12.0)
@@ -233,8 +253,8 @@ func _se_battre(delta: float) -> void:
 			monde.entites.montrer_action(self, "attaque")
 			var vise := _ennemi
 			await get_tree().create_timer(0.35).timeout
-			if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7:
-				vise.blesser(17.0, self)
+			if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
+				vise.blesser(17.0 if metier == "garde" else 10.0, self)
 		return
 	etat = "course"
 	_piste -= delta

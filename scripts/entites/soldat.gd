@@ -132,7 +132,7 @@ func _combattre(delta: float) -> void:
 	monde.entites.montrer_action(self, "attaque")
 	var vise := _ennemi
 	await get_tree().create_timer(0.35).timeout
-	if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7:
+	if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
 		vise.blesser(14.0, self)
 
 
