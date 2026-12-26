@@ -22,6 +22,21 @@ func _ready() -> void:
 	m.ciel.heure = 20.5
 	await get_tree().create_timer(3.0).timeout
 	print("grande ville, soir : ", await _mesurer(6.0))
+	# Seize soldats forcent une porte défendue par les gardes et les archers
+	m.ciel.heure = 10.0
+	m.ville.mairie.prendre(m.local.ident, "Mesure.")
+	m.ville.societe.defenses = {"archers": 3, "pieux": 3, "cloche": 1}
+	m.ville.mairie.maj()
+	var porte := m.ville.mairie.devant(0, 0.0)
+	var dehors := (m.ville.mairie.devant(0, 10.0) - porte).normalized()
+	m.actions.teleporter(m.local, m.ville.mairie.devant(0, 9.0) + dehors.cross(Vector3.UP) * 9.0 + Vector3.UP * 0.3)
+	m.local.lacet = atan2(dehors.x, dehors.z)
+	for i in 16:
+		m.factions.recruter("vase", m.ville.mairie.devant(0, 16.0 + i / 8 * 2.0) + dehors.cross(Vector3.UP) * (i % 8 * 1.5 - 5.0), {"ville": m.villes.find_key(m.ville), "but": m.ville.registre})
+	await get_tree().create_timer(2.0).timeout
+	print("attaque de la ville, 16 soldats : ", await _mesurer(8.0))
+	for s in m.entites.de_genre("soldat"):
+		m.entites.retirer(s.eid)
 	m.actions.teleporter(m.local, m.gen.depart + Vector3.UP * 0.3)
 	m.ciel.heure = 23.0
 	var j := m.local
