@@ -73,12 +73,14 @@ func _vivre(a: Animal, h: float, dt: float) -> void:
 	a._calculer_pv()
 	if m != a.pv_max:              # il vient de devenir adulte
 		a.pv = a.pv_max * a.pv / m
+		if a.pv_max > m * 1.5:
+			monde.entites.prevenir(a.maitre, "%s est adulte !" % a.nom)
 		monde.entites.synchro_animal(a)
 	if a.gestation > 0.0 and h >= a.gestation:
 		_mettre_bas(a, h)
 	if a.ordre != "elevage":
 		return
-	var sid := monde.structures.plus_proche(a.poste, RAYON, "mangeoire")
+	var sid := monde.structures.mangeoire_proche(a.poste, RAYON)
 	if sid < 0:
 		return
 	if a.repu <= h:
@@ -95,6 +97,33 @@ func _vivre(a: Animal, h: float, dt: float) -> void:
 		_produire(a, sid)
 	if a.sexe == "f" and a.gestation <= 0.0:
 		_accoupler(a, h)
+
+
+## Pourquoi les adultes d'une espèce n'ont pas de petit, ou ce qui se prépare. Pour le panneau de l'élevage.
+func naissances(betes: Array) -> Array:
+	var r := []
+	var h := heure()
+	var especes := {}
+	for a: Animal in betes:
+		especes.get_or_add(a.def["espece"], []).append(a)
+	for e: String in especes:
+		var l: Array = especes[e]
+		var nom: String = l[0].def["nom"]
+		var enceinte := l.filter(func(a): return a.gestation > 0.0)
+		var adultes := l.filter(func(a): return a.adulte() and a.soin == "")
+		if not enceinte.is_empty():
+			r.append("%s : %s attend un petit, naissance dans %d h." % [nom, enceinte[0].nom, ceili(maxf(enceinte[0].gestation - h, 0.0))])
+		elif not adultes.any(func(a): return a.sexe == "m"):
+			r.append("%s : il manque un mâle adulte." % nom)
+		elif not adultes.any(func(a): return a.sexe == "f"):
+			r.append("%s : il manque une femelle adulte." % nom)
+		elif adultes.any(func(a): return a.repu <= h):
+			r.append("%s : un couple, mais il a faim. Remplis la mangeoire." % nom)
+		elif betes.size() >= PAR_ENCLOS:
+			r.append("%s : l'élevage est plein." % nom)
+		else:
+			r.append("%s : un couple bien nourri, un petit s'annonce bientôt." % nom)
+	return r
 
 
 func _manger(a: Animal, sid: int) -> String:
@@ -192,7 +221,7 @@ func base_de(ident: String, de: Vector3) -> Vector3:
 	var note := 0.0
 	var tout := monde.structures.pieces.values()
 	for s: Dictionary in tout:
-		if not s["type"] in ["coffre", "lit", "etabli", "four", "feu", "mangeoire"]:
+		if not s["type"] in ["coffre", "lit", "etabli", "four", "feu", "mangeoire", "elevage"]:
 			continue
 		var p: Vector3 = s["t"].origin
 		var n := 0

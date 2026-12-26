@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
+			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -343,6 +343,72 @@ func _ordres() -> void:
 	await photo("ordres_page", 6)
 	m.interface.fermer_menu()
 	m.entites.retirer(a.eid)
+
+
+## Les nouvelles bêtes côte à côte, en trois photos.
+func _especes() -> void:
+	m.ciel.heure = 10.0
+	for z in m.entites.de_genre("zombie") + m.entites.de_genre("animal"):
+		m.entites.retirer(z.eid)
+	var p := _clairiere()
+	aller(p + Vector3(0, 0, -9), p, -0.15)
+	m.local.visible = false
+	var n := 0
+	for groupe: Array in [["tigre", "puma", "panthere", "renard"], ["ours", "ours_blanc", "sanglier", "taureau"], ["cheval", "ane", "vache", "alpaga"]]:
+		var l := []
+		for i in 4:
+			var a := _bete(groupe[i], p + Vector3(4.2 - i * 2.8, 0, 0.6 * (i % 2)), PI + 0.75, {"race": n % 2, "nom": DB.ANIMAUX[groupe[i]]["nom"]})
+			l.append(a)
+		var c := _cam(p + Vector3(0, 2.2, -10.5), p + Vector3(0, 0.7, 0))
+		await get_tree().create_timer(1.2).timeout
+		n += 1
+		await photo("especes_%d" % n, 6)
+		c.queue_free()
+		for a: Animal in l:
+			m.entites.retirer(a.eid)
+	m.local.visible = true
+	m.local.camera.make_current()
+
+
+func _elevage() -> void:
+	m.ciel.heure = 11.0
+	for z in m.entites.de_genre("zombie") + m.entites.de_genre("animal"):
+		m.entites.retirer(z.eid)
+	var p := _clairiere()
+	for k in 200:
+		p.y = m.gen.hauteur(p.x, p.z)
+		if m.structures.placement_valide("elevage", Transform3D(Basis(), p)):
+			break
+		p = _clairiere()
+	var sid := m.structures.poser("elevage", Transform3D(Basis(), p))
+	Inventaire.ajouter(m.structures.pieces[sid]["contenu"], "viande_crue", 30)
+	var h := m.elevage.heure()
+	var o := {"ordre": "elevage", "poste": p, "repu": h + 8}
+	_bete("ours", p + Vector3(-2.6, 0, 1.0), 0.9, o.merged({"sexe": "m", "nom": "Titan"}))
+	_bete("ours", p + Vector3(2.7, 0, 0.2), -0.8, o.merged({"sexe": "f", "nom": "Ronce", "gestation": h + 15}))
+	_bete("ours", p + Vector3(0.7, 0, 2.6), -0.4, o.merged({"sexe": "f", "nom": "Miette", "naissance": h - 6}))
+	_bete("ours", p + Vector3(-1.2, 0, 3.4), 0.5, o.merged({"sexe": "m", "nom": "Biscuit", "naissance": h - 30}))
+	for a in m.entites.de_genre("animal"):
+		a._t = 9.0
+	aller(p + Vector3(1.5, 0, 11.0), p, -0.15)
+	var c := _cam(p + Vector3(3.5, 4.2, 12.5), p + Vector3(0, 0.3, 0))
+	await get_tree().create_timer(1.0).timeout
+	await photo("elevage", 6)
+	c.queue_free()
+	m.local.camera.make_current()
+	aller(p + Vector3(0, 0, 1.8), p, -0.2)
+	m.interface.panneau.montrer(sid)
+	await get_tree().create_timer(0.5).timeout
+	await photo("elevage_panneau", 6)
+	m.interface.panneau.fermer()
+	var s := m.recrues.apparaitre(p + Vector3(9, 0.2, 2.0), "")
+	s.maitre = m.local.ident
+	aller(p + Vector3(9, 0, 5.0), p + Vector3(9, 0, 0), -0.1)
+	m.interface.ordres.ouvrir(s)
+	await get_tree().create_timer(0.6).timeout
+	await photo("ordres_recrue", 6)
+	m.interface.ordres.fermer()
+	m.entites.retirer(s.eid)
 
 
 ## Porter un chien inconscient, puis le confier à Nour.

@@ -94,8 +94,8 @@ func usage(j: Joueur, s: Survivant) -> Dictionary:
 	if s.besoin != "":
 		return {"genre": "survivant", "id": s.eid, "texte": BESOINS[s.besoin]["geste"] % s.nom, "maintenir": 1.6}
 	if s.maitre != j.ident:
-		return {"genre": "survivant", "id": s.eid, "texte": "Parler à " + s.nom}
-	return {"genre": "survivant", "id": s.eid, "texte": "Dire à %s quoi faire" % s.nom}
+		return {"genre": "survivant", "id": s.eid, "texte": ("Rappeler " if s.ordre == "partir" else "Parler à ") + s.nom}
+	return {"genre": "ordres", "id": s.eid, "texte": "Donner un ordre à " + s.nom}
 
 
 func aborder(j: Joueur, s: Survivant) -> void:
@@ -146,8 +146,8 @@ func _adopter(j: Joueur, s: Survivant) -> void:
 	synchro(s)
 	monde.entites.montrer_action(s, "salut")
 	monde.actions.montrer_dialogue(j, s.nom, [MERCI.pick_random()])
-	var suite := "Il te suit. Amène-le dans une ville à toi, ou fonde la tienne." if ville_de(j.ident) == null else "Il te suit. Parle-lui encore ({interagir}) pour l'envoyer dans ta ville."
-	monde.actions.prevenir(j, suite if not s.fiche["femme"] else suite.replace("Il te", "Elle te").replace("-le ", "-la "))
+	var suite := "Il te suit. Amène-le dans une ville à toi, ou fonde la tienne." if ville_de(j.ident) == null else "Il te suit. {interagir} devant lui pour l'envoyer dans ta ville, ou lui dire de s'en aller."
+	monde.actions.prevenir(j, suite if not s.fiche["femme"] else suite.replace("Il te", "Elle te").replace("-le ", "-la ").replace("devant lui", "devant elle"))
 
 
 ## La ville de ce joueur la plus proche, ou null.
@@ -159,7 +159,7 @@ func ville_de(ident: String, p := Vector3.INF) -> Ville:
 	return r
 
 
-## Ordre donné depuis le panneau : suivre, rester, ou rejoindre la ville de son maître.
+## Ordre donné depuis le panneau : suivre, rester, rejoindre la ville de son maître ou s'en aller pour de bon.
 @rpc("any_peer", "call_local", "reliable")
 func ordonner(eid: int, ordre: String) -> void:
 	var j := monde.entites.joueur_de(Reseau.expediteur())
@@ -176,6 +176,12 @@ func diriger(j: Joueur, s: Survivant, ordre: String) -> void:
 			monde.actions.prevenir(j, "Tu n'as pas encore de ville où l'envoyer.")
 		else:
 			_installer(j, s)
+	elif ordre == "partir":
+		s.maitre = ""
+		s.ordre = "partir"
+		synchro(s)
+		monde.entites.montrer_action(s, "salut")
+		monde.actions.prevenir(j, "%s s'en va. Tu peux encore changer d'avis tant qu'%s est en vue." % [s.nom, "elle" if s.fiche["femme"] else "il"])
 	elif ordre in ["suivre", "rester"]:
 		s.ordre = ordre
 		synchro(s)

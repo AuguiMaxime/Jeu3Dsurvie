@@ -10,7 +10,7 @@ var fiche := {}                # la même qu'un habitant : nom, visage, âge (vo
 var besoin := ""               # ce qu'il lui faut avant de suivre quelqu'un (voir Recrues.BESOINS), "" = rien
 var maitre := ""               # joueur qu'il suit, ou qui l'a enlevé
 var captif := false            # ligoté
-var ordre := "suivre"          # suivre ou rester
+var ordre := "suivre"          # suivre, rester ou partir (congédié)
 var porteur := 0               # eid du joueur qui le porte
 var _assise: Assise
 var _echelle := Vector3.ONE
@@ -113,7 +113,34 @@ func _physics_process(delta: float) -> void:
 	if _t_soin > 2.0:
 		_t_soin = 0.0
 		pv = minf(pv + 1.5, pv_max)
-	_suivre(delta)
+	if ordre == "partir":
+		_partir(delta)
+	else:
+		_suivre(delta)
+
+
+## Congédié : il s'éloigne des joueurs et disparaît une fois hors de vue.
+var _depart := 0.0
+var _cap := Vector3.ZERO
+func _partir(delta: float) -> void:
+	_depart += delta
+	var pres: Joueur = null
+	for j in monde.entites.joueurs():
+		if pres == null or j.global_position.distance_to(global_position) < pres.global_position.distance_to(global_position):
+			pres = j
+	var d := pres.global_position.distance_to(global_position) if pres else INF
+	if d > 70.0 or (_depart > 60.0 and d > 25.0) or _depart > 150.0:
+		monde.entites.retirer(eid)
+		return
+	if _cap == Vector3.ZERO:
+		_cap = ((global_position - pres.global_position) * Vector3(1, 0, 1)).normalized()
+		if _cap == Vector3.ZERO:
+			_cap = Vector3.FORWARD
+	if bloque > 1.0 or monde.gen.hauteur(global_position.x + _cap.x * 6.0, global_position.z + _cap.z * 6.0) < 0.3:
+		_cap = _cap.rotated(Vector3.UP, randf_range(0.7, 1.6) * [1, -1].pick_random())
+		bloque = 0.0
+	etat = "marche" if _depart < 4.0 else "course"
+	avancer(global_position + _cap * 10.0, MARCHE if _depart < 4.0 else COURSE * 0.8, delta)
 
 
 func _montrer(delta: float) -> void:

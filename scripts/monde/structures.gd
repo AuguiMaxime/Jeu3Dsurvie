@@ -4,6 +4,8 @@ extends Node3D
 
 const G := Pieces.G
 const H := Pieces.H
+const MANGEOIRES := ["mangeoire", "elevage"]
+const DEMI_ELEVAGE := 6.0     # la moitié du côté d'un élevage
 
 var monde: Monde
 var pieces := {}      # sid -> {type, t, pv, noeud, contenu?, ouverte?}
@@ -75,7 +77,7 @@ func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
 	var r := []
 	for sid: int in pieces:
 		# Une mangeoire garde la nourriture des animaux : ni le craft ni les récoltes n'y touchent
-		if pieces[sid].has("contenu") and pieces[sid]["type"] != "mangeoire" and pieces[sid]["t"].origin.distance_to(p) < rayon:
+		if pieces[sid].has("contenu") and not pieces[sid]["type"] in MANGEOIRES and pieces[sid]["t"].origin.distance_to(p) < rayon:
 			r.append(sid)
 	return r
 
@@ -83,6 +85,59 @@ func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
 ## Repères inverses des potagers proches : l'herbe n'y pousse pas.
 func potagers_en(p: Vector3, rayon: float) -> Array:
 	return pieces.values().filter(func(s): return s["type"] == "potager" and Vector2(s["t"].origin.x - p.x, s["t"].origin.z - p.z).length() < rayon).map(func(s): return s["t"].affine_inverse())
+
+
+## La mangeoire la plus proche, seule ou au milieu d'un élevage.
+func mangeoire_proche(p: Vector3, rayon: float) -> int:
+	var a := plus_proche(p, rayon, "mangeoire")
+	var b := plus_proche(p, rayon, "elevage")
+	if a < 0 or b < 0:
+		return maxi(a, b)
+	return a if pieces[a]["t"].origin.distance_to(p) < pieces[b]["t"].origin.distance_to(p) else b
+
+
+## Les pans de clôture d'un élevage, autour de son milieu. L'entrée est devant, à droite.
+static func cloture_elevage() -> Array[Transform3D]:
+	var r: Array[Transform3D] = []
+	for cote in 4:
+		var b := Basis(Vector3.UP, cote * PI / 2)
+		for k in 4:
+			if cote != 0 or k != 2:
+				r.append(Transform3D(b, b * Vector3(k * G - 1.5 * G, 0, DEMI_ELEVAGE)))
+	return r
+
+
+func _cloturer(corps: Node3D, t: Transform3D) -> void:
+	var p := Pieces.obtenir("cloture")
+	for l in cloture_elevage():
+		var q := t * l.origin
+		l.origin.y = monde.gen.hauteur(q.x, q.z) - t.origin.y
+		var mi := MeshInstance3D.new()
+		mi.mesh = p["maille"]
+		mi.transform = l
+		corps.add_child(mi)
+		for b in p["boites"]:
+			var c := CollisionShape3D.new()
+			c.shape = BoxShape3D.new()
+			c.shape.size = b[0]
+			c.transform = l * b[1]
+			corps.add_child(c)
+
+
+## Un élevage demande un terrain dégagé et à peu près plat.
+func _place_elevage(t: Transform3D) -> bool:
+	for x in [-1.0, 0.0, 1.0]:
+		for z in [-1.0, 0.0, 1.0]:
+			var q := t * Vector3(x * DEMI_ELEVAGE, 0, z * DEMI_ELEVAGE)
+			var h := monde.gen.hauteur(q.x, q.z)
+			if h < 0.2 or absf(h - t.origin.y) > 1.3:
+				return false
+	for s in pieces.values():
+		var v: Vector3 = t.affine_inverse() * s["t"].origin
+		var marge := DEMI_ELEVAGE + (DEMI_ELEVAGE if s["type"] == "elevage" else 0.6)
+		if absf(v.x) < marge and absf(v.z) < marge and absf(v.y) < 4.0:
+			return false
+	return true
 
 
 func plus_proche(p: Vector3, rayon: float, type := "") -> int:
@@ -199,6 +254,8 @@ func _sol_dessous(t: Transform3D) -> Vector2:
 
 
 func _occupe(type: String, t: Transform3D) -> bool:
+	if type == "elevage" and not _place_elevage(t):
+		return true
 	var acc: String = DB.CONSTRUCTIONS[type]["accroche"]
 	var marge := {"fondation": G * 0.8, "mur": 0.5, "sol": G * 0.6, "toit": G * 0.6, "escalier": 1.0, "libre": 0.8}[acc] as float
 	for s in pieces.values():
@@ -355,7 +412,9 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	corps.collision_layer = 2
 	corps.collision_mask = 0
 	corps.set_meta("sid", sid)
-	_habiller(corps, type)
+	_habiller(corps, type if type != "elevage" else "#elevage_centre")
+	if type == "elevage":
+		_cloturer(corps, t)
 	if type == "mur_porte":
 		s["ouverte"] = false
 		var porte := AnimatableBody3D.new()

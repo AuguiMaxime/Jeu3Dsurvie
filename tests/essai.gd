@@ -19,8 +19,8 @@ const GROUPES := {
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
-	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde"],
-	"ordres": ["_compagnon", "_collier", "_a_la_base", "_panneau", "_aguerri", "_ordres_sauvegarde"],
+	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme"],
+	"ordres": ["_compagnon", "_collier", "_especes", "_a_la_base", "_panneau", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
@@ -1481,6 +1481,69 @@ func _naissance() -> void:
 	ok(n >= 6 and n <= Elevage.PAR_ENCLOS, "l'enclos se remplit sans déborder (%d)" % n)
 
 
+## La construction toute faite, avec une autre espèce : un couple, un petit, qui grandit peu à peu.
+func _ferme() -> void:
+	print("Élevage tout fait")
+	for a in m.entites.de_genre("animal"):
+		m.entites.retirer(a.eid)
+	var p := Vector3.INF
+	for k in 4000:
+		var q := Vector3(randf_range(-380, 380), 0, randf_range(-380, 380))
+		q.y = m.gen.hauteur(q.x, q.z)
+		if q.y > 1.5 and m.gen._libre(q.x, q.z, 30.0) and m.structures.placement_valide("elevage", Transform3D(Basis(), q)):
+			p = q
+			break
+	ok(p != Vector3.INF, "il y a la place pour un élevage")
+	aller(p + Vector3(0, 0, 3))
+	await attendre(0.3)
+	vider_sac()
+	donner("bois", 60)
+	donner("fibre", 40)
+	m.actions.construire("elevage", Transform3D(Basis(), p))
+	var sid := m.structures.plus_proche(p, 1.0, "elevage")
+	ok(sid > 0, "élevage posé")
+	ok(not m.structures.placement_valide("elevage", Transform3D(Basis(), p + Vector3(9, 0, 0))), "pas deux l'un sur l'autre")
+	var pere := animal("tigre", p + Vector3(-3, 0.4, 2), {"sexe": "m"})
+	var mere := animal("tigre", p + Vector3(0, 0.4, -13), {"sexe": "f"})
+	for a in [pere, mere]:
+		m.actions.ordonner(a.eid, "elevage")
+	ok(pere.poste.distance_to(p) < 0.1, "le centre de l'élevage est leur place")
+	var dedans := func(a: Animal) -> bool:
+		return absf(a.global_position.x - p.x) < 6.0 and absf(a.global_position.z - p.z) < 6.0
+	ok(await jusqua(func(): return dedans.call(mere), 27.0), "venue de derrière, elle entre dans la clôture")
+	Inventaire.ajouter(m.structures.pieces[sid]["contenu"], "viande_crue", 40)
+	heures(2.0)
+	ok(mere.gestation > 0.0, "la tigresse attend un petit : %s" % ", ".join(m.elevage.naissances([pere, mere])))
+	aller(p + Vector3(0, 0, 1.7))
+	j().lacet = 0.0
+	mere.global_position = p + Vector3(0.9, 0.3, 1.0)      # elle se met dans le chemin
+	await attendre(0.3)
+	var c := m.actions.trouver_cible(j())
+	m.actions.interagir(c.get("genre", ""), c.get("id", 0))
+	var textes := m.interface.panneau.find_children("*", "Label", true, false).map(func(l): return l.text)
+	ok(m.interface.panneau.visible and m.interface.panneau._type == "elevage" and textes.any(func(x): return x.contains("naissance dans")), "son panneau : %s" % c.get("texte", "rien"))
+	m.interface.panneau.fermer()
+	heures(25.0)
+	var petits := m.entites.de_genre("animal").filter(func(x): return x.maitre == j().ident and not x.adulte())
+	ok(not petits.is_empty() and petits.all(func(x): return x.type == "tigre"), "%d petit(s) tigre(s)" % petits.size())
+	if petits.is_empty():
+		return
+	var b: Animal = petits[0]
+	var tailles := []
+	var dit := ""
+	for k in 4:
+		b._grandir()
+		dit = b._etiquette.text if k == 1 else dit
+		tailles.append(snappedf(b.modele.scale.x / b._echelle.x, 0.01))
+		heures(12.0)
+	ok(tailles[0] < 0.6 and tailles[1] > tailles[0] and tailles[2] > tailles[1] and tailles[3] > tailles[2] and dit.contains("petit"), "il grandit peu à peu : %s, « %s »" % [tailles, dit])
+	await attendre(6.0)
+	ok(m.entites.de_genre("animal").filter(func(x): return x.maitre == j().ident).all(dedans), "tous restent dans la clôture")
+	for a in m.entites.de_genre("animal"):
+		m.entites.retirer(a.eid)
+	m.structures.detruire(sid)
+
+
 func _elevage_sauvegarde() -> void:
 	print("Élevage : sauvegarde")
 	sans_zombies()
@@ -1550,6 +1613,45 @@ func _collier() -> void:
 	ok(loup2.sauvage() and loup2._canal <= 0.0 and not m.interface._jauge.visible, "si on s'éloigne, c'est interrompu")
 	m.entites.retirer(loup2.eid)
 	m.entites.retirer(cerf.eid)
+	# Une bête déjà lancée se calme dès qu'on sort le collier
+	aller(base)
+	m.actions.choisir(7)
+	var tigre := m.entites.creer("animal", {"type": "tigre"}, base + Vector3(6, 0.3, 0)) as Animal
+	ok(await jusqua(func(): return tigre._cible == j(), 3.0), "un tigre me prend en chasse")
+	en_main("collier")
+	await attendre(0.2)
+	var vie := j().pv
+	tigre.global_position = base + Vector3(1.6, 0.3, 0)
+	tigre.blesser(1.0, j())
+	await attendre(2.0)
+	ok(tigre._cible == null and j().pv >= vie, "collier en main, il n'attaque plus, même frappé")
+	m.actions.dresser(tigre.eid)
+	ok(await jusqua(func(): return not tigre.sauvage(), 5.0) and j().pv >= vie, "apprivoisé sans une égratignure")
+	m.entites.retirer(tigre.eid)
+
+
+## Chaque espèce a son modèle, ses animations et sa région.
+func _especes() -> void:
+	print("Espèces")
+	var manques := []
+	for t: String in DB.ANIMAUX:
+		for r in DB.ANIMAUX[t].get("modeles", [""]).size():
+			var a := m.entites.creer("animal", {"type": t, "race": r}, base + Vector3(20, 0.3, 0)) as Animal
+			for c: String in a.clips:
+				if a.anim == null or not a.anim.has_animation(a.clips[c]):
+					manques.append("%s %s" % [t, c])
+			if not Animal.FOULEES.has(t):
+				manques.append(t + " foulées")
+			a.mort = true
+			if a._milieu() == Vector3.ZERO:
+				manques.append(t + " os")
+			m.entites.retirer(a.eid)
+	ok(manques.is_empty(), "%d espèces complètes %s" % [DB.ANIMAUX.size(), manques])
+	var vues := {}
+	for milieu: String in m.FAUNE:
+		for t: String in m.FAUNE[milieu]:
+			vues[t] = true
+	ok(DB.ANIMAUX.keys().all(func(t): return vues.has(t)) and vues.keys().all(func(t): return DB.ANIMAUX.has(t)), "toutes vivent quelque part sur la grande carte")
 
 
 func _compagnon() -> void:
@@ -1625,13 +1727,13 @@ func _panneau() -> void:
 	print("Panneau d'ordres")
 	vider_sac()
 	donner("bandage", 2)
-	en_main("bandage")
+	m.actions.choisir(7)
 	rex.global_position = j().global_position + Vector3(2, 0.3, 0)
 	rex.pv = rex.pv_max * 0.4
 	await regarder(rex)
 	var p := m.interface.ordres
-	await _appuyer("ordre", 0.6)
-	ok(p.visible and p.qui == rex and not m.jeu_actif(), "touche maintenue : le panneau de Rex s'ouvre")
+	await _appuyer("interagir", 0.1)
+	ok(p.visible and p.qui == rex and not m.jeu_actif(), "un appui sur E : le panneau de Rex s'ouvre")
 	var boutons := p.find_children("*", "Button", true, false).map(func(b): return b.text)
 	ok(boutons.has("Me suivre") and boutons.any(func(t): return t.begins_with("Soigner")), "ordres et soins : %s" % ", ".join(boutons))
 	for b: Button in p.find_children("*", "Button", true, false):
@@ -1645,35 +1747,50 @@ func _panneau() -> void:
 	ok(not p.visible and rex.ordre == "rester" and rex.compagnon, "appui bref : il attend, toujours mon compagnon")
 	await _appuyer("ordre", 0.1)
 	ok(rex.ordre == "suivre", "encore : il suit")
-	# Personne en vue : c'est lui par défaut
-	j().tangage = 1.0
-	await attendre(0.2)
-	await _appuyer("ordre", 0.6)
-	ok(p.qui == rex, "sans viser personne, c'est mon compagnon")
+	# De loin, il suffit de le viser
+	rex.ordre = "rester"
+	rex.poste = base + Vector3(0, 0.3, 8)
+	rex.global_position = rex.poste
+	await regarder(rex)
+	await _appuyer("interagir", 0.1)
+	ok(p.visible and p.qui == rex, "à huit mètres, en le visant (%d, %.1f m, vu %s)" % [j()._subalterne_vise(), rex.global_position.distance_to(j().global_position), j().voit(rex)])
 	p.fermer()
+	rex.ordre = "suivre"
 	var bl := creer_blob(j().global_position + Vector3(-2, 0, 0), {"maitre": j().ident, "ordre": "rester"})
 	await regarder(bl)
-	await _appuyer("ordre", 0.6)
+	await _appuyer("interagir", 0.1)
 	ok(p.qui == bl, "sur un blob, le panneau du blob")
 	p.fermer()
 	m.entites.retirer(bl.eid)
 	var s := m.recrues.apparaitre(j().global_position + Vector3(0, 0.2, 2.5), "")
 	s.maitre = j().ident
 	await regarder(s)
-	await _appuyer("ordre", 0.6)
+	await _appuyer("interagir", 0.1)
 	ok(p.qui == s, "sur une recrue, le sien")
 	m.recrues.ordonner(s.eid, "rester")
 	ok(s.ordre == "rester", "elle attend")
 	m.recrues.ordonner(s.eid, "ville")
 	ok(m.entites.liste.has(s.eid), "sans ville, elle reste là")
-	p.fermer()
-	m.entites.retirer(s.eid)
+	for k in 2:
+		for b: Button in p.find_children("*", "Button", true, false):
+			if b.text.begins_with("Va-t'en") or b.text.begins_with("Sûr"):
+				b.pressed.emit()
+				break
+	ok(s.maitre == "" and s.ordre == "partir" and not p.visible, "congédiée après confirmation")
+	var ici := s.global_position
+	ok(await jusqua(func(): return s.global_position.distance_to(ici) > 6.0, 8.0), "elle s'éloigne")
+	aller(base + Vector3(150, 0, 0))
+	ok(await jusqua(func(): return not is_instance_valid(s) or not m.entites.liste.has(s.eid), 3.0), "hors de vue, elle est partie pour de bon")
+	aller(base)
+	await attendre(0.2)
 	# Un habitant de ma ville
 	m.ville.societe.proprietaire = j().ident
 	aller(m.ville.plan.centre + Vector3(0, 0, 3))
 	ok(await jusqua(func(): return not m.ville._corps.is_empty(), 20), "la ville est habitée")
 	var c: Citoyen = m.ville._corps.values()[0]
-	m.actions.aborder_habitant(c.eid)
+	c.metier = "ouvrier" if c.metier == "maire" else c.metier
+	c.global_position = j().global_position + Vector3(1.5, 0, 0)
+	m.actions.interagir("citoyen", c.eid)
 	ok(p.visible and p.qui == c, "un habitant de ma ville : %s" % ", ".join(p.find_children("*", "Button", true, false).map(func(b): return b.text)))
 	p.fermer()
 	m.ville.societe.proprietaire = ""

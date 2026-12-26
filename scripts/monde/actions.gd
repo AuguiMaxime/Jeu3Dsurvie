@@ -598,6 +598,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			note = d
 			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
 	var piece := monde.structures.a_portee(p, dir, minf(note, 2.6))
+	if piece < 0 and meilleur.get("genre", "") == "ordres" and monde.entites.liste[meilleur["id"]].get("ordre") == "elevage":
+		# Une bête qui se presse autour de la mangeoire ne la cache pas
+		piece = monde.structures.a_portee(p, dir, 2.6)
+		if piece >= 0 and not monde.structures.pieces[piece]["type"] in Structures.MANGEOIRES:
+			piece = -1
 	if piece >= 0:
 		meilleur = _usage_piece(piece)
 	elif meilleur.is_empty():
@@ -740,9 +745,13 @@ func interagir(genre: String, id: Variant) -> void:
 			var q := porte_ville(id)
 			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
 				q[0].basculer_porte(q[1])
-		"citoyen":
+		"citoyen", "discuter":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
-				monde.entites.liste[id].ville.parler(j, monde.entites.liste[id])
+				var c: Citoyen = monde.entites.liste[id]
+				if genre == "citoyen" and c.ville.societe.proprietaire == j.ident and c.metier != "maire" and not c.ville.a_son_etal(c):
+					aborder_habitant(id)          # chez soi, on donne des ordres
+				else:
+					c.ville.parler(j, c)
 		"survivant":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.aborder(j, monde.entites.liste[id])
@@ -913,9 +922,9 @@ func _ordre(j: Joueur, a: Animal, ordre: String) -> void:
 		return
 	var poste := a.global_position if ordre == "rester" else j.global_position
 	if ordre == "elevage":
-		var sid := monde.structures.plus_proche(j.global_position, Elevage.RAYON, "mangeoire")
+		var sid := monde.structures.mangeoire_proche(j.global_position, Elevage.RAYON)
 		if sid < 0:
-			prevenir(j, "Il faut une mangeoire à moins de %d m. Elle se construit dans Élevage." % Elevage.RAYON)
+			prevenir(j, "Il faut un élevage ou une mangeoire à moins de %d m. Construction, Élevage." % Elevage.RAYON)
 			return
 		poste = monde.structures.pieces[sid]["t"].origin
 	var ancien: Animal = null
@@ -974,7 +983,7 @@ func capturer_blob(j: Joueur, b: Blob) -> void:
 	b.crier("triste")
 	gagner(j, "dressage", 20.0)
 	maj_main(j)
-	prevenir(j, "%s est à toi ! Maintiens {ordre} devant lui pour lui donner un métier." % b.nom)
+	prevenir(j, "%s est à toi ! Appuie sur {interagir} devant lui pour lui donner un métier." % b.nom)
 	evenement(j, "capturer", "", 1)
 	salir(j)
 
@@ -1270,7 +1279,7 @@ func ranger(cle: String, tout: bool) -> void:
 	for x in c:
 		if x != null:
 			deja[x["id"]] = true
-	var mangeoire: bool = cle.begins_with("s:") and monde.structures.pieces[int(cle.substr(2))]["type"] == "mangeoire"
+	var mangeoire: bool = cle.begins_with("s:") and monde.structures.pieces[int(cle.substr(2))]["type"] in Structures.MANGEOIRES
 	var inv: Array = j.fiche["inv"]
 	for i in range(DB.TAILLE_BARRE, inv.size()):
 		if inv[i] == null or not (tout or deja.has(inv[i]["id"])):

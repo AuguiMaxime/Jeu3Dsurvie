@@ -66,6 +66,16 @@ func _toile(demi: float, haut: float, trou: float, bas: float, c: Color) -> void
 	_st[c] = st
 
 
+func _ajout_rondin(t: Transform3D, rayon: float, longueur: float, c: Color) -> void:
+	var cy := CylinderMesh.new()
+	cy.top_radius = rayon
+	cy.bottom_radius = rayon
+	cy.height = longueur
+	cy.radial_segments = 8
+	cy.rings = 1
+	_ajout(cy, t, c)
+
+
 func _solide(taille: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
 	_boites.append([taille, Transform3D(Basis.from_euler(rot), pos)])
 
@@ -259,6 +269,28 @@ func _construire(type: String) -> void:
 			for x in [-0.95, 0.95]:
 				for z in [-0.95, 0.95]:
 					_solide(Vector3(0.12, 2.3, 0.12), Vector3(x, 1.05, z))
+		"elevage", "#elevage_centre":
+			# Mangeoire au milieu, abri de paille au fond ; la clôture suit le terrain (voir Structures._cloturer)
+			_construire("mangeoire")
+			for x in [-2.0, 2.0]:
+				_rondin(0.09, 2.7, Vector3(x, 1.05, -5.4), BOIS3)
+				_rondin(0.09, 3.1, Vector3(x, 1.25, -3.2), BOIS3)
+				_solide(Vector3(0.2, 2.6, 0.2), Vector3(x, 1.1, -5.4))
+				_solide(Vector3(0.2, 2.9, 0.2), Vector3(x, 1.2, -3.2))
+			for i in 9:
+				_boite(Vector3(0.56, 0.06, 2.9), Vector3(-2.2 + i * 0.55, 2.58, -4.3), PAILLE.darkened(0.06 * (i % 3)), Vector3(-0.17, 0, 0))
+			for k in 4:
+				_boite(Vector3(4.1, 0.34, 0.06), Vector3(0, 0.45 + k * 0.42, -5.45), BOIS if k % 2 else BOIS2)
+			for k in 40:
+				var a := k * 2.39996
+				var r := sqrt((k + 0.5) / 40.0)
+				_boite(Vector3(0.5, 0.03, 0.05), Vector3(cos(a) * r * 1.7, 0.04, -4.3 + sin(a) * r * 0.9), PAILLE.lightened(0.05 * (k % 4)), Vector3(0, k * 1.9, 0))
+			if type == "elevage":
+				for t: Transform3D in Structures.cloture_elevage():
+					for x in [-1.5, 0.0, 1.5]:
+						_ajout_rondin(t * Transform3D(Basis(), Vector3(x, 0.55, 0)), 0.07, 1.25, BOIS3)
+					for y in [0.42, 0.88]:
+						_ajout_rondin(t * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, y, 0.05)), 0.045, 3.1, BOIS2)
 		"mangeoire":
 			# Auge en planches, garnie de paille, sur deux chevalets
 			_boite(Vector3(2.0, 0.07, 0.5), Vector3(0, 0.36, 0), BOIS)
