@@ -266,7 +266,7 @@ func _coup_recu(degats: float) -> void:
 	Sons.jouer("joueur_blesse")
 
 
-## À zéro, on ne meurt pas : les zombies ramènent le joueur dans leur camp.
+## À zéro, on ne meurt pas : une ville proche le recueille, sinon les zombies le ramènent dans leur camp.
 func _mourir(j: Joueur) -> void:
 	if j.mort:
 		return
@@ -276,43 +276,53 @@ func _mourir(j: Joueur) -> void:
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
-	_ecran_capture(j)
+	var refuge := monde.refuge_de(j)
+	_ecran_capture(j, "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
-	var camp := monde.camp_de(j.global_position)
-	if not Inventaire.est_vide(f["inv"]):
-		var p: Vector3 = camp["pos"] + Vector3(-4.5 + randf_range(-1, 1), 0, -4.5 + randf_range(-1, 1))
-		monde.entites.creer_sac(p, f["inv"], "Sac de " + j.nom, true)
-	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
 	f["pv"] = 45.0
 	f["faim"] = maxf(f["faim"], 40.0)
 	f["soif"] = maxf(f["soif"], 40.0)
 	f["chaleur"] = maxf(f["chaleur"], 70.0)
 	f["infection"] = minf(f["infection"], 45.0)
 	j.pv = 45.0
-	var k := monde.enfermer(j, camp)
+	var ou: Vector3
+	var texte: String
+	if refuge.is_empty():
+		var camp := monde.camp_de(j.global_position)
+		if not Inventaire.est_vide(f["inv"]):
+			# Près des cages, du côté de la sortie : on peut le reprendre en passant
+			var p: Vector3 = camp["pos"] + Vector3(6.0 + randf_range(-0.6, 0.6), 0, -8.0 + randf_range(-0.6, 0.6))
+			p.y = monde.gen.hauteur(p.x, p.z)
+			monde.entites.creer_sac(p, f["inv"], "Sac de " + j.nom, true)
+		f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+		ou = monde.gen.cages[monde.enfermer(j, camp)]
+		texte = "Tu es dans la cage des zombies. Ton sac est tout près, à côté des cages."
+	else:
+		ou = refuge["pos"]
+		texte = "On t'a jeté hors de %s. Tu as gardé ton sac." % refuge["nom"] if refuge["hostile"] else "On t'a ramassé et soigné à %s. Tu as gardé ton sac." % refuge["nom"]
 	monde.entites._relever.rpc(j.eid)
 	j.collision_layer = 4
-	teleporter(j, monde.gen.cages[k] + Vector3.UP * 0.2)
+	teleporter(j, ou + Vector3.UP * 0.2)
 	for z: Zombie in monde.entites.de_genre("zombie"):
 		if z._cible == j:
 			z.oublier()
 	maj_main(j)
 	salir(j)
-	prevenir(j, "Tu es dans la cage des zombies. Ton sac est près de la caisse du chef.")
+	prevenir(j, texte)
 
 
-func _ecran_capture(j: Joueur) -> void:
+func _ecran_capture(j: Joueur, texte: String) -> void:
 	if j.local:
-		_capture_locale()
+		_capture_locale(texte)
 	else:
-		_capture_locale.rpc_id(j.pair)
+		_capture_locale.rpc_id(j.pair, texte)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _capture_locale() -> void:
-	monde.interface.ecran_capture()
+func _capture_locale(texte: String) -> void:
+	monde.interface.ecran_capture(texte)
 
 
 func teleporter(j: Joueur, p: Vector3) -> void:
@@ -771,8 +781,8 @@ func interagir(genre: String, id: Variant) -> void:
 				Sons.jouer("eau", p)
 		"cage":
 			if id is int and id == j.fiche["prison"]:
-				monde.ouvrir_cage(id)
-				prevenir(j, "La cage est ouverte. Accroupis-toi ({accroupi}) pour rester discret.")
+				monde.ouvrir_cage(id, false)
+				prevenir(j, "La cage est ouverte. Accroupis-toi ({accroupi}) : dans leur dos, les zombies ne te voient pas. La sortie est droit devant, dos au feu.")
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -13,6 +13,16 @@ var _penser := 0.0
 var _attaque := 0.0
 var _oubli := 0.0
 var _flanc := 0.0
+var _piste := PackedVector3Array()   # chemin en cours, voir Pistes
+var _pas := 0
+var _piste_vers := Vector3.INF
+var _sans_issue := false     # ce chemin s'arrête au plus près, sans atteindre le but
+var _t_piste := 0.0
+var _t_voie := 0.0
+var _droit := true           # rien ne le sépare de son but
+var _tenace := 0.0           # secondes à suivre le chemin même si la voie semble libre
+var _casse := false          # aucun passage : ce chemin traverse une construction ou une porte
+var _coups_porte := 0
 
 
 func initialiser() -> void:
@@ -220,16 +230,20 @@ func _physics_process(delta: float) -> void:
 	elif _but != Vector3.INF:
 		_curieux -= delta
 		etat = "marche"
-		avancer(_but, def["vitesse"] * (1.4 if _curieux > 0.0 else 0.7), delta)
-		if Vector2(global_position.x - _but.x, global_position.z - _but.z).length() < 1.5 or bloque > 2.5:
+		_aller(_but, def["vitesse"] * (1.4 if _curieux > 0.0 else 0.7), delta)
+		if Vector2(global_position.x - _but.x, global_position.z - _but.z).length() < 1.5 or bloque > 2.5 or _au_bout():
 			_but = Vector3.INF
+		elif _curieux > 0.0:
+			_casser_obstacle()
 	else:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
-		if randf() < delta * 0.15:
+		if donnees.has("ville"):
+			_but = _proie_en_ville()
+		if _but == Vector3.INF and randf() < delta * 0.15:
 			var centre := camp if camp != Vector3.INF else global_position
 			_but = centre + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
-			if monde.gen.hauteur(_but.x, _but.z) < 0.5:
+			if monde.gen.hauteur(_but.x, _but.z) < 0.5 or monde.couloir_cages(_but):
 				_but = Vector3.INF
 
 
@@ -247,9 +261,10 @@ func _reflechir() -> void:
 		var portee := vue
 		if e is Joueur:
 			portee *= e.visibilite()
-		if avant().dot((e.global_position - global_position).normalized()) < 0.1:
-			portee *= 0.4
-		if d < portee and d < dmin and (d < 3.0 or voit(e)):
+		if avant().dot((e.global_position - global_position).normalized()) < CHAMP:
+			# Dans son dos, un joueur accroupi passe inaperçu à moins de le toucher
+			portee = DOS_ACCROUPI if e is Joueur and e.accroupi else portee * 0.4
+		if d < portee and d < dmin and voit(e):
 			dmin = d
 			meilleur = e
 	if meilleur:
@@ -261,10 +276,23 @@ func _reflechir() -> void:
 		_oubli = 0.0
 	elif _cible:
 		_oubli += 0.35
-		if _oubli > 6.0 or global_position.distance_to(_cible.global_position) > 45.0:
+		if _oubli > (3.0 if _cible is Joueur and _cible.accroupi else 6.0) or global_position.distance_to(_cible.global_position) > 45.0:
 			_but = _cible.global_position
 			_curieux = 8.0
 			_cible = null
+
+
+const CHAMP := 0.2             # cosinus : il voit à moins de 80 degrés de part et d'autre
+const DOS_ACCROUPI := 1.2
+
+## Pour l'affichage chez le joueur : 0 caché, 1 regardé de près, 2 poursuivi.
+func menace(j: Joueur) -> int:
+	var v := j.global_position - global_position
+	var d := v.length()
+	var face := avant().dot(v / maxf(d, 0.01))
+	if _cible == j or (not simule() and etat == "course" and face > 0.8 and d < 20.0):
+		return 2
+	return 1 if face > CHAMP and d < (24.0 if monde.ciel.nuit() else 15.0) * j.visibilite() * 1.6 and voit(j) else 0
 
 
 func _attaquable(e: Entite) -> bool:
@@ -286,26 +314,26 @@ func _ecart(e: Entite) -> float:
 func _poursuivre(delta: float) -> void:
 	var d := _ecart(_cible)
 	var portee := 1.5 * maxf(def.get("largeur", 1.0), 1.0) + 0.3
-	if d < portee:
+	if d < portee and atteint(_cible):
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
 		_frapper(func():
-			if is_instance_valid(_cible) and _ecart(_cible) < portee + 0.7:
+			if is_instance_valid(_cible) and _ecart(_cible) < portee + 0.7 and atteint(_cible):
 				_cible.blesser(def["degats"], self, {"infection": def["infection"]}))
 		return
 	etat = "course" if _attaque <= 0.35 else "marche"
 	var vers := _cible.global_position
-	if d > 5.0:
+	if d > 5.0 and _droit and _tenace <= 0.0:
 		vers += (vers - global_position).normalized().cross(Vector3.UP) * _flanc * 2.5
 	var v: float = def["course"] * (1.15 if monde.ciel.nuit() else 1.0)
-	avancer(vers, v if _attaque <= 0.35 else 0.5, delta)
+	_aller(vers, v if _attaque <= 0.35 else 0.5, delta)
 	_casser_obstacle()
 
 
 func _assaillir(delta: float) -> void:
 	etat = "course"
-	avancer(raid, def["course"] * 0.75, delta)
+	_aller(raid, def["course"] * 0.75, delta)
 	_casser_obstacle()
 	if global_position.distance_to(raid) < 4.0 or bloque > 1.0:
 		var sid := monde.structures.plus_proche(global_position, 14.0)
@@ -324,9 +352,9 @@ func _peut_contourner() -> bool:
 	return true
 
 
-## Bloqué contre une construction : il cogne dessus.
+## Bloqué contre une construction : il cogne dessus, sauf s'il connaît un passage.
 func _casser_obstacle() -> void:
-	if bloque < 0.5 and raid == Vector3.INF:
+	if raid == Vector3.INF and bloque < (0.5 if _casse else 3.0):
 		return
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i).get_collider()
@@ -335,6 +363,116 @@ func _casser_obstacle() -> void:
 			etat = "repos"
 			_frapper(func(): monde.structures.blesser(sid, def["degats"]))
 			return
+		if c and c.has_meta("porte_ville"):
+			var cle: String = c.get_meta("porte_ville")
+			etat = "repos"
+			_frapper(func(): _cogner_porte(cle))
+			return
+
+
+## Une porte de maison cède au bout de quelques coups.
+func _cogner_porte(cle: String) -> void:
+	monde.entites.crier(self, "coup_bois")
+	_coups_porte += 1
+	if _coups_porte >= COUPS_PORTE:
+		_coups_porte = 0
+		var v: Ville = monde.villes.get(cle.get_slice(":", 0))
+		if v:
+			v.forcer_porte(int(cle.get_slice(":", 1)))
+
+
+const COUPS_PORTE := 4
+
+
+# ============================================================ Trouver son chemin
+
+## Va tout droit si la voie est libre, sinon demande un chemin et le suit.
+func _aller(p: Vector3, v: float, delta: float) -> void:
+	_t_voie -= delta
+	_t_piste -= delta
+	_tenace -= delta
+	if _t_voie <= 0.0:
+		_t_voie = 0.3
+		_droit = _voie_libre(p)
+	if bloque > 0.5 and _tenace <= 0.0:
+		_tenace = 2.5
+		_t_piste = 0.0
+	if _droit and _tenace <= 0.0:
+		_piste = PackedVector3Array()
+		_sans_issue = false
+		avancer(p, v, delta)
+		_enjamber(p)
+		return
+	if _t_piste <= 0.0 and (_pas >= _piste.size() or _piste_vers.distance_to(p) > 1.5 or bloque > 1.0):
+		_t_piste = randf_range(0.8, 1.2) if not _sans_issue else 2.5
+		var loin := p - global_position
+		monde.pistes.demander(self, p if loin.length() < 40.0 else global_position + loin.normalized() * 40.0)
+	if _pas < _piste.size():
+		var q := _piste[_pas]
+		# Le chemin évite déjà les murs ; on ne s'en écarte que si un autre zombie gêne
+		if bloque < 1.0:
+			_evite = 0.0
+			_t_evite = 0.3
+		# On vise un peu plus loin que l'étape : `avancer` ne mesure pas le blocage quand le but est trop près
+		var dir := Vector3(q.x - global_position.x, 0.0, q.z - global_position.z).normalized()
+		avancer(q + dir, v, delta)
+		_enjamber(q)
+		if Vector2(q.x - global_position.x, q.z - global_position.z).length() < 0.4:
+			_pas += 1
+	elif _sans_issue and _piste_vers.distance_to(p) < 6.0:
+		etat = "repos"           # il attend au plus près au lieu de pousser le mur
+		avancer(global_position, 0.0, delta)
+		tourner_vers(p - global_position, delta, 5.0)
+	else:
+		avancer(p, v, delta)
+		_enjamber(p)
+
+
+func _au_bout() -> bool:
+	return _sans_issue and _pas >= _piste.size() and not _droit
+
+
+func recevoir_piste(points: PackedVector3Array, vers: Vector3, atteint_: bool, casse: bool) -> void:
+	_casse = casse
+	_piste = points
+	_pas = 0
+	_piste_vers = vers
+	_sans_issue = not atteint_
+
+
+## Rien entre lui et ce point, au moins sur les premiers mètres ?
+func _voie_libre(p: Vector3) -> bool:
+	var dir := p - global_position
+	var d := dir.length()
+	if d < 0.5:
+		return true
+	dir = dir / d * minf(d, 9.0)
+	var espace := get_world_3d().direct_space_state
+	for h: float in [0.5, 1.2]:
+		var de := global_position + Vector3.UP * h
+		var r := espace.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + dir, 1 | 2))
+		if not r.is_empty() and (r["normal"].y < 0.6 or r["position"].y > p.y + 1.2):
+			return false
+	return true
+
+
+## Monte une marche ou un petit rebord au lieu de buter dessus.
+func _enjamber(p: Vector3) -> void:
+	if bloque < 0.12 or not is_on_floor():
+		return
+	var dir := p - global_position
+	dir.y = 0.0
+	dir = dir.normalized() * 0.4
+	var haut := Vector3.UP * Pistes.MARCHE
+	var t := global_transform
+	if not test_move(t, haut) and not test_move(t.translated(haut), dir) and test_move(t.translated(haut + dir), -haut * 0.95):
+		global_position += haut + dir * 0.5
+
+
+## Entrée en ville, une horde cherche ses habitants.
+func _proie_en_ville() -> Vector3:
+	var v: Ville = monde.villes.get(donnees["ville"])
+	return v.proie_pour(global_position) if v else Vector3.INF
 
 
 func _frapper(effet: Callable) -> void:
@@ -408,7 +546,7 @@ func _frapper_le_sol() -> void:
 	if not is_inside_tree() or mort:
 		return
 	for e: Entite in monde.entites.proies():
-		if _attaquable(e) and e.global_position.distance_to(ou) < PORTEE_ONDE and absf(e.global_position.y - ou.y) < 2.5:
+		if _attaquable(e) and e.global_position.distance_to(ou) < PORTEE_ONDE and absf(e.global_position.y - ou.y) < 2.5 and atteint(e):
 			e.blesser(def["degats"] * 1.3, self, {"infection": def["infection"]})
 
 

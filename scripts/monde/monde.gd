@@ -25,6 +25,7 @@ var recrues: Recrues
 var ramassage: Ramassage
 var garage: Garage
 var combat: Combat
+var pistes: Pistes
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -70,6 +71,7 @@ func _ready() -> void:
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	garage = _enfant(Garage.new(), "Garage")
 	combat = _enfant(Combat.new(), "Combat")
+	pistes = _enfant(Pistes.new(), "Pistes")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -219,7 +221,7 @@ func _construire_cages() -> void:
 		cage.collision_mask = 0
 		add_child(cage)
 		cage.position = p
-		cage.rotation.y = -PI / 2
+		cage.rotation.y = PI / 2          # la porte donne sur la sortie, dos au feu de camp
 		Structures._habiller(cage, "cage")
 		var porte := AnimatableBody3D.new()
 		porte.sync_to_physics = false
@@ -359,7 +361,7 @@ func _repaires() -> Array:
 func _effectif(l: Dictionary) -> Dictionary:
 	if l["type"] == "grotte":
 		return {"rodeur": 5 + ciel.jour / 4, "coureur": 2 + ciel.jour / 5, l["boss"]: 1}
-	return {"rodeur": 9 + ciel.jour / 2, "coureur": 3 + ciel.jour / 3, "brute": 1}
+	return {"rodeur": mini(4 + ciel.jour / 4, 8), "coureur": mini(1 + ciel.jour / 6, 3), "brute": 1}
 
 
 func _peupler_camps() -> void:
@@ -368,6 +370,10 @@ func _peupler_camps() -> void:
 		if not _camps.has(id):
 			_camps[id] = {"vivants": _effectif(l), "jour": ciel.jour, "la": false}
 		var c: Dictionary = _camps[id]
+		if l["type"] == "camp" and not c["la"]:      # parties commencées quand les camps étaient bien plus peuplés
+			var voulu := _effectif(l)
+			for t: String in c["vivants"]:
+				c["vivants"][t] = mini(c["vivants"][t], voulu.get(t, 0))
 		var proche := not grand or joueur_proche(l["pos"], 210.0)
 		if proche and not c["la"]:
 			c["la"] = true
@@ -407,8 +413,15 @@ func _peupler_camp(id := "camp") -> void:
 					centre = plan.antre()
 					p = centre + Vector3.UP * 0.4
 			else:
+				while couloir_cages(p):
+					p = c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4, 20)
 				p.y = gen.hauteur(p.x, p.z) + 0.2
 			entites.creer("zombie", {"type": t, "camp": centre, "lieu": id}, p, randf() * TAU)
+
+
+## Le passage entre les cages et la sortie du camp : ses zombies n'y traînent pas, on peut s'y faufiler.
+func couloir_cages(p: Vector3) -> bool:
+	return gen.cages.any(func(c): return p.x > c.x - 4.0 and p.x < c.x + 24.0 and absf(p.z - c.z) < 6.0)
 
 
 func mort_resident(z: Zombie) -> void:
@@ -531,7 +544,7 @@ func _battement() -> void:
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
 	for z: Zombie in zs:
-		if z.camp == Vector3.INF and not z.mort and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
+		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
 	for j in entites.joueurs():
 		var autour := 0
@@ -629,6 +642,23 @@ func _pieges(delta: float) -> void:
 
 # ============================================================ Cages
 
+## Tombé en ville ou juste à côté, on y est soigné : {pos, nom, hostile}, ou rien si tout est trop loin.
+func refuge_de(j: Joueur) -> Dictionary:
+	var p := j.global_position
+	var v := ville_en(p, PRES_VILLE)
+	if v:
+		return {"pos": v.reveil(j), "nom": v.plan.nom, "hostile": v.ennemi_public(j)}
+	var r := lieu("village")
+	if not r.is_empty() and Vector2(p.x - r["pos"].x, p.z - r["pos"].z).length() < r["rayon"] + PRES_VILLE:
+		var q: Vector3 = r["pos"] + Vector3(5, 0, 6)
+		q.y = gen.hauteur(q.x, q.z)
+		return {"pos": q, "nom": r["nom"], "hostile": false}
+	return {}
+
+
+const PRES_VILLE := 45.0       # mètres autour des murs
+
+
 ## Le camp de zombies le plus proche : c'est là qu'on ramène les perdants.
 func camp_de(p: Vector3) -> Dictionary:
 	return gen.lieu_proche(p, ["camp"])
@@ -648,9 +678,10 @@ func enfermer(j: Joueur, camp: Dictionary) -> int:
 	return k
 
 
-func ouvrir_cage(k: int) -> void:
+func ouvrir_cage(k: int, bruyant := true) -> void:
 	_cage.rpc(k, false)
-	bruit(gen.cages[k], 7.0)
+	if bruyant:
+		bruit(gen.cages[k], 7.0)
 	for j in entites.joueurs():
 		if j.fiche["prison"] == k:
 			j.fiche["prison"] = -1

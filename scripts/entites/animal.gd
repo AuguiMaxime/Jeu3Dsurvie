@@ -431,7 +431,7 @@ func aider(e: Entite, expres := false) -> void:
 
 func _combattre(delta: float) -> void:
 	var d := global_position.distance_to(_cible.global_position)
-	if d < 1.9:
+	if d < 1.9 and atteint(_cible):
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
@@ -449,7 +449,7 @@ func _combattre(delta: float) -> void:
 func _mordre(proie: Entite) -> void:
 	_calme = 0.0
 	await get_tree().create_timer(0.22).timeout
-	if not is_instance_valid(self) or not is_inside_tree() or mort or not is_instance_valid(proie) or proie.mort or global_position.distance_to(proie.global_position) > 2.8:
+	if not is_instance_valid(self) or not is_inside_tree() or mort or not is_instance_valid(proie) or proie.mort or global_position.distance_to(proie.global_position) > 2.8 or not atteint(proie):
 		return
 	proie.blesser(degats(), self, {})
 	if not sauvage():

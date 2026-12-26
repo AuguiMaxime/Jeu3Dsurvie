@@ -136,6 +136,7 @@ func _creer_hud() -> void:
 	_racine.add_child(_rouge)
 	_hud = _plein(Control.new())
 	_racine.add_child(_hud)
+	_hud.add_child(Discretion.new(monde))
 	# Viseur
 	_viseur = Control.new()
 	_viseur.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -573,7 +574,7 @@ func blessure(degats: float) -> void:
 	_rouge.material.set_shader_parameter("force", clampf(0.35 + degats * 0.02, 0.0, 0.9))
 
 
-func ecran_capture() -> void:
+func ecran_capture(texte: String) -> void:
 	fermer_menu()
 	ordres.fermer()
 	panneau.fermer()
@@ -581,7 +582,7 @@ func ecran_capture() -> void:
 	_noir_txt.text = ""
 	var tw := create_tween()
 	tw.tween_property(_noir, "modulate:a", 1.0, 1.8)
-	tw.tween_callback(func(): _noir_txt.text = "Des mains glacées te traînent dans la nuit...")
+	tw.tween_callback(func(): _noir_txt.text = texte)
 	tw.tween_interval(3.6)
 	tw.tween_callback(func(): _noir_txt.text = "")
 	tw.tween_property(_noir, "modulate:a", 0.0, 1.6)

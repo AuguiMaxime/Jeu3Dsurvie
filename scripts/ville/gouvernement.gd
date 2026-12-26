@@ -5,6 +5,7 @@ extends Node3D
 
 const PORTEE := 6.0
 const PORTEE_ARCHERS := 40.0
+const PETITE_HORDE := 0.35       # chance par jour et par ville
 const DUREE_ASSAUT := 260.0      # secondes avant que les assaillants se retirent avec leur butin
 const COULEURS := [Color(0.80, 0.58, 0.16), Color(0.62, 0.14, 0.14), Color(0.16, 0.30, 0.55), Color(0.45, 0.20, 0.50), Color(0.10, 0.42, 0.38), Color(0.85, 0.82, 0.74)]
 
@@ -19,6 +20,8 @@ var _tissu: StandardMaterial3D
 var _montre := {}                # structures affichées : quoi -> niveau
 var _ouvrages: Node3D
 var _nuit_horde := 0
+var _jour_tire := 0
+var _heure_petite := -1.0        # heure de la petite horde du jour, ou -1
 
 
 func _societe() -> Societe:
@@ -307,6 +310,13 @@ func battement(delta: float) -> void:
 		_nuit_horde = ciel.jour
 		if ciel.jour >= 4 and _assaut.is_empty() and randf() < 0.25:
 			assaut("zombies", clampi(3 + ciel.jour / 3, 4, mini(14, 2 + s.gens.size() / 6)))
+	# De temps en temps, à toute heure, une poignée de zombies tente sa chance si un joueur est là pour le voir
+	if _jour_tire != ciel.jour:
+		_jour_tire = ciel.jour
+		_heure_petite = randf_range(1.0, 23.0) if ciel.jour >= 2 and randf() < PETITE_HORDE else -1.0
+	if _heure_petite >= 0.0 and ciel.heure >= _heure_petite and _assaut.is_empty() and s.gens.size() >= Societe.PETIT_BOURG and ville.monde.joueur_proche(ville.plan.centre, Ville.VUE):
+		_heure_petite = -1.0
+		assaut("zombies", randi_range(3, 5))
 
 
 ## Les blobs employés ici ajoutent leurs bras à ceux des habitants.
@@ -360,7 +370,7 @@ func assaut(genre: String, n: int) -> void:
 		p.y = maxf(ville.monde.gen.hauteur(p.x, p.z), -0.5) + 0.2
 		var dedans := ville.plan.monde(porte["pos"] - dir * 9.0, 0.1)
 		if genre == "zombies":
-			eids.append(ville.monde.entites.creer("zombie", {"type": ville.monde._type_zombie(), "raid": dedans}, p).eid)
+			eids.append(ville.monde.entites.creer("zombie", {"type": ville.monde._type_zombie(), "raid": dedans, "ville": ville.plan.id}, p).eid)
 		else:
 			eids.append(ville.monde.factions.recruter(genre, p, {"ville": ville.plan.id, "but": ville.plan.monde(Vector2(0, 9), 0.05)}).eid)
 	_assaut = {"genre": genre, "eids": eids, "t": 0.0, "nb": n}
@@ -372,7 +382,7 @@ func assaut(genre: String, n: int) -> void:
 		for c: Citoyen in ville._corps.values():
 			if c.metier == "garde":
 				c.attaquer(chef)
-			else:
+			elif genre != "zombies":
 				c.fuir()
 
 

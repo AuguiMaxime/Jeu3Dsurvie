@@ -328,6 +328,7 @@ func battants(racine: Node3D, visible: bool, cle := "") -> Array:
 		corps.sync_to_physics = false
 		corps.collision_layer = 1
 		corps.collision_mask = 0
+		corps.set_meta("battant", true)
 		if cle != "":
 			corps.set_meta("porte_ville", cle)
 		m.solidifier(corps)

@@ -61,7 +61,7 @@ func _diffuser() -> void:
 	var rot := PackedFloat32Array()
 	var et := PackedByteArray()
 	for e: Entite in liste.values():
-		if e is Sac or e is Pnj or e is Vehicule or not e.is_physics_processing():
+		if e is Sac or (e is Pnj and not e.en_garde()) or e is Vehicule or not e.is_physics_processing():
 			continue
 		ids.append(e.eid)
 		pos.append(e.global_position)
@@ -93,6 +93,17 @@ func envoyer_joueur(p: Vector3, rot: float, e: int, saut: int) -> void:
 		return
 	if j and p.is_finite() and e >= 0 and e < 64 and (e & 15) < Entite.ETATS.size():
 		j.recevoir(p, rot, e)
+
+
+## Dernière position d'un villageois rentré chez lui : ensuite, plus rien n'est envoyé.
+func replacer(e: Entite) -> void:
+	_replacer.rpc(e.eid, e.position, e.rotation.y, e.code_etat())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _replacer(id: int, p: Vector3, rot: float, etat: int) -> void:
+	if liste.has(id):
+		liste[id].recevoir(p, rot, etat)
 
 
 # --- Création ---

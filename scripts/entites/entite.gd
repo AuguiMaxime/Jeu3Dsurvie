@@ -343,6 +343,17 @@ func _angle_libre(dir: Vector3, distance: float) -> float:
 	return 0.0
 
 
+## Accroupi, un joueur disparaît derrière un muret ou une caisse.
 func voit(cible: Entite) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.3, cible.global_position + Vector3.UP * 1.2, 1 | 2)
+	var haut := 0.7 if cible is Joueur and cible.accroupi else 1.2
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.3, cible.global_position + Vector3.UP * haut, 1 | 2)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Un coup ne traverse ni les murs, ni les portes, ni les planchers.
+func atteint(cible: Entite) -> bool:
+	if cible is Joueur and cible.vehicule:
+		return true
+	var haut := 0.6 if cible is Joueur and cible.accroupi else minf(cible.taille * 0.55, 1.0)
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.1, cible.global_position + Vector3.UP * haut, 1 | 2)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
