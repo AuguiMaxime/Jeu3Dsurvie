@@ -66,6 +66,7 @@ func initialiser() -> void:
 	_etiquette.font_size = 34
 	_etiquette.outline_size = 10
 	_etiquette.pixel_size = 0.0045
+	_etiquette.visibility_range_begin = 1.8
 	_etiquette.visibility_range_end = 7.0
 	_etiquette.modulate = Color(0.95, 0.92, 0.82)
 	_etiquette.text = "%s\n%s" % [nom, donnees["titre"]]

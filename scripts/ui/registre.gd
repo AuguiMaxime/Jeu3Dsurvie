@@ -56,8 +56,9 @@ func montrer(d: Dictionary) -> void:
 	g.add_theme_constant_override("h_separation", 30)
 	gauche.add_child(g)
 	for m: String in d["metiers"]:
-		if d["metiers"][m] > 0:
-			g.add_child(Style.label("%d  %s" % [d["metiers"][m], Societe.METIERS[m][0]], 16))
+		var n: int = d["metiers"][m]
+		if n > 0:
+			g.add_child(Style.label("%d  %s%s" % [n, Societe.METIERS[m][0], "s" if n > 1 else ""], 16))
 	var droite := VBoxContainer.new()
 	droite.add_theme_constant_override("separation", 6)
 	bas.add_child(droite)
@@ -67,11 +68,17 @@ func montrer(d: Dictionary) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 500
 		droite.add_child(l)
-	var b := Style.bouton("Fermer (E)", func(): visible = false)
+	var b := Style.bouton(Commandes.texte("Fermer ({interagir})"), func(): visible = false)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_corps.add_child(b)
-	reset_size()
 	visible = true
+	_centrer()
+	# Les nouvelles se replient à la ligne : la hauteur n'est juste qu'à l'image suivante.
+	_centrer.call_deferred()
+
+
+func _centrer() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 func _dessiner() -> void:
