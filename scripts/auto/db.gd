@@ -28,6 +28,8 @@ const OBJETS := {
 	"champignon": {"nom": "Champignon", "type": "conso", "pile": 20, "modele": "nature/mushroom-tan", "faim": 6, "infection": 3, "desc": "Comestible... à peu près. Sert aux antidotes."},
 	"fleur": {"nom": "Fleur médicinale", "type": "ressource", "pile": 20, "modele": "nature/flower-purple-a", "desc": "Sert aux bandages et aux antidotes."},
 	"viande_crue": {"nom": "Viande crue", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.8, 0.25, 0.25), "faim": 12, "infection": 15, "desc": "Risque d'infection ! Mieux vaut la cuire."},
+	"legumes": {"nom": "Légumes", "type": "conso", "pile": 50, "modele": "nature/crop-carrot", "faim": 14, "soif": 3, "desc": "Cultivés derrière les remparts. La base de tout repas en ville."},
+	"pain": {"nom": "Pain", "type": "conso", "pile": 20, "modele": "ressources/pain", "faim": 30, "desc": "Une vraie miche, croûte et tout."},
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
 	"lait": {"nom": "Lait de biche", "type": "conso", "pile": 10, "modele": "armes/potion-medium-blue", "teinte": Color(0.96, 0.93, 0.84), "faim": 22, "soif": 30, "pv": 3, "desc": "Donné par les biches nourries dans un enclos."},
@@ -167,6 +169,7 @@ const VALEURS := {
 	"lait": 24, "ramure": 45, "epieu": 130,
 	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
+	"legumes": 4, "pain": 11,
 	"massue": 70, "lance": 35, "machette": 165, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"manteau": 155, "armure": 250, "collier": 65, "filet": 48,
 }

@@ -106,6 +106,8 @@ func _invite() -> void:
 	ok(m.entites.joueurs().size() == 2, "l'autre joueur est là")
 	ok(m.entites.joueurs().all(func(x): return x.donnees["apparence"] == (Apparence.FEMME if x.local else Apparence.DEFAUT)), "chacun a son apparence")
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
+	ok(m.elevage.soigneurs.size() == 2, "les soigneurs du village et de la ville sont connus")
+	ok(m.entites.de_genre("citoyen").size() > 40 and m.ville.etats.any(func(e): return e[0] == "abandonnee"), "la ville et ses %d habitants sont là" % m.entites.de_genre("citoyen").size())
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
 	Input.action_press("avant")
 	var depart := j.global_position

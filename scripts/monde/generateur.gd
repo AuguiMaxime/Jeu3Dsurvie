@@ -15,6 +15,8 @@ var decors: Array[Dictionary] = []    # modèles fixes {modele, pos, rot, ech, s
 var caisses: Array[Dictionary] = []   # butin {pos, rot, table}
 var cages: Array[Vector3] = []
 var depart := Vector3.ZERO
+var ville: PlanVille                    # la grande ville, ajoutée après tout le reste
+var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 
 # Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)
@@ -46,6 +48,7 @@ func generer(g: int) -> void:
 			"camp": _camp(l)
 			"ruine": _ruine(l)
 	_semer()
+	_fonder_ville()
 
 
 func _bruit(decalage: int, frequence: float, octaves: int) -> FastNoiseLite:
@@ -158,6 +161,76 @@ func _aplanir(p: Vector3, rayon: float) -> void:
 			var d := Vector2(ix * PAS - DEMI - p.x, iz * PAS - DEMI - p.z).length()
 			var f := 1.0 - smoothstep(rayon, bord, d)
 			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], cible, f)
+
+
+## La ville arrive en dernier : l'île et ses ressources gardent les mêmes numéros que dans les anciennes parties.
+func _fonder_ville() -> void:
+	_alea.seed = graine * 17 + 3
+	var c := _site_ville()
+	var r := PlanVille.RAYON
+	var bord := r + 48.0
+	var avant := hauteurs.duplicate()
+	for iz in range(maxi(int((c.z - bord + DEMI) / PAS), 0), mini(int((c.z + bord + DEMI) / PAS) + 2, N)):
+		for ix in range(maxi(int((c.x - bord + DEMI) / PAS), 0), mini(int((c.x + bord + DEMI) / PAS) + 2, N)):
+			var x := ix * PAS - DEMI
+			var z := iz * PAS - DEMI
+			var f := 1.0 - smoothstep(r, bord, Vector2(x - c.x, z - c.z).length())
+			for l in lieux:
+				f *= smoothstep(l["rayon"], l["rayon"] * 1.6, Vector2(x - l["pos"].x, z - l["pos"].z).length())
+			for e: Vector3 in eviter:
+				f *= smoothstep(16.0, 34.0, Vector2(x - e.x, z - e.z).length())
+			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], c.y, f)
+	ville = PlanVille.new(graine, c)
+	# Les ressources suivent le nouveau sol ; celles qui gênent la ville sont retirées sans changer les numéros
+	var neuf := hauteurs
+	for i in nat_pos.size():
+		var p := nat_pos[i]
+		var q := Vector2(p.x - c.x, p.z - c.z)
+		if q.length() > bord + 3.0:
+			continue
+		if ville.occupe(q):
+			nat_type[i] = ""
+			nat_pos[i].y = -1000.0
+			continue
+		hauteurs = avant
+		var ancien := hauteur(p.x, p.z)
+		hauteurs = neuf
+		nat_pos[i].y += hauteur(p.x, p.z) - ancien
+	lieux.append({"type": "ville", "nom": "Hauteroche", "pos": c, "rayon": r})
+
+
+## Le grand terrain le plus plat, loin des autres lieux et des bases des joueurs.
+func _site_ville() -> Vector3:
+	var meilleur := Vector3.ZERO
+	var note_min := INF
+	for essai in 900:
+		var a := _alea.randf() * TAU
+		var d := sqrt(_alea.randf()) * 330.0
+		var x := cos(a) * d
+		var z := sin(a) * d
+		var somme := hauteur(x, z)
+		var hs := [somme]
+		var note := 0.0
+		for k in 24:
+			var b := k * TAU / 12
+			var r := 50.0 if k < 12 else 95.0
+			var h := hauteur(x + cos(b) * r, z + sin(b) * r)
+			hs.append(h)
+			somme += h
+			if h < 1.5:
+				note += 12.0
+		var moyenne := somme / hs.size()
+		for h: float in hs:
+			note += absf(h - moyenne)
+		note += maxf(3.5 - moyenne, 0.0) * 40.0
+		for l in lieux:
+			note += maxf(100.0 + l["rayon"] * 1.7 - Vector2(x - l["pos"].x, z - l["pos"].z).length(), 0.0) * 8.0
+		for e: Vector3 in eviter:
+			note += maxf(135.0 - Vector2(x - e.x, z - e.z).length(), 0.0) * 12.0
+		if note < note_min:
+			note_min = note
+			meilleur = Vector3(x, maxf(moyenne, 3.5), z)
+	return meilleur
 
 
 func _poser(modele: String, centre: Vector3, decalage: Vector2, rot: float, ech: float, solide := true, dy := 0.0) -> void:

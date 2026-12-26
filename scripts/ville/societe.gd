@@ -1,0 +1,479 @@
+class_name Societe
+extends RefCounted
+## La population et l'économie d'une ville, sans rien d'affiché : seul l'hôte la fait vivre.
+## Tout part de vraies réserves : si on les pille la ville a faim, si on les remplit elle grandit.
+
+# Ce que vaut un objet en repas d'une journée
+const RATIONS := {"legumes": 1.0, "pain": 2.0, "baies": 0.25, "champignon": 0.2, "viande_crue": 0.5, "viande_cuite": 2.0, "soupe": 2.0}
+# Métiers : nom au masculin, au féminin, lieu de travail
+const METIERS := {
+	"maire": ["maire", "maire", "mairie"], "garde": ["garde", "garde", "caserne"], "fermier": ["fermier", "fermière", "champs"], "boulanger": ["boulanger", "boulangère", "boulangerie"],
+	"aubergiste": ["aubergiste", "aubergiste", "taverne"], "soignant": ["soignant", "soignante", "infirmerie"], "forgeron": ["forgeron", "forgeronne", "forge"], "marchand": ["marchand", "marchande", "halle"],
+	"instituteur": ["instituteur", "institutrice", "ecole"], "pretre": ["gardien de la chapelle", "gardienne de la chapelle", "chapelle"], "magasinier": ["magasinier", "magasinière", "entrepot"],
+	"macon": ["maçon", "maçonne", "chantier"], "bucheron": ["bûcheron", "bûcheronne", "bois"], "ferrailleur": ["ferrailleur", "ferrailleuse", "epaves"],
+}
+const PRENOMS_F := ["Alma", "Inès", "Jeanne", "Lucie", "Salomé", "Maya", "Odile", "Rose", "Sarah", "Yasmine", "Clara", "Élise", "Fatou", "Agathe", "Hélène", "Lina", "Margot", "Nina", "Paula", "Solène", "Thaïs", "Violette", "Zoé", "Aïcha", "Berthe", "Camille", "Diane", "Esther", "Flora", "Irène"]
+const PRENOMS_H := ["Adam", "Basile", "Cédric", "Denis", "Émile", "Farid", "Gaspard", "Hugo", "Isaac", "Jules", "Karim", "Léon", "Marcel", "Noé", "Oscar", "Paul", "Quentin", "Rémi", "Samuel", "Théo", "Ulysse", "Victor", "Walid", "Yann", "Zacharie", "Armand", "Bastien", "Côme", "Félix", "Gabin"]
+const NOMS := ["Arnaud", "Besson", "Caron", "Delmas", "Estève", "Faure", "Garnier", "Hamdi", "Imbert", "Joly", "Kessler", "Lambert", "Marchal", "Naudin", "Ollivier", "Perrin", "Quentel", "Roussel", "Savary", "Tessier", "Urbain", "Vasseur", "Weber", "Benali", "Charpin", "Diallo", "Fontaine", "Guérin", "Leclerc", "Moreau", "Nguyen", "Pasquier", "Renard", "Simon", "Traoré", "Vidal"]
+const COFFRE := 24
+# Ce que la forge fabrique : [combien en garder, ce que ça coûte]
+const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
+	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
+# Ce que les marchands ramènent de leurs tournées : [combien en garder, combien par voyage]
+const IMPORTS := {"cartouche": [30, 6], "arc": [2, 1], "manteau": [2, 1], "filet": [4, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
+const COUT_MAISON := {"bois": 40, "pierre": 25}
+const COUT_RENOVATION := {"bois": 15}
+const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
+
+var nom := "Hauteroche"
+var proprietaire := ""      # identifiant du joueur qui possède la ville ; vide = elle se gouverne seule
+var faction := "libres"     # pour les alliances et les guerres à venir
+var gens := {}              # id -> fiche d'habitant
+var enfants: Array = []     # âge en jours ; ils restent à l'abri et on ne les voit pas dehors
+var lots: Array = []        # un par terrain : {etat, avance, vide}
+var coffres: Array = []     # réserves : trois coffres de vivres, deux de matériaux, deux pour l'arrière-boutique du marché
+var journal: Array = []     # [jour, texte]
+var histoire: Array = []    # [jour, habitants, jours de vivres]
+var tombes: Array = []      # noms des morts
+var peur := 0.0             # massacres et pillages : la ville met du temps à s'en remettre
+var faim := 0               # jours de famine d'affilée
+var fait := 0.0             # heure absolue jusqu'où la vie a été simulée
+var _suivant := 1
+var _reste := {}            # fractions de production
+
+# Ce qui a changé depuis la dernière lecture, pour l'affichage
+var arrives: Array = []
+var partants: Array = []
+var changes: Array = []
+
+var _lits: Array = []       # lits par terrain
+var _types: Array = []
+var _logement: Array = []
+
+
+func preparer(plan: PlanVille) -> void:
+	for t in plan.terrains:
+		var n := 0
+		for p in Batiment.creer(t).places:
+			n += int(p["genre"] == "lit")
+		_lits.append(n)
+		_types.append(t["type"])
+		_logement.append(t["logement"])
+
+
+func fonder(graine: int, jour: int, heure: float) -> void:
+	seed(graine)
+	fait = jour * 24.0 + heure
+	for i in 7:
+		coffres.append(Inventaire.vide(COFFRE))
+	for o: Array in [["legumes", 380], ["pain", 40], ["baies", 40], ["bois", 110], ["pierre", 70], ["ferraille", 45], ["planche", 30], ["tissu", 20], ["bandage", 6]]:
+		deposer(o[0], o[1])
+	for o: String in ATELIER:
+		deposer(o, ATELIER[o][0])
+	for o: String in IMPORTS:
+		deposer(o, IMPORTS[o][0])
+	# Une partie des maisons attend encore des habitants
+	var maisons := []
+	for i in _types.size():
+		lots.append({"etat": "habitee", "avance": 1.0, "vide": 0})
+		if _logement[i] and _types[i] != "immeuble":
+			maisons.append(i)
+	maisons.shuffle()
+	for k in maisons.size():
+		if k < 7:
+			lots[maisons[k]]["etat"] = "abandonnee"
+		elif k < 11:
+			lots[maisons[k]] = {"etat": "libre", "avance": 0.0, "vide": 0}
+		elif k == 11:
+			lots[maisons[k]] = {"etat": "chantier", "avance": 0.4, "vide": 0}
+	for k in 58:
+		_naturaliser(randi_range(19, 68), jour - randi_range(5, 400))
+	enfants = [2, 3, 5, 6, 7, 1, 4]
+	_loger()
+	_embaucher()
+	arrives.clear()
+	changes.clear()
+	noter(jour, "La ville tient bon derrière ses remparts.")
+	histoire.append([jour, population(), jours_de_vivres()])
+	randomize()
+
+
+func population() -> int:
+	return gens.size() + enfants.size()
+
+
+func noter(jour: int, texte: String) -> void:
+	journal.append([jour, texte])
+	if journal.size() > 40:
+		journal.pop_front()
+
+
+# ============================================================ Réserves
+
+func stock(objet: String) -> int:
+	var n := 0
+	for c in coffres:
+		n += Inventaire.compter(c, objet)
+	return n
+
+
+## Range des objets dans les réserves. Renvoie ce qui n'a pas trouvé de place.
+func deposer(objet: String, n: int) -> int:
+	var ordre := [0, 1, 2, 3, 4, 5, 6] if RATIONS.has(objet) else ([5, 6, 4, 3] if ATELIER.has(objet) or IMPORTS.has(objet) else [3, 4, 5, 6, 2])
+	for i: int in ordre:
+		if n > 0:
+			n = Inventaire.ajouter(coffres[i], objet, n)
+	return n
+
+
+## Sort des objets des réserves. Renvoie combien ont vraiment été pris.
+func prelever(objet: String, n: int) -> int:
+	var reste := n
+	for c in coffres:
+		reste = Inventaire.retirer(c, objet, reste)
+	return n - reste
+
+
+func rations() -> float:
+	var r := 0.0
+	for o: String in RATIONS:
+		r += stock(o) * RATIONS[o]
+	return r
+
+
+func besoin_par_jour() -> float:
+	return maxf(gens.size() + enfants.size() * 0.5, 0.5)
+
+
+func jours_de_vivres() -> float:
+	return rations() / besoin_par_jour()
+
+
+func _payer(cout: Dictionary) -> bool:
+	for o: String in cout:
+		if stock(o) < cout[o]:
+			return false
+	for o: String in cout:
+		prelever(o, cout[o])
+	return true
+
+
+# ============================================================ Habitants
+
+func _naturaliser(age: int, depuis: int) -> int:
+	var femme := randf() < 0.5
+	var id := _suivant
+	_suivant += 1
+	var prenoms := PRENOMS_F if femme else PRENOMS_H
+	var complet := ""
+	for essai in 30:
+		complet = "%s %s" % [prenoms.pick_random(), NOMS.pick_random()]
+		if not complet in tombes and not gens.values().any(func(g): return g["nom"] == complet):
+			break
+	gens[id] = {"id": id, "nom": complet, "femme": femme, "age": age, "metier": "", "logis": -1, "lit": -1, "depuis": depuis,
+		"apparence": _apparence(femme, age),
+		"taille": randf_range(1.60, 1.74) if femme else randf_range(1.70, 1.87), "pv": 60.0}
+	arrives.append(id)
+	return id
+
+
+## Un visage à soi, gardé toute la vie.
+func _apparence(femme: bool, age: int) -> Dictionary:
+	var a := Apparence.hasard()
+	a["visage"] = 1 if femme else (2 if age > 42 else 0)
+	a["barbe"] = 0 if femme or randf() < 0.4 else randi_range(1, 4)
+	a["coiffure"] = [1, 2, 3, 3, 4, 4, 5, 5, 7].pick_random() if femme else [0, 1, 1, 2, 2, 7].pick_random()
+	a["cheveux"] = [7, 8].pick_random() if age > 55 else randi() % 7
+	a["haut"] = [0, 1, 1].pick_random()
+	a["sac"] = 0
+	a["gants"] = 0
+	a["taille"] = 1.0
+	return a
+
+
+func _lits_pris(i: int) -> Array:
+	var r := []
+	for g in gens.values():
+		if g["logis"] == i:
+			r.append(g["lit"])
+	return r
+
+
+func habitable(i: int) -> bool:
+	return lots[i]["etat"] == "habitee" and _lits[i] > 0
+
+
+func lits_libres() -> int:
+	var n := 0
+	for i in lots.size():
+		if habitable(i) and _logement[i]:
+			n += _lits[i] - _lits_pris(i).size()
+	return n
+
+
+## Donne un lit à chacun. Les gardes dorment à la caserne, l'aubergiste et le boulanger au-dessus de leur salle.
+func _loger() -> void:
+	for g in gens.values():
+		if g["logis"] >= 0 and not habitable(g["logis"]):
+			g["logis"] = -1
+	for g in gens.values():
+		if g["logis"] >= 0:
+			continue
+		var choix := []
+		for i in lots.size():
+			if habitable(i) and (_logement[i] or (g["metier"] == "garde" and _types[i] == "caserne")):
+				var libres := _lits[i] - _lits_pris(i).size() as int
+				if libres > 0:
+					# On remplit d'abord les maisons déjà habitées
+					choix.append([float(libres) / _lits[i] - (2.0 if _types[i] == "caserne" else 0.0) + g["id"] % 7 * 0.01, i])
+		if choix.is_empty():
+			continue
+		choix.sort()
+		g["logis"] = choix[0][1]
+		var pris := _lits_pris(g["logis"])
+		for k in _lits[g["logis"]]:
+			if not k in pris:
+				g["lit"] = k
+				break
+
+
+func effectif(metier: String) -> int:
+	return gens.values().filter(func(g): return g["metier"] == metier).size()
+
+
+## Combien de bras par métier pour cette population. Les champs prennent tous les autres.
+func _postes() -> Dictionary:
+	var n := gens.size()
+	return {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
+		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": clampi(n / 15, 0, 4), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
+
+
+## Répartit le travail en changeant le moins de monde possible.
+func _embaucher() -> void:
+	var postes := _postes()
+	var disette := jours_de_vivres() < 3.0
+	for m: String in postes:
+		var ouverts: int = postes[m]
+		if disette and not m in ["maire", "garde", "boulanger", "soignant"]:
+			ouverts = mini(ouverts, 1)       # tout le monde aux champs
+		var la := gens.values().filter(func(g): return g["metier"] == m)
+		while la.size() > ouverts:
+			la.pop_back()["metier"] = ""
+		if la.size() < ouverts:
+			for g in gens.values():
+				if g["metier"] in ["", "fermier"] and la.size() < ouverts and not (m == "maire" and g["age"] < 35):
+					g["metier"] = m
+					la.append(g)
+	for g in gens.values():
+		if g["metier"] == "":
+			g["metier"] = "fermier"
+
+
+## Un habitant meurt, pour toujours.
+func deces(id: int, jour: int, cause: String) -> void:
+	if not gens.has(id):
+		return
+	var g: Dictionary = gens[id]
+	gens.erase(id)
+	tombes.append(g["nom"])
+	peur = minf(peur + (0.12 if cause != "faim" else 0.03), 1.0)
+	noter(jour, {"faim": "%s est mort%s de faim.", "zombie": "%s a été tué%s par les zombies.", "meurtre": "%s a été assassiné%s."}.get(cause, "%s est mort%s.") % [g["nom"], "e" if g["femme"] else ""])
+
+
+# ============================================================ Le temps qui passe
+
+## Fait vivre la ville jusqu'à cette heure. Une nuit de sommeil du joueur est rattrapée ici.
+func avancer(jour: int, heure: float) -> void:
+	var but := jour * 24.0 + heure
+	if but - fait > 24.0 * 30:
+		fait = but - 24.0 * 30
+	while fait + 1.0 <= but:
+		fait += 1.0
+		_heure(int(fait) % 24, int(fait) / 24)
+
+
+func _produire(objet: String, n: float) -> void:
+	_reste[objet] = _reste.get(objet, 0.0) + n
+	var entier := int(_reste[objet])
+	if entier > 0:
+		_reste[objet] -= entier
+		deposer(objet, entier)
+
+
+func _heure(h: int, jour: int) -> void:
+	if h >= 7 and h < 18:                 # onze heures de travail
+		var ardeur := (1.0 - peur * 0.4) / 11.0
+		_produire("legumes", mini(effectif("fermier"), 44) * 2.35 * ardeur)
+		_produire("bois", effectif("bucheron") * 5.0 * ardeur)
+		_produire("pierre", effectif("macon") * 4.0 * ardeur)
+		_produire("ferraille", effectif("ferrailleur") * 3.0 * ardeur)
+		# Le pain nourrit mieux que les légumes dont il est fait
+		var fournee := mini(int(effectif("boulanger") * 1.0), stock("legumes") / 2)
+		if fournee > 0 and stock("legumes") > gens.size():
+			prelever("legumes", fournee)
+			_produire("pain", fournee * 0.8)
+	if h in [8, 12, 19]:
+		_repas(besoin_par_jour() / 3.0)
+	if h == 21:
+		prelever("bois", int(ceil(gens.size() * 0.08)))
+	if h == 6:
+		_nouveau_jour(jour)
+
+
+## La forge travaille la ferraille, les marchands rentrent de tournée.
+func _garnir_etals() -> void:
+	for k in effectif("forgeron") * 3:
+		var manque := ATELIER.keys().filter(func(o): return stock(o) < ATELIER[o][0])
+		if manque.is_empty():
+			break
+		var o: String = manque.pick_random()
+		if _payer(ATELIER[o][1]):
+			deposer(o, {"fleche": 10, "planche": 6}.get(o, 1))
+	for k in effectif("marchand") * 2:
+		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
+		if manque.is_empty() or peur > 0.6:
+			break
+		var o: String = manque.pick_random()
+		deposer(o, IMPORTS[o][1])
+
+
+func _repas(besoin: float) -> void:
+	_reste["faim"] = _reste.get("faim", 0.0) + besoin
+	for o: String in RATIONS:
+		var n := mini(int(_reste["faim"] / RATIONS[o]), stock(o))
+		if n > 0:
+			_reste["faim"] -= prelever(o, n) * RATIONS[o]
+	if _reste["faim"] > besoin * 0.6 and rations() < 1.0:
+		_reste["manque"] = _reste.get("manque", 0.0) + _reste["faim"] / besoin / 3.0
+		_reste["faim"] = 0.0
+
+
+func _nouveau_jour(jour: int) -> void:
+	peur = maxf(peur * 0.82 - 0.01, 0.0)
+	# Les enfants grandissent
+	for i in range(enfants.size() - 1, -1, -1):
+		enfants[i] += 1
+		if enfants[i] >= ADULTE:
+			enfants.remove_at(i)
+			var id := _naturaliser(18, jour)
+			noter(jour, "%s a grandi et commence à travailler." % gens[id]["nom"])
+	var manque: float = _reste.get("manque", 0.0)
+	_reste["manque"] = 0.0
+	if manque > 0.3:
+		faim += 1
+		_famine(jour)
+	else:
+		faim = 0
+		_grandir(jour)
+	_batir(jour)
+	_garnir_etals()
+	_loger()
+	_embaucher()
+	histoire.append([jour, population(), jours_de_vivres()])
+	if histoire.size() > 60:
+		histoire.pop_front()
+
+
+## D'abord des familles s'en vont, puis on meurt.
+func _famine(jour: int) -> void:
+	if faim == 1:
+		noter(jour, "Les réserves sont vides. La ville a faim.")
+	var n := ceili(gens.size() * (0.06 if faim < 3 else 0.1))
+	var ids := gens.keys()
+	ids.shuffle()
+	for id: int in ids.slice(0, n):
+		if gens.size() <= 4:
+			return              # un noyau s'accroche : une ville ne disparaît pas toute seule
+		if faim >= 3 and randf() < 0.45:
+			deces(id, jour, "faim")
+			partants.append([id, "faim"])
+		else:
+			noter(jour, "%s quitte la ville pour chercher à manger." % gens[id]["nom"])
+			gens.erase(id)
+			partants.append([id, "depart"])
+
+
+## Une ville qui mange bien attire du monde, sauf si la peur y règne.
+func _grandir(jour: int) -> void:
+	var vivres := jours_de_vivres()
+	var libres := lits_libres()
+	if vivres < 3.5 or libres <= 0:
+		return
+	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur)
+	if randf() < peur * 1.2:
+		return
+	var n := mini(int(elan * (0.8 + gens.size() * 0.02) + randf()), mini(libres, 4))
+	for k in n:
+		var id := _naturaliser(randi_range(18, 55), jour)
+		noter(jour, "%s arrive en ville et s'y installe." % gens[id]["nom"])
+	if gens.size() >= 6 and randf() < elan * gens.size() * 0.008:
+		enfants.append(0)
+		noter(jour, "Une naissance ! La ville fête un nouveau-né.")
+
+
+func _batir(jour: int) -> void:
+	var macons := effectif("macon")
+	var en_cours := false
+	for i in lots.size():
+		var l: Dictionary = lots[i]
+		if l["etat"] == "chantier":
+			en_cours = true
+			l["avance"] += 0.18 * macons
+			if l["avance"] >= 1.0:
+				l["etat"] = "habitee"
+				l["avance"] = 1.0
+				noter(jour, "Une nouvelle maison est terminée.")
+			changes.append(i)
+		elif l["etat"] == "habitee" and _logement[i]:
+			# Une maison vide trop longtemps se dégrade
+			l["vide"] = l["vide"] + 1 if _lits_pris(i).is_empty() else 0
+			if l["vide"] >= 3 and lits_libres() > 12:
+				l["etat"] = "abandonnee"
+				l["vide"] = 0
+				noter(jour, "Une maison restée vide est abandonnée.")
+				changes.append(i)
+	var sans_toit := gens.values().any(func(g): return g["logis"] < 0)
+	if en_cours or macons == 0 or jours_de_vivres() < 3.0 or (lits_libres() >= 4 and not sans_toit):
+		return
+	for cas: Array in [["abandonnee", COUT_RENOVATION, 0.7, "On répare une maison abandonnée."], ["libre", COUT_MAISON, 0.1, "Un nouveau chantier commence."]]:
+		for i in lots.size():
+			if lots[i]["etat"] == cas[0] and _logement[i]:
+				if _payer(cas[1]):
+					lots[i] = {"etat": "chantier", "avance": cas[2], "vide": 0}
+					changes.append(i)
+					noter(jour, cas[3])
+				return
+
+
+# ============================================================ Sauvegarde
+
+const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste"]
+
+func exporter() -> Dictionary:
+	var r := {}
+	for c: String in CHAMPS:
+		r[c] = get(c)
+	return r
+
+
+func importer(d: Dictionary) -> void:
+	for c: String in CHAMPS:
+		if d.has(c):
+			set(c, d[c])
+
+
+func metier_de(g: Dictionary) -> String:
+	return METIERS[g["metier"]][1 if g["femme"] else 0] if METIERS.has(g["metier"]) else "sans travail"
+
+
+## Ce qu'on lit dans le registre de la mairie.
+func resume() -> Dictionary:
+	var metiers := {}
+	for m: String in METIERS:
+		metiers[m] = effectif(m)
+	var compte := {}
+	for i in lots.size():
+		if _logement[i]:
+			compte[lots[i]["etat"]] = compte.get(lots[i]["etat"], 0) + 1
+	return {"nom": nom, "habitants": population(), "enfants": enfants.size(), "vivres": jours_de_vivres(), "rations": int(rations()), "peur": peur, "faim": faim, "metiers": metiers, "maisons": compte,
+		"lits": lits_libres(), "morts": tombes.size(), "journal": journal.slice(-9), "histoire": histoire.slice(-30), "stock": {"bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille")}, "proprietaire": proprietaire}
