@@ -597,6 +597,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			note = d
 			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
 	var piece := monde.structures.a_portee(p, dir, minf(note, 2.6))
+	if piece < 0 and meilleur.get("genre", "") == "ordres" and monde.entites.liste[meilleur["id"]].get("ordre") == "elevage":
+		# Une bête qui se presse autour de la mangeoire ne la cache pas
+		piece = monde.structures.a_portee(p, dir, 2.6)
+		if piece >= 0 and not monde.structures.pieces[piece]["type"] in Structures.MANGEOIRES:
+			piece = -1
 	if piece >= 0:
 		meilleur = _usage_piece(piece)
 	elif meilleur.is_empty():

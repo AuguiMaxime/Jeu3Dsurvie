@@ -1179,6 +1179,7 @@ func _ferme() -> void:
 	ok(mere.gestation > 0.0, "la tigresse attend un petit : %s" % ", ".join(m.elevage.naissances([pere, mere])))
 	aller(p + Vector3(0, 0, 1.7))
 	j().lacet = 0.0
+	mere.global_position = p + Vector3(0.9, 0.3, 1.0)      # elle se met dans le chemin
 	await attendre(0.3)
 	var c := m.actions.trouver_cible(j())
 	m.actions.interagir(c.get("genre", ""), c.get("id", 0))

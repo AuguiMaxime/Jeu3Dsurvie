@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "especes", "elevage", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "especes", "elevage", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"panneaux", "autour", "fuite",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -859,6 +859,35 @@ func _laisser(duree: float) -> void:
 	for k in roundi(duree * 60.0):
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
+
+
+## Gros plan des deux mains, vues de chaque côté. IDS=fusil,lance pour choisir.
+func _mains() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	j.set_physics_process(false)
+	j.rotation.y = PI / 2
+	j.lacet = j.rotation.y - PI
+	var ids := OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(["machette", "hache_fer", "torche", "lance", "eau_propre", "grenade", "arc", "pistolet", "fusil", "fusil_assaut", "mitrailleuse", "tronconneuse"])
+	var c := _cam(j.global_position + Vector3(1, 1, 1), j.global_position)
+	c.fov = 34
+	var haut := func(): return DB.OBJETS[j.objet_main]["type"] in ["tir", "jet"]
+	for id in ids:
+		j.tenir(id)
+		for pose: String in ["repos", "joue"]:
+			j.viser = pose == "joue" and haut.call()
+			if pose == "joue" and not haut.call():
+				j.geste("moteur" if DB.OBJETS[id].has("moteur") else "attaque")
+			await _avancer(j, 1.0 if j.viser or pose == "repos" else 0.26)
+			var p: Vector3 = (j._attache.global_position + (j._attache_g.global_position if j.viser else j._attache.global_position)) / 2.0
+			for cote: float in [1.0, -1.0]:
+				c.look_at_from_position(p + Vector3(0.45, 0.25, 1.15 * cote), p + Vector3(0.1, 0, 0))
+				await photo("m_%s_%s_%s" % [id, pose, "d" if cote > 0.0 else "g"], 1)
+			await _avancer(j, 0.8 if not j.viser else 0.0)
+	c.queue_free()
+	j.set_physics_process(true)
+	m.interface._hud.visible = true
 
 
 ## Zombies en chasse, qui frappent, encaissent et tombent.

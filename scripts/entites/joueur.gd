@@ -342,8 +342,10 @@ func _animer_gestes(delta: float) -> void:
 	posture.gauche = {}
 	posture.gauche_sur_objet = 0.0
 	posture.torsion = 0.0
-	posture.serre_droite = _mi_main != null and _mi_main.visible and arme.get("prise", "") != "arc" and not mort
-	posture.serre_gauche = arme.get("prise", "") == "arc" and not mort
+	var tient := _mi_main != null and _mi_main.visible and not mort
+	var corde: bool = arme.get("prise", "") == "arc"
+	posture.serre_droite = 0.0 if not tient else (_leve if corde and _cache_fleche <= 0.0 else (0.2 if corde else _serre))
+	posture.serre_gauche = 1.0 if tient and corde else 0.0
 	_penche_geste = 0.0
 	if mort or en_cage or etat == "roulade":
 		_geste = ""
@@ -407,23 +409,26 @@ func _tenir_arme(arme: Dictionary, delta: float) -> void:
 		posture.torsion = -1.0 * f
 		posture.face_devant = true
 		posture.gauche = {"poids": f, "pos": Vector3(-0.06, 1.43, 0.6), "axe": Vector3(0.14, 1.0, 0.0), "arete": Vector3.BACK}
-		posture.droite = {"poids": f, "pos": Vector3(0.02, 1.45, lerpf(0.42, 0.08, _tension))}
+		posture.droite = {"poids": f, "pos": Vector3(0.02, 1.45, lerpf(0.42, 0.08, _tension)), "axe": Vector3.UP, "arete": Vector3(-0.25, 0, 1)}
 		return
 	var repos: Array      # [position, direction]
 	var joue: Array
 	match prise:
 		"poing":
 			repos = [Vector3(0.24, 0.98, 0.22), Vector3(-0.15, -0.35, 0.9)]
-			joue = [Vector3(0.06, 1.43, 0.52), Vector3(0.0, 0.0, 1.0)]
+			joue = [Vector3(0.06, 1.43, 0.47), Vector3(0.0, 0.0, 1.0)]
 		"hanche":
 			repos = [Vector3(0.24, 0.98, 0.12), Vector3(-0.35, 0.02, 0.95)]
 			joue = [Vector3(0.22, 1.08, 0.16), Vector3(-0.04, 0.0, 1.0)]
+			if arme.has("moteur"):       # tenue plus haut et plus près, pour que les deux mains l'atteignent
+				repos = [Vector3(0.2, 1.14, -0.04), Vector3(-0.28, 0.02, 0.96)]
+				joue = repos
 		"roquette":
 			repos = [Vector3(0.2, 1.3, 0.2), Vector3(-0.1, 0.35, 0.95)]
 			joue = [Vector3(0.2, 1.42, 0.24), Vector3(0.0, 0.0, 1.0)]
 		_:
-			repos = [Vector3(0.2, 1.08, 0.2), Vector3(-0.62, 0.25, 0.74)]
-			joue = [Vector3(0.15, 1.38, 0.3), Vector3(0.0, 0.0, 1.0)]
+			repos = [Vector3(0.2, 1.08, 0.12), Vector3(-0.62, 0.25, 0.74)]
+			joue = [Vector3(0.13, 1.38, 0.2), Vector3(0.0, 0.0, 1.0)]
 	var pos := (repos[0] as Vector3).lerp(joue[0], f)
 	var axe := (repos[1] as Vector3).lerp(joue[1], f)
 	var arete := Vector3.UP
@@ -436,7 +441,7 @@ func _tenir_arme(arme: Dictionary, delta: float) -> void:
 	if arme.has("moteur"):
 		_moteur = maxf(_moteur - delta, 0.0)
 		var pousse := clampf(_moteur * 5.0, 0.0, 1.0)
-		pos += Vector3(-0.08, 0.1, 0.2) * pousse + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * (0.002 + 0.006 * pousse)
+		pos += Vector3(-0.04, 0.05, 0.1) * pousse + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * (0.002 + 0.006 * pousse)
 		_penche_geste = 0.18 * pousse
 	# Pompe ou verrou : on réarme juste après le tir
 	if (arme.has("pompe") or arme.has("verrou")) and _tire_depuis > 0.28 and _tire_depuis < 0.75:
@@ -462,9 +467,11 @@ func _tenir_arme(arme: Dictionary, delta: float) -> void:
 		var tours: int = clampi(arme["chargeur"], 1, 6) if arme.has("pompe") or arme.has("verrou") or objet_main == "revolver" else (2 if arme.has("plombs") else 1)
 		var va := 0.5 + 0.5 * cos(t * tours * TAU)
 		posture.gauche = {"poids": ici, "pos": Vector3(-0.2, 0.96, 0.16).lerp(pos + axe.normalized() * minf(appui, 0.12) + Vector3(-0.03, -0.08, 0.0), va)}
+		posture.serre_gauche = 0.7 * ici
 		posture.tete = posture.tete.lerp(Vector2(0.25, 0.1), ici * 0.3)
 	elif prise == "poing":
-		posture.gauche = {"poids": f * (0.0 if arme.has("plombs") and appui == 0.0 and not viser else 1.0), "pos": pos + Vector3(-0.045, -0.035, 0.0)}
+		posture.gauche = {"poids": f * (0.0 if arme.has("plombs") and appui == 0.0 and not viser else 1.0), "pos": pos + Vector3(-0.12, -0.012, 0.045), "axe": Vector3.UP, "arete": Vector3(0.5, 0.0, 0.87)}
+		posture.serre_gauche = 0.7 * posture.gauche["poids"]
 	posture.droite = {"poids": poids, "pos": pos, "axe": axe, "arete": arete}
 
 
@@ -534,6 +541,7 @@ var _jet_lumiere: OmniLight3D
 var _rech_t := 0.0
 var _rech_d := 0.0
 var _munition := ""
+var _serre := 1.0           # doigts de la main droite
 var _coups := 0
 var _cache_fleche := 0.0
 func _bout_objet() -> Vector3:
@@ -650,28 +658,30 @@ func tenir(id: String) -> void:
 	var sq := _attache.get_parent() as Node3D
 	var ech := sq.global_basis.get_scale().x if is_inside_tree() else 1.0
 	_mi_main.scale = Vector3.ONE / maxf(ech, 0.0001)
-	var type: String = DB.OBJETS[id]["type"]
-	var pose := Basis.IDENTITY
-	if id == "torche":
-		pose = Basis(Vector3.BACK, 2.7)
-	elif prise == "arc":
-		pose = Basis.from_euler(Vector3(0, PI / 2, PI / 2))
+	var place := Posture.dans_la_main(id, mi)
+	var pose := place.basis
+	if prise == "arc":
 		posture.gauche_axe = pose * Vector3.BACK
 		posture.gauche_arete = pose * Vector3.RIGHT
-	elif prise != "":
-		pose = Basis.from_euler(Vector3(-PI / 2, 0, 0))
-	elif type in ["outil", "arme"] or id in ["couteau_lancer", "tomahawk", "javelot"]:
-		# Outils et armes : pointés vers l'avant et un peu vers le haut
-		pose = Basis(Vector3.BACK, 2.15)
-	posture.objet_axe = pose * (Vector3.BACK if prise != "" else Vector3.UP)
-	posture.objet_arete = pose * (Vector3.UP if prise != "" else Vector3.RIGHT)
+		posture.objet_axe = Vector3.LEFT         # la main droite pince la corde, pouce en haut
+		posture.objet_arete = Vector3.UP
+	else:
+		posture.gauche_axe = Vector3.RIGHT
+		posture.gauche_arete = Vector3.UP
+		posture.objet_axe = pose * (Vector3.BACK if prise != "" else Vector3.UP)
+		posture.objet_arete = pose * (Vector3.UP if prise != "" else Vector3.RIGHT)
+	posture.objet_origine = place.origin
+	posture.appui_mode = DB.OBJETS[id].get("appui_mode", "dessous" if prise in ["epaule", "roquette", "hanche"] else "")
+	posture.appui_haut = DB.OBJETS[id].get("appui_haut", 0.045 if prise == "epaule" else 0.0)
+	# Un gros objet se tient la main plus ouverte
+	_serre = 1.0 if place.origin.is_equal_approx(Posture.PAUME) or prise != "" else clampf(1.15 - (Posture.epaisseur(mi) - 0.015) * 11.0, 0.3, 1.0)
 	var tour := Basis.IDENTITY
 	if id == "arc_long":
 		tour = Basis(Vector3.UP, PI / 2)       # ce modèle est couché dans l'autre sens
 	elif id == "fronde":
-		tour = Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT)
+		tour = Basis(Vector3.BACK, Vector3.DOWN, Vector3.RIGHT)
 	mi.basis = pose * tour * Basis.from_scale(mi.scale)
-	mi.position = Vector3(0, 0.09, 0.02)
+	mi.position = place.origin
 	_mi_main.add_child(mi)
 	if prise == "arc":
 		_fleche = Node3D.new()
