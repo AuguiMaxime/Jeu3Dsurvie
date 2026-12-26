@@ -4,6 +4,8 @@ extends Node3D
 
 const DOSSIER := "user://mondes/"
 const GROUPES_BLOBS := 8
+# Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
+const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang"]
 
 var gen := Generateur.new()
 var terrain: Terrain
@@ -15,7 +17,8 @@ var effets: Effets
 var commerce: Commerce
 var ciel: Ciel
 var interface: Interface
-var ville: Ville
+var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
+var ville: Ville                 # Hauteroche
 
 var local: Joueur
 var charge := false
@@ -40,7 +43,8 @@ func _ready() -> void:
 	ciel = _enfant(Ciel.new(), "Ciel")
 	terrain = _enfant(Terrain.new(), "Terrain")
 	structures = _enfant(Structures.new(), "Structures")
-	ville = _enfant(Ville.new(), "Ville")
+	for id: String in VILLES:
+		_enfant(Ville.new(), "Ville_" + id)
 	nature = _enfant(Nature.new(), "Nature")
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
@@ -91,7 +95,10 @@ func _demarrer_hote() -> void:
 		_peupler()
 	else:
 		_restaurer(s)
-	ville.demarrer(s.get("ville", {}))
+	# Avant les autres villes, la sauvegarde ne connaissait que Hauteroche
+	var etats: Dictionary = s.get("villes", {"hauteroche": s["ville"]} if s.has("ville") else {})
+	for id: String in villes:
+		villes[id].demarrer(etats.get(id, {}))
 	_accueillir(1, Reglages.identifiant, Reglages.pseudo, Reglages.apparence)
 	interface.chargement(-1.0)
 
@@ -126,7 +133,13 @@ func _construire(g: int) -> void:
 	interface.chargement(0.9, "Traces du monde d'avant...")
 	await get_tree().process_frame
 	_construire_decors()
-	await ville.construire(func(v: float): interface.chargement(0.91 + v * 0.05, "Construction de la ville..."))
+	for i in gen.villes.size():
+		var p := gen.villes[i]
+		var v: Ville = get_node("Ville_" + p.id)
+		v.plan = p
+		villes[p.id] = v
+		await v.construire(func(x: float): interface.chargement(0.91 + (i + x) / gen.villes.size() * 0.05, "Construction de %s..." % p.nom))
+	ville = villes.get("hauteroche")
 	interface.chargement(0.96, "Réveil des créatures...")
 	await effets.prechauffer()
 	_genere = true
@@ -194,6 +207,21 @@ func _patine(_modele: String) -> Material:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 1.0
 	return m
+
+
+## La ville qui contient ce point, ou null.
+func ville_en(p: Vector3, marge := 0.0) -> Ville:
+	for v: Ville in villes.values():
+		if v.contient(p, marge):
+			return v
+	return null
+
+
+func _par_ville(fonction: String) -> Dictionary:
+	var r := {}
+	for id: String in villes:
+		r[id] = villes[id].call(fonction)
+	return r
 
 
 func lieu(type: String) -> Dictionary:
@@ -331,7 +359,7 @@ func _battement() -> void:
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
 		if autour < voulu and randf() < (0.5 if nuit else 0.12):
 			var p := _point_autour(j.global_position, 42.0, 65.0)
-			if p != Vector3.INF and p.distance_to(village) > 62.0 and not ville.contient(p, 40.0):
+			if p != Vector3.INF and p.distance_to(village) > 62.0 and ville_en(p, 40.0) == null:
 				entites.creer("zombie", {"type": _type_zombie()}, p)
 	# Une horde attaque la base au milieu de la nuit
 	if nuit and ciel.heure > 22.0 and _nuit_raid != ciel.jour:
@@ -555,7 +583,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "cages": cages_fermees, "ville": ville.etat_pour_invite()})
+		"entites": entites.exporter(), "cages": cages_fermees, "villes": _par_ville("etat_pour_invite")})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -566,7 +594,8 @@ func _etat(e: Dictionary) -> void:
 	nature.charger(e["vides"])
 	structures.importer(e["structures"])
 	entites.importer(e["entites"])
-	ville.recevoir_etat(e["ville"])
+	for id: String in e["villes"]:
+		villes[id].recevoir_etat(e["villes"][id])
 	for i in e["cages"].size():
 		_cage(i, e["cages"][i])
 	interface.chargement(-1.0)
@@ -616,7 +645,7 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "ville": ville.exporter()}
+		"eviter": gen.eviter, "villes": _par_ville("exporter")}
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
 	# On écrit à côté puis on remplace : une coupure ne casse pas la sauvegarde.
 	var tmp := chemin(Reseau.sauvegarde) + ".tmp"
@@ -649,6 +678,8 @@ func _restaurer(s: Dictionary) -> void:
 	for b: Dictionary in s["sacs"]:
 		entites.creer_sac(b["pos"], b["contenu"], b["nom"], b["joueur"])
 	for b: Dictionary in s.get("blobs", []):
+		if b.get("maitre", "") == "#ville":      # marché d'avant les autres villes
+			b["maitre"] = "#hauteroche"
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
 	_peupler_blobs()

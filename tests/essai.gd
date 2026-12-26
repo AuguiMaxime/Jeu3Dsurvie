@@ -1023,7 +1023,7 @@ func _ville_passages() -> void:
 	var devant := v._reseau(maison).get_point_position(0)
 	aller(devant)
 	await attendre(0.3)
-	m.actions.interagir("porte_ville", maison)
+	m.actions.interagir("porte_ville", "hauteroche:%d" % maison)
 	ok(await jusqua(func(): return v.portes[maison]["angle"] > 0.95, 2.0), "la porte s'ouvre")
 	var dans := v._reseau(maison).get_point_position(1)
 	j().lacet = atan2(-(dans.x - devant.x), -(dans.z - devant.z))
@@ -1069,9 +1069,9 @@ func _ville_vie() -> void:
 	donner("legumes", 20)
 	var bourse: int = j().fiche["argent"]
 	var legumes := v.stock("legumes")
-	m.commerce.vendre("ville", "legumes", 20)
+	m.commerce.vendre("hauteroche", "legumes", 20)
 	ok(v.stock("legumes") == legumes + 20 and j().fiche["argent"] > bourse, "ce qu'on lui vend nourrit la ville (%d %s)" % [j().fiche["argent"] - bourse, DB.MONNAIE])
-	ok(m.commerce.blobs_a_vendre("ville").size() == 3, "des blobs attendent dans l'enclos")
+	ok(m.commerce.blobs_a_vendre("hauteroche").size() == 3, "des blobs attendent dans l'enclos")
 	m.interface.commerce.fermer()
 	x = c.filter(func(e): return e.metier == "soignant")[0]
 	m.actions.teleporter(j(), x.global_position + Vector3(0, 0.2, 0.9))
@@ -1091,9 +1091,9 @@ func _ville_reserves() -> void:
 	m.actions.teleporter(j(), v.coffres[0] + Vector3.UP * 0.2)
 	await attendre(0.2)
 	var baies := v.stock("baies")
-	m.actions.interagir("conteneur", "v:0")
-	ok(m.interface.conteneur_ouvert() == "v:0", "la réserve s'ouvre")
-	m.actions.deplacer("inv", 0, "v:0", -1, false)
+	m.actions.interagir("conteneur", "v:hauteroche:0")
+	ok(m.interface.conteneur_ouvert() == "v:hauteroche:0", "la réserve s'ouvre")
+	m.actions.deplacer("inv", 0, "v:hauteroche:0", -1, false)
 	ok(v.stock("baies") == baies + 10 and not v.ennemi_public(j()), "déposer des vivres nourrit la ville")
 	# Voler devant un habitant
 	var t: Citoyen = m.entites.de_genre("citoyen")[0]
@@ -1104,13 +1104,13 @@ func _ville_reserves() -> void:
 	t.placer(j().global_position + Vector3(0.6, 0, 0))
 	t.etat = "repos"
 	await get_tree().physics_frame
-	m.actions.tout_prendre("v:0")
+	m.actions.tout_prendre("v:hauteroche:0")
 	ok(v.ennemi_public(j()), "voler devant témoin fâche la ville")
 	m.actions.fermer_conteneur()
 	m.interface.fermer_menu()
 	m.actions.teleporter(j(), v.registre + Vector3(0, 0.2, 0))
 	await attendre(0.2)
-	m.actions.interagir("registre", 0)
+	m.actions.interagir("registre", "hauteroche")
 	ok(m.interface._registre.visible, "le registre s'ouvre")
 	m.interface._registre.visible = false
 	donner("bois", 60)
@@ -1179,15 +1179,27 @@ func _ville_sauvegarde() -> void:
 	# Partie commencée avant l'arrivée de la ville, avec une base bâtie à cet endroit
 	m.enregistrer()
 	var s := m._lire(NOM)
+	var avant: Dictionary = s["villes"]["hauteroche"]
+	s["ville"] = avant
+	s["commerce"]["ville"] = s["commerce"]["hauteroche"]
+	s["commerce"].erase("hauteroche")
+	s.erase("villes")
+	_reecrire(s)
+	await _recharger(false)
+	ok(m.ville.societe.gens.values().map(func(g): return g["nom"]) == noms and m.commerce.marches.has("hauteroche"), "partie d'avant les autres villes : Hauteroche est retrouvée")
 	s.erase("ville")
 	s.erase("eviter")
 	var c := m.gen.ville.centre + Vector3(10, 0, 10)
 	s["structures"] = [{"sid": 1, "type": "coffre", "t": Transform3D(Basis(), c), "pv": 100.0, "contenu": Inventaire.vide(24)}]
+	_reecrire(s)
+	await _recharger(false)
+	ok(m.ville.plan.centre.distance_to(c) > 120.0 and m.structures.pieces.size() == 1 and m.ville.societe.gens.size() > 40, "ancienne partie : la ville se pose à %d m de la base" % m.ville.plan.centre.distance_to(c))
+
+
+func _reecrire(s: Dictionary) -> void:
 	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.WRITE)
 	f.store_var(s)
 	f.close()
-	await _recharger(false)
-	ok(m.ville.plan.centre.distance_to(c) > 120.0 and m.structures.pieces.size() == 1 and m.ville.societe.gens.size() > 40, "ancienne partie : la ville se pose à %d m de la base" % m.ville.plan.centre.distance_to(c))
 
 
 func _recharger(ecrire := true) -> void:

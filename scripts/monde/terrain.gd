@@ -141,7 +141,7 @@ func _creer_herbe(cle: Vector2i) -> MultiMeshInstance3D:
 		var z := (cle.y + alea.randf()) * HERBE_BLOC
 		if absf(x) > Generateur.DEMI - 4 or absf(z) > Generateur.DEMI - 4:
 			continue
-		if gen.ville.sans_herbe(Vector2(x - gen.ville.centre.x, z - gen.ville.centre.z)):
+		if gen.villes.any(func(v: PlanVille): return v.sans_herbe(Vector2(x - v.centre.x, z - v.centre.z))):
 			continue
 		var h := gen.hauteur(x, z)
 		if h < 1.5 or h > 30.0 or gen.normale(x, z).y < 0.85:

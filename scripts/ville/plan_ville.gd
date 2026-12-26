@@ -15,6 +15,9 @@ const ENDUITS := [Color(0.80, 0.70, 0.52), Color(0.84, 0.78, 0.66), Color(0.72, 
 const VOLETS := [Color(0.22, 0.34, 0.30), Color(0.28, 0.36, 0.45), Color(0.45, 0.20, 0.15), Color(0.42, 0.38, 0.28), Color(0.24, 0.26, 0.22)]
 const TOITS := [Color(0.42, 0.20, 0.13), Color(0.47, 0.25, 0.16), Color(0.36, 0.19, 0.14), Color(0.20, 0.22, 0.25), Color(0.26, 0.26, 0.27)]
 
+var id := "hauteroche"
+var nom := "Hauteroche"
+var faction := "libres"      # à qui elle appartient quand elle se gouverne seule
 var centre := Vector3.ZERO
 var terrains: Array[Dictionary] = []    # {type, x, z, rot, l, p, etages, graine, style, nom, logement}
 var rues: Array[Rect2] = []

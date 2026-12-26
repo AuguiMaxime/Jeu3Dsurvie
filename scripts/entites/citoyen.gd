@@ -8,6 +8,7 @@ const OUTILS := {"fermier": ["pioche_pierre", "pioche"], "bucheron": ["hache_fer
 
 const PORTEE := 110.0          # au-delà, on ne le dessine plus
 
+var ville: Ville
 var id := 0                    # numéro dans le registre de la ville
 var metier := ""
 var sort := "routine"          # routine, fuite, combat, depart
@@ -41,6 +42,7 @@ var _retard := 0.0
 
 
 func initialiser() -> void:
+	ville = monde.villes[donnees["ville"]]
 	id = donnees["id"]
 	nom = donnees["nom"]
 	metier = donnees["metier"]
@@ -265,7 +267,7 @@ func _routine(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, but.get("rot", rotation.y), clampf(delta * 5.0, 0.0, 1.0))
 	if _penser <= 0.0:
 		_penser = randf_range(0.6, 1.2)
-		monde.ville.decider(self)
+		ville.decider(self)
 
 
 ## Quelqu'un lui parle : il s'arrête et se tourne.
@@ -289,7 +291,7 @@ func attaquer(e: Entite) -> void:
 	_ennemi = e
 	sort = "combat"
 	if etat == "dort":
-		position.y = maxf(position.y - 0.5, monde.ville.sol(global_position))
+		position.y = maxf(position.y - 0.5, ville.sol(global_position))
 	etat = "course"
 
 
@@ -302,11 +304,11 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not monde.ville.est_ennemi(_ennemi):
+	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0
-		monde.ville.reprendre(self)
+		ville.reprendre(self)
 		return
 	var d := global_position.distance_to(_ennemi.global_position)
 	if d < 2.0:
@@ -329,7 +331,7 @@ func _se_battre(delta: float) -> void:
 		if d < 14.0 and voit(_ennemi):      # droit dessus s'il le voit
 			chemin = PackedVector3Array()
 		elif pas >= chemin.size() or chemin[-1].distance_to(p) > 3.0:      # sinon par les rues et les portes
-			var trajet := monde.ville.piste(self, _ennemi)
+			var trajet := ville.piste(self, _ennemi)
 			if not trajet.is_empty() or pas >= chemin.size():
 				chemin = trajet
 				pas = 0
@@ -354,6 +356,6 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 		mort = true
 		etat = "mort"
 		collision_layer = 0
-		monde.ville.mort_habitant(self, source)
+		ville.mort_habitant(self, source)
 	else:
-		monde.ville.agression(self, source, degats)
+		ville.agression(self, source, degats)

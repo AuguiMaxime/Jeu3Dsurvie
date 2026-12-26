@@ -15,7 +15,8 @@ var decors: Array[Dictionary] = []    # modèles fixes {modele, pos, rot, ech, s
 var caisses: Array[Dictionary] = []   # butin {pos, rot, table}
 var cages: Array[Vector3] = []
 var depart := Vector3.ZERO
-var ville: PlanVille                    # la grande ville, ajoutée après tout le reste
+var villes: Array[PlanVille] = []       # les grandes villes ; chaque plan porte son id, son nom et sa faction
+var ville: PlanVille                    # Hauteroche, ajoutée après tout le reste
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 
@@ -181,6 +182,7 @@ func _fonder_ville() -> void:
 				f *= smoothstep(16.0, 34.0, Vector2(x - e.x, z - e.z).length())
 			hauteurs[iz * N + ix] = lerpf(hauteurs[iz * N + ix], c.y, f)
 	ville = PlanVille.new(graine, c)
+	villes.append(ville)
 	# Les ressources suivent le nouveau sol ; celles qui gênent la ville sont retirées sans changer les numéros
 	var neuf := hauteurs
 	for i in nat_pos.size():
@@ -196,7 +198,7 @@ func _fonder_ville() -> void:
 		var ancien := hauteur(p.x, p.z)
 		hauteurs = neuf
 		nat_pos[i].y += hauteur(p.x, p.z) - ancien
-	lieux.append({"type": "ville", "nom": "Hauteroche", "pos": c, "rayon": r})
+	lieux.append({"type": "ville", "id": ville.id, "nom": ville.nom, "faction": ville.faction, "pos": c, "rayon": r})
 
 
 ## Le grand terrain le plus plat, loin des autres lieux et des bases des joueurs.
