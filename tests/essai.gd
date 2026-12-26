@@ -1114,6 +1114,8 @@ func _ville_reserves() -> void:
 	ok(m.interface._registre.visible, "le registre s'ouvre")
 	m.interface._registre.visible = false
 	donner("bois", 60)
+	var soins := v.devant_infirmerie()
+	ok(v.batiment_a(soins) < 0 and soins.distance_to(v.portes[v.plan.terrains.find_custom(func(t): return t["type"] == "infirmerie")]["centre"]) < 7.0 and not v._grille.is_point_solid(v._case(v.plan.local(soins))), "la place devant l'infirmerie est libre")
 	var pieces := m.structures.pieces.size()
 	m.actions.construire("fondation", Transform3D(Basis(), v.plan.monde(Vector2(-9, -9), 0.1)))
 	ok(m.structures.pieces.size() == pieces, "on ne bâtit pas chez eux")
@@ -1140,6 +1142,8 @@ func _ville_violence() -> void:
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(e): return e.metier == "garde" and e.sort == "combat"), 3), "les gardes attaquent")
 	j().fiche["pv"] = 100.0
 	var frappe: bool = await jusqua(func(): return j().fiche["pv"] < 99.0, 25)
+	if not frappe:
+		_diag(j())
 	ok(frappe, "un garde frappe le joueur")
 	if not frappe:
 		print("    joueur ", v.plan.local(j().global_position), " pv ", j().fiche["pv"])
@@ -1154,7 +1158,10 @@ func _ville_violence() -> void:
 	var p := v.plan.monde(v.plan.portes[2]["pos"] - Vector2(0, 6), 0.2)
 	aller(p - Vector3(0, 0, 20))
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, p)
-	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort, 25), "les gardes tuent le zombie")
+	var tue: bool = await jusqua(func(): return not is_instance_valid(z) or z.mort, 25)
+	if not tue:
+		_diag(z)
+	ok(tue, "les gardes tuent le zombie")
 	m.ciel.jour += 3
 	await attendre(1.5)
 	ok(v.societe.gens.values().all(func(g): return g["nom"] != _mort), "trois jours après, personne ne l'a remplacé")
@@ -1193,3 +1200,10 @@ func _recharger(ecrire := true) -> void:
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
 	await attendre(0.5)
+
+
+func _diag(cible: Entite) -> void:
+	print("DIAG cible pv ", cible.pv, " porte ", m.ville.plan.portes[2]["pos"], " ", m.ville.plan.local(cible.global_position), " ", cible.global_position.y - m.ville.plan.centre.y, " bat ", m.ville.batiment_a(cible.global_position))
+	for e in m.entites.de_genre("citoyen"):
+		if e.metier == "garde":
+			print("DIAG garde ", m.ville.plan.local(e.global_position), " y ", e.global_position.y - m.ville.plan.centre.y, " ", e.sort, " ", e.etat, " pas ", e.pas, "/", e.chemin.size(), " bloque ", e.bloque, " bat ", m.ville.batiment_a(e.global_position), " voit ", e.voit(cible))

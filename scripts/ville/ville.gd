@@ -632,7 +632,7 @@ func trajet(de: Vector3, lieu: int, vers: Dictionary) -> PackedVector3Array:
 func piste(c: Citoyen, e: Entite) -> PackedVector3Array:
 	var p := e.global_position
 	if _budget <= 0 or not _grille.is_in_boundsv(_case(plan.local(p))) or not _grille.is_in_boundsv(_case(plan.local(c.global_position))):
-		return PackedVector3Array([p])
+		return PackedVector3Array()
 	_budget -= 1
 	var la := batiment_a(p)
 	return trajet(c.global_position, batiment_a(c.global_position), {"lieu": la, "pos": p, "n": _reseau(la).get_closest_point(p) if la >= 0 else 0})
@@ -649,6 +649,15 @@ func batiment_a(p: Vector3) -> int:
 		if absf(q.x) < _plans[i].l / 2 and absf(q.z) < _plans[i].p / 2 and q.y < _plans[i].hauteur_totale() + 0.5:
 			return i
 	return -1
+
+
+## Devant la porte de l'infirmerie, côté rue : c'est là qu'on soignera les animaux.
+func devant_infirmerie() -> Vector3:
+	for i in plan.terrains.size():
+		if plan.terrains[i]["type"] == "infirmerie":
+			var q := plan.repere(plan.terrains[i]) * Vector3(_plans[i].porte.x, 0, _plans[i].p / 2 + 3.0)
+			return plan.monde(Vector2(_case_libre(plan.local(q))) + Vector2(0.5, 0.5), 0.03)
+	return plan.centre
 
 
 ## Une maison habitée protège du froid.
@@ -818,7 +827,7 @@ func _titre(eid: int, metier: String, titre: String) -> void:
 func _placer_tous() -> void:
 	_places.clear()
 	for c: Citoyen in _corps.values():
-		if not c.mort:
+		if not c.mort and c.sort != "combat":
 			c.sort = "routine"
 			var b := _choisir(c)
 			if not b.is_empty():
@@ -1270,17 +1279,34 @@ func _monter_la_garde() -> void:
 			menaces.append(e)
 	if menaces.is_empty():
 		return
+	var signales := {}
 	for c: Citoyen in _corps.values():
 		if c.mort or c.sort == "combat":
 			continue
 		for e: Entite in menaces:
 			var d := c.global_position.distance_to(e.global_position)
-			if c.metier == "garde" and d < 26.0 and (d < 8.0 or c.voit(e)):
-				c.attaquer(e)
+			if c.metier == "garde":
+				if d < 26.0 and (d < 8.0 or c.voit(e)):
+					c.attaquer(e)
+					break
+			elif d < 18.0 and c.etat != "dort" and c.voit(e):
+				signales[e] = true
+				if d < 9.0:
+					c.fuir()
 				break
-			if c.metier != "garde" and d < 9.0 and c.etat != "dort" and c.voit(e):
-				c.fuir()
-				break
+	# Un zombie dans les murs s'entend de loin ; un ennemi, il faut que quelqu'un le voie et crie
+	for e: Entite in menaces:
+		if signales.has(e) or (e is Zombie and contient(e.global_position)):
+			_appeler_gardes(e)
+
+
+## Les deux gardes les plus proches accourent, où qu'ils soient en ville.
+func _appeler_gardes(e: Entite) -> void:
+	var gardes: Array = _corps.values().filter(func(c): return c.metier == "garde" and not c.mort)
+	gardes.sort_custom(func(a, b): return a.global_position.distance_squared_to(e.global_position) < b.global_position.distance_squared_to(e.global_position))
+	for c: Citoyen in gardes.slice(0, 2):
+		if c.sort != "combat":
+			c.attaquer(e)
 
 
 # ============================================================ Fluidité et lumières

@@ -302,7 +302,7 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 85.0 or not monde.ville.est_ennemi(_ennemi):
+	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not monde.ville.est_ennemi(_ennemi):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0
@@ -325,12 +325,24 @@ func _se_battre(delta: float) -> void:
 	_piste -= delta
 	if _piste <= 0.0:
 		_piste = randf_range(0.8, 1.2)
-		pas = 0
-		# Droit dessus s'il le voit, sinon par les rues et les portes
-		chemin = PackedVector3Array() if d < 14.0 and voit(_ennemi) else monde.ville.piste(self, _ennemi)
-	while pas < chemin.size() and Vector2(chemin[pas].x - position.x, chemin[pas].z - position.z).length() < 0.6:
-		pas += 1
-	avancer(chemin[pas] if pas < chemin.size() else _ennemi.global_position, 4.9, delta)
+		var p := _ennemi.global_position
+		if d < 14.0 and voit(_ennemi):      # droit dessus s'il le voit
+			chemin = PackedVector3Array()
+		elif pas >= chemin.size() or chemin[-1].distance_to(p) > 3.0:      # sinon par les rues et les portes
+			var trajet := monde.ville.piste(self, _ennemi)
+			if not trajet.is_empty() or pas >= chemin.size():
+				chemin = trajet
+				pas = 0
+	if pas < chemin.size():
+		# Le trajet évite déjà murs et meubles : il le suit sans se cogner aux lits de la caserne
+		velocity = Vector3.ZERO
+		bloque = 0.0
+		tourner_vers(chemin[pas] - position, delta, 9.0)
+		position = position.move_toward(chemin[pas], 4.9 * delta)
+		if position.distance_squared_to(chemin[pas]) < 0.0025:
+			pas += 1
+	else:
+		avancer(_ennemi.global_position, 4.9, delta)
 
 
 func blesser(degats: float, source: Entite, _infos := {}) -> void:
