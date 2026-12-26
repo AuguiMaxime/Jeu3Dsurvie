@@ -102,7 +102,7 @@ func _process(_d: float) -> void:
 func maj() -> void:
 	var f := monde.local.fiche
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
-	var h := hash([_id, allume, monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var h := hash([_id, allume, _troupeau_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
 	if h == _hash:
 		return
 	_hash = h
@@ -122,6 +122,8 @@ func maj() -> void:
 		"etabli", "four":
 			for o: String in _ordre:
 				_recette(o)
+		"elevage":
+			_elevage()
 		"lit":
 			var nuit := monde.ciel.nuit()
 			_action("Dormir jusqu'au matin", "Rend de la vie, à toi et à tes animaux. La faim et la soif baissent un peu." if nuit else "Tu pourras dormir quand il fera nuit.", "Dormir", nuit, func():
@@ -132,6 +134,58 @@ func maj() -> void:
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_defile.set_deferred("scroll_vertical", haut)
+
+
+# --- Élevage ---
+
+func _pres(rayon: float) -> Array:
+	var p: Vector3 = monde.structures.pieces[_id]["t"].origin
+	return monde.entites.de_genre("animal").filter(func(a): return a.maitre == monde.local.ident and a.porteur == 0 and a.global_position.distance_to(p) < rayon)
+
+
+func _troupeau_vu() -> Array:
+	if _type != "elevage":
+		return []
+	var h := monde.elevage.heure()
+	return [int(h * 4.0)] + _pres(45.0).map(func(a): return [a.eid, a.nom, a.ordre, a.soin, a.gestation, a.repu > h])
+
+
+func _elevage() -> void:
+	var ici := _pres(Elevage.RAYON).filter(func(a): return a.ordre == "elevage")
+	var id: int = _id
+	_action("Mangeoire", "Viande pour les carnivores ; baies, champignons, fibre ou fleurs pour les autres.", "Remplir", true, func():
+		fermer()
+		monde.actions.interagir.rpc_id(1, "conteneur", "s:%d" % id))
+	_section("À l'élevage : %d / %d" % [ici.size(), Elevage.PAR_ENCLOS])
+	for t: String in monde.elevage.naissances(ici):
+		_corps.add_child(Style.label(t, 17, Style.TEXTE))
+	if ici.is_empty():
+		_corps.add_child(Style.label("Personne. Installe un mâle et une femelle de la même espèce.", 17, Style.DOUX))
+	for a: Animal in ici:
+		_bete(a, "Reprendre", "suivre")
+	var autres := _pres(45.0).filter(func(a): return a.ordre != "elevage" and a.soin == "")
+	if not autres.is_empty():
+		_section("Tes autres animaux, tout près")
+	for a: Animal in autres:
+		_bete(a, "Installer", "elevage")
+
+
+func _bete(a: Animal, geste: String, ordre: String) -> void:
+	var l := _ligne(null, "%s   %s %s" % [a.nom, a.def["nom"].to_lower(), "mâle" if a.sexe == "m" else "femelle"])
+	var c := a.croissance()
+	if c < 1.0:
+		l[1].add_child(Style.label("Petit : adulte dans %d h" % ceili((1.0 - c) * Elevage.CROISSANCE), 15, Style.ACCENT))
+		var b := ProgressBar.new()
+		b.show_percentage = false
+		b.custom_minimum_size = Vector2(200, 8)
+		b.max_value = 1.0
+		b.step = 0.001
+		b.value = c
+		l[1].add_child(b)
+	elif a.ordre == "elevage":
+		l[1].add_child(Style.label("Nourri" if a.repu > monde.elevage.heure() else "A faim", 15, Style.VERT if a.repu > monde.elevage.heure() else Style.ROUGE))
+	var eid := a.eid
+	l[0].add_child(Style.bouton(geste, func(): monde.actions.ordonner.rpc_id(1, eid, ordre), 17))
 
 
 func _section(titre: String) -> void:

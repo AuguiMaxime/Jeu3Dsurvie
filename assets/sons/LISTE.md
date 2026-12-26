@@ -24,7 +24,7 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | fabriquer, manger, boire, eau | Craft et survie |
 | joueur_blesse, joueur_mort | Joueur |
 | zombie_repere, zombie_attaque, zombie_mort, horde | Zombies |
-| loup_attaque, chien_attaque, cerf_attaque, biche_attaque, chien_alerte (il grogne), animal_mort, apprivoise | Animaux |
+| loup_attaque, chien_attaque, cerf_attaque, biche_attaque, renard_attaque, sanglier_attaque, puma_attaque, panthere_attaque, tigre_attaque, ours_attaque, ours_blanc_attaque, cheval_attaque, ane_attaque, vache_attaque, taureau_attaque, alpaga_attaque, chien_alerte (il grogne), animal_mort, apprivoise | Animaux |
 | blob | Un blob dit « blob » (prévois plusieurs variantes, c'est le son qu'on entendra le plus) |
 | blob_frappe, blob_capture | Blob qui prend un coup, blob capturé ou acheté |
 | vente, achat | Marché |
