@@ -61,6 +61,8 @@ func _vue(de: Vector3, vers: Vector3, haut: float, nom: String, heure := 10.0) -
 	m.local.en_cage = true
 	m.local.visible = false
 	de.y = maxf(m.gen.hauteur(de.x, de.z), 0.0) + haut
+	if nom in ["grand_neige", "grand_foret"]:
+		de.y += 14.0      # au-dessus des arbres
 	var c := _cam(de, vers)
 	c.far = 1600.0
 	m.nature.tout_afficher(de)
@@ -85,7 +87,7 @@ func _milieu_vue(id: String, nom: String, heure := 10.0, recul := 150.0) -> void
 
 
 func _grand_foret() -> void: await _milieu_vue("libres_1", "grand_foret", 17.0, 190.0)
-func _grand_neige() -> void: await _milieu_vue("givre_1", "grand_neige", 10.0, 190.0)
+func _grand_neige() -> void: await _milieu_vue("blanchecombe", "grand_neige", 10.0, 230.0)
 func _grand_desert() -> void: await _milieu_vue("sables_1", "grand_desert", 11.0, 190.0)
 func _grand_marais() -> void: await _milieu_vue("vase_1", "grand_marais", 8.0, 170.0)
 func _grand_ruine() -> void: await _milieu_vue("valmorte", "grand_ruine", 16.0, 235.0)

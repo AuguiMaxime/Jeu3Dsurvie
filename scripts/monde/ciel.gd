@@ -115,8 +115,8 @@ func ambiance(m: Vector4, noir: float, oeil: Vector3, delta: float) -> void:
 		rond.fill_to = Vector2(1.0, 0.5)
 		mat.albedo_texture = rond
 		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		mat.distance_fade_min_distance = 1.0
-		mat.distance_fade_max_distance = 3.0
+		mat.distance_fade_min_distance = 2.5
+		mat.distance_fade_max_distance = 6.0
 		q.material = mat
 		_flocons.mesh = q
 		_flocons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

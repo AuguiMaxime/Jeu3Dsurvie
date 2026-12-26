@@ -30,7 +30,9 @@ Sol matiere(vec3 p, vec3 n, float loin) {
 	vec4 m = texture(milieux, (q + demi) / (demi * 2.0));
 	// Les lisières se mélangent par taches plutôt qu'en dégradé
 	float trouble = (bruit(q * 0.06 + 9.0) * 0.6 + bruit(q * 0.35) * 0.4 - 0.5) * 0.9;
-	vec4 w = clamp((m + trouble * m * (1.0 - m) * 4.0 - 0.5) * 3.0 + 0.5, 0.0, 1.0);
+	float grain = (bruit(q * 1.7 + 5.0) + bruit(q * 5.3) * 0.5 - 0.75) * 0.16;
+	// La neige a un bord net, les autres milieux un fondu plus doux
+	vec4 w = clamp((m + (trouble + grain) * m * (1.0 - m) * 4.0 - 0.5) * vec4(9.0, 4.0, 3.0, 3.0) + 0.5, 0.0, 1.0);
 	float foret = clamp(1.0 - w.x - w.y - w.z - w.w, 0.0, 1.0);
 	w /= max(foret + w.x + w.y + w.z + w.w, 0.001);
 
