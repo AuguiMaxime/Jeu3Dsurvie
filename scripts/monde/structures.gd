@@ -312,8 +312,21 @@ func _retirer(sid: int) -> void:
 func _maj_pv(sid: int, pv: float) -> void:
 	if pieces.has(sid):
 		pieces[sid]["pv"] = pv
+		_trembler(pieces[sid]["noeud"])
 		monde.effets.eclats(pieces[sid]["t"].origin + Vector3.UP, Color(0.45, 0.32, 0.2), 6)
 		Sons.jouer("coup_bois", pieces[sid]["t"].origin)
+
+
+func _trembler(n: Node3D) -> void:
+	if n.has_meta("tremble"):
+		return
+	n.set_meta("tremble", true)
+	var base := n.position
+	var tw := n.create_tween()
+	for k in 4:
+		tw.tween_property(n, "position", base + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.03, 0.04)
+	tw.tween_property(n, "position", base, 0.04)
+	tw.tween_callback(func(): n.remove_meta("tremble"))
 
 
 @rpc("authority", "call_local", "reliable")

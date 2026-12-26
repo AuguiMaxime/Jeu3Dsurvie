@@ -2,6 +2,9 @@ class_name Animal
 extends Entite
 ## Animal sauvage, ou apprivoisé : il suit, garde, combat ou travaille à la base.
 
+## Vitesses au sol (m/s) auxquelles la marche et le galop de chaque modèle sont animés
+const FOULEES := {"loup": [1.3, 3.2], "cerf": [1.6, 5.0], "biche": [1.6, 4.8]}
+
 var def := {}
 var type := ""
 var maitre := ""           # identifiant du joueur propriétaire ("" = sauvage)
@@ -41,6 +44,8 @@ func initialiser() -> void:
 	clips = {"repos": "Idle", "marche": "Walk", "course": "Gallop", "mort": "Death", "mange": "Eating", "attaque": att, "touche": "Idle_HitReact_Left"}
 	charger_modele(def["modele"], def["longueur"], Vector3.AXIS_Z)
 	capsule(0.4, 1.1)
+	pas_cales = true
+	foulees = FOULEES[type]
 	_etiquette = Label3D.new()
 	_etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_etiquette.position.y = 1.9 if type != "cerf" else 2.7
@@ -319,7 +324,7 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if mort:
 		return
 	pv -= degats
-	monde.entites.montrer_coup(self, degats)
+	monde.entites.montrer_coup(self, degats, source)
 	if source:
 		if sauvage() and def["caractere"] == "craintif" and _canal <= 0.0:
 			_fuir(source.global_position)

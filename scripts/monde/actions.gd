@@ -208,7 +208,7 @@ func gagner(j: Joueur, comp: String, n: float) -> void:
 
 
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
-	if j.mort or j.en_cage:
+	if j.mort or j.en_cage or (j.etat == "roulade" and source):
 		return
 	var f := j.fiche
 	var armure := minf(f["niv"]["resistance"] * 0.01, 0.4)
@@ -221,8 +221,8 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 	j.pv = f["pv"]
 	_dormeurs.erase(j.pair)
 	gagner(j, "resistance", degats * 0.6)
-	monde.effets.sang.rpc(j.global_position + Vector3.UP * 1.2, Color(0.5, 0.05, 0.05))
-	monde.entites.montrer_action(j, "touche", 1.6)
+	var pousse := monde.entites.pousser(j, degats * 1.5, source)
+	monde.effets.sang.rpc(j.global_position + Vector3.UP * 1.2, Color(0.5, 0.05, 0.05), pousse if pousse != Vector3.ZERO else Vector3.UP)
 	if j.local:
 		_coup_recu(degats)
 	else:
@@ -543,7 +543,7 @@ func interagir(genre: String, id: Variant) -> void:
 			if id is int and id >= 0 and id < monde.gen.nat_type.size() and monde.gen.nat_pos[id].distance_to(p) < 5.0 and DB.NATURE[monde.gen.nat_type[id]]["outil"] == "main":
 				var butin := monde.nature.recolter(id, p)
 				if not butin.is_empty():
-					monde.entites.montrer_action(j, "prendre", 1.8)
+					monde.entites.montrer_action(j, "ramasser")
 					Sons.jouer("ramasser", p)
 					gagner(j, "recolte", 0.8)
 				for o: String in butin:
@@ -574,7 +574,7 @@ func interagir(genre: String, id: Variant) -> void:
 					j.fiche["soif"] = minf(j.fiche["soif"] + 25.0, 100.0)
 					j.fiche["infection"] = minf(j.fiche["infection"] + 4.0, 100.0)
 					salir(j)
-				monde.entites.montrer_action(j, "prendre", 1.5)
+				monde.entites.montrer_action(j, "ramasser")
 				Sons.jouer("eau", p)
 		"cage":
 			if id is int and id == j.fiche["prison"]:
@@ -840,6 +840,7 @@ func utiliser(i: int) -> void:
 			f["pv"] = minf(f["pv"] + o.get("pv", 0), f["pv_max"])
 			if o.has("rend"):
 				donner(j, o["rend"], 1, false)
+			monde.entites.montrer_action(j, "manger")
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":
 			var ancien: String = f[o["emplacement"]]

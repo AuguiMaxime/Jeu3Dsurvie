@@ -6,7 +6,7 @@ const MARCHE := 3.3
 const COURSE := 5.9
 const ACCROUPI := 1.7
 const SAUT := 7.2
-const LOCO := ["repos", "marche", "course", "recul", "gauche", "droite", "mort", "nage"]
+const LOCO := ["repos", "marche", "course", "recul", "gauche", "droite", "mort", "nage", "roulade"]
 const DEBOUT := 1.75
 const BAISSE := 1.15
 
@@ -40,13 +40,23 @@ var construction: Construction
 var cible := {}            # ce que le joueur peut utiliser avec E
 var maintien := 0.0
 var _pas := 0.0
-var posture: Posture
 var _forme: CapsuleShape3D
 var _gauche := false       # alterne les poings
 var _tasse := 0.0          # jambes qui amortissent une chute
 var _arret := 0.0          # bref arrêt du bras quand le coup porte
 var _balance := 0.0
 var _visee := 0.0
+var _geste := ""
+var _geste_t := 0.0
+var _revers := false
+var _tension := 0.0        # corde de l'arc
+var _recul_tir := 0.0
+var _roule := 0.0
+var _dir_roule := Vector3.ZERO
+var _phase := 0.0
+var _attache_g: BoneAttachment3D
+var _fleche: Node3D
+var _trainee: Trainee
 
 
 func initialiser() -> void:
@@ -56,7 +66,7 @@ func initialiser() -> void:
 	local = pair == multiplayer.get_unique_id()
 	collision_layer = 4
 	collision_mask = 1 | 2 | 8
-	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk",
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk", "roulade": "Roll",
 		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
 	charger_modele(Apparence.MODELE, 1.8)
 	Apparence.habiller(modele, donnees.get("apparence", {}))
@@ -64,14 +74,19 @@ func initialiser() -> void:
 	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
-	posture = Posture.new()
-	sq.add_child(posture)
+	creer_posture()
 	_attache = BoneAttachment3D.new()
 	sq.add_child(_attache)
+	_attache_g = BoneAttachment3D.new()
+	sq.add_child(_attache_g)
+	_trainee = Trainee.new()
+	add_child(_trainee)
 	for i in sq.get_bone_count():
 		var n := sq.get_bone_name(i)
 		if n.begins_with("Wrist") and n.ends_with("R"):
 			_attache.bone_name = n
+		elif n.begins_with("Wrist") and n.ends_with("L"):
+			_attache_g.bone_name = n
 	if local:
 		_creer_camera()
 		construction = Construction.new()
@@ -154,11 +169,12 @@ func animer(delta: float) -> void:
 	# Vitesse vue par le personnage : z devant lui, x à sa gauche
 	var v := Vector3(_vitesse.x, 0, _vitesse.z).rotated(Vector3.UP, -rotation.y)
 	var allure := v.length()
-	var en_air := local and not is_on_floor() and etat != "nage" and not mort
+	var en_air := local and not is_on_floor() and not etat in ["nage", "roulade"] and not mort
 	var e := "repos"
 	var rythme := 1.0
-	if etat in ["mort", "nage"]:
+	if etat in ["mort", "nage", "roulade"]:
 		e = etat
+		rythme = 1.66 if etat == "roulade" else 1.0
 	elif allure > 0.35:
 		if v.z < -0.5 * allure:
 			e = "recul"
@@ -180,8 +196,11 @@ func animer(delta: float) -> void:
 	# Pose du corps
 	var doux := 1.0 - exp(-11.0 * delta)
 	_tasse = maxf(_tasse - delta * 2.6, 0.0)
-	var actif := not mort and etat != "nage"
-	posture.bas = lerpf(posture.bas, clampf((1.0 if accroupi else 0.0) + _tasse, 0.0, 1.0) if actif else 0.0, 1.0 - exp(-14.0 * delta))
+	var actif := not mort and not etat in ["nage", "roulade"]
+	_animer_gestes(delta)
+	var g: Dictionary = Gestes.TOUS.get(_geste, {})
+	var plie: float = g.get("bas", 0.0) * posture.droite.get("poids", 0.0)
+	posture.bas = lerpf(posture.bas, clampf(maxf(1.0 if accroupi else 0.0, plie) + _tasse, 0.0, 1.0) if actif else 0.0, 1.0 - exp(-14.0 * delta))
 	posture.avance = lerpf(posture.avance, clampf(v.z * absf(v.z) * 0.0075, -0.06, 0.27) if actif else 0.0, doux)
 	posture.cote = lerpf(posture.cote, clampf(v.x * 0.03, -0.12, 0.12) if actif else 0.0, doux)
 	var regard := Vector2.ZERO
@@ -189,8 +208,107 @@ func animer(delta: float) -> void:
 		var ecart := angle_difference(rotation.y, lacet + PI)
 		if absf(ecart) < 2.0:
 			regard = Vector2(clampf(-tangage, -0.6, 0.6) * 0.5, clampf(ecart, -1.0, 1.0))
-	posture.buste = lerpf(posture.buste, clampf(-tangage, -0.8, 0.8) * _visee, doux)
+	# À bout de souffle, le buste se soulève
+	var fatigue := clampf(1.0 - souffle / 45.0, 0.0, 1.0) if local and actif else 0.0
+	_phase += delta * (7.0 if etat == "nage" else 6.0)
+	posture.buste = _penche_geste + clampf(-tangage, -0.8, 0.8) * _visee - _recul_tir * 0.16 + fatigue * (0.12 + sin(_phase) * 0.06)
+	posture.jambes = actif
+	var couche := 1.0 if etat == "nage" else 0.0
+	modele.rotation.x = lerpf(modele.rotation.x, couche * 1.15, doux)
+	modele.position = modele.position.lerp(Vector3(0, 0.5, -0.85) * couche, doux)
 	posture.tete = posture.tete.lerp(regard * (1.0 - _visee), doux)
+
+
+var _penche_geste := 0.0
+func _animer_gestes(delta: float) -> void:
+	var tir: bool = DB.OBJETS.get(objet_main, {}).get("type", "") == "tir"
+	_recul_tir = move_toward(_recul_tir, 0.0, delta * 4.5)
+	_tension = move_toward(_tension, 1.0 if viser and objet_main == "arc" else 0.0, delta * (1.7 if viser else 6.0))
+	posture.face_devant = false
+	posture.droite = {}
+	posture.gauche = {}
+	posture.gauche_sur_objet = 0.0
+	posture.torsion = 0.0
+	_penche_geste = 0.0
+	if mort or en_cage or etat == "roulade":
+		_geste = ""
+		return
+	if _geste != "":
+		if _arret <= 0.0:
+			_geste_t += delta
+		if _geste_t >= Gestes.duree(_geste):
+			_geste = ""
+	if _geste != "":
+		var p := Gestes.pose(_geste, _geste_t)
+		posture.droite = p
+		posture.torsion = p["torsion"]
+		_penche_geste = p["penche"]
+		posture.gauche_sur_objet = Gestes.TOUS[_geste].get("deux_mains", 0.0)
+		if _geste in Gestes.COUPS.values() or _geste == "revers":
+			if _geste_t > 0.17 and _geste_t < 0.36 and _mi_main:
+				_trainee.ajouter(_mi_main.global_position, _bout_objet())
+		return
+	if etat == "nage":
+		# Crawl : les bras tournent l'un après l'autre
+		for c: String in ["droite", "gauche"]:
+			var a := _phase * 0.6 + (0.0 if c == "droite" else PI)
+			posture.set(c, {"poids": 0.9, "pos": Vector3(0.24 if c == "droite" else -0.24, 1.5 + cos(a) * 0.5, 0.15 - sin(a) * 0.4)})
+		return
+	if objet_main == "fusil":
+		var bas_ := {"pos": Vector3(0.2, 1.08, 0.2), "axe": Vector3(-0.62, 0.25, 0.74)}
+		var haut := {"pos": Vector3(0.15, 1.38, 0.3), "axe": Vector3(0.0, 0.0, 1.0)}
+		var f := _visee
+		var axe: Vector3 = (bas_["axe"] as Vector3).lerp(haut["axe"], f) + Vector3.UP * _recul_tir * 0.3
+		posture.droite = {"poids": 1.0, "pos": (bas_["pos"] as Vector3).lerp(haut["pos"], f) + Vector3(0, 0.03, -0.13) * _recul_tir, "axe": axe, "arete": Vector3.UP}
+		posture.torsion = -0.3 * f
+		posture.face_devant = true
+		posture.gauche_sur_objet = 0.3
+	elif objet_main == "arc" and _visee > 0.01:
+		posture.torsion = -1.0 * _visee
+		posture.face_devant = true
+		posture.gauche = {"poids": _visee, "pos": Vector3(-0.06, 1.43, 0.6), "axe": Vector3(0.14, 1.0, 0.0), "arete": Vector3.BACK}
+		posture.droite = {"poids": _visee, "pos": Vector3(0.02, 1.45, lerpf(0.42, 0.08, _tension))}
+	elif DB.OBJETS.get(objet_main, {}).get("lumiere", false):
+		posture.droite = {"poids": 0.85, "pos": Vector3(0.3, 1.32, 0.34), "axe": Vector3(0.12, 1.0, 0.2), "arete": Vector3.RIGHT}
+	if _fleche:
+		_fleche.visible = tir and _visee > 0.3 and _cache_fleche <= 0.0
+		_fleche.position.x = 0.24 - 0.34 * _tension
+	_cache_fleche -= delta
+
+
+var _cache_fleche := 0.0
+func _bout_objet() -> Vector3:
+	var mi := _mi_main.get_child(0) as MeshInstance3D
+	var b := mi.mesh.get_aabb()
+	return mi.global_transform * Vector3(b.get_center().x, b.end.y, b.get_center().z)
+
+
+## Gestes demandés par l'hôte.
+func geste(cle: String, vitesse := 1.0) -> void:
+	match cle:
+		"attaque":
+			var g: String = Gestes.COUPS.get(objet_main, "tranche")
+			_revers = not _revers
+			if g == "tranche" and _revers:
+				g = "revers"
+			_lancer(g)
+		"manger":
+			_lancer("avaler")
+		"ramasser", "utiliser":
+			_lancer(cle)
+		"tir":
+			_recul_tir = 1.0 if objet_main == "fusil" else 0.35
+			_tension = 0.0
+			_cache_fleche = 0.45
+		"touche":
+			pass          # la posture encaisse déjà le choc
+		_:
+			super(cle, vitesse)
+
+
+func _lancer(nom_: String) -> void:
+	_geste = nom_
+	_geste_t = 0.0
 
 
 func _ajuster_capsule() -> void:
@@ -231,16 +349,22 @@ func impact(force: float) -> void:
 	secouer(0.018 * force)
 
 
+var _ancien_objet := ""
 func tenir(id: String) -> void:
 	objet_main = id
 	_flamme = null
+	_fleche = null
 	if _mi_main:
 		_mi_main.queue_free()
 		_mi_main = null
 	if id == "" or not DB.OBJETS.has(id):
 		return
+	if id != _ancien_objet and posture:
+		_lancer("sortir")
+	_ancien_objet = id
 	_mi_main = Node3D.new()
-	_attache.add_child(_mi_main)
+	# L'arc se tient de la main gauche, la droite tire la corde
+	(_attache_g if id == "arc" else _attache).add_child(_mi_main)
 	var mi := Modeles.objet(id)
 	# L'os de la main garde l'échelle du modèle : on la compense.
 	var sq := _attache.get_parent() as Node3D
@@ -253,14 +377,28 @@ func tenir(id: String) -> void:
 			pose = Basis(Vector3.BACK, 2.7)
 		"arc":
 			pose = Basis.from_euler(Vector3(0, PI / 2, PI / 2))
+			posture.gauche_axe = pose * Vector3.BACK
+			posture.gauche_arete = pose * Vector3.RIGHT
 		"fusil":
 			pose = Basis.from_euler(Vector3(-PI / 2, 0, 0))
 		_:
 			# Outils et armes : pointés vers l'avant et un peu vers le haut
 			pose = Basis(Vector3.BACK, 2.15) if type in ["outil", "arme"] else Basis.IDENTITY
+	posture.objet_axe = pose * (Vector3.BACK if id == "fusil" else Vector3.UP)
+	posture.objet_arete = pose * (Vector3.UP if id == "fusil" else Vector3.RIGHT)
 	mi.basis = pose.scaled(mi.scale)
 	mi.position = Vector3(0, 0.09, 0.02)
 	_mi_main.add_child(mi)
+	if id == "arc":
+		_fleche = Node3D.new()
+		var fl := Modeles.objet("fleche", 0.8)
+		fl.basis = Basis(Vector3.UP, PI / 2).scaled(fl.scale)
+		_fleche.add_child(fl)
+		_fleche.visible = false
+		var support := Node3D.new()
+		support.transform = Transform3D(pose, mi.position)
+		support.add_child(_fleche)
+		_mi_main.add_child(support)
 	if DB.OBJETS[id].get("lumiere", false):
 		var f := Effets.flamme(0.55)
 		f.position = mi.position + pose * Vector3(0, 0.38, 0)
@@ -337,11 +475,22 @@ func _bouger(delta: float) -> void:
 		v = ACCROUPI
 	if viser:
 		v = 1.9
+	_roule -= delta
+	if libre and Input.is_action_just_pressed("esquive") and _roule < -0.25 and is_on_floor() and not eau and souffle > 18.0:
+		souffle -= 18.0
+		_roule = 0.8
+		accroupi = false
+		_dir_roule = dir.normalized() if dir.length() > 0.1 else avant()
+		monde.interface.jauge(-1.0)
 	if eau:
 		v = 2.0
 	var accel := 12.0 if is_on_floor() or eau else 3.0
 	velocity.x = lerpf(velocity.x, dir.x * v, clampf(accel * delta, 0, 1))
 	velocity.z = lerpf(velocity.z, dir.z * v, clampf(accel * delta, 0, 1))
+	if _roule > 0.0:
+		var elan := 6.4 * clampf(_roule / 0.3, 0.35, 1.0)
+		velocity.x = _dir_roule.x * elan
+		velocity.z = _dir_roule.z * elan
 	velocity.y -= GRAVITE * delta
 	if eau:
 		velocity.y = (-0.95 - position.y) * 4.0
@@ -354,6 +503,7 @@ func _bouger(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and not au_sol and vertical < -4.0:
 		_tasse = clampf(-vertical * 0.07, 0.0, 1.0)
+		monde.effets.pas(global_position, position.y < 0.0, clampf(-vertical * 0.08, 0.0, 1.0))
 		secouer(minf(-vertical * 0.0012, 0.02))
 	var sol := monde.gen.hauteur(position.x, position.z)
 	if position.y < sol - 1.0:
@@ -361,7 +511,9 @@ func _bouger(delta: float) -> void:
 		velocity.y = 0.0
 	# Orientation
 	_face -= delta
-	if viser or _face > 0.0:
+	if _roule > 0.0:
+		tourner_vers(_dir_roule, delta, 25.0)
+	elif viser or _face > 0.0:
 		rotation.y = lerp_angle(rotation.y, lacet + PI, clampf(16.0 * delta, 0, 1))
 	elif dir.length() > 0.1:
 		tourner_vers(dir, delta, 12.0)
@@ -370,6 +522,8 @@ func _bouger(delta: float) -> void:
 		etat = "mort"
 	elif eau:
 		etat = "nage"
+	elif _roule > 0.0:
+		etat = "roulade"
 	elif viser:
 		etat = "vise" if allure < 0.5 else "marche"
 	elif accroupi:
@@ -384,7 +538,7 @@ func _bouger(delta: float) -> void:
 	if _pas < 0.0 and is_on_floor():
 		_pas = 1.9
 		Sons.jouer("pas", global_position)
-	if libre:
+	if libre and _roule <= 0.0:
 		_actions(delta)
 
 

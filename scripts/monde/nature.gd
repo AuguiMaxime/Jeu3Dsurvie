@@ -134,7 +134,7 @@ func frapper(i: int, puissance: float, origine: Vector3) -> Dictionary:
 	_degats[i] = _degats.get(i, 0.0) + puissance
 	var def: Dictionary = DB.NATURE[gen.nat_type[i]]
 	if _degats[i] < def["pv"] * gen.nat_ech[i]:
-		_secouer.rpc(i)
+		_secouer.rpc(i, origine)
 		return {}
 	return recolter(i, origine)
 
@@ -197,14 +197,45 @@ func _repousser(ids: PackedInt32Array) -> void:
 
 
 @rpc("authority", "call_local", "unreliable")
-func _secouer(i: int) -> void:
+func _secouer(i: int, origine: Vector3) -> void:
 	if not monde.charge:
 		return
 	if monde.headless:
 		return
 	var bois := gen.nat_type[i].begins_with("arbre")
-	monde.effets.eclats(gen.nat_pos[i] + Vector3.UP * (1.1 if bois else 0.7), Color(0.5, 0.33, 0.18) if bois else Color(0.55, 0.55, 0.55), 8)
+	# Les morceaux sautent de l'endroit touché, vers celui qui frappe
+	var vers := origine - gen.nat_pos[i]
+	vers.y = 0.0
+	vers = vers.normalized()
+	var rayon: float = DB.NATURE[gen.nat_type[i]].get("rayon", 0.3) * gen.nat_ech[i]
+	var point := gen.nat_pos[i] + vers * (rayon if bois else rayon * 1.3 + 0.1) + Vector3.UP * (1.1 if bois else 0.8)
+	var saut := (vers + Vector3.UP * 0.7).normalized()
+	if bois:
+		monde.effets.eclats(point, Color(0.72, 0.52, 0.3), 11, saut, Vector3(0.05, 0.02, 0.13))
+		if gen.nat_type[i] == "arbre":
+			monde.effets.nuage(gen.nat_pos[i] + Vector3.UP * 3.6, Color(0.25, 0.38, 0.17, 0.9), 9, 0.13, Vector3.DOWN, 1.4, 1.8)
+	else:
+		monde.effets.eclats(point, Color(0.55, 0.55, 0.55), 9, saut, Vector3(0.06, 0.05, 0.07))
+		monde.effets.eclats(point, Color(1.0, 0.8, 0.4), 5, saut, Vector3(0.015, 0.015, 0.06))
+		monde.effets.nuage(point, Color(0.6, 0.58, 0.54, 0.45), 5, 0.4, vers, 0.8, 0.8)
+	_vibrer(i, -vers)
 	Sons.jouer("coup_bois" if bois else "coup_pierre", gen.nat_pos[i])
+
+
+## L'arbre ou le rocher frémit sous le coup.
+func _vibrer(i: int, dir: Vector3) -> void:
+	if not _affichage.has(i):
+		return
+	var a: Array = _affichage[i]
+	var base := _transform(i, a[2])
+	var axe := Vector3.UP.cross(dir)
+	if axe.length() < 0.1:
+		return
+	axe = axe.normalized()
+	create_tween().tween_method(func(t: float):
+		if not vides.has(i):
+			var angle := sin(t * 28.0) * 0.022 * (1.0 - t / 0.45)
+			a[0].set_instance_transform(a[1], Transform3D(Basis(axe, angle) * base.basis, base.origin)), 0.0, 0.45, 0.45)
 
 
 func _montrer(i: int, visible_: bool) -> void:
@@ -235,7 +266,12 @@ func _chute(i: int, origine: Vector3) -> void:
 	Sons.jouer("arbre_tombe", gen.nat_pos[i], 80.0)
 	var tw := create_tween()
 	tw.tween_method(func(a: float): pivot.basis = Basis(axe, a), 0.0, PI / 2 * 0.95, 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func(): monde.effets.eclats(gen.nat_pos[i] + dir.normalized() * 3.0, Color(0.35, 0.28, 0.18), 30))
+	tw.tween_callback(func():
+		for k in 4:
+			monde.effets.nuage(gen.nat_pos[i] + dir.normalized() * (1.2 + k * 1.4) + Vector3.UP * 0.3, Color(0.5, 0.45, 0.34, 0.45), 6, 1.1, Vector3.UP, 1.6, 1.5)
+		monde.effets.eclats(gen.nat_pos[i] + dir.normalized() * 4.0 + Vector3.UP * 0.5, Color(0.25, 0.38, 0.17), 30, Vector3.UP, Vector3(0.1, 0.02, 0.1))
+		if monde.local:
+			monde.local.secouer(0.035 * clampf(1.0 - monde.local.global_position.distance_to(gen.nat_pos[i]) / 25.0, 0.0, 1.0)))
 	tw.tween_interval(0.7)
 	tw.tween_property(pivot, "position:y", pivot.position.y - 3.0, 1.0)
 	tw.tween_callback(pivot.queue_free)

@@ -7,7 +7,7 @@ extends RefCounted
 
 const TOUCHES := {
 	"avant": KEY_W, "arriere": KEY_S, "gauche": KEY_A, "droite": KEY_D, "sauter": KEY_SPACE, "courir": KEY_SHIFT,
-	"accroupi": KEY_CTRL, "interagir": KEY_E, "menu": KEY_TAB, "construire": KEY_B, "tourner": KEY_R, "jeter": KEY_G,
+	"accroupi": KEY_CTRL, "esquive": KEY_C, "interagir": KEY_E, "menu": KEY_TAB, "construire": KEY_B, "tourner": KEY_R, "jeter": KEY_G,
 	"ordre": KEY_F, "echap": KEY_ESCAPE,
 	"case_1": KEY_1, "case_2": KEY_2, "case_3": KEY_3, "case_4": KEY_4, "case_5": KEY_5, "case_6": KEY_6, "case_7": KEY_7, "case_8": KEY_8,
 }
@@ -17,7 +17,7 @@ const SOURIS := {"frapper": MOUSE_BUTTON_LEFT, "viser": MOUSE_BUTTON_RIGHT}
 const FIXES := ["echap"]
 
 const GROUPES := {
-	"Se déplacer": {"avant": "Avancer", "arriere": "Reculer", "gauche": "Aller à gauche", "droite": "Aller à droite", "courir": "Courir", "sauter": "Sauter", "accroupi": "S'accroupir"},
+	"Se déplacer": {"avant": "Avancer", "arriere": "Reculer", "gauche": "Aller à gauche", "droite": "Aller à droite", "courir": "Courir", "sauter": "Sauter", "accroupi": "S'accroupir", "esquive": "Roulade"},
 	"Agir": {"frapper": "Frapper, poser", "viser": "Viser, annuler", "interagir": "Utiliser, parler", "jeter": "Jeter l'objet", "ordre": "Ordre à l'animal", "tourner": "Tourner la pièce"},
 	"Menus": {"menu": "Sac, fabrication", "construire": "Construction", "carte": "Carte"},
 	"Barre rapide": {"case_1": "Objet 1", "case_2": "Objet 2", "case_3": "Objet 3", "case_4": "Objet 4", "case_5": "Objet 5", "case_6": "Objet 6", "case_7": "Objet 7", "case_8": "Objet 8"},
@@ -165,6 +165,6 @@ static func texte(t: String) -> String:
 
 
 static func resume() -> String:
-	return texte("{avant} {gauche} {arriere} {droite} : bouger      {courir} : courir      {sauter} : sauter      {accroupi} : s'accroupir
+	return texte("{avant} {gauche} {arriere} {droite} : bouger      {courir} : courir      {sauter} : sauter      {accroupi} : s'accroupir      {esquive} : roulade
 {frapper} : frapper      {viser} : viser      {interagir} : utiliser      {jeter} : jeter
 {menu} : sac et fabrication      {construire} : construction      {carte} : carte      {ordre} : ordre à l'animal")
