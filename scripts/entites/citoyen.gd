@@ -192,6 +192,9 @@ func placer_au_but(vers: Dictionary) -> void:
 
 
 func _arriver() -> void:
+	if not but.has("pos"):       # on a changé ses plans en chemin
+		attente = 0.0
+		return
 	placer(but["pos"], but["rot"])
 	lieu = but["lieu"]
 	etat = but["etat"]

@@ -15,6 +15,9 @@ const GROUPES := {
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
+	"factions": ["_dons", "_traque"],
+	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
+	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 }
 const SANS_MONDE := ["generation", "economie"]
@@ -36,6 +39,7 @@ func _ready() -> void:
 		await _generation()
 	if "economie" in choix:
 		_economie()
+		_finances()
 	if "survivant" in choix:
 		Reglages.apparence = Apparence.FEMME.duplicate()      # comme après l'écran de création
 	if Array(choix).any(func(g): return not g in SANS_MONDE):
@@ -102,6 +106,16 @@ func aller(p: Vector3) -> void:
 func sans_zombies() -> void:
 	for z in m.entites.de_genre("zombie"):
 		m.entites.retirer(z.eid)
+
+
+## Tout est oublié : ni rancune, ni dette, ni guerre.
+func calmer() -> void:
+	for v: Ville in m.villes.values():
+		v.ennemis.clear()
+		v._torts.clear()
+	for c in ["relations", "dettes", "dons"]:
+		j().fiche.erase(c)
+	m.factions.guerres.clear()
 
 
 ## Terrain à peu près plat et dégagé, loin de tout.
@@ -1332,7 +1346,7 @@ func _ville_vie() -> void:
 func _ville_reserves() -> void:
 	print("Ville : les réserves")
 	var v := m.ville
-	v.ennemis.clear()
+	calmer()
 	ok(v.coffres.size() == 5 and v.registre != Vector3.INF, "cinq réserves et un registre")
 	vider_sac()
 	donner("baies", 10)
@@ -1373,8 +1387,7 @@ var _mort := ""
 func _ville_violence() -> void:
 	print("Ville : tuer a des conséquences")
 	var v := m.ville
-	v.ennemis.clear()
-	v._torts.clear()
+	calmer()
 	m.ciel.heure = 10.0
 	v._placer_tous()
 	var c: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier == "marchand")[0]
@@ -1398,7 +1411,7 @@ func _ville_violence() -> void:
 		for e: Citoyen in m.entites.de_genre("citoyen"):
 			if e.metier == "garde":
 				print("    garde %s %s en %s, vise %s, pas %d/%d, bloqué %.1f s" % [e.sort, e.etat, v.plan.local(e.global_position), e.chemin[e.pas] - e.global_position if e.pas < e.chemin.size() else "le joueur", e.pas, e.chemin.size(), e.bloque])
-	v.ennemis.clear()
+	calmer()
 	await attendre(1.0)
 	ok(m.entites.de_genre("citoyen").all(func(e): return e.sort != "combat"), "la rancune passe, ils reprennent leur poste")
 	# Un zombie qui entre est abattu
@@ -1467,3 +1480,333 @@ func _diag(cible: Entite) -> void:
 	for e in m.entites.de_genre("citoyen"):
 		if e.metier == "garde":
 			print("DIAG garde ", m.ville.plan.local(e.global_position), " y ", e.global_position.y - m.ville.plan.centre.y, " ", e.sort, " ", e.etat, " pas ", e.pas, "/", e.chemin.size(), " bloque ", e.bloque, " bat ", m.ville.batiment_a(e.global_position), " voit ", e.voit(cible))
+
+
+# ============================================================ Factions et gouvernement
+
+func _finances() -> void:
+	print("Finances et humeur d'une ville possédée")
+	var res := {}
+	for cas: Array in [["douce", 1, 2], ["dure", 3, 0]]:
+		var s := _nouvelle_societe()
+		s.changer_de_mains("moi", 1, "test")
+		s.impot = cas[1]
+		s.portion = cas[2]
+		s.tresor = 0
+		var jour := 1
+		var chasse := 0
+		for k in 15:
+			jour += 1
+			s.avancer(jour, 8.0)
+			if s.revoltee() and chasse == 0:
+				chasse = jour
+		res[cas[0]] = [s.humeur, s.tresor, s.population(), chasse]
+	print("    [humeur, trésor, habitants, jour de révolte] : ", res)
+	ok(res["douce"][0] > res["dure"][0] + 0.2, "une ville bien traitée est plus heureuse")
+	ok(res["dure"][1] > res["douce"][1], "les impôts lourds rapportent plus")
+	ok(res["douce"][3] == 0, "bien tenue, elle ne se révolte pas")
+	var s := _nouvelle_societe()
+	s.changer_de_mains("moi", 1, "test")
+	s.impot = 3
+	s.portion = 0
+	for m_: String in Societe.REGLABLES:
+		s.voulus[m_] = 24           # plus personne aux champs
+	var jour := 1
+	while jour < 30 and not s.revoltee():
+		jour += 1
+		for c in s.coffres:
+			c.fill(null)
+		s.avancer(jour, 8.0)
+	ok(s.revoltee(), "affamée et taxée, elle se révolte (jour %d)" % jour)
+	s = _nouvelle_societe()
+	s.changer_de_mains("moi", 1, "test")
+	s.voulus = {"garde": 12, "bucheron": 0}
+	s._embaucher()
+	ok(s.effectif("garde") == 12 and s.effectif("bucheron") == 0, "les postes demandés sont pourvus")
+	s.tresor = 1000
+	var bois := s.stock("bois")
+	ok(s.batir_defense("archers") == "" and s.stock("bois") == bois - 40 and s.tresor == 820, "un poste d'archers coûte bois et argent")
+	s.avancer(4, 8.0)
+	ok(s.defenses.get("archers", 0) == 1, "les maçons le terminent")
+	ok(s.batir_defense("cloche") == "" and s.batir_defense("pieux") != "", "un seul chantier de défense à la fois")
+	s.commande = "machette"
+	s.deposer("ferraille", 60)
+	s.avancer(7, 8.0)
+	ok(s.stock("machette") > 2, "la forge suit la commande (%d machettes)" % s.stock("machette"))
+	var tenus := 0
+	for k in 40:
+		tenus += int(_nouvelle_societe().subir(4.0, 1, "guerre")["tenu"])
+	var perdus := 0
+	for k in 40:
+		perdus += int(not _nouvelle_societe().subir(12.0, 1, "guerre")["tenu"])
+	ok(tenus > 34 and perdus > 34, "attaque lointaine : 4 hommes repoussés (%d/40), 12 passent (%d/40)" % [tenus, perdus])
+
+
+func voir_sacha() -> void:
+	var p: Entite = m.entites.de_genre("pnj").filter(func(e): return e.donnees.get("diplomate", false))[0]
+	m.actions.teleporter(j(), p.global_position + p.global_basis.z * 1.4 + Vector3.UP * 0.2)
+	await attendre(0.3)
+	m.actions.interagir("pnj", p.eid)
+
+
+func voir_mairie() -> void:
+	m.actions.teleporter(j(), m.ville.registre + Vector3(0, 0.2, 0))
+	await attendre(0.3)
+
+
+func _dons() -> void:
+	print("Factions : dons et dettes")
+	calmer()
+	j().fiche["argent"] = 5000
+	m.factions.donner_argent("libres", 600)
+	ok(j().fiche["argent"] == 5000, "de loin, on ne peut rien donner")
+	await voir_sacha()
+	ok(m.interface.page_royaume.is_visible_in_tree(), "Sacha ouvre la page des factions")
+	m.factions.donner_argent("libres", 240)
+	ok(m.factions.relation(j().ident, "libres") == 20 and j().fiche["argent"] == 4760, "240 éclats : relation +20")
+	ok(m.factions.relation(j().ident, "givre") > 0 and m.factions.relation(j().ident, "vase") < 0, "l'amie approuve, la rivale grogne")
+	vider_sac()
+	donner("bandage", 10)
+	var avant := m.factions.relation(j().ident, "libres")
+	m.factions.donner_objet("libres", "bandage", 10)
+	ok(m.factions.relation(j().ident, "libres") > avant and Inventaire.compter(j().fiche["inv"], "bandage") == 0, "du matériel compte aussi")
+	m.factions.donner_argent("libres", 500)
+	ok(m.factions.statut(j().ident, "libres") == "allié", "alliés")
+	ok(m.commerce.remise(j(), "hauteroche") < 1.0, "un allié paie moins cher en ville")
+	m.factions.crime(j(), "libres", "meurtre")
+	m.factions.crime(j(), "libres", "meurtre")
+	m.factions.crime(j(), "libres", "meurtre")
+	ok(m.factions.statut(j().ident, "libres") == "hostile" and m.factions.dette(j().ident, "libres") == 1050, "trois meurtres : hostile, dette de 1050")
+	ok(m.ville.ennemi_public(j()), "leur ville m'attaque")
+	m.factions.donner_argent("libres", 1000)
+	ok(m.factions.statut(j().ident, "libres") == "hostile", "dette à moitié payée : toujours hostile")
+	m.factions.donner_argent("libres", 50)
+	ok(m.factions.statut(j().ident, "libres") == "neutre" and not m.ville.ennemi_public(j()), "dette payée : ils pardonnent")
+	m.interface.fermer_menu()
+
+
+func _traque() -> void:
+	print("Factions : on te traque")
+	calmer()
+	sans_zombies()
+	sans_fauves()
+	m.actions.teleporter(j(), plat() + Vector3.UP * 0.3)
+	m.ciel.heure = 12.0
+	await attendre(0.4)
+	m.factions.traquer(j(), "vase", 2)
+	await attendre(0.1)
+	ok(m.entites.de_genre("soldat").size() == 2, "deux hommes arrivent")
+	m.factions.battement()
+	ok(m.entites.de_genre("soldat").is_empty(), "sans haine, ils rentrent chez eux")
+	m.factions.changer(j().ident, "vase", -90)
+	m.factions.traquer(j(), "vase", 2)
+	j().fiche["pv"] = 100.0
+	ok(await jusqua(func(): return j().fiche["pv"] < 99.0, 35), "ils me trouvent et frappent")
+	var s: Soldat = m.entites.de_genre("soldat")[0]
+	s.blesser(500.0, j())
+	await attendre(0.3)
+	ok(s.mort, "un soldat peut mourir")
+	for e in m.entites.de_genre("soldat"):
+		m.entites.retirer(e.eid)
+	calmer()
+
+
+func _achat() -> void:
+	print("Gouverner : acheter la ville")
+	calmer()
+	j().fiche["argent"] = 20000
+	var s := m.ville.societe
+	m.ville.mairie.acheter()
+	ok(s.proprietaire == "", "de loin, on n'achète pas")
+	await voir_mairie()
+	m.actions.interagir("registre", "hauteroche")
+	m.ville.mairie.acheter()
+	ok(s.proprietaire == "", "sans confiance, ils refusent")
+	m.factions.changer(j().ident, "libres", 25)
+	var prix := m.ville.mairie.prix(j().ident)
+	m.ville.mairie.acheter()
+	ok(s.proprietaire == j().ident and j().fiche["argent"] == 20000 - prix, "ville achetée %d %s" % [prix, DB.MONNAIE])
+	m.interface._registre.visible = false
+
+
+func _gestion() -> void:
+	print("Gouverner : gérer")
+	var s := m.ville.societe
+	var g := m.ville.mairie
+	g.regler("impot", 1)
+	g.regler("portion", 2)
+	g.regler("impot", "bidon")
+	ok(s.impot == 1 and s.portion == 2, "impôts et rations réglés")
+	g.affecter("garde", 10)
+	await attendre(1.5)
+	ok(m.entites.de_genre("citoyen").filter(func(c): return c.metier == "garde").size() == 10, "dix gardes dans les rues")
+	var argent: int = j().fiche["argent"]
+	var tresor := s.tresor
+	g.tresor(500)
+	ok(s.tresor == tresor + 500 and j().fiche["argent"] == argent - 500, "argent versé au trésor")
+	g.tresor(-999999)
+	ok(s.tresor == 0 and j().fiche["argent"] == argent + tresor, "on ne prend pas plus que le trésor")
+	g.tresor(1000)
+	m.actions.teleporter(j(), m.ville.coffres[3] + Vector3.UP * 0.2)
+	await attendre(0.2)
+	vider_sac()
+	m.actions.interagir("conteneur", "v:hauteroche:3")
+	m.actions.tout_prendre("v:hauteroche:3")
+	ok(not m.ville.ennemi_public(j()) and m.factions.dette(j().ident, "libres") == 0, "se servir chez soi n'est pas voler")
+	m.actions.fermer_conteneur()
+	m.interface.fermer_menu()
+	s.deposer("bois", 100)
+	s.deposer("ferraille", 40)
+	g.construire_defense("pieux")
+	ok(s.travaux.get("quoi", "") == "pieux", "les pieux sont en chantier")
+	for v in ["factions", "hauteroche"]:
+		for r: String in PageRoyaume.RAYONS:
+			m.interface.ouvrir_menu("Royaume")
+			m.interface.page_royaume._vue = v
+			m.interface.page_royaume._rayon = r
+			m.interface.page_royaume._hash = 0
+			await attendre(0.15)
+	ok(m.interface.page_royaume.is_visible_in_tree(), "toutes les pages s'affichent")
+	m.interface.fermer_menu()
+
+
+func _renoncer() -> void:
+	print("Gouverner : renoncer")
+	var s := m.ville.societe
+	var gens := s.gens.size()
+	m.ville.mairie.renoncer()
+	ok(s.proprietaire == "" and s.voulus.is_empty() and s.gens.size() == gens, "la ville est de nouveau autonome")
+	m.ville.mairie.regler("impot", 3)
+	ok(s.impot == 2, "on ne lui donne plus d'ordres")
+
+
+func _conquete() -> void:
+	print("Gouverner : conquérir")
+	calmer()
+	await voir_mairie()
+	var g := m.ville.mairie
+	g.conquerir()
+	ok(m.ville.societe.proprietaire == "", "impossible tant qu'il reste des gardes")
+	for c: Citoyen in m.entites.de_genre("citoyen"):
+		if c.metier == "garde":
+			c.blesser(999.0, j())
+	j().fiche["pv"] = 100.0
+	ok(m.factions.hostile(j().ident, "libres"), "la faction est furieuse")
+	g.conquerir()
+	ok(m.ville.societe.proprietaire == j().ident, "sans gardes, la ville tombe")
+	ok(not m.ville.ennemi_public(j()) and m.factions.dette(j().ident, "libres") > 1500, "ses habitants obéissent, la dette est énorme")
+	ok(m.ville.societe.humeur < 0.4, "ils n'aiment pas leur nouveau maître")
+
+
+func _gouverner_sauvegarde() -> void:
+	print("Gouverner : sauvegarde")
+	m.ville.mairie.regler("impot", 0)
+	m.ville.societe.defenses = {"archers": 2}
+	m.factions._ouvrir_guerre(j().ident, "sables")
+	var dette := m.factions.dette(j().ident, "libres")
+	await _recharger()
+	ok(m.ville.societe.proprietaire == j().ident and m.ville.societe.impot == 0 and m.ville.societe.defenses == {"archers": 2}, "la ville est toujours à moi, réglages compris")
+	ok(m.factions.en_guerre(j().ident, "sables") and m.factions.dette(j().ident, "libres") == dette, "guerres et dettes gardées")
+	m.enregistrer()
+	var s := m._lire(NOM)
+	s.erase("factions")
+	for f in s["fiches"].values():
+		f.erase("relations")
+		f.erase("dettes")
+	for c in ["tresor", "impot", "humeur", "defenses", "voulus", "travaux", "proprietaire"]:
+		s["villes"]["hauteroche"]["societe"].erase(c)
+	_reecrire(s)
+	await _recharger(false)
+	ok(m.local != null and m.ville.societe.tresor == 400 and m.factions.relation(j().ident, "libres") == 0, "partie d'avant les factions : elle se charge")
+
+
+func _declaration() -> void:
+	print("Guerre : déclarer")
+	calmer()
+	m.factions.declarer_guerre("vase")
+	ok(not m.factions.en_guerre(j().ident, "vase"), "sans ville, pas d'armée")
+	m.ville.mairie.prendre(j().ident, "Essai.")
+	m.factions.declarer_guerre("vase")
+	ok(m.factions.en_guerre(j().ident, "vase") and m.factions.relation(j().ident, "vase") == -100, "guerre déclarée")
+	j().fiche["argent"] = 0
+	m.factions.faire_la_paix("vase")
+	ok(m.factions.en_guerre(j().ident, "vase"), "la paix s'achète")
+
+
+func _raid() -> void:
+	print("Guerre : ils attaquent la ville")
+	sans_zombies()
+	m.ciel.heure = 10.0
+	aller(m.ville.plan.monde(Vector2(0, 9)))
+	m.ville.societe.voulus["garde"] = 9
+	m.ville.societe._embaucher()
+	await attendre(1.5)
+	var gens := m.ville.societe.gens.size()
+	m.ville.mairie.assaut("vase", 4)
+	ok(m.entites.de_genre("soldat").size() == 4, "quatre soldats devant une porte")
+	j().en_cage = true         # le joueur regarde sans s'en mêler
+	var contact: bool = await jusqua(func(): return m.entites.de_genre("soldat").any(func(e): return e.mort or e.pv < e.pv_max), 40)
+	ok(contact, "ils se battent avec les gardes")
+	var fini: bool = await jusqua(func(): return m.ville.mairie._assaut.is_empty(), 45)
+	j().en_cage = false
+	print("    il reste %d soldats, %d habitants sur %d" % [m.entites.de_genre("soldat").filter(func(e): return not e.mort).size(), m.ville.societe.gens.size(), gens])
+	for e: Soldat in m.entites.de_genre("soldat"):
+		if not e.mort:
+			print("    soldat en %s, pv %d, ennemi %s, pas %d/%d, bloqué %.1f" % [m.ville.plan.local(e.global_position), e.pv, e._ennemi, e._pas, e._chemin.size(), e.bloque])
+	ok(fini and m.factions.guerres.values()[0]["victoires"] == 1, "l'attaque est repoussée, c'est une victoire")
+
+
+func _defenses() -> void:
+	print("Guerre : structures défensives")
+	for e in m.entites.de_genre("soldat"):
+		m.entites.retirer(e.eid)
+	var g := m.ville.mairie
+	m.ville.societe.defenses = {"pieux": 3}
+	g.maj()
+	aller(g.devant(0, 25.0))
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, g.devant(0, 4.0)) as Zombie
+	z.set_physics_process(false)
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.pv < z.pv_max, 3), "les pieux blessent")
+	if is_instance_valid(z):
+		m.entites.retirer(z.eid)
+	m.ville.societe.defenses = {"archers": 3}
+	z = m.entites.creer("zombie", {"type": "rodeur"}, g.devant(0, 22.0)) as Zombie
+	z.set_physics_process(false)
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.pv < z.pv_max, 8), "les archers tirent")
+	if is_instance_valid(z):
+		m.entites.retirer(z.eid)
+
+
+func _expedition() -> void:
+	print("Guerre : envoyer ses gardes")
+	var s := m.ville.societe
+	s.voulus["garde"] = 14
+	s._embaucher()
+	var f := m.factions
+	f.envoyer_expedition("vase", "hauteroche", 10)
+	ok(s.gardes_presents().size() == s.effectif("garde") - 10, "dix gardes partent")
+	await attendre(1.0)
+	ok(m.ville._corps.size() == s.gens.size() - 10, "on ne les voit plus en ville")
+	var x: Dictionary = f.guerres.values()[0]
+	x["expedition"]["retour"] = 0.0
+	var avant: int = f.etats["vase"]["force"]
+	f.battement()
+	ok(x["expedition"].is_empty() and f.etats["vase"]["force"] < avant, "ils se battent : %s" % s.journal[-1][1])
+	await attendre(1.5)
+	ok(s.gens.values().all(func(g): return not g.get("mission", false)) and m.ville._corps.size() == s.gens.size(), "les survivants sont rentrés")
+
+
+func _roi() -> void:
+	print("Guerre : soumettre, régner")
+	var f := m.factions
+	var moi := j().ident
+	f.etats["vase"]["force"] = 1
+	f.victoire(moi, "vase")
+	ok(f.etats["vase"]["soumise"] == moi and not f.en_guerre(moi, "vase"), "la Vase se rend")
+	var tresor := m.ville.societe.tresor
+	f._nouveau_jour()
+	ok(m.ville.societe.tresor == tresor + Factions.TRIBUT, "le tribut tombe chaque jour")
+	for autre in ["givre", "sables"]:
+		f.etats[autre]["soumise"] = moi
+	ok(f.verifier_roi(moi) and j().fiche.get("roi", false), "roi du monde")

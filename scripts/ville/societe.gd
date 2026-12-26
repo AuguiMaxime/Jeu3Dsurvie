@@ -27,9 +27,9 @@ const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
 
 # --- Gouvernement ---
 # Impôt : [nom, éclats par adulte et par jour, effet sur l'humeur]
-const IMPOTS := [["Aucun", 0, 0.12], ["Léger", 2, 0.05], ["Normal", 4, 0.0], ["Lourd", 7, -0.22]]
+const IMPOTS := [["Aucun", 0, 0.12], ["Léger", 2, 0.05], ["Normal", 4, 0.0], ["Lourd", 7, -0.32]]
 # Rations : [nom, part d'un repas normal, effet sur l'humeur]
-const PORTIONS := [["Réduites", 0.7, -0.15], ["Normales", 1.0, 0.0], ["Généreuses", 1.3, 0.12]]
+const PORTIONS := [["Réduites", 0.7, -0.22], ["Normales", 1.0, 0.0], ["Généreuses", 1.3, 0.12]]
 const SOLDE := 6           # éclats par garde et par jour
 const TRESOR_LIBRE := 3000 # une ville sans propriétaire n'entasse pas au-delà
 const HUMEUR := 0.7
@@ -317,7 +317,7 @@ func deces(id: int, jour: int, cause: String) -> void:
 	tombes.append(g["nom"])
 	peur = minf(peur + (0.12 if cause != "faim" else 0.03), 1.0)
 	humeur = maxf(humeur - 0.03, 0.0)
-	noter(jour, {"faim": "%s est mort%s de faim.", "zombie": "%s a été tué%s par les zombies.", "meurtre": "%s a été assassiné%s.", "guerre": "%s est tombé%s en défendant la ville."}.get(cause, "%s est mort%s.") % [g["nom"], "e" if g["femme"] else ""])
+	noter(jour, {"faim": "%s est mort%s de faim.", "zombie": "%s a été tué%s par les zombies.", "meurtre": "%s a été assassiné%s.", "guerre": "%s est tombé%s au combat."}.get(cause, "%s est mort%s.") % [g["nom"], "e" if g["femme"] else ""])
 
 
 # ============================================================ Le temps qui passe

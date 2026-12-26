@@ -341,7 +341,8 @@ func _resoudre_expedition(g: Dictionary) -> void:
 	var s := v.societe
 	var vivants: Array = x["ids"].filter(func(id): return s.gens.has(id))
 	var n := vivants.size()
-	var cible: Ville = villes_libres(f).front()
+	var libres := villes_libres(f)
+	var cible: Ville = null if libres.is_empty() else libres[0]
 	var butin := 0
 	var gagne := false
 	if cible:

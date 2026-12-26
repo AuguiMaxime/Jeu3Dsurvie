@@ -22,7 +22,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -665,3 +665,70 @@ func _commerce() -> void:
 	m.commerce.ouvrir(m.local, "village", "Blobs")
 	await photo("commerce_blobs", 5)
 	m.interface.commerce.fermer()
+
+
+## Les pages de l'onglet Royaume.
+func _royaume() -> void:
+	m.ciel.heure = 10.0
+	var f := m.local.fiche
+	f["argent"] = 6400
+	f["relations"] = {"libres": 58, "givre": 24, "sables": -12, "vase": -55}
+	f["dettes"] = {"vase": 390}
+	donner({"bandage": 6, "planche": 20, "ferraille": 14})
+	var sacha: Entite = m.entites.de_genre("pnj").filter(func(e): return e.donnees.get("diplomate", false))[0]
+	aller(sacha.global_position + sacha.global_basis.z * 2.2, sacha.global_position)
+	await get_tree().create_timer(1.0).timeout
+	await photo("r_sacha", 9)
+	m.factions.envoyer(m.local, "factions")
+	await photo("r_factions", 9)
+	var p := m.interface.page_royaume
+	p._faction = "vase"
+	p._hash = 0
+	await photo("r_dette", 9)
+	m.interface.fermer_menu()
+	m.actions.teleporter(m.local, m.ville.registre + Vector3(0, 0.2, 0))
+	await get_tree().create_timer(1.0).timeout
+	m.factions.envoyer(m.local, "hauteroche")
+	await photo("r_acheter", 9)
+	m.ville.mairie.acheter()
+	m.ville.societe.defenses = {"archers": 1}
+	m.ville.societe.batir_defense("pieux")
+	m.ville.societe.travaux["avance"] = 0.45
+	m.ville.societe._finances(1)
+	m.factions.declarer_guerre("vase")
+	for r: String in PageRoyaume.RAYONS:
+		p._vue = "hauteroche"
+		p._rayon = r
+		m.factions.envoyer(m.local)
+		p._hash = 0
+		await photo("r_ville_%d" % PageRoyaume.RAYONS.find(r), 9)
+	p._vue = "factions"
+	p._hash = 0
+	await photo("r_guerre", 9)
+	m.interface.fermer_menu()
+
+
+## Une porte de la ville fortifiée, et des soldats qui attaquent.
+func _siege() -> void:
+	m.ville.mairie.prendre(m.local.ident, "Essai.")
+	m.ville.societe.defenses = {"archers": 3, "pieux": 3, "cloche": 1}
+	m.ville.mairie.maj()
+	await _entrer_en_ville(10.0)
+	var g := m.ville.mairie
+	var k := 0
+	var centre := m.gen.ville.centre
+	await _vue_ville("mairie_drapeau", 10.0, m.ville.registre - centre + Vector3(9, 3.0, 26), m.ville.registre - centre + Vector3(0, 3, 0))
+	await _vue_ville("porte_fortifiee", 10.0, g.devant(k, 24.0) - centre + Vector3(4, 3, 0), g.devant(k, 0.0) - centre + Vector3.UP * 3.5)
+	var d := (g.devant(k, 10.0) - g.devant(k, 0.0)).normalized()
+	var c := d.cross(Vector3.UP)
+	var i := 0
+	for f: String in Factions.FACTIONS:
+		for n in 2:
+			var s := m.factions.recruter(f, g.devant(k, 13.0) + c * (i * 1.5 - 5.0), {"ville": "hauteroche"})
+			s.set_physics_process(false)
+			s.rotation.y = atan2(d.x, d.z)
+			i += 1
+	await get_tree().create_timer(0.5).timeout
+	await _vue_ville("soldats", 10.0, g.devant(k, 20.0) - centre + Vector3.UP * 1.9, g.devant(k, 0.0) - centre + Vector3.UP * 1.6)
+	for s in m.entites.de_genre("soldat"):
+		m.entites.retirer(s.eid)

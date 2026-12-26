@@ -1353,7 +1353,7 @@ func _monter_la_garde() -> void:
 				break
 	# Un zombie dans les murs s'entend de loin ; un ennemi, il faut que quelqu'un le voie et crie
 	for e: Entite in menaces:
-		if signales.has(e) or (e is Zombie and contient(e.global_position)):
+		if signales.has(e) or (not e is Joueur and contient(e.global_position)):
 			_appeler_gardes(e)
 
 
@@ -1361,6 +1361,8 @@ func _monter_la_garde() -> void:
 func _appeler_gardes(e: Entite) -> void:
 	var gardes: Array = _corps.values().filter(func(c): return c.metier == "garde" and not c.mort)
 	gardes.sort_custom(func(a, b): return a.global_position.distance_squared_to(e.global_position) < b.global_position.distance_squared_to(e.global_position))
+	if e is Soldat:         # assaut : chaque ennemi occupe deux autres gardes, tous finissent par se battre
+		gardes = gardes.filter(func(c): return c.sort != "combat" or c._ennemi == e)
 	for c: Citoyen in gardes.slice(0, 2):
 		if c.sort != "combat":
 			c.attaquer(e)

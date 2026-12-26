@@ -94,6 +94,12 @@ func _hote() -> void:
 	chien.blesser(999.0, null)
 	ok(await jusqua(func(): return inv.porte == chien.eid and chien.global_position.y > inv.global_position.y + 0.8, 10), "on le voit porter son chien")
 	ok(await jusqua(func(): return inv.porte == 0 and chien.porteur == 0, 10), "on le voit le reposer")
+	# La ville lui appartient : il la règle depuis chez lui
+	inv.fiche["argent"] = 900
+	m.ville.mairie.prendre(inv.ident, "Essai.")
+	ok(await jusqua(func(): return m.ville.societe.impot == 3, 10), "l'invité règle les impôts de sa ville")
+	ok(await jusqua(func(): return m.factions.en_guerre(inv.ident, "vase"), 5), "il déclare une guerre")
+	ok(m.factions.relation(m.local.ident, "vase") == 0, "l'hôte n'est pas mêlé à sa guerre")
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 20), "il quitte, l'hôte continue")
 	ok(m.fiches.size() == 2, "sa fiche est gardée pour son retour")
 
@@ -149,4 +155,17 @@ func _invite() -> void:
 		ok(chien.global_position.distance_to(j.global_position) < 2.0 and chien.global_position.y > j.global_position.y + 0.8, "il est sur mes épaules")
 		m.actions.interagir.rpc_id(1, "poser", chien.eid)
 		ok(await jusqua(func(): return j.porte == 0, 5), "je le repose")
-	await attendre(0.5)
+	var page := m.interface.page_royaume
+	var mienne := func():
+		m.factions.demander.rpc_id(1, "")
+		return page._d.get("villes", {}).get("hauteroche", {}).get("a_moi", false)
+	ok(await jusqua(mienne, 10), "je vois ma ville dans la page Royaume")
+	m.interface.ouvrir_menu("Royaume")
+	page._vue = "hauteroche"
+	page._hash = 0
+	await attendre(0.3)
+	m.interface.fermer_menu()
+	m.ville.mairie.regler.rpc_id(1, "impot", 3)
+	m.factions.declarer_guerre.rpc_id(1, "vase")
+	ok(await jusqua(func(): return Factions.relation_de(j.fiche, "vase") == -100, 5), "mes relations arrivent chez moi")
+	await attendre(1.0)

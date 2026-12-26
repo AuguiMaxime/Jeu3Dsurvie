@@ -317,9 +317,13 @@ func _conclure(genre: String, n: int, _nb: int, qui: String) -> void:
 	if genre != "zombies":
 		ville.monde.factions.pertes(genre, int(n * (0.6 if r["tenu"] else 0.3)))
 	var morts: int = r["morts"].size()
-	var texte := "%s a%s attaqué. La ville %s%s%s." % [qui, "" if genre == "zombies" else "ont", "a tenu" if r["tenu"] else "n'a pas pu les arrêter",
-		", mais %d habitant%s sont morts" % [morts, "s"] if morts > 1 else (", mais un habitant est mort" if morts == 1 else ""), ", %d %s volés" % [r["pille"], DB.MONNAIE] if r["pille"] > 0 else ""]
-	texte = texte.replace(" aont ", " ont ")
+	var suites := []
+	if morts > 0:
+		suites.append("un habitant est mort" if morts == 1 else "%d habitants sont morts" % morts)
+	if r["pille"] > 0:
+		suites.append("%d %s ont été volés" % [r["pille"], DB.MONNAIE])
+	var texte := "%s %s attaqué. La ville %s%s." % [qui, "a" if genre == "zombies" else "ont", "a tenu" if r["tenu"] else "n'a pas pu les arrêter",
+		"" if suites.is_empty() else (", mais " if r["tenu"] else " : ") + " et ".join(suites)]
 	s.noter(_jour(), texte)
 	var j := ville.monde.entites.joueur_par_id(s.proprietaire)
 	if j:
