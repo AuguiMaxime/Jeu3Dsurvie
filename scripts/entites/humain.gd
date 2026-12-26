@@ -16,14 +16,15 @@ func _tenir(sq: Skeleton3D, objet: String) -> void:
 	_arme = Node3D.new()
 	attache.add_child(_arme)
 	var mi := Modeles.objet(objet)
-	var pose := Basis(Vector3.BACK, 2.15)
+	var place := Posture.dans_la_main(objet, mi)
+	var pose := place.basis
 	posture.objet_axe = pose * Vector3.UP
 	posture.objet_arete = pose * Vector3.RIGHT
 	mi.basis = pose.scaled(mi.scale)
-	mi.position = Vector3(0, 0.09, 0.02)
+	mi.position = place.origin
 	mi.layers = 3
 	_arme.add_child(mi)
-	posture.serre_droite = true
+	posture.serre_droite = 1.0
 	_arme.scale = Vector3.ONE / maxf(sq.global_basis.get_scale().x, 0.0001)
 
 
