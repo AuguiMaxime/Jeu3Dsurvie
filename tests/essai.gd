@@ -19,8 +19,10 @@ const GROUPES := {
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
+	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
+	"editeur": [],
 }
-const SANS_MONDE := ["generation", "economie"]
+const SANS_MONDE := ["generation", "economie", "editeur"]
 var echecs := 0
 var m: Monde
 
@@ -37,6 +39,8 @@ func _ready() -> void:
 		DirAccess.remove_absolute(Monde.chemin(NOM))
 	if "generation" in choix:
 		await _generation()
+	if "editeur" in choix:
+		await _editeur()
 	if "economie" in choix:
 		_economie()
 		_finances()
@@ -164,13 +168,14 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = true
+	Reseau.petite_ile = not "monde" in OS.get_cmdline_user_args()
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
-	ok(m.entites.de_genre("zombie").size() >= 13, "camp de zombies peuplé")
-	ok(m.entites.de_genre("animal").size() >= 30, "faune présente")
+	if not m.grand:
+		ok(m.entites.de_genre("zombie").size() >= 13, "camp de zombies peuplé")
+		ok(m.entites.de_genre("animal").size() >= 30, "faune présente")
 	ok(m.entites.de_genre("pnj").size() == Histoire.HABITANTS.size(), "habitants au village")
 	await attendre(1.0)
 	ok(j().is_on_floor(), "le joueur touche le sol")
@@ -1816,3 +1821,234 @@ func _roi() -> void:
 	for autre in ["givre", "sables"]:
 		f.etats[autre]["soumise"] = moi
 	ok(f.verifier_roi(moi) and j().fiche.get("roi", false), "roi du monde")
+
+
+# ============================================================ Grande carte
+
+func _boite_libre(p: Vector3, rayon := 0.34) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var f := CapsuleShape3D.new()
+	f.radius = rayon
+	f.height = 1.7
+	q.shape = f
+	q.transform.origin = p + Vector3.UP * 1.05
+	q.collision_mask = 1 | 2
+	return m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _grand_monde() -> void:
+	print("Grande carte")
+	ok(m.grand and m.gen.taille >= 4000.0, "carte de %d m de côté" % m.gen.taille)
+	ok(m.villes.size() == 12, "quatre villes et huit villages")
+	for f: String in Factions.FACTIONS:
+		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 3, "territoire de la faction « %s »" % f)
+	ok(m.gen.grottes.size() == 5 and m.gen.batiments.size() > 100 and m.gen.tours.size() > 5, "%d grottes, %d maisons, %d tours" % [m.gen.grottes.size(), m.gen.batiments.size(), m.gen.tours.size()])
+	var milieux := {}
+	for k in 3000:
+		var p := Vector3(randf_range(-1900, 1900), 0, randf_range(-1900, 1900))
+		if m.gen.hauteur(p.x, p.z) > 0.5:
+			milieux[m.gen.milieu_en(p.x, p.z)] = true
+	ok(milieux.size() == 5, "cinq milieux : %s" % ", ".join(milieux.keys()))
+	for id: String in ["blanchecombe", "ocreval", "noiretang", "libres_1", "vase_2"]:
+		var v: Ville = m.villes[id]
+		m.actions.teleporter(j(), v.plan.monde(Vector2(0, 9), 0.3))
+		await attendre(3.0)
+		var sol := j().global_position.y - v.plan.centre.y
+		ok(absf(sol) < 1.5 and v._corps.size() > 5, "%s : on y arrive, %d habitants dehors" % [v.plan.nom, v._corps.size()])
+
+
+## Chaque genre de maison : la porte s'ouvre et laisse passer.
+func _grand_entrer() -> void:
+	print("Maisons du monde")
+	var vus := {}
+	for b: Dictionary in m.gen.batiments:
+		var type: String = b["t"]["type"]
+		if vus.has(type):
+			continue
+		var plan := Batiment.creer(b["t"])
+		var t := Transform3D(Basis(Vector3.UP, b["rot"]), b["pos"])
+		m.actions.teleporter(j(), t * Vector3(plan.porte.x, 0.4, plan.p / 2 + 1.6))
+		await attendre(1.6)
+		var passe := true
+		for k in 9:
+			var q := t * Vector3(plan.porte.x, Batiment.SOL + 0.05, plan.p / 2 + 0.8 - k * 0.25)
+			passe = passe and _boite_libre(q, 0.3)
+		vus[type] = passe
+	for type: String in vus:
+		ok(vus[type], "%s : on entre" % type)
+	# Une tour de la ville morte : on monte l'escalier
+	var tour: Dictionary = m.gen.tours[0]
+	var tt := Transform3D(Basis(Vector3.UP, tour["rot"]), tour["pos"])
+	m.actions.teleporter(j(), tt * Vector3(-Tour.L / 2 + 1.0, 0.4, -Tour.P / 2 + 1.2))
+	await attendre(1.0)
+	var y := j().global_position.y
+	var vers := tt.basis * Vector3.RIGHT
+	j().lacet = atan2(-vers.x, -vers.z)
+	Input.action_press("avant")
+	await attendre(2.6)
+	Input.action_release("avant")
+	ok(j().global_position.y - y > 2.5, "escalier d'une tour gravi (%.1f m)" % (j().global_position.y - y))
+
+
+func _grand_grottes() -> void:
+	print("Grottes")
+	for l: Dictionary in m.gen.grottes:
+		var g: PlanGrotte = l["plan"]
+		m.actions.teleporter(j(), g.monde(Vector2(0, 58), 1.0))
+		await attendre(0.5)
+		var bouche := 0
+		var pas := 0
+		for t: Array in g.tunnels:
+			for k in 11:
+				var q := g.monde((t[0] as Vector2).lerp(t[1], k / 10.0), 0.0)
+				var r := m.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.6, q + Vector3.DOWN * 3.0, 1))
+				pas += 1
+				if r.is_empty() or not _boite_libre(r["position"], 0.4):
+					bouche += 1
+		ok(bouche <= 2, "%s : couloirs dégagés de l'entrée à l'antre (%d gênes sur %d)" % [l["nom"], bouche, pas])
+		ok(m.gardien(m.gen.caisses.find_custom(func(c): return c["table"] == "boss" and c["pos"].distance_to(l["pos"]) < 70.0)) != "", "  trésor gardé par %s" % DB.ZOMBIES[l["boss"]]["nom"])
+
+
+func _grand_boss() -> void:
+	print("Combat contre un monstre de grotte")
+	var l := m.lieu_par_id("grotte_foret")
+	var g: PlanGrotte = l["plan"]
+	var coffre: int = m.gen.caisses.find_custom(func(c): return c["table"] == "boss" and c["pos"].distance_to(l["pos"]) < 70.0)
+	j().fiche["pv_max"] = 100000.0
+	j().fiche["pv"] = 100000.0
+	m.actions.teleporter(j(), g.antre() + Vector3(0, 0.5, 5))
+	var du_lieu := func(z: Zombie) -> bool: return z.type == l["boss"]
+	await jusqua(func(): return m.entites.de_genre("zombie").any(du_lieu), 5.0)
+	var boss: Zombie = m.entites.de_genre("zombie").filter(du_lieu)[0]
+	ok(boss.type == l["boss"] and boss.pv > 500.0, "%s attend dans son antre" % boss.def["nom"])
+	ok(boss._cible == j() or await jusqua(func(): return boss._cible == j(), 6.0), "il attaque")
+	var avant := boss.global_position.distance_to(j().global_position)
+	await jusqua(func(): return j().fiche["pv"] < 99999.0, 12.0)
+	ok(j().fiche["pv"] < 99999.0, "ses coups portent (il était à %.1f m)" % avant)
+	var pv: float = j().fiche["pv"]
+	boss._onde = 0.0
+	await attendre(1.6)
+	ok(j().fiche["pv"] <= pv - boss.def["degats"] * 0.8, "le sol tremble et blesse")
+	var nb := m.entites.de_genre("zombie").size()
+	boss.blesser(boss.pv_max * 0.4, j())
+	await attendre(1.5)
+	ok(m.entites.de_genre("zombie").size() > nb, "il appelle des renforts")
+	aller_exact(m.gen.caisses[coffre]["pos"] + Vector3.UP * 0.3)
+	m.actions.interagir("conteneur", "c:%d" % coffre)
+	ok(not m._contenus.has(coffre), "le coffre reste scellé")
+	boss.blesser(99999.0, j())
+	await attendre(0.3)
+	ok(not m.boss_vivant("grotte_foret"), "le monstre est vaincu")
+	vider_sac()
+	aller_exact(m.gen.caisses[coffre]["pos"] + Vector3.UP * 0.3)
+	m.actions.interagir("conteneur", "c:%d" % coffre)
+	m.actions.tout_prendre("c:%d" % coffre)
+	ok(Inventaire.compter(j().fiche["inv"], boss.def["tresor"]) == 1, "son arme est à nous : %s" % DB.OBJETS[boss.def["tresor"]]["nom"])
+	m.interface.fermer_menu()
+	j().fiche["pv_max"] = 100.0
+	j().fiche["pv"] = 100.0
+
+
+func aller_exact(p: Vector3) -> void:
+	m.actions.teleporter(j(), p)
+
+
+func _grand_mort() -> void:
+	print("Mort loin de tout")
+	sans_zombies()
+	var v: Ville = m.villes["ocreval"]
+	aller(v.plan.monde(Vector2(0, 260)))
+	await attendre(0.5)
+	var camp := m.camp_de(j().global_position)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.6)
+	ok(j().en_cage and j().global_position.distance_to(camp["pos"]) < 45.0, "réveil en cage au camp le plus proche (%s)" % camp["nom"])
+	m.actions.interagir("cage", j().fiche["prison"])
+	ok(not j().en_cage, "cage forcée")
+
+
+func _grand_sauvegarde() -> void:
+	print("Sauvegarde de la grande carte")
+	var p := m.gen.depart + Vector3(30, 0, 12)
+	aller(p)
+	await attendre(0.5)
+	var ici := j().global_position
+	var t := Time.get_ticks_msec()
+	m.enregistrer()
+	print("  enregistrée en %d ms" % (Time.get_ticks_msec() - t))
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	ok(m.grand and m.gen.graine == 42, "même grande carte")
+	ok(j().global_position.distance_to(ici) < 2.0, "position retrouvée")
+	ok(not m.boss_vivant("grotte_foret") and m.boss_vivant("grotte_neige"), "le monstre vaincu ne revient pas tout de suite")
+	ok(Inventaire.compter(j().fiche["inv"], "faux") + Inventaire.compter(j().fiche["inv"], "hallebarde") <= 1, "inventaire cohérent")
+	# Une partie d'avant la grande carte garde son île
+	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.READ)
+	var d: Dictionary = f.get_var()
+	f.close()
+	for c in ["carte", "camps", "factions", "retouches", "villes"]:
+		d.erase(c)
+	d["camp"] = {"rodeur": 4, "coureur": 1, "brute": 1}
+	d["jour_camp"] = 1
+	d["vides"] = {}
+	Reseau.retour_menu()
+	await attendre(0.5)
+	f = FileAccess.open(Monde.chemin(NOM), FileAccess.WRITE)
+	f.store_var(d)
+	f.close()
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(1.0)
+	ok(not m.grand and m.gen.taille < 1100.0, "une ancienne partie garde son île")
+	ok(m.entites.de_genre("zombie").size() == 6, "et son camp tel qu'il était (%d)" % m.entites.de_genre("zombie").size())
+
+
+# ============================================================ Éditeur de carte
+
+func _editeur() -> void:
+	print("Éditeur de carte")
+	var r := Retouches.new()
+	r.graine = 42
+	r.nom = "essai_auto_carte"
+	Reseau.editer(r)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 60)
+	var w: Monde = get_tree().current_scene
+	var e: Editeur = w.get_node("Editeur")
+	var p := w.gen.depart + Vector3(160, 0, 40)
+	var faire := func(categorie: String, outil: String, q: Vector3, n: int) -> void:
+		q.y = w.gen.hauteur(q.x, q.z)
+		e._choisir(categorie, outil)
+		e._curseur = q
+		e._commencer()
+		if categorie in ["Relief", "Sol", "Routes", "Nature"]:
+			e._niveau = q.y
+			for i in n:
+				e._brosser()
+		else:
+			e._cliquer()
+		e._finir()
+	var h := w.gen.hauteur(p.x, p.z)
+	faire.call("Relief", "Monter", p, 10)
+	ok(w.gen.hauteur(p.x, p.z) > h + 0.5, "le pinceau élève le sol")
+	faire.call("Sol", "Neige", p, 20)
+	ok(w.gen.milieu_en(p.x, p.z) == "neige", "le sol devient neige")
+	var maisons := w.gen.batiments.size()
+	faire.call("Maisons", "Taverne", p + Vector3(-30, 0, 0), 1)
+	ok(w.gen.batiments.size() == maisons + 1, "une taverne est posée")
+	h = w.gen.hauteur(p.x + 60, p.z)
+	faire.call("Relief", "Creuser", p + Vector3(60, 0, 0), 5)
+	ok(w.gen.hauteur(p.x + 60, p.z) < h - 0.1, "le pinceau creuse")
+	e.annuler()
+	ok(absf(w.gen.hauteur(p.x + 60, p.z) - h) < 0.01, "annuler remet le sol")
+	ok(e.enregistrer(), "carte enregistrée")
+	var g := GenerateurMonde.new()
+	g.retouches = Retouches.lire("essai_auto_carte")
+	g.generer(42)
+	ok(absf(g.hauteur(p.x, p.z) - w.gen.hauteur(p.x, p.z)) < 0.02 and g.milieu_en(p.x, p.z) == "neige" and g.batiments.size() == maisons + 1, "carte relue à l'identique")
+	Reseau.retour_menu()
+	await attendre(0.5)
