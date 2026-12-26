@@ -36,6 +36,9 @@ func active() -> bool:
 
 
 func commencer(t: String) -> void:
+	if joueur.vehicule:
+		joueur.monde.interface.message("Descends d'abord pour construire.")
+		return
 	type = t
 	demolition = false
 	_fantome.mesh = Pieces.obtenir(t)["maille"]

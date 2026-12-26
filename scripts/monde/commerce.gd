@@ -16,6 +16,7 @@ const ETAL_VILLAGE := {
 	"baies": 20, "champignon": 10, "fleur": 8, "viande_crue": 10, "viande_cuite": 10, "soupe": 4, "gourde_vide": 3, "eau_propre": 5, "bandage": 6, "antidote": 3,
 	"hache_pierre": 2, "pioche_pierre": 2, "hache_fer": 1, "pioche_fer": 1, "torche": 4, "filet": 3, "collier": 2,
 	"lance": 2, "massue": 1, "machette": 1, "arc": 2, "fleche": 40, "cartouche": 16, "manteau": 1, "armure": 1,
+	"essence": 6, "trousse_outils": 2,
 }
 
 var monde: Monde

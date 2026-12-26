@@ -19,6 +19,7 @@ var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
 var factions: Factions
+var garage: Garage
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -57,6 +58,7 @@ func _ready() -> void:
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
 	factions = _enfant(Factions.new(), "Factions")
+	garage = _enfant(Garage.new(), "Garage")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -99,7 +101,7 @@ func jeu_actif() -> bool:
 
 func _demarrer_edition() -> void:
 	edition = true
-	_choisir_carte(2, Reseau.edition)
+	_choisir_carte(3, Reseau.edition)
 	await _construire(Reseau.edition.graine)
 	var e := Editeur.new()
 	_enfant(e, "Editeur")
@@ -112,6 +114,7 @@ func _choisir_carte(version: int, retouches: Retouches) -> void:
 	ciel.grand = grand
 	if grand:
 		gen = GenerateurMonde.new()
+		gen.version = version
 		gen.retouches = retouches
 
 
@@ -119,7 +122,7 @@ func _demarrer_hote() -> void:
 	var s := _lire(Reseau.sauvegarde)
 	var g: int = s.get("graine", Reseau.graine)
 	if s.is_empty():
-		_choisir_carte(1 if Reseau.petite_ile else 2, Reseau.carte)
+		_choisir_carte(1 if Reseau.petite_ile else 3, Reseau.carte)
 		if Reseau.carte and grand:
 			g = Reseau.carte.graine
 	else:
@@ -136,6 +139,10 @@ func _demarrer_hote() -> void:
 	for id: String in villes:
 		villes[id].demarrer(etats.get(id, {}))
 	_declarer_soigneurs()
+	if s.has("garage"):
+		garage.importer(s["garage"])
+	else:
+		garage.peupler()
 	var ici = fiches.get(Reglages.identifiant, {}).get("pos")
 	var pres := ville_en(ici, 30.0) if ici is Vector3 else null
 	if pres:
@@ -516,7 +523,7 @@ func _battement() -> void:
 				autour += 1
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
 		if grand:
-			var ruine := gen.lieu_proche(j.global_position, ["ruine", "metropole"])
+			var ruine := gen.lieu_proche(j.global_position, ["ruine", "metropole", "aerodrome"])
 			if gen.milieu_en(j.global_position.x, j.global_position.z) == "ruine":
 				voulu += 5
 			elif not ruine.is_empty() and ruine["pos"].distance_to(j.global_position) < ruine["rayon"] + 50.0:
@@ -728,6 +735,7 @@ func _depart(pair: int) -> void:
 		return
 	var j := entites.joueur_de(pair)
 	if j:
+		garage.liberer(j)
 		j.fiche["pos"] = j.global_position
 		if j.fiche["prison"] >= 0:
 			_cage.rpc(j.fiche["prison"], false)
@@ -757,7 +765,7 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, 2 if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray())
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -777,7 +785,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "cages": cages_fermees, "villes": _par_ville("etat_pour_invite")})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "cages": cages_fermees, "villes": _par_ville("etat_pour_invite")})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -788,6 +796,7 @@ func _etat(e: Dictionary) -> void:
 	nature.charger(e["vides"])
 	structures.importer(e["structures"])
 	entites.importer(e["entites"])
+	garage.installer(e["garage"])
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
 	_declarer_soigneurs()
@@ -825,7 +834,7 @@ func enregistrer() -> void:
 	if not charge or not multiplayer.is_server() or Reseau.sauvegarde == "":
 		return
 	for j in entites.joueurs():
-		j.fiche["pos"] = j.global_position
+		j.fiche["pos"] = garage.position_sure(j)
 	var sacs := []
 	for s: Sac in entites.de_genre("sac"):
 		sacs.append({"pos": s.global_position, "nom": s.nom, "joueur": s.donnees.get("joueur", false), "contenu": s.contenu})
@@ -840,7 +849,7 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "carte": 2 if grand else 1}
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1}
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)

@@ -274,15 +274,22 @@ func oublier() -> void:
 	_but = Vector3.INF
 
 
+## Distance à la cible, ou à la carrosserie si elle est dans un véhicule.
+func _ecart(e: Entite) -> float:
+	if e is Joueur and e.vehicule:
+		return e.vehicule.distance(global_position) + 0.6 + absf(global_position.y - e.global_position.y)
+	return global_position.distance_to(e.global_position)
+
+
 func _poursuivre(delta: float) -> void:
-	var d := global_position.distance_to(_cible.global_position)
+	var d := _ecart(_cible)
 	var portee := 1.5 * maxf(def.get("largeur", 1.0), 1.0) + 0.3
 	if d < portee:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
 		_frapper(func():
-			if is_instance_valid(_cible) and global_position.distance_to(_cible.global_position) < portee + 0.7:
+			if is_instance_valid(_cible) and _ecart(_cible) < portee + 0.7:
 				_cible.blesser(def["degats"], self, {"infection": def["infection"]}))
 		return
 	etat = "course" if _attaque <= 0.35 else "marche"

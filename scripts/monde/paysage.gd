@@ -400,7 +400,7 @@ func _ouvrir_devant() -> void:
 	for p: Dictionary in _portes.values():
 		p["passage"] = false
 	for e: Entite in monde.entites.liste.values():
-		if e is Sac or e.mort or not (e is Joueur or e.is_physics_processing()):
+		if e is Sac or e is Vehicule or e.mort or not (e is Joueur or e.is_physics_processing()):
 			continue
 		for p: Dictionary in _portes.values():
 			if e.global_position.distance_squared_to(p["centre"]) < 5.0:

@@ -19,7 +19,10 @@ const GROUPES := {
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
+	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
+	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
+	"aerodromes": ["_grand_vehicules"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur"]
@@ -168,7 +171,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not "monde" in OS.get_cmdline_user_args()
+	Reseau.petite_ile = not ("monde" in OS.get_cmdline_user_args() or "aerodromes" in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -1990,7 +1993,7 @@ func _grand_sauvegarde() -> void:
 	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.READ)
 	var d: Dictionary = f.get_var()
 	f.close()
-	for c in ["carte", "camps", "factions", "retouches", "villes"]:
+	for c in ["carte", "camps", "factions", "retouches", "villes", "garage"]:
 		d.erase(c)
 	d["camp"] = {"rodeur": 4, "coureur": 1, "brute": 1}
 	d["jour_camp"] = 1
@@ -2005,7 +2008,356 @@ func _grand_sauvegarde() -> void:
 	m = get_tree().current_scene as Monde
 	await attendre(1.0)
 	ok(not m.grand and m.gen.taille < 1100.0, "une ancienne partie garde son île")
+	ok(m.garage.vehicules().size() >= 4, "elle reçoit quelques véhicules (%d)" % m.garage.vehicules().size())
 	ok(m.entites.de_genre("zombie").size() == 6, "et son camp tel qu'il était (%d)" % m.entites.de_genre("zombie").size())
+
+
+# ============================================================ Véhicules
+
+## Bande de terrain dégagée et presque plate : [début, direction].
+func piste(longueur := 70.0) -> Array:
+	var mieux := []
+	var note_min := INF
+	for k in 900:
+		var p := Vector3(randf_range(-330, 330), 0, randf_range(-330, 330))
+		var rot := randf() * TAU
+		var d := Vector3(sin(rot), 0, cos(rot))
+		var note := 0.0
+		for i in 15:
+			var q := p + d * longueur * i / 14.0
+			var h := m.gen.hauteur(q.x, q.z)
+			note += 1000.0 if h < 2.0 or not m.gen._libre(q.x, q.z, 25.0) else 0.0
+			note = maxf(note, (1.0 - m.gen.normale(q.x, q.z).y) * 100.0)
+		if note < note_min:
+			note_min = note
+			mieux = [p, rot]
+	var p: Vector3 = mieux[0]
+	var d := Vector3(sin(mieux[1]), 0, cos(mieux[1]))
+	for i in 16:
+		for n in m.nature.autour(p + d * longueur * i / 15.0, 9.0):
+			m.nature.recolter(n)
+	p.y = m.gen.hauteur(p.x, p.z)
+	return [p, mieux[1]]
+
+
+func neuf(type: String, p: Vector3, rot: float) -> Vehicule:
+	for v: Vehicule in m.garage.vehicules():       # ceux des essais précédents
+		if v.has_meta("essai") or v.global_position.distance_to(p) < 90.0:
+			m.garage.liberer(j())
+			m.entites.retirer(v.eid)
+	await get_tree().physics_frame
+	var v := m.garage.creer(type, p + Vector3.UP * 0.05, rot, {"carburant": DB.VEHICULES[type]["reservoir"]})
+	v.set_meta("essai", true)
+	return v
+
+
+func a_bord(v: Vehicule) -> void:
+	m.actions.teleporter(j(), v.global_position + v.global_basis.x * (v.def["boite"].x / 2.0 + 0.7) + Vector3.UP * 0.3)
+	await attendre(0.2)
+	m.actions.interagir("conduire", v.eid)
+
+
+func _garage() -> void:
+	print("Véhicules : le monde")
+	var types := {}
+	for v: Vehicule in m.garage.vehicules():
+		types[v.type] = types.get(v.type, 0) + 1
+	print("    ", types)
+	ok(types.has("velo") and types.has("scooter") and types.size() >= 4, "%d véhicules sur l'île" % m.garage.vehicules().size())
+	await attendre(1.5)
+	ok(m.garage.vehicules().all(func(v): return v.arrete), "garés, ils ne coûtent plus rien")
+	sans_zombies()
+
+
+func _conduite() -> void:
+	print("Véhicules : conduite")
+	j().fiche["pv"] = 100.0
+	var ou := piste()
+	for type: String in ["velo", "scooter", "moto", "voiture", "pickup"]:
+		var v: Vehicule = await neuf(type, ou[0], ou[1])
+		await a_bord(v)
+		ok(j().vehicule == v and v.pilote_local(), "%s : on monte" % v.nom)
+		var depart := v.global_position
+		v.forcer = {"gaz": 1.0}
+		await attendre(3.0)
+		var d := v.global_position.distance_to(depart)
+		ok(d > (9.0 if type == "velo" else 13.0), "%s : %d m en 3 s, %d km/h" % [v.nom, d, v.vitesse * 3.6])
+		ok(absf(v.position.y - m.gen.hauteur(v.position.x, v.position.z)) < 0.5 and j().global_position.distance_to(v.global_position) < 0.1, "roues au sol, passager à sa place")
+		v.forcer = {"gaz": 0.5, "dir": 1.0}
+		var cap := v.rotation.y
+		await attendre(0.8)
+		ok(angle_difference(cap, v.rotation.y) > 0.12, "il tourne à gauche (%d°)" % rad_to_deg(angle_difference(cap, v.rotation.y)))
+		v.forcer = {"gaz": -1.0}
+		await jusqua(func(): return v.vitesse < 0.5, 5.0)
+		ok(v.vitesse < 0.5, "il freine")
+		await attendre(1.0)
+		ok(v.vitesse < -0.5, "puis recule")
+		v.forcer = {"haut": 1.0}
+		await attendre(1.2)
+		m.actions.interagir("descendre", 0)
+		await attendre(0.3)
+		ok(j().vehicule == null and j().collision_layer == 4 and j().global_position.distance_to(v.global_position) < 4.0 and _boite_libre(j().global_position, 0.28), "on descend à côté")
+	# Contre un mur
+	var v: Vehicule = await neuf("voiture", ou[0], ou[1])
+	var mur := StaticBody3D.new()
+	mur.collision_layer = 1
+	var c := CollisionShape3D.new()
+	c.shape = BoxShape3D.new()
+	c.shape.size = Vector3(9, 14, 1)
+	mur.add_child(c)
+	m.add_child(mur)
+	mur.global_position = v.global_position + v.global_basis.z * 34.0
+	mur.rotation.y = ou[1]
+	await a_bord(v)
+	var pv: float = j().fiche["pv"]
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return v.pv < v.pv_max, 6.0)
+	await attendre(0.3)
+	ok(v.pv < v.pv_max * 0.95 and v.pv > 0.0 and v.global_position.distance_to(mur.global_position) < 6.0, "un mur l'arrête et l'abîme (état %d %%)" % (v.pv / v.pv_max * 100.0))
+	ok(j().fiche["pv"] < pv, "le conducteur encaisse aussi (%d)" % (pv - j().fiche["pv"]))
+	m.garage.liberer(j())
+	v = await neuf("moto", ou[0], ou[1])
+	await a_bord(v)
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return j().vehicule == null, 6.0)
+	ok(j().vehicule == null, "à moto, on est éjecté")
+	mur.queue_free()
+	j().fiche["pv"] = 100.0
+
+
+func _essence() -> void:
+	print("Véhicules : essence et réparation")
+	var ou := piste(30.0)
+	var v: Vehicule = await neuf("scooter", ou[0], ou[1])
+	v.carburant = 0.001
+	await a_bord(v)
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return v.carburant <= 0.0, 3.0)
+	ok(v.carburant <= 0.0, "l'essence se consomme")
+	await attendre(1.0)
+	var lent := v.vitesse
+	await attendre(0.8)
+	ok(v.vitesse < lent or lent < 0.1, "en panne sèche, il n'avance plus")
+	m.garage.liberer(j())
+	v.forcer = {}
+	await jusqua(func(): return v.arrete, 5.0)
+	vider_sac()
+	donner("essence", 2)
+	en_main("essence")
+	aller(v.global_position + v.global_basis.x * 1.2)
+	await attendre(0.2)
+	j().lacet = atan2(v.global_position.x - j().global_position.x, v.global_position.z - j().global_position.z) + PI
+	ok(m.actions.trouver_cible(j()).get("genre", "") == "plein", "jerrican en main : on propose de remplir")
+	m.actions.interagir("plein", v.eid)
+	ok(v.carburant == v.def["reservoir"] and Inventaire.compter(j().fiche["inv"], "essence") == 1, "réservoir plein")
+	v.pv = 0.0
+	donner("trousse_outils", 1)
+	en_main("trousse_outils")
+	ok(not v.marche(), "hors service, il ne démarre plus")
+	m.actions.interagir("reparer", v.eid)
+	ok(v.pv > v.pv_max * 0.4 and v.marche() and Inventaire.compter(j().fiche["inv"], "trousse_outils") == 0, "réparé avec une trousse")
+	# Une épave
+	var i: int = -1
+	for k in m.gen.decors.size():
+		if m.garage.est_epave(m.gen.decors[k]["modele"]):
+			i = k
+			break
+	ok(i >= 0, "il y a des épaves")
+	var q: Vector3 = m.gen.decors[i]["pos"]
+	var cote := Vector3(1.9, 0, 0).rotated(Vector3.UP, m.gen.decors[i]["rot"])
+	aller(q + cote)
+	ok(m.garage.epave_proche(q + cote, -cote.normalized()) == i, "on la repère de près")
+	var avant := Inventaire.compter(j().fiche["inv"], "ferraille")
+	m.actions.interagir("epave", i)
+	ok(m.garage.vide(i) and Inventaire.compter(j().fiche["inv"], "ferraille") > avant, "fouillée, elle donne du butin")
+	var total := Inventaire.compter(j().fiche["inv"], "ferraille")
+	m.actions.interagir("epave", i)
+	ok(Inventaire.compter(j().fiche["inv"], "ferraille") == total, "mais une seule fois")
+
+
+func _coffre_auto() -> void:
+	print("Véhicules : coffre et abri")
+	var ou := piste(30.0)
+	var v: Vehicule = await neuf("voiture", ou[0], ou[1])
+	aller(v.global_position - v.global_basis.z * 3.2)
+	await attendre(0.2)
+	vider_sac()
+	donner("bois", 5)
+	var cle := "e:%d" % v.eid
+	j().lacet = v.rotation.y + PI
+	ok(m.actions.trouver_cible(j()).get("id") == cle, "derrière la voiture : le coffre")
+	m.actions.interagir("conteneur", cle)
+	m.actions.deplacer("inv", 0, cle, -1, false)
+	ok(Inventaire.compter(v.contenu, "bois") == 5, "on y range du bois")
+	await a_bord(v)
+	j().fiche["pv"] = 100.0
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, v.global_position + v.global_basis.x * 3.0 + Vector3.UP * 0.3) as Zombie
+	await jusqua(func(): return v.pv < v.pv_max, 12.0)
+	ok(v.pv < v.pv_max and j().fiche["pv"] >= 99.0, "les zombies tapent la tôle, pas le conducteur")
+	v.pv = 0.0
+	j().blesser(10.0, z)
+	ok(j().fiche["pv"] < 100.0, "une épave ne protège plus")
+	m.entites.retirer(z.eid)
+	j().fiche["pv"] = 5.0
+	j().blesser(50.0, null)
+	ok(j().mort and j().vehicule == null and not v.occupe(), "mourir fait quitter le véhicule")
+	await attendre(5.0)
+	ok(not j().mort and j().vehicule == null and j().modele.visible, "puis réveil en cage, visible")
+	for k in m.cages_fermees.size():
+		if m.cages_fermees[k]:
+			m.ouvrir_cage(k)
+	sans_zombies()
+
+
+func _renverser() -> void:
+	print("Véhicules : renverser")
+	j().fiche["pv"] = 100.0
+	var ou := piste()
+	var v: Vehicule = await neuf("voiture", ou[0], ou[1])
+	await a_bord(v)
+	var p := v.global_position + v.global_basis.z * 38.0
+	p.y = m.gen.hauteur(p.x, p.z) + 0.2
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p) as Zombie
+	z.set_physics_process(false)
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return not is_instance_valid(z) or z.mort or v.global_position.distance_to(ou[0]) > 60.0, 7.0)
+	ok(is_instance_valid(z) and z.mort, "un rôdeur renversé ne se relève pas (%d km/h)" % (v.vitesse * 3.6))
+	ok(v.vitesse > 4.0 and v.pv < v.pv_max, "la voiture continue, un peu cabossée")
+	v.forcer = {"haut": 1.0}
+	await attendre(1.5)
+	m.garage.liberer(j())
+	sans_zombies()
+
+
+func _vol() -> void:
+	print("Véhicules : voler")
+	var ou := piste(90.0)
+	var v: Vehicule = await neuf("helico", ou[0], ou[1])
+	await a_bord(v)
+	v.forcer = {"haut": 1.0}
+	await attendre(8.0)
+	var haut := v.position.y - m.gen.hauteur(v.position.x, v.position.z)
+	ok(v.en_air and haut > 8.0, "l'hélicoptère décolle (%d m)" % haut)
+	m.actions.interagir("descendre", 0)
+	ok(j().vehicule == v, "on ne saute pas en vol")
+	v.forcer = {}
+	var y := v.position.y
+	await attendre(2.0)
+	ok(absf(v.position.y - y) < 6.0, "mains lâchées, il reste en l'air")
+	var d := v.position
+	v.forcer = {"gaz": 1.0, "haut": 0.4}
+	await attendre(3.0)
+	ok(Vector2(v.position.x - d.x, v.position.z - d.z).length() > 15.0, "il avance (%d km/h)" % (v.vitesse * 3.6))
+	v.forcer = {}
+	await jusqua(func(): return absf(v.vitesse) < 1.5, 15.0)
+	for n in m.nature.autour(v.position, 12.0):
+		m.nature.recolter(n)
+	v.forcer = {"haut": -0.45}
+	await jusqua(func(): return not v.en_air, 40.0)
+	ok(not v.en_air and v.pv > v.pv_max * 0.9, "il se pose en douceur (état %d %%)" % (v.pv / v.pv_max * 100.0))
+	v.forcer = {}
+	m.actions.interagir("descendre", 0)
+	await attendre(0.3)
+	ok(j().vehicule == null, "et on descend")
+	# L'avion
+	v = await neuf("avion", ou[0], ou[1])
+	await a_bord(v)
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return v.vitesse > 20.0, 9.0)
+	var roule := v.position.distance_to(ou[0])
+	v.forcer = {"gaz": 1.0, "haut": 0.6}
+	await attendre(5.0)
+	haut = v.position.y - m.gen.hauteur(v.position.x, v.position.z)
+	ok(v.en_air and haut > 8.0, "l'avion décolle en %d m, déjà à %d m du sol, %d km/h" % [roule, haut, v.vitesse * 3.6])
+	var cap := v.rotation.y
+	v.forcer = {"gaz": 1.0, "dir": 1.0, "haut": 0.2}
+	await attendre(2.5)
+	ok(angle_difference(cap, v.rotation.y) > 0.4, "il vire à gauche (%d°)" % rad_to_deg(angle_difference(cap, v.rotation.y)))
+	v.forcer = {"gaz": 1.0, "haut": 0.6}
+	await attendre(2.0)
+	var s := v.position
+	v.pv = v.pv_max
+	v.forcer = {"gaz": -1.0, "haut": -1.0}
+	await jusqua(func(): return not v.en_air, 25.0)
+	ok(not v.en_air and v.pv < v.pv_max * 0.8, "s'écraser fait mal (état %d %%, %d m plus loin)" % [v.pv / v.pv_max * 100.0, v.position.distance_to(s)])
+	v.forcer = {}
+	await attendre(1.0)
+	m.garage.liberer(j())
+	j().fiche["pv"] = 100.0
+
+
+func _vehicules_sauvegarde() -> void:
+	print("Véhicules : sauvegarde")
+	await jusqua(func(): return not j().mort, 6.0)
+	var ou := piste(30.0)
+	var v: Vehicule = await neuf("pickup", ou[0], ou[1])
+	Inventaire.ajouter(v.contenu, "pierre", 7)
+	v.carburant = 21.0
+	v.pv = 333.0
+	await a_bord(v)
+	await attendre(0.3)
+	var nb: int = m.garage.vehicules().size()
+	var fouillees: int = m.garage.epaves.size()
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(1.0)
+	var l: Array = m.garage.vehicules().filter(func(x): return x.type == "pickup" and absf(x.pv - 333.0) < 1.0)
+	ok(m.garage.vehicules().size() == nb and m.garage.epaves.size() == fouillees and l.size() == 1, "tous retrouvés (%d)" % nb)
+	if l.size() == 1:
+		ok(absf(l[0].carburant - 21.0) < 0.2 and Inventaire.compter(l[0].contenu, "pierre") == 7 and l[0].proprio == j().ident, "essence, coffre et propriétaire aussi")
+		ok(l[0].global_position.distance_to(ou[0]) < 1.5 and j().global_position.distance_to(l[0].global_position) < 4.0 and j().vehicule == null, "le joueur se réveille à côté")
+
+
+func _grand_vehicules() -> void:
+	print("Véhicules de la grande carte")
+	var pistes := m.gen.lieux.filter(func(l): return l["type"] == "aerodrome")
+	ok(pistes.size() == 2, "deux aérodromes")
+	var types := {}
+	for v: Vehicule in m.garage.vehicules():
+		types[v.type] = types.get(v.type, 0) + 1
+		if v.position.y < 0.3 or m.gen.normale(v.position.x, v.position.z).y < 0.9:
+			ok(false, "%s mal garé en %s" % [v.nom, v.position])
+	print("    ", types)
+	ok(types.size() == 7 and m.garage.vehicules().size() >= 25, "%d véhicules, tous les genres" % m.garage.vehicules().size())
+	for l: Dictionary in pistes:
+		var d := Vector3(sin(l["axe"]), 0, cos(l["axe"]))
+		var ecart := 0.0
+		var libre := true
+		for i in 33:
+			var q: Vector3 = l["pos"] + d * (i - 16) * 4.6
+			ecart = maxf(ecart, absf(m.gen.hauteur(q.x, q.z) - l["pos"].y))
+			libre = libre and m.nature.autour(q, 7.0).filter(func(n): return DB.NATURE[m.gen.nat_type[n]]["outil"] != "main").is_empty()
+		ok(ecart < 0.6 and libre, "%s : piste plate et dégagée (écart %.2f m), à %d m du village" % [l["nom"], ecart, l["pos"].distance_to(m.gen.depart)])
+	# Décoller de la piste et s'y reposer
+	var l: Dictionary = pistes[0]
+	var d := Vector3(sin(l["axe"]), 0, cos(l["axe"]))
+	var v: Vehicule = await neuf("avion", l["pos"] - d * 72.0, l["axe"])
+	await a_bord(v)
+	v.forcer = {"gaz": 1.0}
+	await jusqua(func(): return v.vitesse > 21.0, 9.0)
+	v.forcer = {"gaz": 0.0, "haut": 0.45}
+	await jusqua(func(): return v.position.y > l["pos"].y + 3.0, 5.0)
+	ok(v.en_air, "l'avion quitte la piste après %d m" % (v.position - (l["pos"] - d * 72.0)).length())
+	# Approche : à cinq mètres du sol au seuil de la piste
+	m.actions.teleporter(j(), l["pos"])
+	v = await neuf("avion", l["pos"] - d * 72.0, l["axe"])
+	await a_bord(v)
+	v.position.y += 5.0
+	v.en_air = true
+	v.vitesse = 18.0
+	v.gaz = 0.3
+	v.forcer = {"gaz": -1.0, "haut": 0.05}
+	await jusqua(func(): return not v.en_air, 12.0)
+	ok(not v.en_air and v.pv > v.pv_max * 0.6, "un atterrissage doux ne le casse pas (état %d %%)" % (v.pv / v.pv_max * 100.0))
+	v.forcer = {"gaz": -1.0}
+	await jusqua(func(): return v.vitesse < 1.0, 12.0)
+	m.garage.liberer(j())
+	j().fiche["pv"] = 100.0
 
 
 # ============================================================ Éditeur de carte
