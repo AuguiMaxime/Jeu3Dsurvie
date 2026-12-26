@@ -240,6 +240,7 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 	degats *= 1.0 - minf(armure, 0.75)
 	f["pv"] -= degats
 	f["infection"] = minf(f["infection"] + infos.get("infection", 0.0), 100.0)
+	f["chaleur"] = maxf(f["chaleur"] - infos.get("froid", 0.0), 0.0)
 	j.pv = f["pv"]
 	_dormeurs.erase(j.pair)
 	gagner(j, "resistance", degats * 0.6)
@@ -281,12 +282,12 @@ func _mourir(j: Joueur) -> void:
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
-	f["pv"] = 45.0
+	f["pv"] = 1.0             # à deux doigts de la mort : à lui de se soigner
 	f["faim"] = maxf(f["faim"], 40.0)
 	f["soif"] = maxf(f["soif"], 40.0)
 	f["chaleur"] = maxf(f["chaleur"], 70.0)
 	f["infection"] = minf(f["infection"], 45.0)
-	j.pv = 45.0
+	j.pv = 1.0
 	var ou: Vector3
 	var texte: String
 	if refuge.is_empty():
@@ -301,7 +302,7 @@ func _mourir(j: Joueur) -> void:
 		texte = "Tu es dans la cage des zombies. Ton sac est tout près, à côté des cages."
 	else:
 		ou = refuge["pos"]
-		texte = "On t'a jeté hors de %s. Tu as gardé ton sac." % refuge["nom"] if refuge["hostile"] else "On t'a ramassé et soigné à %s. Tu as gardé ton sac." % refuge["nom"]
+		texte = "On t'a jeté hors de %s. Tu as gardé ton sac." % refuge["nom"] if refuge["hostile"] else "On t'a ramassé à %s, tout juste vivant. Tu as gardé ton sac." % refuge["nom"]
 	monde.entites._relever.rpc(j.eid)
 	j.collision_layer = 4
 	teleporter(j, ou + Vector3.UP * 0.2)
