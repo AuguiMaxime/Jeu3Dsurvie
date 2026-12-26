@@ -35,6 +35,14 @@ var _t := 0.0
 var _t_porte := 0.0
 var _tombes: Array[Node3D] = []
 var _compte := 0             # objets en réserve avant le mouvement en cours
+var _valeur := 0             # et leur valeur
+var mairie := Gouvernement.new()     # propriétaire, réglages, défenses
+
+
+func _ready() -> void:
+	mairie.name = "Mairie"
+	mairie.ville = self
+	add_child(mairie)
 
 
 # ============================================================ Construction (chez tout le monde)
@@ -631,7 +639,10 @@ func trajet(de: Vector3, lieu: int, vers: Dictionary) -> PackedVector3Array:
 
 ## Chemin d'un garde vers celui qu'il poursuit, même dans une maison.
 func piste(c: Entite, e: Entite) -> PackedVector3Array:
-	var p := e.global_position
+	return piste_vers(c, e.global_position)
+
+
+func piste_vers(c: Entite, p: Vector3) -> PackedVector3Array:
 	if _budget <= 0 or not _grille.is_in_boundsv(_case(plan.local(p))) or not _grille.is_in_boundsv(_case(plan.local(c.global_position))):
 		return PackedVector3Array()
 	_budget -= 1
@@ -691,12 +702,14 @@ func demarrer(sauvegarde: Dictionary) -> void:
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
 	for id: int in societe.gens:
-		_incarner(id)
+		if not societe.gens[id].get("mission", false):
+			_incarner(id)
 	_placer_tous()
 	var cibles := {"legumes": 260, "pain": 40, "baies": 40, "viande_cuite": 15, "viande_crue": 15, "bois": 110, "pierre": 80, "ferraille": 45, "minerai_fer": 20, "fibre": 30}
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
 			cibles[o] = t[o][0]
+	mairie.maj()
 	monde.commerce.creer_marche(plan.id, "Marché de " + societe.nom, cibles, enclos, self)
 
 
@@ -754,6 +767,7 @@ func _physics_process(delta: float) -> void:
 	if societe.fait != avant:
 		for i in coffres.size():
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
+	mairie.battement(1.0)
 	_appliquer()
 	var proche := monde.joueur_proche(plan.centre, VUE)
 	if proche != _eveillee:
@@ -1132,9 +1146,16 @@ func prelever(objet: String, n: int) -> int:
 	return societe.prelever(objet, n)
 
 
-## Une ville sans propriétaire ne laisse personne bâtir dans ses murs.
+## Personne ne bâtit dans les murs. Pour ouvrir la construction au propriétaire, il faudra
+## que les trajets des habitants (_grille) tiennent compte de ce qu'il pose.
+const BATIR_CHEZ_SOI := false
+
 func peut_batir(p: Vector3, ident: String) -> bool:
-	return plan == null or not contient(p, 2.0) or societe.proprietaire == ident
+	return plan == null or not contient(p, 2.0) or (BATIR_CHEZ_SOI and societe.proprietaire == ident)
+
+
+func largeur_porte() -> float:
+	return PlanVille.PORTE
 
 
 ## Cases d'une réserve, si le joueur est devant.
@@ -1142,6 +1163,7 @@ func reserve(i: int, p: Vector3) -> Variant:
 	if i < 0 or i >= coffres.size() or coffres[i].distance_to(p) > 6.0:
 		return null
 	_compte = _compter_reserves()
+	_valeur = _valeur_reserves()
 	return societe.coffres[i]
 
 
@@ -1153,17 +1175,32 @@ func _compter_reserves() -> int:
 	return n
 
 
+func _valeur_reserves() -> int:
+	var n := 0
+	for c in societe.coffres:
+		for o in c:
+			n += o["n"] * int(DB.VALEURS.get(o["id"], 5)) if o != null else 0
+	return n
+
+
+## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
+func est_chez_lui(j: Joueur) -> bool:
+	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
+
+
 ## Appelé après chaque mouvement dans une réserve : prendre devant témoin, c'est voler.
 func reserve_changee(j: Joueur) -> void:
 	var avant := _compte
 	var apres := _compter_reserves()
 	if apres > avant:
 		societe.peur = maxf(societe.peur - 0.01, 0.0)
-	elif apres < avant and societe.proprietaire != j.ident:
+	elif apres < avant and not est_chez_lui(j):
 		for c: Citoyen in _corps.values():
 			if not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
 				monde.actions.prevenir(j, "%s t'a vu voler la ville !" % c.nom)
 				_declarer_ennemi(j)
+				if societe.proprietaire == "":
+					monde.factions.crime(j, societe.faction, "vol", maxi(_valeur - _valeur_reserves(), 0))
 				return
 
 
@@ -1186,20 +1223,27 @@ func parler(j: Joueur, c: Citoyen) -> void:
 		monde.entites.montrer_action(c, "salut")
 		monde.commerce.ouvrir(j, plan.id, "Ressources")
 		return
+	if not hostile and c.metier == "maire" and c.etat != "dort":
+		c.ecouter(j)
+		monde.entites.montrer_action(c, "salut")
+		monde.factions.envoyer(j, plan.id)
+		return
 	if not hostile and c.sort == "routine":
 		c.ecouter(j)
 		if c.etat == "repos":
 			monde.entites.montrer_action(c, "salut")
-	monde.actions.montrer_dialogue(j, c.nom, Paroles.dire(societe.gens[c.id], societe, activite(c) == "dort", hostile, monde.ciel.jour))
+	monde.actions.montrer_dialogue(j, c.nom, Paroles.dire(societe.gens[c.id], societe, activite(c) == "dort", hostile, monde.ciel.jour, societe.proprietaire == j.ident))
 
 
 func lire_registre(j: Joueur) -> void:
 	if registre.distance_to(j.global_position) > 5.0:
 		return
+	var d := societe.resume()
+	d.merge({"id": plan.id, "maitre": monde.fiches.get(societe.proprietaire, {}).get("nom", "quelqu'un")})
 	if j.local:
-		_registre(societe.resume())
+		_registre(d)
 	else:
-		_registre.rpc_id(j.pair, societe.resume())
+		_registre.rpc_id(j.pair, d)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1209,26 +1253,33 @@ func _registre(d: Dictionary) -> void:
 
 # ============================================================ Violence (hôte)
 
+## Fâchée pour la journée, ou à cause de tout ce que ce joueur a fait à la faction.
 func ennemi_public(j: Joueur) -> bool:
-	return ennemis.get(j.ident, 0.0) > _heure_abs()
+	if societe.proprietaire == j.ident:
+		return false
+	return ennemis.get(j.ident, 0.0) > _heure_abs() or (societe.proprietaire == "" and monde.factions.hostile(j.ident, societe.faction))
 
 
 func est_ennemi(e: Entite) -> bool:
-	return e is Zombie or (e is Joueur and ennemi_public(e) and not e.en_cage)
+	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage)
 
 
 func _declarer_ennemi(j: Joueur) -> void:
 	if not ennemi_public(j):
-		monde.actions.prevenir(j, "%s te déclare la guerre pour une journée. Les gardes arrivent !" % societe.nom)
+		monde.actions.prevenir(j, "%s te prend pour ennemi. Les gardes arrivent !" % societe.nom)
 	ennemis[j.ident] = _heure_abs() + 24.0
 
 
 ## Un habitant est frappé : les autres fuient, les gardes accourent.
 func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 	var j := monde.entites._tueur(source)
-	if j:
+	if j and societe.proprietaire == j.ident:
+		societe.humeur = maxf(societe.humeur - 0.04, 0.0)      # le maître frappe les siens
+	elif j:
 		_torts[j.ident] = _torts.get(j.ident, 0.0) + degats
 		if _torts[j.ident] > 30.0:
+			if not ennemi_public(j) and societe.proprietaire == "":
+				monde.factions.crime(j, societe.faction, "coup")
 			_declarer_ennemi(j)
 		elif not ennemi_public(j):
 			monde.actions.prevenir(j, "Encore un coup et la ville entière sera contre toi.")
@@ -1252,7 +1303,7 @@ func _alerter(p: Vector3, coupable: Entite) -> void:
 
 func mort_habitant(c: Citoyen, source: Entite) -> void:
 	var j := monde.entites._tueur(source)
-	societe.deces(c.id, monde.ciel.jour, "meurtre" if j else "zombie")
+	societe.deces(c.id, monde.ciel.jour, "meurtre" if j else ("guerre" if source is Soldat else "zombie"))
 	_corps.erase(c.id)
 	_liberer(c)
 	monde.entites._mourir.rpc(c.eid)
@@ -1262,8 +1313,13 @@ func mort_habitant(c: Citoyen, source: Entite) -> void:
 	monde.entites._butin(c, poches)
 	monde.entites._enlever_plus_tard(c.eid, 90.0)
 	_enterrer.rpc(societe.tombes)
-	if j:
+	if j and societe.proprietaire == j.ident:
+		societe.humeur = maxf(societe.humeur - 0.12, 0.0)
+	elif j:
 		_declarer_ennemi(j)
+		if societe.proprietaire == "":
+			monde.factions.crime(j, societe.faction, "meurtre")
+	if j:
 		monde.actions.prevenir(j, "%s est mort%s. Personne ne prendra sa place." % [c.nom, "e" if societe_femme(c) else ""])
 	_alerter(c.global_position, source if source and est_ennemi(source) else j)
 
@@ -1355,7 +1411,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes}
+	return {"lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -1364,3 +1420,4 @@ func recevoir_etat(d: Dictionary) -> void:
 		if portes[i]:
 			portes[i]["ouverte"] = d["portes"][i]
 	_enterrer(d["tombes"])
+	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])

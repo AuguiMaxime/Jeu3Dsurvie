@@ -66,6 +66,13 @@ func stock(id: String, o: String) -> int:
 	return reserves[id].stock(o) if reserves.has(id) else marches[id]["stock"].get(o, 0)
 
 
+## Un allié de la ville paie 10 % de moins.
+func remise(j: Joueur, id: String) -> float:
+	if not monde.villes.has(id):
+		return 1.0
+	return 0.9 if monde.factions.statut(j.ident, monde.villes[id].societe.faction) == "allié" or monde.villes[id].societe.proprietaire == j.ident else 1.0
+
+
 func _bouger_stock(id: String, o: String, n: int) -> void:
 	if reserves.has(id):
 		if n > 0:
@@ -217,7 +224,7 @@ func possede(j: Joueur, o: String) -> int:
 
 func _envoyer(j: Joueur, id: String, rayon: String) -> void:
 	var m: Dictionary = marches[id]
-	var d := {"id": id, "nom": m["nom"], "rayon": rayon, "caisse": m["caisse"], "nouvelle": nouvelle(id), "argent": j.fiche["argent"], "objets": {}, "a_vendre": [], "miens": []}
+	var d := {"id": id, "nom": m["nom"], "rayon": rayon, "caisse": m["caisse"], "nouvelle": nouvelle(id), "argent": j.fiche["argent"], "remise": remise(j, id), "objets": {}, "a_vendre": [], "miens": []}
 	for o: String in DB.VALEURS:
 		var s := stock(id, o)
 		var n := possede(j, o)
@@ -277,7 +284,7 @@ func acheter(id: String, o: String, n: int) -> void:
 	n = clampi(n, 0, stock(id, o))
 	if n <= 0:
 		return
-	var cout := total(o, stock(id, o), cible(id, o), besoin(id, o), n, true)
+	var cout := ceili(total(o, stock(id, o), cible(id, o), besoin(id, o), n, true) * remise(j, id))
 	if cout > j.fiche["argent"]:
 		monde.actions.prevenir(j, "Il te manque %d %s." % [cout - j.fiche["argent"], DB.MONNAIE])
 		return

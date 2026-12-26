@@ -143,7 +143,7 @@ func _ligne(o: String, x: Array) -> Control:
 	h.add_child(e)
 	h.add_child(_colonne("Étal : %d" % etal, 85, 17, Style.TEXTE if etal > 0 else Style.DOUX))
 	for n: int in [1, 10]:
-		var cout := Commerce.total(o, etal, x[2], x[3], n, true) if etal >= n else 0
+		var cout := ceili(Commerce.total(o, etal, x[2], x[3], n, true) * _d["remise"]) if etal >= n else 0
 		if DB.OBJETS[o]["pile"] > 1 or n == 1:
 			h.add_child(_bouton("Acheter %d" % n, cout, etal >= n and cout <= _d["argent"], "acheter", [o, n]))
 		else:

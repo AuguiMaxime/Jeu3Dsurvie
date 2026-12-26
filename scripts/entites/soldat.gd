@@ -1,0 +1,171 @@
+class_name Soldat
+extends Humain
+## Homme en armes d'une faction : il assiège une ville ou traque un joueur. L'hôte le dirige.
+
+const VITESSE := 4.5
+const PORTEE_VUE := 24.0
+
+var faction := ""
+var ville: Ville               # la ville qu'il attaque, ou null
+var proie := ""                # le joueur qu'il traque, ou ""
+var but := Vector3.INF         # où il va quand il ne voit personne
+var _ennemi: Entite
+var _penser := 0.0
+var _coup := 0.0
+var _piste := 0.0
+var _chemin := PackedVector3Array()
+var _pas := 0
+
+
+func initialiser() -> void:
+	faction = donnees["faction"]
+	ville = monde.villes.get(donnees.get("ville", ""))
+	proie = donnees.get("proie", "")
+	but = donnees.get("but", Vector3.INF)
+	var f: Dictionary = Factions.FACTIONS[faction]
+	nom = f["soldat"]
+	pv_max = 85.0
+	pv = donnees.get("pv", pv_max)
+	collision_layer = 8
+	collision_mask = 1 | 2
+	taille = donnees["taille"]
+	pas_cales = true
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Sword_Slash", "touche": "HitRecieve"}
+	charger_modele(Apparence.MODELE, taille)
+	var a: Dictionary = donnees["apparence"].duplicate()
+	a.merge(f["tenue"], true)
+	Apparence.habiller(modele, a)
+	capsule(0.3, taille)
+	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 3
+		mi.visibility_range_end = Citoyen.PORTEE
+	creer_posture()
+	_tenir(modele.find_child("Skeleton3D", true, false), "lance" if eid % 2 == 0 else "machette")
+	var l := Label3D.new()
+	l.text = nom
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position.y = taille + 0.28
+	l.font_size = 34
+	l.outline_size = 10
+	l.pixel_size = 0.0045
+	l.visibility_range_end = 20.0
+	l.modulate = (f["couleur"] as Color).lightened(0.35)
+	add_child(l)
+
+
+func _physics_process(delta: float) -> void:
+	if not simule():
+		suivre_reseau(delta)
+		animer(delta)
+		_animer_geste(delta)
+		return
+	animer(delta)
+	_animer_geste(delta)
+	if mort:
+		if recul.length() > 0.2 or not is_on_floor():
+			avancer(global_position, 0.0, delta)
+		return
+	_coup -= delta
+	_piste -= delta
+	_penser -= delta
+	if _penser <= 0.0:
+		_penser = 0.4
+		_reflechir()
+	if _ennemi:
+		_combattre(delta)
+	elif but != Vector3.INF and _a_plat(but) > 3.0:
+		_aller(but, delta)
+	else:
+		etat = "repos"
+		avancer(global_position, 0.0, delta)
+
+
+func _a_plat(p: Vector3) -> float:
+	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
+
+
+## À qui en veut-il ? Aux joueurs ennemis de sa faction, à leurs bêtes, à la ville assiégée, et aux zombies trop proches.
+func hait(e: Entite) -> bool:
+	if e is Joueur:
+		return not e.en_cage and monde.factions.hostile(e.ident, faction)
+	if e is Citoyen:
+		return e.ville == ville
+	if e is Animal:
+		return not e.sauvage() and monde.factions.hostile(e.maitre, faction)
+	return e is Zombie and global_position.distance_to(e.global_position) < 9.0
+
+
+func _reflechir() -> void:
+	if _ennemi and (not is_instance_valid(_ennemi) or _ennemi.mort or not hait(_ennemi) or global_position.distance_to(_ennemi.global_position) > 45.0):
+		_ennemi = null
+	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
+	for e: Entite in monde.entites.liste.values():
+		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie) or not hait(e):
+			continue
+		var d := global_position.distance_to(e.global_position)
+		if e is Joueur:
+			d /= maxf(e.visibilite(), 0.2)
+		if d < dmin and (d < 3.0 or voit(e)):
+			dmin = d
+			_ennemi = e
+	if _ennemi == null and proie != "":
+		var j := monde.entites.joueur_par_id(proie)
+		but = j.global_position if j and hait(j) and not j.mort else Vector3.INF
+
+
+func _combattre(delta: float) -> void:
+	var d := global_position.distance_to(_ennemi.global_position)
+	if d >= 2.0:
+		_aller(_ennemi.global_position, delta)
+		return
+	etat = "repos"
+	_chemin = PackedVector3Array()
+	avancer(global_position, 0.0, delta)
+	tourner_vers(_ennemi.global_position - global_position, delta, 12.0)
+	if _coup > 0.0:
+		return
+	_coup = 1.15
+	monde.entites.montrer_action(self, "attaque")
+	var vise := _ennemi
+	await get_tree().create_timer(0.35).timeout
+	if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7:
+		vise.blesser(14.0, self)
+
+
+## Droit devant en pleine nature ; par les rues et les portes dès qu'il approche d'une ville.
+func _aller(p: Vector3, delta: float) -> void:
+	etat = "course"
+	if _piste <= 0.0:
+		_piste = randf_range(0.8, 1.3)
+		var v := monde.ville_en(global_position, 12.0)
+		if v == null or (global_position.distance_to(p) < 12.0 and _ennemi and voit(_ennemi)):
+			_chemin = PackedVector3Array()
+		elif _pas >= _chemin.size() or _chemin[-1].distance_to(p) > 3.0:
+			var t := v.piste_vers(self, p)
+			if not t.is_empty():
+				_chemin = t
+				_pas = 0
+	if _pas < _chemin.size():
+		velocity = Vector3.ZERO
+		bloque = 0.0
+		tourner_vers(_chemin[_pas] - position, delta, 9.0)
+		position = position.move_toward(_chemin[_pas], VITESSE * delta)
+		if position.distance_squared_to(_chemin[_pas]) < 0.0025:
+			_pas += 1
+	else:
+		avancer(p, VITESSE, delta)
+
+
+func blesser(degats: float, source: Entite, _infos := {}) -> void:
+	if mort:
+		return
+	pv -= degats
+	monde.entites.montrer_coup(self, degats, source)
+	if source and not source is Soldat and hait(source):
+		_ennemi = source
+	if pv <= 0.0:
+		mort = true
+		etat = "mort"
+		collision_layer = 0
+		collision_mask = 1
+		monde.entites.mort_soldat(self, source)

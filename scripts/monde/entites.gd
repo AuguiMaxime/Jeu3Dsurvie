@@ -26,7 +26,7 @@ func _physics_process(delta: float) -> void:
 func _endormir() -> void:
 	var js := joueurs()
 	for e: Entite in liste.values():
-		if e is Zombie or e is Animal or e is Blob:
+		if e is Zombie or e is Animal or e is Blob or e is Soldat:
 			var pres := false
 			for j in js:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
@@ -111,6 +111,7 @@ func _nouvelle(genre: String) -> Entite:
 		"animal": return Animal.new()
 		"pnj": return Pnj.new()
 		"citoyen": return Citoyen.new()
+		"soldat": return Soldat.new()
 		"blob": return Blob.new()
 	return Sac.new()
 
@@ -185,7 +186,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or e is Citoyen or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 
@@ -383,6 +384,16 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 	if z.camp != Vector3.INF:
 		monde.mort_resident(z.type)
 	_enlever_plus_tard(z.eid, 12.0)
+
+
+func mort_soldat(s: Soldat, source: Entite) -> void:
+	_mourir.rpc(s.eid)
+	_butin(s, {"viande_cuite": [0, 2], "bandage": [0, 1], "machette" if s.eid % 2 else "lance": [0, 1], "ferraille": [0, 2]})
+	monde.factions.pertes(s.faction, 1)
+	var j := _tueur(source)
+	if j:
+		monde.actions.evenement(j, "tuer", "soldat", 1)
+	_enlever_plus_tard(s.eid, 20.0)
 
 
 func mort_animal(a: Animal, source: Entite) -> void:

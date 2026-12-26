@@ -16,6 +16,7 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
+var factions: Factions
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -51,6 +52,7 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
+	factions = _enfant(Factions.new(), "Factions")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -286,6 +288,8 @@ func _habitants() -> void:
 		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
 		if h.has("soigneur"):
 			d["soigneur"] = h["soigneur"]
+		if h.get("diplomate", false):
+			d["diplomate"] = true
 		if h.has("rayon"):
 			d.merge({"rayon": h["rayon"], "marche": "village"})
 		entites.creer("pnj", d, p, h["rot"])
@@ -406,6 +410,7 @@ func _battement() -> void:
 		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
+	factions.battement()
 	# Le camp se repeuple tous les deux jours si personne n'est là
 	if ciel.jour >= _jour_camp + 2 and not joueur_proche(lieu("camp")["pos"], 120.0):
 		_jour_camp = ciel.jour
@@ -680,7 +685,7 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter")}
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter()}
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
 	# On écrit à côté puis on remplace : une coupure ne casse pas la sauvegarde.
 	var tmp := chemin(Reseau.sauvegarde) + ".tmp"
@@ -715,5 +720,6 @@ func _restaurer(s: Dictionary) -> void:
 			b["maitre"] = "#hauteroche"
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
+	factions.importer(s.get("factions", {}))
 	_peupler_blobs()
 	_ouvrir_marches()

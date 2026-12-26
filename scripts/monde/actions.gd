@@ -518,7 +518,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Joueur or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
+		if e == j or e is Zombie or e is Soldat or e is Joueur or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -526,10 +526,10 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
 			note = d
 			if e is Pnj:
-				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else "Parler à ") + e.nom}
+				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
 			elif e is Citoyen:
 				if not e.mort:
-					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else "Parler à ") + e.nom}
+					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
 			elif e is Sac:
 				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
@@ -876,7 +876,7 @@ func ordre_rapide(ennemi := 0) -> void:
 ## « Attaque ! » : tous les animaux qui accompagnent le joueur foncent sur ce qu'il vise.
 func _lacher_sur(j: Joueur, ennemi: int) -> bool:
 	var e = monde.entites.liste.get(ennemi)
-	if not (e is Zombie or (e is Animal and e.sauvage())) or e.mort or e.global_position.distance_to(j.global_position) > 45.0:
+	if not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())) or e.mort or e.global_position.distance_to(j.global_position) > 45.0:
 		return false
 	var noms := []
 	for a: Animal in monde.entites.de_genre("animal"):
@@ -1141,7 +1141,7 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	var v := monde.ville_en(t.origin, 2.0)
 	if v and not v.peut_batir(t.origin, j.ident):
-		prevenir(j, "On ne bâtit pas dans une ville qui n'est pas à soi.")
+		prevenir(j, "On ne bâtit pas dans les murs d'une ville." if v.societe.proprietaire != j.ident else "Tu ne peux pas encore bâtir dans ta ville. Ça viendra.")
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[type]["cout"]
 	_maj_base(j)
@@ -1221,6 +1221,9 @@ func _parler(j: Joueur, p: Pnj) -> void:
 	monde.entites.montrer_action(p, "salut")
 	if p.donnees.has("rayon"):
 		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"])
+		return
+	if p.donnees.has("diplomate"):
+		monde.factions.envoyer(j, "factions")
 		return
 	var textes := Histoire.dialogue(p.donnees["role"], j.fiche)
 	montrer_dialogue(j, p.nom, textes)

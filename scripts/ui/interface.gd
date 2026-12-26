@@ -2,7 +2,7 @@ class_name Interface
 extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Carte"]
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Royaume", "Carte"]
 
 var monde: Monde
 var _racine: Control
@@ -46,6 +46,7 @@ var _equip := {}
 var carte: Carte
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
+var page_royaume: PageRoyaume
 var _page_animaux: PageAnimaux
 
 var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
@@ -507,6 +508,8 @@ func _creer_menu() -> void:
 	_pages["Animaux"].add_child(_page_animaux)
 	_page_blobs = PageBlobs.new(monde)
 	_pages["Blobs"].add_child(_page_blobs)
+	page_royaume = PageRoyaume.new(monde)
+	_pages["Royaume"].add_child(page_royaume)
 	carte = Carte.new()
 	carte.monde = monde
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -774,6 +777,7 @@ func ouvrir_menu(o: String) -> void:
 	_boite.visible = _cle != ""
 	_page_animaux.oublier()
 	_page_blobs.oublier()
+	page_royaume.oublier()
 	_maj_page()
 
 
@@ -873,7 +877,16 @@ func _dialogue_suivant() -> void:
 
 
 func montrer_registre(d: Dictionary) -> void:
-	_registre.montrer(d)
+	_registre.montrer(d, func(id: String): monde.factions.demander.rpc_id(1, id))
+
+
+## L'hôte envoie les factions et les villes ; « ouvrir » dit quelle page montrer.
+func montrer_royaume(d: Dictionary) -> void:
+	var ouvrir: bool = d.get("ouvrir", "") != ""
+	page_royaume.recevoir(d)
+	if ouvrir:
+		_registre.visible = false
+		ouvrir_menu("Royaume")
 
 
 func _creer_pause() -> void:

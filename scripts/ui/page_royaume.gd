@@ -1,0 +1,523 @@
+class_name PageRoyaume
+extends HBoxContainer
+## Onglet « Royaume » : les factions, et les villes que l'on gouverne ou que l'on visite.
+## Tout vient de l'hôte (voir Factions.page) ; ici, on affiche et on demande.
+
+const RAYONS := ["Vue d'ensemble", "Travail", "Vivres et impôts", "Défense"]
+const STATUTS := {"guerre": ["En guerre", Style.ROUGE], "hostile": ["Hostile", Style.ROUGE], "neutre": ["Neutre", Style.TEXTE], "allié": ["Allié", Style.VERT]}
+const NOMS_POSTES := {"garde": ["Gardes", "défendent la ville"], "bucheron": ["Bûcherons", "bois"], "macon": ["Maçons", "pierre, maisons et défenses"], "ferrailleur": ["Ferrailleurs", "ferraille"],
+	"forgeron": ["Forgerons", "outils et armes"], "marchand": ["Marchands", "étals et tournées"], "boulanger": ["Boulangers", "pain"], "soignant": ["Soignants", "infirmerie"]}
+
+var monde: Monde
+var _d := {}
+var _vue := "factions"           # « factions » ou l'id d'une ville
+var _faction := "libres"
+var _rayon := "Vue d'ensemble"
+var _confirme := ""              # action à confirmer d'un second clic
+var _envoi := 4                  # gardes de la prochaine expédition
+var _hash := 0
+var _t := 0.0
+var _menu: VBoxContainer
+var _corps: VBoxContainer
+
+
+func _init(m: Monde) -> void:
+	monde = m
+
+
+func _ready() -> void:
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_theme_constant_override("separation", 22)
+	_menu = VBoxContainer.new()
+	_menu.custom_minimum_size.x = 190
+	add_child(_menu)
+	_corps = VBoxContainer.new()
+	_corps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_corps.add_theme_constant_override("separation", 12)
+	add_child(_corps)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_t -= delta
+	if _t <= 0.0:
+		_t = 1.5
+		monde.factions.demander.rpc_id(1, "")
+	# On ne refait pas la page sous un clic en cours
+	if _hash == 0 and not _d.is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_afficher()
+
+
+func oublier() -> void:
+	_confirme = ""
+	_t = 0.0
+	_hash = 0
+
+
+func recevoir(d: Dictionary) -> void:
+	var ouvrir: String = d.get("ouvrir", "")
+	d.erase("ouvrir")
+	if ouvrir != "":
+		_vue = ouvrir
+		_rayon = RAYONS[0]
+		_confirme = ""
+	if ouvrir != "" or d.hash() != _d.hash():
+		_hash = 0
+	_d = d
+
+
+func _aller(changer: Callable) -> Callable:
+	return func():
+		_confirme = ""
+		changer.call()
+		_hash = 0
+
+
+func _afficher() -> void:
+	_hash = 1
+	if _vue != "factions" and not _d["villes"].has(_vue):
+		_vue = "factions"
+	Style.vider(_menu)
+	Style.vider(_corps)
+	_choix(_menu, "Factions", _vue == "factions", func(): _vue = "factions")
+	for id: String in _d["villes"]:
+		_choix(_menu, _d["villes"][id]["nom"], _vue == id, func(): _vue = id)
+	if not _d["villes"].values().any(func(v): return v["a_moi"]):
+		_menu.add_child(_texte("Tu ne possèdes aucune ville. Parle au maire d'une ville, ou lis son registre à la mairie.", Style.DOUX, 16))
+	if _d["roi"]:
+		_menu.add_child(Style.label("Roi du monde", 22, Style.ACCENT, true))
+	if _vue == "factions":
+		_afficher_factions()
+	else:
+		_afficher_ville(_d["villes"][_vue])
+
+
+# ============================================================ Petits morceaux
+
+func _choix(p: Container, texte: String, actif: bool, action: Callable) -> Button:
+	var b := Style.bouton(texte, _aller(action), 19)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(actif)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	p.add_child(b)
+	return b
+
+
+func _texte(t: String, c := Style.DOUX, taille := 17) -> Label:
+	var l := Style.label(t, taille, c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func _carte() -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.boite(Style.FOND2, 8, 14))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	return [p, v]
+
+
+func _barre(valeur: float, c: Color, largeur := 260.0) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.max_value = 1.0
+	b.step = 0.001
+	b.value = valeur
+	b.custom_minimum_size = Vector2(largeur, 10)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	return b
+
+
+## Un bouton qui demande confirmation avant d'agir.
+func _grave(texte: String, cle: String, action: Callable, empeche := "") -> Button:
+	var b := Style.bouton("Sûr ? Clique encore" if _confirme == cle else texte, func():
+		if _confirme == cle:
+			_confirme = ""
+			action.call()
+		else:
+			_confirme = cle
+		_hash = 0)
+	b.disabled = empeche != ""
+	return b
+
+
+func _ligne(separation := 10) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", separation)
+	return h
+
+
+func _defilant() -> VBoxContainer:
+	var s := ScrollContainer.new()
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	s.add_child(v)
+	# La position de lecture survit à une mise à jour
+	var cle := "defile_" + _vue + _faction + _rayon
+	var ou: int = get_meta(cle, 0) if has_meta(cle) else 0
+	s.set_deferred("scroll_vertical", ou)
+	s.get_v_scroll_bar().value_changed.connect(func(x): set_meta(cle, int(x)))
+	return v
+
+
+# ============================================================ Factions
+
+func _afficher_factions() -> void:
+	var h := _ligne(22)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_corps.add_child(h)
+	var liste := VBoxContainer.new()
+	liste.custom_minimum_size.x = 400
+	liste.add_theme_constant_override("separation", 10)
+	h.add_child(liste)
+	for f: String in Factions.FACTIONS:
+		liste.add_child(_carte_faction(f))
+	liste.add_child(_texte("Aider une faction plaît un peu à son amie et déplaît à sa rivale.", Style.DOUX, 15))
+	var v := _defilant()
+	h.add_child(v.get_parent())
+	_detail_faction(v, _faction)
+
+
+func _carte_faction(f: String) -> Button:
+	var x: Dictionary = _d["factions"][f]
+	var def: Dictionary = Factions.FACTIONS[f]
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.toggle_mode = true
+	b.button_pressed = f == _faction
+	b.custom_minimum_size.y = 104
+	b.pressed.connect(_aller(func(): _faction = f))
+	var h := _ligne(14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+	b.add_child(h)
+	var c := Panel.new()
+	c.custom_minimum_size.x = 10
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_theme_stylebox_override("panel", Style.boite(def["couleur"], 4))
+	h.add_child(c)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	v.add_child(Style.label(def["nom"], 22, Style.TEXTE, true))
+	var s: Array = ["Soumise à toi", Style.ACCENT] if x["soumise"] else STATUTS[x["statut"]]
+	v.add_child(Style.label("%s   (relation %+d)" % [s[0], x["relation"]], 17, s[1]))
+	var barre := _barre((x["relation"] + 100) / 200.0, s[1] if s[1] != Style.TEXTE else Style.ACCENT)
+	barre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(barre)
+	return b
+
+
+func _detail_faction(v: VBoxContainer, f: String) -> void:
+	var x: Dictionary = _d["factions"][f]
+	var def: Dictionary = Factions.FACTIONS[f]
+	v.add_child(Style.label(def["nom"], 30, (def["couleur"] as Color).lightened(0.25), true))
+	v.add_child(_texte("%s\nTerritoire : %s. Amis : %s. Rivaux : %s." % [def["desc"], def["lieu"].to_lower(), Factions.FACTIONS[def["ami"]]["nom"], Factions.FACTIONS[def["rival"]]["nom"]], Style.TEXTE))
+	# Dette et dons
+	var c := _carte()
+	v.add_child(c[0])
+	var g: VBoxContainer = c[1]
+	if x["dette"] > 0:
+		g.add_child(Style.label("Dette : %d %s" % [x["dette"], DB.MONNAIE], 22, Style.ROUGE, true))
+		g.add_child(_texte("Une fois payée, ils oublient tout. L'argent et le matériel comptent."))
+	else:
+		g.add_child(Style.label("Dons", 22, Style.TEXTE, true))
+		g.add_child(_texte("Chaque tranche de %d %s donnée améliore la relation d'un point. À %+d, vous êtes alliés." % [int(Factions.DON), DB.MONNAIE, Factions.ALLIE]))
+	if not x["ici"]:
+		g.add_child(_texte("Pour payer ou donner, parle à Sacha, le messager du Refuge des Cendres, ou au maire d'une de leurs villes.", Style.ACCENT))
+	else:
+		var l := _ligne()
+		g.add_child(l)
+		l.add_child(Style.label("Tu as %d %s." % [_d["argent"], DB.MONNAIE], 17))
+		var sommes := [50, 200, 1000]
+		if x["dette"] > 0:
+			sommes = [mini(x["dette"], _d["argent"])]
+		for n: int in sommes:
+			var b := Style.bouton("%s %d" % ["Payer" if x["dette"] > 0 else "Donner", n], func(): monde.factions.donner_argent.rpc_id(1, f, n))
+			b.disabled = n <= 0 or n > _d["argent"]
+			l.add_child(b)
+		var compte := {}
+		for o in monde.local.fiche["inv"]:
+			if o != null and DB.VALEURS.has(o["id"]):
+				compte[o["id"]] = compte.get(o["id"], 0) + o["n"]
+		var grille := GridContainer.new()
+		grille.columns = 2
+		grille.add_theme_constant_override("h_separation", 16)
+		g.add_child(grille)
+		for o: String in compte:
+			var n: int = compte[o]
+			var r := _ligne(8)
+			r.add_child(Style.image(DB.icone(o), 32))
+			var nom := Style.label("%s x%d" % [DB.nom_objet(o), n], 16)
+			nom.custom_minimum_size.x = 150
+			nom.clip_text = true
+			r.add_child(nom)
+			r.add_child(Style.bouton("Donner tout (%d)" % (n * DB.VALEURS[o]), func(): monde.factions.donner_objet.rpc_id(1, f, o, n), 15))
+			grille.add_child(r)
+	# Guerre
+	c = _carte()
+	v.add_child(c[0])
+	g = c[1]
+	g.add_child(Style.label("Guerre", 22, Style.TEXTE, true))
+	if x["soumise"]:
+		g.add_child(_texte("Ils t'obéissent et versent %d %s par jour." % [Factions.TRIBUT, DB.MONNAIE], Style.VERT))
+	elif x.has("guerre"):
+		_guerre(g, f, x)
+	else:
+		g.add_child(_texte("Leur force : environ %d hommes. En guerre, ils attaqueront tes villes et tu pourras envoyer tes gardes chez eux jusqu'à ce qu'ils se rendent." % x["force"]))
+		if x["non_guerre"] != "":
+			g.add_child(_texte(x["non_guerre"], Style.ACCENT))
+		else:
+			var b := _grave("Déclarer la guerre", "guerre_" + f, func(): monde.factions.declarer_guerre.rpc_id(1, f))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			g.add_child(b)
+
+
+func _guerre(g: VBoxContainer, f: String, x: Dictionary) -> void:
+	var w: Dictionary = x["guerre"]
+	g.add_child(_texte("En guerre depuis le jour %d. Victoires : %d. Il leur reste environ %d hommes." % [w["depuis"], w["victoires"], x["force"]], Style.TEXTE))
+	if w["expedition"] >= 0.0:
+		g.add_child(_texte("Tes gardes sont en route, retour dans environ %d minutes." % ceili(w["expedition"]), Style.ACCENT))
+	else:
+		for id: String in _d["villes"]:
+			var ville: Dictionary = _d["villes"][id]
+			if not ville["a_moi"]:
+				continue
+			var dispo: int = ville["gardes"]
+			var l := _ligne()
+			g.add_child(l)
+			l.add_child(Style.label("%s, %d garde%s :" % [ville["nom"], dispo, "s" if dispo > 1 else ""], 17))
+			var n := clampi(_envoi, mini(2, dispo), dispo)
+			l.add_child(Style.bouton("-", _aller(func(): _envoi = maxi(n - 1, 2))))
+			l.add_child(Style.label(str(n), 20, Style.TEXTE, true))
+			l.add_child(Style.bouton("+", _aller(func(): _envoi = mini(n + 1, dispo))))
+			var b := Style.bouton("Envoyer se battre", func(): monde.factions.envoyer_expedition.rpc_id(1, f, id, n))
+			b.disabled = dispo < 2
+			l.add_child(b)
+		g.add_child(_texte("Les gardes envoyés ne défendent plus la ville pendant leur absence, et ceux qui tombent ne reviennent jamais.", Style.DOUX, 16))
+	var paix := _grave("Faire la paix (gratuit)" if w["paix"] == 0 else "Acheter la paix (%d)" % w["paix"], "paix_" + f, func(): monde.factions.faire_la_paix.rpc_id(1, f), "" if w["paix"] <= _d["argent"] else "argent")
+	paix.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	g.add_child(paix)
+
+
+# ============================================================ Ville
+
+func _mairie(v: Dictionary) -> Gouvernement:
+	return monde.villes[v["id"]].mairie
+
+
+func _afficher_ville(v: Dictionary) -> void:
+	var h := _ligne(16)
+	_corps.add_child(h)
+	h.add_child(Style.label(v["nom"], 32, Style.TEXTE, true))
+	var qui := "Ta ville" if v["a_moi"] else ("Elle appartient à %s" % v["maitre"] if v["proprietaire"] != "" else "Elle se gouverne seule, avec " + Factions._apres_envers(v["faction"]))
+	var l := Style.label(qui, 18, Style.ACCENT if v["a_moi"] else Style.DOUX)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	if v["assaut"]:
+		h.add_child(Style.label("ATTAQUÉE !", 22, Style.ROUGE, true))
+	if not v["a_moi"]:
+		_chiffres(v)
+		_prendre(v)
+		return
+	var onglets := _ligne(6)
+	_corps.add_child(onglets)
+	for r: String in RAYONS:
+		_choix(onglets, r, r == _rayon, func(): _rayon = r)
+	match _rayon:
+		"Travail": _travail(v)
+		"Vivres et impôts": _vivres(v)
+		"Défense": _defense(v)
+		_: _ensemble(v)
+
+
+func _chiffres(v: Dictionary) -> void:
+	var h := _ligne(40)
+	_corps.add_child(h)
+	var vivres: float = v["vivres"]
+	for c: Array in [["Habitants", str(v["habitants"]), "%d lits libres" % v["lits"], Style.TEXTE],
+		["Vivres", "%.1f jours" % vivres, "%d repas" % v["rations"], Style.ROUGE if vivres < 1.5 else (Style.ACCENT if vivres < 4.0 else Style.VERT)],
+		["Trésor", str(v["tresor"]), DB.MONNAIE, Style.ACCENT],
+		["Gardes", str(v["gardes"]), "force de défense %d" % v["force"], Style.TEXTE],
+		["Peur", ["aucune", "un peu", "forte", "panique"][clampi(int(v["peur"] * 4.0 + 0.4), 0, 3)], "%d morts depuis le début" % v["morts"], Style.VERT if v["peur"] < 0.15 else Style.ROUGE]]:
+		var b := VBoxContainer.new()
+		b.add_theme_constant_override("separation", 0)
+		b.add_child(Style.label(c[0], 16, Style.DOUX))
+		b.add_child(Style.label(c[1], 27, c[3], true))
+		b.add_child(Style.label(c[2], 15, Style.DOUX))
+		h.add_child(b)
+
+
+func _prendre(v: Dictionary) -> void:
+	var h := _ligne(18)
+	_corps.add_child(h)
+	var c := _carte()
+	h.add_child(c[0])
+	c[1].add_child(Style.label("Acheter la ville", 24, Style.TEXTE, true))
+	c[1].add_child(_texte("Prix : %d %s. Tu en as %d. Le trésor de la ville est compris." % [v["prix"], DB.MONNAIE, _d["argent"]], Style.TEXTE))
+	if v["non_achat"] != "":
+		c[1].add_child(_texte(v["non_achat"], Style.ACCENT))
+	var b := _grave("Acheter", "acheter", func(): _mairie(v).acheter.rpc_id(1), v["non_achat"] if v["non_achat"] != "" else ("argent" if v["prix"] > _d["argent"] else ""))
+	c[1].add_child(b)
+	c = _carte()
+	h.add_child(c[0])
+	c[1].add_child(Style.label("La prendre par la force", 24, Style.TEXTE, true))
+	c[1].add_child(_texte("Bats tous les gardes, puis reviens ici, devant le registre. La faction te haïra, tu lui devras %d %s et les habitants auront peur de toi." % [Factions.CRIMES["conquete"][1], DB.MONNAIE], Style.TEXTE))
+	if v["non_conquete"] != "":
+		c[1].add_child(_texte(v["non_conquete"], Style.ACCENT))
+	c[1].add_child(_grave("Prendre la ville", "conquerir", func(): _mairie(v).conquerir.rpc_id(1), v["non_conquete"]))
+
+
+func _ensemble(v: Dictionary) -> void:
+	_chiffres(v)
+	var hum: float = v["humeur"]
+	var h := _ligne(14)
+	_corps.add_child(h)
+	h.add_child(Style.label("Humeur des habitants", 18))
+	h.add_child(_barre(hum, Style.VERT if hum > 0.6 else (Style.ACCENT if hum > 0.35 else Style.ROUGE), 300))
+	var sens: float = v["humeur_visee"] - hum
+	h.add_child(Style.label("%d %%%s" % [roundi(hum * 100), ", elle monte" if sens > 0.03 else (", elle baisse" if sens < -0.03 else "")], 18))
+	if v["colere"] > 0:
+		_corps.add_child(_texte("La colère gronde ! Baisse les impôts, nourris tout le monde et ramène le calme, sinon la ville te chassera dans %d jour%s." % [3 - v["colere"], "s" if 3 - v["colere"] > 1 else ""], Style.ROUGE))
+	var bas := _ligne(18)
+	bas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_corps.add_child(bas)
+	var c := _carte()
+	bas.add_child(c[0])
+	c[1].add_child(Style.label("Trésor", 22, Style.TEXTE, true))
+	if not v["bilan"].is_empty():
+		c[1].add_child(_texte("Hier : %d %s d'impôts, %d pour les gardes." % [v["bilan"]["impots"], DB.MONNAIE, v["bilan"]["solde"]], Style.TEXTE))
+	if _d["ici"] == v["id"]:
+		for x: Array in [["Verser", 1], ["Prendre", -1]]:
+			var l := _ligne(8)
+			c[1].add_child(l)
+			for n: int in [100, 500, 2000]:
+				var b := Style.bouton("%s %d" % [x[0], n], func(): _mairie(v).tresor.rpc_id(1, n * x[1]), 16)
+				b.disabled = (_d["argent"] if x[1] > 0 else v["tresor"]) < n
+				l.add_child(b)
+	else:
+		c[1].add_child(_texte("Va à la mairie pour verser ou prendre de l'argent."))
+	var partage := Style.bouton("Mes compagnons se servent dans les réserves : %s" % ("oui" if v["partage"] else "non"), func(): _mairie(v).regler.rpc_id(1, "partage", not v["partage"]), 16)
+	c[1].add_child(partage)
+	c[1].add_child(_grave("Renoncer à la ville", "renoncer", func(): _mairie(v).renoncer.rpc_id(1)))
+	c[1].add_child(_texte("Elle redevient autonome et garde son trésor.", Style.DOUX, 15))
+	c = _carte()
+	bas.add_child(c[0])
+	c[1].add_child(Style.label("Dernières nouvelles", 22, Style.TEXTE, true))
+	for k in range(v["journal"].size() - 1, maxi(v["journal"].size() - 8, -1), -1):
+		c[1].add_child(_texte("Jour %d : %s" % v["journal"][k], Style.TEXTE, 16))
+
+
+func _travail(v: Dictionary) -> void:
+	_corps.add_child(_texte("Choisis combien de gens travaillent à chaque poste. Tous les autres vont aux champs. « Auto » laisse la ville décider."))
+	var h := _ligne(18)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_corps.add_child(h)
+	var c := _carte()
+	h.add_child(c[0])
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 6)
+	c[1].add_child(g)
+	for m: String in Societe.REGLABLES:
+		var n: int = v["metiers"][m]
+		var fixe: bool = v["voulus"].has(m)
+		var t := VBoxContainer.new()
+		t.add_theme_constant_override("separation", 0)
+		t.custom_minimum_size.x = 210
+		t.add_child(Style.label(NOMS_POSTES[m][0], 19))
+		t.add_child(Style.label(NOMS_POSTES[m][1], 14, Style.DOUX))
+		g.add_child(t)
+		var but: int = v["voulus"].get(m, n)
+		g.add_child(Style.bouton("-", func(): _mairie(v).affecter.rpc_id(1, m, but - 1)))
+		var l := Style.label(str(n), 22, Style.ACCENT if fixe else Style.TEXTE, true)
+		l.custom_minimum_size.x = 34
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		g.add_child(l)
+		g.add_child(Style.bouton("+", func(): _mairie(v).affecter.rpc_id(1, m, but + 1)))
+		var b := Style.bouton("Auto", func(): _mairie(v).affecter.rpc_id(1, m, -1), 15)
+		b.disabled = not fixe
+		g.add_child(b)
+	c = _carte()
+	h.add_child(c[0])
+	c[1].add_child(Style.label("%d aux champs" % v["metiers"]["fermier"], 24, Style.VERT if v["vivres"] > 4.0 else Style.ACCENT, true))
+	c[1].add_child(_texte("Il en faut environ un pour deux habitants. En réserve : %d bois, %d pierre, %d ferraille, %d planches. Tu peux te servir à l'entrepôt." % [v["produits"]["bois"], v["produits"]["pierre"], v["produits"]["ferraille"], v["produits"]["planche"]], Style.TEXTE))
+	c[1].add_child(Style.label("La forge fabrique d'abord", 20, Style.TEXTE, true))
+	var choix := GridContainer.new()
+	choix.columns = 2
+	c[1].add_child(choix)
+	_reglage(choix, "Ce qui manque", v["commande"] == "", v, "commande", "")
+	for o: String in Societe.ATELIER:
+		_reglage(choix, DB.nom_objet(o), v["commande"] == o, v, "commande", o)
+
+
+func _reglage(p: Container, texte: String, actif: bool, v: Dictionary, cle: String, valeur: Variant) -> void:
+	var b := Style.bouton(texte, func(): _mairie(v).regler.rpc_id(1, cle, valeur), 16)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(actif)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_child(b)
+
+
+func _vivres(v: Dictionary) -> void:
+	_chiffres(v)
+	var h := _ligne(18)
+	_corps.add_child(h)
+	var c := _carte()
+	h.add_child(c[0])
+	c[1].add_child(Style.label("Rations", 24, Style.TEXTE, true))
+	c[1].add_child(_texte("Moins de nourriture fait durer les réserves, mais les gens grognent.", Style.TEXTE))
+	for i in Societe.PORTIONS.size():
+		_reglage(c[1], Societe.PORTIONS[i][0], v["portion"] == i, v, "portion", i)
+	c = _carte()
+	h.add_child(c[0])
+	c[1].add_child(Style.label("Impôts", 24, Style.TEXTE, true))
+	c[1].add_child(_texte("Ils paient les gardes (%d %s par garde et par jour) et les travaux." % [Societe.SOLDE, DB.MONNAIE], Style.TEXTE))
+	for i in Societe.IMPOTS.size():
+		_reglage(c[1], "%s : %d par jour" % [Societe.IMPOTS[i][0], Societe.IMPOTS[i][1] * v["adultes"]], v["impot"] == i, v, "impot", i)
+	_corps.add_child(_texte("La ville grandit quand elle a des vivres, des lits libres, peu de peur et des habitants contents. Tu peux déposer des vivres dans les caisses de l'entrepôt.", Style.DOUX))
+
+
+func _defense(v: Dictionary) -> void:
+	_corps.add_child(_texte("Force de défense : %d, dont %d gardes. Le nombre de gardes se règle dans « Travail »." % [v["force"], v["gardes"]], Style.TEXTE, 18))
+	var p := _defilant()
+	_corps.add_child(p.get_parent())
+	for q: String in Societe.DEFENSES:
+		var def: Dictionary = Societe.DEFENSES[q]
+		var n: int = v["defenses"].get(q, 0)
+		var c := _carte()
+		p.add_child(c[0])
+		var h := _ligne(16)
+		c[1].add_child(h)
+		var t := VBoxContainer.new()
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(t)
+		t.add_child(Style.label("%s   %d / %d" % [def["nom"], n, v["niveaux"][q]], 23, Style.TEXTE, true))
+		t.add_child(_texte(def["desc"]))
+		var cout := []
+		for o: String in def["cout"]:
+			cout.append("%d %s" % [def["cout"][o], DB.nom_objet(o).to_lower()])
+		t.add_child(_texte("Coût : %s, pris dans les réserves, et %d %s du trésor." % [", ".join(cout), def["prix"], DB.MONNAIE], Style.TEXTE, 16))
+		var travaux: Dictionary = v["travaux"]
+		if travaux.get("quoi", "") == q:
+			t.add_child(_barre(travaux["avance"], Style.ACCENT, 300))
+			h.add_child(Style.label("En chantier", 18, Style.ACCENT))
+		else:
+			var b := Style.bouton("Construire" if n < v["niveaux"][q] else "Complet", func(): _mairie(v).construire_defense.rpc_id(1, q))
+			b.custom_minimum_size.x = 140
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.disabled = n >= v["niveaux"][q] or not travaux.is_empty() or v["tresor"] < def["prix"] or def["cout"].keys().any(func(o): return v["produits"][o] < def["cout"][o])
+			h.add_child(b)
+	p.add_child(_texte("Les maçons construisent pendant la journée : plus ils sont nombreux, plus ça va vite.", Style.DOUX, 16))

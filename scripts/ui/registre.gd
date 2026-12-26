@@ -19,11 +19,11 @@ func _ready() -> void:
 	add_child(_corps)
 
 
-func montrer(d: Dictionary) -> void:
+func montrer(d: Dictionary, gouverner := Callable()) -> void:
 	_d = d
 	Style.vider(_corps)
 	_corps.add_child(Style.label("Registre de " + d["nom"], 34, Style.TEXTE, true))
-	_corps.add_child(Style.label("La ville se gouverne seule." if d["proprietaire"] == "" else "La ville a un propriétaire.", 17, Style.DOUX))
+	_corps.add_child(Style.label("La ville se gouverne seule." if d["proprietaire"] == "" else "La ville appartient à %s." % d["maitre"], 17, Style.DOUX))
 	var chiffres := HBoxContainer.new()
 	chiffres.add_theme_constant_override("separation", 44)
 	_corps.add_child(chiffres)
@@ -69,8 +69,13 @@ func montrer(d: Dictionary) -> void:
 		l.custom_minimum_size.x = 500
 		droite.add_child(l)
 	var b := Style.bouton(Commandes.texte("Fermer ({interagir})"), func(): visible = false)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_corps.add_child(b)
+	var pied := HBoxContainer.new()
+	pied.alignment = BoxContainer.ALIGNMENT_END
+	pied.add_theme_constant_override("separation", 10)
+	_corps.add_child(pied)
+	if gouverner.is_valid():
+		pied.add_child(Style.bouton("Acheter, conquérir ou gouverner la ville", func(): gouverner.call(d["id"])))
+	pied.add_child(b)
 	visible = true
 	_centrer()
 	# Les nouvelles se replient à la ligne : la hauteur n'est juste qu'à l'image suivante.

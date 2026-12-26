@@ -210,6 +210,8 @@ const QUETES := [
 	{"titre": "Apprivoiser un chien errant, près du village ou des ruines", "evt": "apprivoiser", "cible": "chien", "nb": 1},
 	{"titre": "Construire une mangeoire pour ton enclos ({menu}, Construction)", "evt": "construire", "cible": "mangeoire", "nb": 1},
 	{"titre": "Faire naître un petit : un mâle et une femelle nourris à l'enclos", "evt": "naissance", "cible": "", "nb": 1},
+	{"titre": "Faire un don à une faction : vois Sacha, le messager du village", "evt": "donner", "cible": "", "nb": 100},
+	{"titre": "Devenir maître d'une ville : lis le registre de sa mairie", "evt": "gouverner", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]
