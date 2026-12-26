@@ -20,7 +20,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	m = get_tree().current_scene
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -223,7 +223,7 @@ func _main() -> void:
 	j.set_physics_process(false)
 	for id in ["hache_pierre", "torche", "arc", "fusil", "machette", "lance"]:
 		j.tenir(id)
-		j.etat = "vise" if id in ["arc", "fusil"] else "repos"
+		j.viser = id in ["arc", "fusil"]
 		for k in 20:
 			j.animer(0.1)
 		await photo("main_" + id, 5)
@@ -269,3 +269,31 @@ func _boussole() -> void:
 	var c: Vector3 = m.lieu("camp")["pos"]
 	aller(v + (v - c).normalized() * 60.0, v, -0.1)
 	await photo("boussole", 9)
+
+
+## Une même vue de côté pour chaque posture du joueur.
+func _postures() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	var p := j.global_position
+	j.set_physics_process(false)
+	j.tenir("hache_pierre")
+	j.rotation.y = PI / 2
+	j.lacet = j.rotation.y - PI
+	var c := _cam(p + Vector3(0.8, 1.1, 3.0), p + Vector3(0, 0.85, 0))
+	for cas: Array in [["debout", 0.0, false, ""], ["accroupi", 0.0, true, ""], ["accroupi_marche", 1.7, true, ""], ["marche", 1.9, false, ""], ["trot", 3.3, false, ""], ["course", 5.9, false, ""], ["recul", -1.9, false, ""], ["coup1", 0.0, false, "attaque"], ["coup2", 0.0, false, "-"], ["coup_fini", 0.0, false, "-"]]:
+		j.accroupi = cas[2]
+		if cas[3] == "attaque":
+			j.action(j.clips["attaque"], 1.25)
+		# Rien n'est dessiné pendant l'attente : lancer avec --fixed-fps 60 pour garder la bonne durée.
+		RenderingServer.render_loop_enabled = false
+		for k in 24 if cas[3] == "" else (9 if cas[0] != "coup_fini" else 60):
+			j._avant = j.position - j.avant() * cas[1] / 60.0
+			j.animer(1.0 / 60.0)
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		await photo("p_" + cas[0], 1)
+	c.queue_free()
+	j.set_physics_process(true)
+	m.interface._hud.visible = true

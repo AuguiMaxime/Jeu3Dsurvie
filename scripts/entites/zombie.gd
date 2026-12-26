@@ -31,6 +31,8 @@ func initialiser() -> void:
 	else:
 		clips = {"repos": "Idle", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Punch_Right", "touche": "HitRecieve"}
 	charger_modele(def["modele"], def["hauteur"])
+	pas_cales = true
+	taille = def["hauteur"]
 	if def.has("largeur"):
 		modele.scale.x *= def["largeur"]
 		modele.scale.z *= def["largeur"]

@@ -503,6 +503,21 @@ func _commandes() -> void:
 	ok(j().cible.get("genre", "") == "nature", "E propose de ramasser : %s" % j().cible.get("texte", "rien"))
 	await appuyer("interagir")
 	ok(m.nature.vides.has(b), "E ramasse")
+	# Un seul coup : le geste se joue puis s'arrête
+	await attendre(1.0)
+	await appuyer("frapper", 0.1)
+	ok(j()._arbre["parameters/tir/active"], "le coup part")
+	await attendre(1.6)
+	ok(not j()._arbre["parameters/tir/active"], "le coup s'arrête tout seul")
+	var tete: float = await hauteur_tete()
+	await appuyer("accroupi")
+	await attendre(0.6)
+	var tete_bas: float = await hauteur_tete()
+	ok(tete_bas < tete - 0.35, "accroupi, la tête descend (%.2f puis %.2f m)" % [tete, tete_bas])
+	ok(j()._forme.height < 1.3, "accroupi, on passe sous les obstacles")
+	await appuyer("accroupi")
+	await attendre(0.6)
+	ok(absf(await hauteur_tete() - tete) < 0.1, "se relève")
 	await appuyer("sauter", 0.1)
 	ok(not j().is_on_floor(), "saute")
 	for o in Interface.ONGLETS:
@@ -510,3 +525,14 @@ func _commandes() -> void:
 		await attendre(0.1)
 	m.interface.fermer_menu()
 	ok(m.jeu_actif(), "tous les onglets s'ouvrent")
+
+
+## Hauteur de la tête telle qu'on la voit, retouches de posture comprises.
+var _suivi: BoneAttachment3D
+func hauteur_tete() -> float:
+	if _suivi == null:
+		_suivi = BoneAttachment3D.new()
+		_suivi.bone_name = "Head"
+		j().posture.get_skeleton().add_child(_suivi)
+		await attendre(0.1)
+	return _suivi.global_position.y - j().global_position.y

@@ -74,6 +74,7 @@ func _hote() -> void:
 	var p0 := inv.global_position
 	ok(await jusqua(func(): return inv.global_position.distance_to(p0) > 3.0, 15), "on le voit marcher")
 	print("    vu à %s, départ %s, cible %s" % [inv.global_position, p0, inv._cible_pos])
+	ok(await jusqua(func(): return inv.accroupi and inv.posture.bas > 0.8, 15), "on le voit s'accroupir")
 	ok(await jusqua(func(): return m.structures.plus_proche(inv.global_position, 10.0, "etabli") > 0, 15), "il construit un établi")
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, inv.global_position + Vector3(4, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return inv.fiche["pv"] < 99.0, 15), "un zombie l'attaque")
@@ -99,6 +100,9 @@ func _invite() -> void:
 	await attendre(1.5)
 	Input.action_release("avant")
 	print("    marché %.1f m, jeu actif %s" % [j.global_position.distance_to(depart), m.jeu_actif()])
+	j.accroupi = true
+	await attendre(1.0)
+	j.accroupi = false
 	await attendre(0.5)
 	var p := j.global_position + j.avant() * 2.0
 	p.y = m.gen.hauteur(p.x, p.z)

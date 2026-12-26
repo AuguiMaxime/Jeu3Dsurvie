@@ -48,7 +48,7 @@ func _diffuser() -> void:
 		ids.append(e.eid)
 		pos.append(e.global_position)
 		rot.append(e.rotation.y)
-		et.append(indice_etat(e.etat))
+		et.append(e.code_etat())
 		if ids.size() >= 45:
 			_etat.rpc(ids, pos, rot, et)
 			ids = PackedInt32Array()
@@ -57,10 +57,6 @@ func _diffuser() -> void:
 			et = PackedByteArray()
 	if not ids.is_empty():
 		_etat.rpc(ids, pos, rot, et)
-
-
-func indice_etat(e: String) -> int:
-	return maxi(Entite.ETATS.find(e), 0)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -75,7 +71,7 @@ func envoyer_joueur(p: Vector3, rot: float, e: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var j := joueur_de(Reseau.expediteur())
-	if j and p.is_finite() and e >= 0 and e < Entite.ETATS.size():
+	if j and p.is_finite() and e >= 0 and e < 64 and (e & 15) < Entite.ETATS.size():
 		j.recevoir(p, rot, e)
 
 

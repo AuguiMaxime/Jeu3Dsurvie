@@ -6,7 +6,9 @@ const MARCHE := 3.3
 const COURSE := 5.9
 const ACCROUPI := 1.7
 const SAUT := 7.2
-const LOCO := ["repos", "marche", "course", "recul", "vise", "mort", "accroupi", "nage"]
+const LOCO := ["repos", "marche", "course", "recul", "gauche", "droite", "mort", "nage"]
+const DEBOUT := 1.75
+const BAISSE := 1.15
 
 var pair := 1
 var ident := ""
@@ -38,6 +40,13 @@ var construction: Construction
 var cible := {}            # ce que le joueur peut utiliser avec E
 var maintien := 0.0
 var _pas := 0.0
+var posture: Posture
+var _forme: CapsuleShape3D
+var _gauche := false       # alterne les poings
+var _tasse := 0.0          # jambes qui amortissent une chute
+var _arret := 0.0          # bref arrêt du bras quand le coup porte
+var _balance := 0.0
+var _visee := 0.0
 
 
 func initialiser() -> void:
@@ -47,12 +56,15 @@ func initialiser() -> void:
 	local = pair == multiplayer.get_unique_id()
 	collision_layer = 4
 	collision_mask = 1 | 2 | 8
-	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "accroupi": "Walk", "nage": "Walk",
-		"attaque": "Sword_Slash", "poing": "Punch_Right", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk",
+		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
 	charger_modele(donnees.get("modele", "personnages/adventurer"), 1.8)
-	capsule(0.34, 1.75)
+	capsule(0.34, DEBOUT)
+	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
+	posture = Posture.new()
+	sq.add_child(posture)
 	_attache = BoneAttachment3D.new()
 	sq.add_child(_attache)
 	for i in sq.get_bone_count():
@@ -97,6 +109,17 @@ func _creer_arbre() -> void:
 	bt.add_node("act", act)
 	bt.add_node("vit", AnimationNodeTimeScale.new())
 	bt.connect_node("vit", 0, "act")
+	# Les pas suivent la vitesse réelle, et les bras gardent la visée en marchant
+	bt.add_node("pas", AnimationNodeTimeScale.new())
+	bt.connect_node("pas", 0, "loco")
+	var pointe := AnimationNodeAnimation.new()
+	pointe.animation = clips["vise"]
+	bt.add_node("a_vise", pointe)
+	var visee := AnimationNodeBlend2.new()
+	visee.filter_enabled = true
+	bt.add_node("visee", visee)
+	bt.connect_node("visee", 0, "pas")
+	bt.connect_node("visee", 1, "a_vise")
 	var os := AnimationNodeOneShot.new()
 	os.fadein_time = 0.08
 	os.fadeout_time = 0.15
@@ -108,8 +131,9 @@ func _creer_arbre() -> void:
 		for prefixe in ["Abdomen", "Torso", "Chest", "Neck", "Head", "Shoulder", "UpperArm", "LowerArm", "Wrist", "Index", "Middle", "Ring", "Pinky", "Thumb"]:
 			if os_nom.begins_with(prefixe):
 				os.set_filter_path(ch, true)
+				visee.set_filter_path(ch, true)
 	bt.add_node("tir", os)
-	bt.connect_node("tir", 0, "loco")
+	bt.connect_node("tir", 0, "visee")
 	bt.connect_node("tir", 1, "vit")
 	bt.connect_node("output", 0, "tir")
 	_arbre = AnimationTree.new()
@@ -119,25 +143,91 @@ func _creer_arbre() -> void:
 	_arbre.active = true
 
 
-func animer(_delta: float) -> void:
+func animer(delta: float) -> void:
+	mesurer_vitesse(delta)
 	if _flamme:
 		_flamme.global_rotation = Vector3.ZERO     # les flammes montent toujours
+	_ajuster_capsule()
 	if _arbre == null:
 		return
-	var e := etat if etat in LOCO else "repos"
+	# Vitesse vue par le personnage : z devant lui, x à sa gauche
+	var v := Vector3(_vitesse.x, 0, _vitesse.z).rotated(Vector3.UP, -rotation.y)
+	var allure := v.length()
+	var en_air := local and not is_on_floor() and etat != "nage" and not mort
+	var e := "repos"
+	var rythme := 1.0
+	if etat in ["mort", "nage"]:
+		e = etat
+	elif allure > 0.35:
+		if v.z < -0.5 * allure:
+			e = "recul"
+		elif absf(v.x) > 0.8 * allure:
+			e = "gauche" if v.x > 0.0 else "droite"
+		else:
+			e = "course" if allure > 2.5 else "marche"
+		rythme = clampf(allure / (PAS_MARCHE if e == "marche" else PAS_COURSE), 0.4, 1.8)
+	if en_air:
+		rythme = 0.12
 	if e != _loco:
 		_loco = e
 		_arbre["parameters/loco/transition_request"] = e
-	# Accroupi : on abaisse simplement le corps
-	modele.position.y = lerpf(modele.position.y, -0.28 if etat == "accroupi" else 0.0, 0.2)
+	_arbre["parameters/pas/scale"] = rythme
+	_visee = move_toward(_visee, 1.0 if viser and not mort else 0.0, delta * 7.0)
+	_arbre["parameters/visee/blend_amount"] = _visee
+	_arret -= delta
+	_arbre["parameters/vit/scale"] = 0.05 if _arret > 0.0 else _vitesse_geste
+	# Pose du corps
+	var doux := 1.0 - exp(-11.0 * delta)
+	_tasse = maxf(_tasse - delta * 2.6, 0.0)
+	var actif := not mort and etat != "nage"
+	posture.bas = lerpf(posture.bas, clampf((1.0 if accroupi else 0.0) + _tasse, 0.0, 1.0) if actif else 0.0, 1.0 - exp(-14.0 * delta))
+	posture.avance = lerpf(posture.avance, clampf(v.z * absf(v.z) * 0.0075, -0.06, 0.27) if actif else 0.0, doux)
+	posture.cote = lerpf(posture.cote, clampf(v.x * 0.03, -0.12, 0.12) if actif else 0.0, doux)
+	var regard := Vector2.ZERO
+	if local and actif:
+		var ecart := angle_difference(rotation.y, lacet + PI)
+		if absf(ecart) < 2.0:
+			regard = Vector2(clampf(-tangage, -0.6, 0.6) * 0.5, clampf(ecart, -1.0, 1.0))
+	posture.buste = lerpf(posture.buste, clampf(-tangage, -0.8, 0.8) * _visee, doux)
+	posture.tete = posture.tete.lerp(regard * (1.0 - _visee), doux)
 
 
+func _ajuster_capsule() -> void:
+	var h := BAISSE if accroupi else DEBOUT
+	if _forme.height != h:
+		_forme.height = h
+		for c in get_children():
+			if c is CollisionShape3D:
+				c.position.y = h / 2.0
+
+
+## Vrai s'il y a la place de se relever.
+func _peut_se_lever() -> bool:
+	return not accroupi or not test_move(global_transform, Vector3.UP * (DEBOUT - BAISSE))
+
+
+func code_etat() -> int:
+	return super() | (16 if accroupi else 0) | (32 if viser else 0)
+
+
+var _vitesse_geste := 1.0
 func action(clip: String, vitesse := 1.0) -> void:
+	if clip == clips["poing"]:
+		_gauche = not _gauche
+		if _gauche:
+			clip = clips["poing_g"]
 	if _arbre == null or not anim.has_animation(clip):
 		return
 	((_arbre.tree_root as AnimationNodeBlendTree).get_node("act") as AnimationNodeAnimation).animation = clip
+	_vitesse_geste = vitesse
 	_arbre["parameters/vit/scale"] = vitesse
 	_arbre["parameters/tir/request"] = AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE
+
+
+## Le coup vient de toucher quelque chose.
+func impact(force: float) -> void:
+	_arret = 0.07 * force
+	secouer(0.018 * force)
 
 
 func tenir(id: String) -> void:
@@ -205,12 +295,14 @@ func _physics_process(delta: float) -> void:
 	if _envoi <= 0.0:
 		_envoi = 0.05
 		if not simule():
-			monde.entites.envoyer_joueur.rpc_id(1, position, rotation.y, ETATS.find(etat))
+			monde.entites.envoyer_joueur.rpc_id(1, position, rotation.y, code_etat())
 
 
 func recevoir(p: Vector3, rot: float, e: int) -> void:
 	if not local:
 		super(p, rot, e)
+		accroupi = e & 16 != 0
+		viser = e & 32 != 0
 
 
 func _bouger(delta: float) -> void:
@@ -219,12 +311,15 @@ func _bouger(delta: float) -> void:
 	var entree := Input.get_vector("gauche", "droite", "avant", "arriere") if libre else Vector2.ZERO
 	var dir := Vector3(entree.x, 0, entree.y).rotated(Vector3.UP, lacet)
 	if libre and Input.is_action_just_pressed("accroupi"):
-		accroupi = not accroupi
+		if _peut_se_lever():
+			accroupi = not accroupi
+		else:
+			monde.interface.message("Pas la place de se relever ici.")
 	souffle_max = 100.0 + niveau("endurance") * 3.0
 	var arme: Dictionary = DB.OBJETS.get(objet_main, {})
 	viser = libre and Input.is_action_pressed("viser") and arme.get("type", "") == "tir" and not construction.active()
 	var eau := position.y < -0.55 and monde.gen.hauteur(position.x, position.z) < -0.9
-	var veut_courir := libre and Input.is_action_pressed("courir") and entree.length() > 0.2 and not viser and not eau
+	var veut_courir := libre and Input.is_action_pressed("courir") and entree.length() > 0.2 and not viser and not eau and _peut_se_lever()
 	if _essouffle and souffle > 25.0:
 		_essouffle = false
 	var court := veut_courir and not _essouffle
@@ -249,11 +344,16 @@ func _bouger(delta: float) -> void:
 	velocity.y -= GRAVITE * delta
 	if eau:
 		velocity.y = (-0.95 - position.y) * 4.0
-	elif libre and Input.is_action_just_pressed("sauter") and is_on_floor() and souffle > 8.0:
+	elif libre and Input.is_action_just_pressed("sauter") and is_on_floor() and souffle > 8.0 and _peut_se_lever():
 		velocity.y = SAUT
 		souffle -= 8.0
 		accroupi = false
+	var vertical := velocity.y
+	var au_sol := is_on_floor()
 	move_and_slide()
+	if is_on_floor() and not au_sol and vertical < -4.0:
+		_tasse = clampf(-vertical * 0.07, 0.0, 1.0)
+		secouer(minf(-vertical * 0.0012, 0.02))
 	var sol := monde.gen.hauteur(position.x, position.z)
 	if position.y < sol - 1.0:
 		position.y = sol + 0.3
@@ -418,13 +518,18 @@ func secouer(f: float) -> void:
 func _process(delta: float) -> void:
 	if not local:
 		return
-	var h := 1.62 if etat != "accroupi" else 1.25
+	var h := 1.12 if accroupi else 1.62
+	h -= _tasse * 0.18
+	var allure := Vector2(_vitesse.x, _vitesse.z).length()
+	if is_on_floor() and allure > 0.5:
+		_balance += delta * allure * 2.4
+		h += sin(_balance) * 0.006 * minf(allure, 6.0)
 	cam_pivot.global_position = cam_pivot.global_position.lerp(global_position + Vector3.UP * h, 1.0 - exp(-22.0 * delta))
 	if cam_pivot.global_position.distance_to(global_position) > 8.0:
 		cam_pivot.global_position = global_position + Vector3.UP * h
 	_secousse = maxf(_secousse - delta * 0.12, 0.0)
 	cam_pivot.rotation = Vector3(tangage + randf_range(-1, 1) * _secousse, lacet + randf_range(-1, 1) * _secousse, 0)
-	camera.fov = lerpf(camera.fov, 48.0 if viser else 72.0, 1.0 - exp(-12.0 * delta))
+	camera.fov = lerpf(camera.fov, 48.0 if viser else (77.0 if etat == "course" else 72.0), 1.0 - exp(-12.0 * delta))
 	bras.spring_length = lerpf(bras.spring_length, 2.0 if viser else 3.4, 1.0 - exp(-12.0 * delta))
 
 

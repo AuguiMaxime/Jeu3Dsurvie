@@ -365,6 +365,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			e.blesser(degats * (1.0 if k == 0 else 0.5), j)
 			_soutien(j, e)
 		gagner(j, "force", 2.0)
+		_touche_porte(j, 1.0)
 		monde.bruit(j.global_position, 10.0)
 		return
 	var i := monde.nature.visee(j.global_position, regard, portee + 0.3, false)
@@ -378,8 +379,23 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 		_conseil(j, "Il te faut une hache." if def["outil"] == "bois" else "Il te faut une pioche.")
 	var butin := monde.nature.frapper(i, puissance, j.global_position)
 	gagner(j, "recolte", 1.2)
+	_touche_porte(j, 0.6)
 	for o: String in butin:
 		donner(j, o, butin[o])
+
+
+## Le coup a porté : celui qui frappe le sent dans son bras et sa caméra.
+func _touche_porte(j: Joueur, force: float) -> void:
+	if j.local:
+		j.impact(force)
+	else:
+		_impact_recu.rpc_id(j.pair, force)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _impact_recu(force: float) -> void:
+	if monde.local:
+		monde.local.impact(force)
 
 
 var _conseils := {}

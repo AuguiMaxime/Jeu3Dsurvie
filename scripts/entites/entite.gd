@@ -3,7 +3,11 @@ extends CharacterBody3D
 ## Base de tout ce qui bouge. L'hôte simule, les autres joueurs affichent.
 
 const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis"]
+const EN_BOUCLE := ["gauche", "droite", "salut"]
 const GRAVITE := 22.0
+# Vitesse au sol (m/s) pour laquelle les pas des personnages sont animés
+const PAS_MARCHE := 1.45
+const PAS_COURSE := 3.8
 
 var monde: Monde
 var eid := 0
@@ -22,6 +26,10 @@ var _cible_pos := Vector3.ZERO
 var _cible_rot := 0.0
 var _anim_action := 0.0
 var _clip := ""
+var _vitesse := Vector3.ZERO      # déplacement réel, lissé, pour caler les pas
+var _avant := Vector3.INF
+var taille := 1.8
+var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
 ## Appelé juste après la création, chez tout le monde.
@@ -41,9 +49,11 @@ func charger_modele(chemin: String, dimension: float, axe := Vector3.AXIS_Y) -> 
 	anim = modele.find_child("AnimationPlayer", true, false)
 	if anim:
 		anim.playback_default_blend_time = 0.18
-		for n in clips.values():
-			if anim.has_animation(n) and n != clips.get("mort", ""):
-				anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		# Seules les allures tournent en boucle ; un coup ou un geste ne se joue qu'une fois.
+		for cle: String in clips:
+			if anim.has_animation(clips[cle]):
+				var boucle: bool = cle in ETATS and cle != "mort" or cle in EN_BOUCLE
+				anim.get_animation(clips[cle]).loop_mode = Animation.LOOP_LINEAR if boucle else Animation.LOOP_NONE
 
 
 func capsule(rayon: float, hauteur: float) -> void:
@@ -69,7 +79,19 @@ func placer(p: Vector3, rot := 0.0) -> void:
 func recevoir(p: Vector3, rot: float, e: int) -> void:
 	_cible_pos = p
 	_cible_rot = rot
-	etat = ETATS[e]
+	etat = ETATS[e & 15]
+
+
+## État envoyé sur le réseau : un octet.
+func code_etat() -> int:
+	return maxi(ETATS.find(etat), 0)
+
+
+func mesurer_vitesse(delta: float) -> void:
+	if _avant != Vector3.INF and delta > 0.0:
+		var v := (position - _avant) / delta
+		_vitesse = _vitesse.lerp(v if v.length() < 15.0 else Vector3.ZERO, 1.0 - exp(-14.0 * delta))
+	_avant = position
 
 
 func suivre_reseau(delta: float) -> void:
@@ -82,9 +104,15 @@ func suivre_reseau(delta: float) -> void:
 func animer(delta: float) -> void:
 	if anim == null:
 		return
+	mesurer_vitesse(delta)
 	_anim_action -= delta
 	if _anim_action > 0.0 and etat != "mort":
+		anim.speed_scale = 1.0
 		return
+	if pas_cales:
+		var ref := PAS_COURSE if etat == "course" else PAS_MARCHE
+		var allure := Vector2(_vitesse.x, _vitesse.z).length()
+		anim.speed_scale = clampf(allure * 1.8 / (ref * taille), 0.5, 1.8) if etat in ["marche", "course"] else 1.0
 	var c: String = clips.get(etat, clips.get("repos", ""))
 	if c != _clip and anim.has_animation(c):
 		_clip = c
