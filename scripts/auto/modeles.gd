@@ -52,6 +52,14 @@ func maille(nom: String) -> Mesh:
 			t.ring_segments = 8
 			m = _fait_main([[t, Transform3D(Basis(Vector3.RIGHT, 1.1), Vector3.ZERO), Color(0.45, 0.25, 0.12)],
 				[_sphere(0.12), Transform3D(Basis(), Vector3(0, -0.17, 0.33)), Color(0.35, 0.85, 1.0)]])
+		"decor/ramure":
+			var os := Color(0.80, 0.70, 0.54)
+			var brins := []
+			for c in [-1.0, 1.0]:
+				for q: Array in [[0.55, 0.045, 0.45, Vector3(0.16, 0.24, 0)], [0.5, 0.035, -0.15, Vector3(0.24, 0.7, 0)], [0.32, 0.028, 1.2, Vector3(0.38, 0.52, 0.02)],
+						[0.3, 0.025, 1.0, Vector3(0.33, 0.86, 0.02)], [0.26, 0.022, -0.9, Vector3(0.1, 0.92, 0)]]:
+					brins.append([_cyl(q[1] * 0.35, q[1], q[0]), Transform3D(Basis(Vector3.FORWARD, q[2] * c), q[3] * Vector3(c, 1, 1)), os])
+			m = _fait_main(brins)
 		"decor/filet":
 			var anneau := TorusMesh.new()
 			anneau.inner_radius = 0.27

@@ -243,6 +243,15 @@ func _assaillir(delta: float) -> void:
 			raid = monde.structures.pieces[sid]["t"].origin
 
 
+## Contre un mur de la base, il cogne au lieu de chercher un passage.
+func _peut_contourner() -> bool:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i).get_collider()
+		if c and c.has_meta("sid"):
+			return false
+	return true
+
+
 ## Bloqué contre une construction : il cogne dessus.
 func _casser_obstacle() -> void:
 	if bloque < 0.5 and raid == Vector3.INF:

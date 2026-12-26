@@ -8,7 +8,7 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Les modèles sont en CC0 
 | Maisons (`maisons`), tentes, feux, plantes (`nature`) | Kenney, www.kenney.nl | CC0 1.0 |
 | Meubles (`mobilier`) et textures de murs, sols et tissus de la ville (`textures/ville`) | Poly Haven, polyhaven.com : James Ray Cock, Kirill Sannikov, Patrik Pangerl, John Malcolm, Kuutti Siitonen, Rico Cilliers, Ulan Cabanilla, Fran Calvente, Flo Tasser, Amin, Ethan Place, Rob Tuytel, Charlotte Baglioni, Dimitrios Savva, Amal Kumar, Jenelle van Heerden, colormass | CC0 1.0 |
 | Bâtiments, remparts, pavés et autres meubles de la ville | Fabriqués par le code du jeu (`scripts/ville`) | Au projet |
-| Blobs, filet, étal et enclos | Fabriqués par le code du jeu (`scripts/entites/corps_blob.gd`) | Au projet |
+| Blobs, filet, étal, enclos, mangeoire, clôture, ramure | Fabriqués par le code du jeu (`scripts/entites/corps_blob.gd`) | Au projet |
 | Personnages, zombies, animaux | Quaternius, quaternius.com | CC0 1.0 |
 | Véhicules et accessoires (`props`) | Kenney et Quaternius | CC0 1.0 |
 | Polices Barlow et Barlow Condensed | The Barlow Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |

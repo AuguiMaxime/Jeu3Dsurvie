@@ -22,7 +22,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "ville", "interieurs", "ville_nuit", "registre"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -156,6 +156,102 @@ func _animaux() -> void:
 		a.poste = q
 		i += 1
 	await photo("animaux", 9)
+
+
+func _bete(t: String, p: Vector3, rot: float, d := {}) -> Animal:
+	p.y = m.gen.hauteur(p.x, p.z) + 0.1
+	var x := {"type": t, "maitre": m.local.ident, "ordre": "rester", "poste": p, "nom": DB.NOMS_ANIMAUX.pick_random()}
+	x.merge(d, true)
+	return m.entites.creer("animal", x, p, rot)
+
+
+func _clairiere() -> Vector3:
+	for k in 900:
+		var p := Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		if m.gen.hauteur(p.x, p.z) > 3 and m.gen.normale(p.x, p.z).y > 0.995 and m.gen._libre(p.x, p.z, 40) and m.nature.autour(p, 8.0).is_empty():
+			p.y = m.gen.hauteur(p.x, p.z)
+			return p
+	return m.local.global_position
+
+
+## Les deux chiens, dont un qui mord un zombie.
+func _chien() -> void:
+	m.ciel.heure = 10.0
+	var p := _clairiere()
+	aller(p, p + Vector3(0, 0, 6), -0.15)
+	var f := Vector3(0, 0, 1)
+	_bete("chien", p + f * 3.4 + Vector3(1.3, 0, 0), PI + 0.7, {"race": 0})
+	_bete("chien", p + f * 3.0 + Vector3(0.1, 0, 0), PI - 0.2, {"race": 1})
+	var c0 := _cam(p + f * 0.6 + Vector3(0.9, 1.1, 0), p + f * 3.2 + Vector3(0.7, 0.45, 0))
+	await photo("chien", 9)
+	c0.queue_free()
+	var d := _bete("chien", p + f * 5.0 + Vector3(-3.0, 0, 0), -PI / 2, {"race": 0, "ordre": "suivre"})
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, d.global_position + Vector3(-1.6, 0, 0), PI / 2)
+	d.aider(z)
+	await get_tree().create_timer(0.25).timeout
+	var c := _cam(d.global_position + Vector3(0, 1.3, -3.6), d.global_position + Vector3(-0.7, 0.8, 0))
+	await photo("combat_chien", 2)
+	c.queue_free()
+	m.entites.retirer(z.eid)
+
+
+## Porter un chien inconscient, puis le confier à Nour.
+func _porter() -> void:
+	m.ciel.heure = 14.0
+	var nour: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.donnees.has("soigneur"))[0]
+	var p := nour.global_position + Vector3(-4.5, 0, 1.0)
+	aller(p, p + Vector3(-5, 0, -1), -0.15)
+	var a := _bete("chien", p + Vector3(1, 0, 0), 0.0, {"race": 0})
+	a.blesser(9999.0, null)
+	await get_tree().create_timer(1.2).timeout
+	var c := _cam(a.global_position + Vector3(1.6, 1.5, 2.2), a.global_position + Vector3(0, 0.2, 0))
+	await photo("inconscient", 4)
+	c.queue_free()
+	m.elevage.porter(m.local, a)
+	await get_tree().create_timer(1.0).timeout
+	var av := m.local.avant()
+	for v: Array in [["porter_face", av * 2.8 + av.cross(Vector3.UP) * 1.2], ["porter_dos", -av * 2.8 + av.cross(Vector3.UP) * 1.4]]:
+		c = _cam(m.local.global_position + v[1] + Vector3.UP * 1.8, m.local.global_position + Vector3.UP * 1.1)
+		await photo(v[0], 4)
+		c.queue_free()
+	m.actions.interagir("confier", a.eid)
+	await get_tree().create_timer(0.8).timeout
+	c = _cam(nour.global_position + (a.global_position - nour.global_position).rotated(Vector3.UP, 1.0).normalized() * 4.2 + Vector3.UP * 2.0, (a.global_position + nour.global_position) / 2 + Vector3.UP * 0.5)
+	await photo("convalescence", 5)
+	c.queue_free()
+
+
+func _enclos() -> void:
+	m.ciel.heure = 9.5
+	var p := _clairiere()
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.structures.poser("mangeoire", Transform3D(Basis(Vector3.UP, 0.2), p))
+	for k in 4:
+		for i in [-1, 0, 1]:
+			var b := Basis(Vector3.UP, k * PI / 2)
+			var q := p + b * Vector3(i * 3.0, 0, -4.5)
+			q.y = m.gen.hauteur(q.x, q.z)
+			if k != 2 or i != 0:
+				m.structures.poser("cloture", Transform3D(b, q))
+	var h := m.elevage.heure()
+	_bete("cerf", p + Vector3(-2.2, 0, -0.6), 1.2, {"ordre": "elevage", "repu": h + 8})
+	_bete("biche", p + Vector3(1.9, 0, -0.9), -1.4, {"ordre": "elevage", "gestation": h + 15, "repu": h + 8})
+	_bete("cerf", p + Vector3(1.2, 0, 1.4), 2.4, {"ordre": "elevage", "naissance": h - 2, "repu": h + 8})
+	_bete("biche", p + Vector3(-1.0, 0, 1.7), 2.9, {"ordre": "elevage", "naissance": h - 20, "repu": h + 8})
+	for a in m.entites.de_genre("animal"):
+		a._t = 9.0
+	aller(p + Vector3(1.0, 0, 8.0), p, -0.2)
+	var c := _cam(p + Vector3(1.5, 2.6, 6.2), p + Vector3(0, 0.4, 0))
+	await photo("enclos", 9)
+	c.queue_free()
+	var x := _bete("chien", p + Vector3(9, 0, 6), 0.0, {"pv": 30.0, "niveau": 4})
+	x.maj_etiquette()
+	_bete("loup", p + Vector3(7, 0, 9), 0.0, {}).blesser(9999.0, null)
+	donner({"bandage": 3, "baies": 5, "viande_crue": 2})
+	await get_tree().create_timer(0.4).timeout
+	m.interface.ouvrir_menu("Animaux")
+	await photo("page_animaux", 6)
+	m.interface.fermer_menu()
 
 
 func _mer() -> void:

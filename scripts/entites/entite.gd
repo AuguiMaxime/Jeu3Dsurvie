@@ -189,6 +189,8 @@ func avant() -> Vector3:
 ## Déplacement des créatures : avance, évite les obstacles simples, colle au sol.
 var _evite := 0.0
 var _t_evite := 0.0
+var _contourne := 0.0     # temps pendant lequel on évite aussi les créatures et les rochers bas
+var _cote := 1.0
 var bloque := 0.0          # secondes passées sans réussir à avancer
 
 func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
@@ -198,9 +200,17 @@ func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
 	if d > 0.2 and vitesse > 0.0:
 		dir /= d
 		_t_evite -= delta
+		_contourne -= delta
+		if bloque > 0.3 and collision_mask & 8:
+			_contourne = 1.2      # une créature immobile ou un rocher bas est pile sur le chemin
 		if _t_evite <= 0.0:
 			_t_evite = 0.25
 			_evite = _angle_libre(dir, minf(d, 2.2))
+			if bloque > 0.9 and _peut_contourner():
+				# Toujours coincé : un vrai pas de côté, une fois à gauche, une fois à droite
+				_t_evite = 0.8
+				_cote = -_cote
+				_evite = _cote * randf_range(1.2, 2.3)
 		dir = dir.rotated(Vector3.UP, _evite)
 		tourner_vers(dir, delta)
 		velocity.x = dir.x * vitesse
@@ -227,13 +237,25 @@ func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
 		bloque = 0.0
 
 
+func _peut_contourner() -> bool:
+	return true
+
+
 func _angle_libre(dir: Vector3, distance: float) -> float:
 	var espace := get_world_3d().direct_space_state
-	var de := global_position + Vector3.UP * 0.7
+	var de := global_position + Vector3.UP * (0.7 if _contourne <= 0.0 else 0.35)
+	var masque := 1 | 2
+	var sauf: Array[RID] = []
+	if _contourne > 0.0:
+		masque |= 8
+		sauf.append(get_rid())
+		var proie = get("_cible")
+		if is_instance_valid(proie):
+			sauf.append(proie.get_rid())
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
 		if signf(a) != signf(_evite) and absf(_evite) > 0.1 and absf(a) > 0.1:
 			a = -a     # garde le même côté pour ne pas hésiter
-		var q := PhysicsRayQueryParameters3D.create(de, de + dir.rotated(Vector3.UP, a) * distance, 1 | 2)
+		var q := PhysicsRayQueryParameters3D.create(de, de + dir.rotated(Vector3.UP, a) * distance, masque, sauf)
 		var r := espace.intersect_ray(q)
 		if r.is_empty() or r["normal"].y > 0.6:
 			return a

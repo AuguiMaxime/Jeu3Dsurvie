@@ -110,7 +110,7 @@ func normale(x: float, z: float) -> Vector3:
 func _choisir_lieux() -> void:
 	# Le village d'abord, puis le camp assez loin, puis les ruines.
 	var village := _chercher_plat(34.0, 330.0, [], 0.0)
-	lieux.append({"type": "village", "nom": "Refuge des Cendres", "pos": village, "rayon": 34.0})
+	lieux.append({"type": "village", "id": "refuge", "nom": "Refuge des Cendres", "faction": "libres", "pos": village, "rayon": 34.0})
 	var camp := _chercher_plat(34.0, 370.0, [village], 260.0)
 	lieux.append({"type": "camp", "nom": "Camp des Affamés", "pos": camp, "rayon": 34.0})
 	var noms := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lotissement mort"]

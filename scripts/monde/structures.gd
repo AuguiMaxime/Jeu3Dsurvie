@@ -29,7 +29,8 @@ func station_proche(p: Vector3, station: String, rayon := 12.0) -> bool:
 func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
 	var r := []
 	for sid: int in pieces:
-		if pieces[sid].has("contenu") and pieces[sid]["t"].origin.distance_to(p) < rayon:
+		# Une mangeoire garde la nourriture des animaux : ni le craft ni les récoltes n'y touchent
+		if pieces[sid].has("contenu") and pieces[sid]["type"] != "mangeoire" and pieces[sid]["t"].origin.distance_to(p) < rayon:
 			r.append(sid)
 	return r
 
@@ -92,13 +93,13 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 				if genre == "fondation" or genre == "sol":
 					candidats.append(t)
 			"libre":
-				if type == "palissade" and s["type"] == "palissade":
+				if type in ["palissade", "cloture"] and s["type"] == type:
 					for c in [1, -1]:
 						var q: Vector3 = t * Vector3(c * G, 0, 0)
 						q.y = monde.gen.hauteur(q.x, q.z)
 						candidats.append(Transform3D(t.basis, q))
 	var meilleur := Transform3D.IDENTITY
-	var dmin := 2.4 if type != "palissade" else 1.3
+	var dmin := 1.3 if type in ["palissade", "cloture"] else 2.4
 	var trouve := false
 	for t in candidats:
 		# On vise le milieu de la pièce, pas son pied
@@ -254,7 +255,7 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	var def: Dictionary = DB.CONSTRUCTIONS[type]
 	var s := {"type": type, "t": t, "pv": pv}
 	if def.get("conteneur", false):
-		s["contenu"] = Inventaire.vide(DB.TAILLE_COFFRE)
+		s["contenu"] = Inventaire.vide(def.get("cases", DB.TAILLE_COFFRE))
 	var corps := StaticBody3D.new()
 	corps.collision_layer = 2
 	corps.collision_mask = 0

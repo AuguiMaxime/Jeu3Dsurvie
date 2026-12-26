@@ -46,6 +46,7 @@ var _equip := {}
 var carte: Carte
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
+var _page_animaux: PageAnimaux
 
 var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
 var _choix := {"Fabrication": "", "Construction": ""}
@@ -445,7 +446,7 @@ func _creer_attente() -> void:
 	_attente_barre.show_percentage = false
 	_attente_barre.custom_minimum_size = Vector2(420, 8)
 	v.add_child(_attente_barre)
-	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
+	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement.", "Un animal inconscient se porte sur les épaules : Nour saura le soigner.", "Un chien qui grogne a senti des zombies avant toi.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
 	astuce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(astuce)
 
@@ -502,6 +503,8 @@ func _creer_menu() -> void:
 	_creer_sac(_pages["Sac"])
 	for o in ["Fabrication", "Construction"]:
 		_creer_catalogue(o)
+	_page_animaux = PageAnimaux.new(monde)
+	_pages["Animaux"].add_child(_page_animaux)
 	_page_blobs = PageBlobs.new(monde)
 	_pages["Blobs"].add_child(_page_blobs)
 	carte = Carte.new()
@@ -754,33 +757,6 @@ func _maj_competences() -> void:
 		g.add_child(v)
 
 
-var _hash_animaux := 0
-func _maj_animaux() -> void:
-	var p: Container = _pages["Animaux"]
-	var miens := monde.entites.de_genre("animal").filter(func(a): return a.maitre == monde.local.ident)
-	var h := hash(miens.map(func(a): return [a.eid, a.ordre, a.niveau, roundi(a.pv), a.mort]))
-	if h == _hash_animaux and p.get_child_count() > 0:
-		return
-	_hash_animaux = h
-	Style.vider(p)
-	if miens.is_empty():
-		p.add_child(_paragraphe("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement, prends-le en main, regarde un animal et maintiens « {frapper} ». Un animal blessé cède plus vite.", Style.TEXTE))
-		return
-	for a: Animal in miens:
-		var l := HBoxContainer.new()
-		l.add_theme_constant_override("separation", 14)
-		var n := Style.label("%s   niv. %d" % [a.nom, a.niveau], 22, Style.TEXTE, true)
-		n.custom_minimum_size.x = 220
-		l.add_child(n)
-		l.add_child(Style.label("À terre" if a.mort else "Vie %d / %d" % [roundi(a.pv), roundi(a.pv_max)], 18, Style.DOUX))
-		for o in [["suivre", "Suivre"], ["rester", "Rester"], ["travailler", "Travailler"]]:
-			var b := Style.bouton(o[1], func(): monde.actions.ordonner.rpc_id(1, a.eid, o[0]))
-			b.toggle_mode = true
-			b.button_pressed = a.ordre == o[0]
-			l.add_child(b)
-		p.add_child(l)
-
-
 # --- Ouverture et mise à jour ---
 
 func ouvrir_menu(o: String) -> void:
@@ -796,7 +772,7 @@ func ouvrir_menu(o: String) -> void:
 		_pages[k].visible = k == o
 		_boutons_onglets[k].set_pressed_no_signal(k == o)
 	_boite.visible = _cle != ""
-	_hash_animaux = 0
+	_page_animaux.oublier()
 	_page_blobs.oublier()
 	_maj_page()
 
@@ -817,7 +793,7 @@ func _maj_page() -> void:
 		"Compétences":
 			_maj_competences()
 		"Animaux":
-			_maj_animaux()
+			_page_animaux.maj()
 		"Blobs":
 			_page_blobs.maj()
 
@@ -931,6 +907,11 @@ func _suivre_touches(c: Control, modele: String) -> Control:
 func _input(ev: InputEvent) -> void:
 	if not monde.charge or monde.local == null:
 		return
+	if _onglet == "Animaux" and _page_animaux.en_saisie():
+		if ev.is_action_pressed("echap"):
+			get_viewport().gui_release_focus()
+			get_viewport().set_input_as_handled()
+		return      # on tape un nom : les touches ne sont pas des raccourcis
 	if ev.is_action_pressed("echap"):
 		if _dialogue.visible:
 			_dialogue.visible = false

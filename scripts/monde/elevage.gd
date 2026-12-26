@@ -1,0 +1,326 @@
+class_name Elevage
+extends Node
+## Vie des animaux apprivoisés, côté hôte : blessures graves, convalescence chez un soigneur,
+## repas à la mangeoire, production et naissances. Tout suit l'heure du monde : dormir fait avancer.
+
+# Durées en heures de jeu (une heure de jeu = une minute)
+const SURVIE := 48.0             # temps pour ramener un animal inconscient
+const CONVALESCENCE := 18.0
+const REPAS := 12.0              # ce que tient un animal après avoir mangé
+const REPU_MAX := 36.0
+const GESTATION := 24.0
+const CROISSANCE := 48.0
+const RAYON := 16.0              # portée d'une mangeoire
+const PAR_ENCLOS := 10
+const PORTEE_SOIN := 5.0
+
+var monde: Monde
+var soigneurs := {}              # id -> {nom, pos} : une ville ajoute les siens avec ajouter_soigneur
+var _avant := -1.0
+var _grognements := {}           # joueur -> instant de la dernière alerte
+
+
+func heure() -> float:
+	return monde.ciel.jour * 24.0 + monde.ciel.heure
+
+
+## Déclare quelqu'un à qui confier un animal inconscient. Son Pnj porte "soigneur": id dans ses donnees.
+func ajouter_soigneur(id: String, nom: String, pos: Vector3) -> void:
+	soigneurs[id] = {"nom": nom, "pos": pos}
+
+
+func peut_grogner(maitre: String) -> bool:
+	var t := Time.get_ticks_msec()
+	if t - _grognements.get(maitre, -100000) < 45000:
+		return false
+	_grognements[maitre] = t
+	return true
+
+
+# ============================================================ Le temps qui passe
+
+## Appelé toutes les deux secondes par le monde.
+func battement() -> void:
+	var h := heure()
+	var dt := clampf(h - _avant, 0.0, 12.0) if _avant >= 0.0 else 0.0
+	_avant = h
+	for a: Animal in monde.entites.de_genre("animal"):
+		if a.sauvage():
+			continue
+		match a.soin:
+			"inconscient":
+				if a.porteur != 0:
+					continue
+				if h >= a.echeance:
+					_perdre(a)
+				elif not a.averti and a.echeance - h < 12.0:
+					a.averti = true
+					monde.entites.prevenir(a.maitre, "%s s'affaiblit. Ramène-le vite à un soigneur !" % a.nom)
+			"convalescence":
+				a.pv = a.pv_max * clampf((h - a.debut_soin) / maxf(a.echeance - a.debut_soin, 0.1), 0.02, 1.0)
+				if h >= a.echeance:
+					_guerir(a)
+			_:
+				_vivre(a, h, dt)
+
+
+func _vivre(a: Animal, h: float, dt: float) -> void:
+	var m := a.pv_max
+	a._calculer_pv()
+	if m != a.pv_max:              # il vient de devenir adulte
+		a.pv = a.pv_max * a.pv / m
+		monde.entites.synchro_animal(a)
+	if a.gestation > 0.0 and h >= a.gestation:
+		_mettre_bas(a, h)
+	if a.ordre != "elevage":
+		return
+	var sid := monde.structures.plus_proche(a.poste, RAYON, "mangeoire")
+	if sid < 0:
+		return
+	if a.repu <= h:
+		var pris := _manger(a, sid)
+		if pris == "":
+			return
+		a.repu = h + REPAS
+		monde.entites.synchro_animal(a)
+	if not a.adulte():
+		return
+	a.production += dt
+	if a.production >= 24.0:
+		a.production -= 24.0
+		_produire(a, sid)
+	if a.sexe == "f" and a.gestation <= 0.0:
+		_accoupler(a, h)
+
+
+func _manger(a: Animal, sid: int) -> String:
+	for o: String in DB.REGIMES[a.def["regime"]]:
+		if Inventaire.compter(monde.structures.pieces[sid]["contenu"], o) > 0:
+			Inventaire.retirer(monde.structures.pieces[sid]["contenu"], o, 1)
+			monde.actions.conteneur_change("s:%d" % sid)
+			return o
+	return ""
+
+
+## Range la production dans le coffre le plus proche, sinon dans la mangeoire.
+func _produire(a: Animal, sid: int) -> void:
+	var coffres := monde.structures.coffres_autour(a.poste, 40.0)
+	coffres.sort_custom(func(x, y): return monde.structures.pieces[x]["t"].origin.distance_squared_to(a.poste) < monde.structures.pieces[y]["t"].origin.distance_squared_to(a.poste))
+	coffres.append(sid)
+	for o: String in a.def["produit"]:
+		var n := randi_range(a.def["produit"][o][0], a.def["produit"][o][1])
+		for c: int in coffres:
+			if n <= 0:
+				break
+			n = Inventaire.ajouter(monde.structures.pieces[c]["contenu"], o, n)
+			monde.actions.conteneur_change("s:%d" % c)
+	a.gagner_xp(4.0)
+
+
+func _accoupler(femelle: Animal, h: float) -> void:
+	var n := 0
+	var male: Animal = null
+	for x: Animal in monde.entites.de_genre("animal"):
+		if x.sauvage() or x.ordre != "elevage" or x.poste.distance_to(femelle.poste) > RAYON:
+			continue
+		n += 1 + (x.def["petits"][1] if x.gestation > 0.0 else 0)      # les petits à venir comptent
+		if x.sexe == "m" and x.def["espece"] == femelle.def["espece"] and x.adulte() and not x.mort and x.repu > h:
+			male = x
+	if male == null or n + femelle.def["petits"][1] > PAR_ENCLOS:
+		return
+	femelle.gestation = h + GESTATION
+	monde.entites.synchro_animal(femelle)
+	monde.entites.prevenir(femelle.maitre, "%s attend des petits !" % femelle.nom)
+
+
+func _mettre_bas(mere: Animal, h: float) -> void:
+	mere.gestation = 0.0
+	monde.entites.synchro_animal(mere)
+	var types := DB.ANIMAUX.keys().filter(func(t): return DB.ANIMAUX[t]["espece"] == mere.def["espece"])
+	var n := randi_range(mere.def["petits"][0], mere.def["petits"][1])
+	for i in n:
+		var p := mere.global_position + Vector3(randf_range(-1.2, 1.2), 0.3, randf_range(-1.2, 1.2))
+		p.y = maxf(p.y, monde.gen.hauteur(p.x, p.z) + 0.2)
+		monde.entites.creer("animal", {"type": types.pick_random(), "maitre": mere.maitre, "nom": DB.NOMS_ANIMAUX.pick_random(), "naissance": h, "race": mere.race if randf() < 0.5 else randi() % 8,
+			"sexe": ["m", "f"].pick_random(), "niveau": maxi(mere.niveau / 2, 1), "ordre": "elevage" if mere.ordre == "elevage" else "suivre", "poste": mere.poste, "repu": h + REPAS}, p, randf() * TAU)
+	monde.entites.prevenir(mere.maitre, "%s a eu %s !" % [mere.nom, "un petit" if n == 1 else "%d petits" % n])
+	var j := monde.entites.joueur_par_id(mere.maitre)
+	if j:
+		monde.actions.evenement(j, "naissance", "", 1)
+		monde.actions.gagner(j, "dressage", 15.0)
+
+
+# ============================================================ Inconscient, porté, soigné
+
+func tomber(a: Animal) -> void:
+	a.soin = "inconscient"
+	a.debut_soin = heure()
+	a.echeance = a.debut_soin + SURVIE
+	a.averti = false
+	a.sac = {}
+	monde.entites._mourir.rpc(a.eid)
+	monde.entites.synchro_animal(a)
+	monde.entites.prevenir(a.maitre, "%s est inconscient ! Ramasse-le ({interagir}) et porte-le à Nour, au village, ou à l'infirmerie de la ville." % a.nom)
+
+
+func _perdre(a: Animal) -> void:
+	monde.entites.prevenir(a.maitre, "%s n'a pas survécu à ses blessures." % a.nom)
+	monde.entites.retirer(a.eid)
+
+
+func _guerir(a: Animal) -> void:
+	a.soin = ""
+	a.pv = a.pv_max
+	a.ordre = "rester"
+	a.poste = a.global_position
+	a.repu = maxf(a.repu, heure() + REPAS)
+	monde.entites.relever(a)
+	monde.entites.synchro_animal(a)
+	monde.entites.prevenir(a.maitre, "%s est guéri ! Il t'attend là où tu l'as fait soigner." % a.nom)
+
+
+func porter(j: Joueur, a: Animal) -> void:
+	if a.soin != "inconscient" or a.porteur != 0 or j.porte != 0 or j.mort or j.en_cage:
+		return
+	monde.entites.montrer_action(j, "ramasser")
+	_porter.rpc(a.eid, j.eid)
+	monde.actions.prevenir(j, "Tu portes %s. Tu marches moins vite et tu ne peux pas te battre." % a.nom)
+
+
+@rpc("authority", "call_local", "reliable")
+func _porter(id: int, eid_joueur: int) -> void:
+	if monde.entites.liste.has(id) and monde.entites.liste.has(eid_joueur):
+		var a: Animal = monde.entites.liste[id]
+		a.porteur = eid_joueur
+		a.process_physics_priority = 1       # se place après le déplacement du porteur
+		a.set_physics_process(true)
+		monde.entites.liste[eid_joueur].porte = id
+
+
+## Pose l'animal devant le joueur, ou à l'endroit donné.
+func poser(j: Joueur, p := Vector3.INF, rot := 0.0) -> void:
+	var a = monde.entites.liste.get(j.porte)
+	if not a is Animal:
+		j.porte = 0
+		return
+	if p == Vector3.INF:
+		p = j.global_position + j.avant() * 0.9 + Vector3.UP * 0.2
+		if j.test_move(j.global_transform, j.avant() * 0.9):
+			p = j.global_position + Vector3.UP * 0.2       # contre un mur : à ses pieds
+		p.y = maxf(p.y, monde.gen.hauteur(p.x, p.z) + 0.1)
+		rot = j.rotation.y + PI / 2
+	_poser.rpc(a.eid, p, rot)
+
+
+@rpc("authority", "call_local", "reliable")
+func _poser(id: int, p: Vector3, rot: float) -> void:
+	if not monde.entites.liste.has(id):
+		return
+	var a: Animal = monde.entites.liste[id]
+	var j = monde.entites.liste.get(a.porteur)
+	if j is Joueur:
+		j.porte = 0
+	a.porteur = 0
+	a.process_physics_priority = 0
+	a.rotation = Vector3.ZERO
+	a.velocity = Vector3.ZERO
+	a.placer(p, rot)
+	a.maj_etiquette()
+
+
+func soigneur_proche(p: Vector3) -> String:
+	for id: String in soigneurs:
+		if soigneurs[id]["pos"].distance_to(p) < PORTEE_SOIN:
+			return id
+	return ""
+
+
+func confier(j: Joueur) -> void:
+	var id := soigneur_proche(j.global_position)
+	var a = monde.entites.liste.get(j.porte)
+	if id == "" or not a is Animal:
+		return
+	var lit := _place_libre(soigneurs[id]["pos"])
+	poser(j, lit, randf_range(-0.4, 0.4))
+	a.soin = "convalescence"
+	a.debut_soin = heure()
+	a.echeance = a.debut_soin + CONVALESCENCE
+	a.poste = lit
+	monde.entites.montrer_action(j, "utiliser")
+	monde.entites.synchro_animal(a)
+	monde.actions.prevenir(j, "%s s'occupe de %s. Compte environ %d minutes, moins si tu dors." % [soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), a.nom, roundi(CONVALESCENCE)])
+	monde.actions.gagner(j, "dressage", 6.0)
+
+
+## Un coin dégagé près du soigneur, sans autre blessé dessus.
+func _place_libre(c: Vector3) -> Vector3:
+	var espace := monde.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var f := SphereShape3D.new()
+	f.radius = 0.95
+	q.shape = f
+	q.collision_mask = 1 | 2
+	for r: float in [2.2, 3.0, 4.0, 5.5]:
+		for k in 12:
+			var p := c + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12) * r
+			p.y = monde.gen.hauteur(p.x, p.z)
+			# Au-dessus du sol, pour ne sentir que les murs et les objets
+			q.transform = Transform3D(Basis(), p + Vector3.UP * 1.25)
+			if not espace.intersect_shape(q, 1).is_empty() or absf(p.y - c.y) > 1.0:
+				continue
+			if monde.entites.de_genre("animal").any(func(x): return x.soin != "" and x.porteur == 0 and x.global_position.distance_to(p) < 2.2):
+				continue
+			if monde.entites.de_genre("pnj").any(func(x): return x.global_position.distance_to(p) < 1.6):
+				continue
+			return p + Vector3.UP * 0.1
+	return c + Vector3(randf_range(-1, 1), 0.1, 1.5)
+
+
+# ============================================================ Soins et repas donnés à la main
+
+## Ce que cet objet peut faire pour cet animal : "Soigner", "Nourrir" ou "".
+func usage(a: Animal, objet: String) -> String:
+	if a.mort:
+		return ""
+	if objet == "bandage":
+		return "Soigner" if a.pv < a.pv_max - 1.0 else ""
+	if objet in DB.REGIMES[a.def["regime"]] and (a.pv < a.pv_max - 1.0 or a.repu < heure() + REPU_MAX - REPAS):
+		return "Nourrir"
+	return ""
+
+
+func donner(j: Joueur, a: Animal, objet: String) -> void:
+	var quoi := usage(a, objet)
+	if quoi == "" or a.maitre != j.ident or a.global_position.distance_to(j.global_position) > 7.0 or Inventaire.compter(j.fiche["inv"], objet) <= 0:
+		return
+	Inventaire.retirer(j.fiche["inv"], objet, 1)
+	if quoi == "Soigner":
+		a.pv = minf(a.pv + a.pv_max * 0.5, a.pv_max)
+	else:
+		a.pv = minf(a.pv + a.pv_max * 0.12, a.pv_max)
+		a.repu = minf(maxf(a.repu, heure()) + REPAS, heure() + REPU_MAX)
+	monde.entites.montrer_action(j, "utiliser")
+	monde.entites.synchro_animal(a)
+	monde.effets.chiffre.rpc(a.global_position + Vector3.UP * 1.4, "+", Color(0.5, 1.0, 0.55))
+	monde.actions.prevenir(j, "%s : %d / %d points de vie." % [a.nom, roundi(a.pv), roundi(a.pv_max)])
+	monde.actions.gagner(j, "dressage", 1.0)
+	monde.actions.maj_main(j)
+	monde.actions.salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func demander_soin(eid: int, objet: String) -> void:
+	var j := monde.entites.joueur_de(Reseau.expediteur())
+	var a = monde.entites.liste.get(eid)
+	if j and not j.mort and a is Animal:
+		donner(j, a, objet)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func renommer(eid: int, nom: String) -> void:
+	var j := monde.entites.joueur_de(Reseau.expediteur())
+	var a = monde.entites.liste.get(eid)
+	nom = nom.strip_edges().replace("\n", " ").left(16)
+	if j and a is Animal and a.maitre == j.ident and nom != "":
+		a.nom = nom
+		monde.entites.synchro_animal(a)
