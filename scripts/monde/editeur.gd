@@ -1,2 +1,868 @@
 class_name Editeur
 extends Node3D
+## L'éditeur de carte : on survole le monde généré et on le retouche à la souris.
+## Tout ce qui change est noté dans une Retouches ; la carte d'origine peut toujours se recalculer.
+
+const ARBRES := {
+	"Sapins": ["arbre", GenerateurMonde.SAPINS, Vector2(0.9, 1.5)], "Sapins enneigés": ["arbre", ["foret/tree-4-a@neige", "foret/tree-5-a@neige", "foret/tree-5-c@neige", "foret/tree-5-e@neige"], Vector2(0.9, 1.5)],
+	"Feuillus": ["arbre", GenerateurMonde.FEUILLUS, Vector2(0.9, 1.5)], "Arbres du marais": ["arbre", ["foret/tree-7-a@marais", "foret/tree-1-b@marais"], Vector2(0.9, 1.6)],
+	"Palmiers": ["arbre", ["nature/tree-palm", "nature/tree-palm-bend", "nature/tree-palm-tall"], Vector2(0.9, 1.4)], "Arbres morts": ["arbre_mort", Generateur.MORTS, Vector2(0.9, 1.4)],
+	"Cactus": ["cactus", ["nature/cactus-tall", "nature/cactus-short"], Vector2(0.7, 1.5)], "Rochers": ["rocher", ["foret/rock-3-a", "foret/rock-3-b", "foret/rock-3-c", "foret/rock-6-g"], Vector2(0.8, 1.8)],
+	"Rochers de grès": ["rocher", ["foret/rock-3-a@gres", "foret/rock-3-b@gres", "foret/rock-6-g@gres"], Vector2(0.8, 1.8)], "Filons de fer": ["filon_fer", ["ressources/iron-nugget-large"], Vector2(0.9, 1.3)],
+	"Gravats": ["gravats", ["decor/rubble-half", "decor/rubble-large"], Vector2(0.7, 1.1)], "Buissons à baies": ["buisson", ["foret/bush-1-e"], Vector2(0.8, 1.2)],
+	"Hautes herbes": ["herbe", ["foret/grass-2-c-singlesided"], Vector2(0.9, 1.4)], "Branches": ["branche", ["nature/branches"], Vector2(0.8, 1.2)], "Cailloux": ["caillou", ["ressources/stone-chunks-small"], Vector2(0.8, 1.2)],
+	"Champignons": ["champignon", ["nature/mushroom-tan-group"], Vector2(0.9, 1.4)], "Fleurs": ["fleur", ["nature/flower-purple-a"], Vector2(0.9, 1.3)]}
+const DECORS := {"Berline": "props/sedan", "Camionnette": "props/van", "Camion": "props/truck", "Voiture de police": "props/police_car", "Taxi": "rue/car-taxi", "Break": "rue/car-stationwagon", "Citadine": "rue/car-hatchback",
+	"Lampadaire": "rue/streetlight", "Feu tricolore": "rue/trafficlight-a", "Benne": "rue/dumpster", "Château d'eau": "rue/watertower", "Obélisque": "nature/statue-obelisk", "Tête de pierre": "nature/statue-head", "Colonne brisée": "nature/statue-column-damaged",
+	"Grand rocher": "foret/rock-6-d", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open", "Feu de camp": "nature/campfire-stones", "Tronc couché": "nature/log", "Tas de bois": "nature/log-stack-large",
+	"Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Table": "decor/table-medium", "Banc": "mobilier/banc", "Panneau": "nature/sign", "Clôture": "nature/fence-simple", "Palissade de pieux": "#palissade"}
+const SOLS := {"Herbe": Vector4.ZERO, "Neige": Vector4(1, 0, 0, 0), "Sable": Vector4(0, 1, 0, 0), "Marais": Vector4(0, 0, 1, 0), "Ville morte": Vector4(0, 0, 0, 1)}
+const B := Retouches.BLOC
+
+var monde: Monde
+var gen: GenerateurMonde
+var r: Retouches
+var cam: Camera3D
+var outil := "Monter"
+var categorie := "Relief"
+var taille := 14.0
+var force := 0.5
+var rot := 0.0
+var abandon := false            # maisons posées en ruine plutôt qu'habitées
+var heure := 10.0
+var modifiee := false
+
+var _curseur := Vector3.INF
+var _peint := false
+var _t_pinceau := 0.0
+var _niveau := 0.0              # hauteur visée par « Aplanir »
+var _geste := {}                # geste en cours : tuiles d'avant et actions inverses
+var _passe: Array = []          # gestes annulables
+var _touches := {}              # carreaux de relief changés
+var _touches_sol := {}
+var _touches_route := {}
+var _zone := Rect2()
+var _fantome: MeshInstance3D
+var _ui: CanvasLayer
+var _liste: VBoxContainer
+var _onglets := {}
+var _aide: Label
+var _titre: LineEdit
+var _etat: Label
+var _curseurs: VBoxContainer
+var _pause: PanelContainer
+var _quitter_sur := false
+
+
+func _ready() -> void:
+	gen = monde.gen
+	r = Reseau.edition
+	for c: Vector2i in r.relief:
+		_touches[c] = true
+	for c: Vector2i in r.sol:
+		_touches_sol[c] = true
+	for c: Vector2i in r.routes:
+		_touches_route[c] = true
+	cam = Camera3D.new()
+	cam.fov = 65
+	cam.far = 2600.0
+	add_child(cam)
+	cam.make_current()
+	var d := gen.depart
+	cam.position = d + Vector3(0, 45, 70)
+	cam.rotation.x = -0.45
+	_fantome = MeshInstance3D.new()
+	_fantome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_fantome)
+	monde.interface.cacher()
+	_creer_ui()
+	_choisir("Relief", "Monter")
+
+
+# ============================================================ Caméra et souris
+
+func _process(delta: float) -> void:
+	monde.ciel.heure = heure
+	var tape := get_viewport().gui_get_focus_owner() is LineEdit
+	if not tape and not _pause.visible:
+		var v := Input.get_vector("gauche", "droite", "avant", "arriere")
+		var dir := cam.global_basis * Vector3(v.x, 0, v.y)
+		if Input.is_action_pressed("sauter"):
+			dir.y += 1.0
+		if Input.is_action_pressed("accroupi"):
+			dir.y -= 1.0
+		var haut := maxf(cam.position.y - gen.hauteur(cam.position.x, cam.position.z), 6.0)
+		cam.position += dir * delta * clampf(haut * 1.1, 14.0, 160.0) * (3.0 if Input.is_action_pressed("courir") else 1.0)
+	cam.position.x = clampf(cam.position.x, -gen.demi, gen.demi)
+	cam.position.z = clampf(cam.position.z, -gen.demi, gen.demi)
+	cam.position.y = clampf(cam.position.y, maxf(gen.hauteur(cam.position.x, cam.position.z), 0.0) + 1.8, 700.0)
+	for v: Ville in monde.villes.values():
+		if v.dressee == 0 and v.plan.centre.distance_to(cam.position) < Ville.APPROCHE:
+			v.dresser()
+	_viser()
+	_t_pinceau -= delta
+	if _peint and _curseur != Vector3.INF and _t_pinceau <= 0.0 and categorie in ["Relief", "Sol", "Routes", "Nature"]:
+		_t_pinceau = 0.04 if categorie != "Nature" else 0.12
+		_brosser()
+
+
+## Point du sol sous la souris.
+func _viser() -> void:
+	_curseur = Vector3.INF
+	var souris := get_viewport().get_mouse_position()
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control() == null and not _pause.visible:
+		var de := cam.project_ray_origin(souris)
+		var d := cam.project_ray_normal(souris)
+		var t := 1.0
+		while t < 900.0:
+			var p := de + d * t
+			if absf(p.x) >= gen.demi or absf(p.z) >= gen.demi:
+				break
+			if p.y < gen.hauteur(p.x, p.z):
+				var a := t - maxf(1.0, t * 0.02)
+				for k in 9:
+					var m := (a + t) / 2.0
+					var q := de + d * m
+					if q.y < gen.hauteur(q.x, q.z):
+						t = m
+					else:
+						a = m
+				_curseur = de + d * t
+				break
+			t += maxf(1.0, t * 0.02)
+	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
+	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else 3.0)
+	if monde.terrain.mat_sol:
+		monde.terrain.mat_sol.set_shader_parameter("pinceau", Vector4(_curseur.x, _curseur.z, large, 1.0) if _curseur != Vector3.INF else Vector4.ZERO)
+	_fantome.visible = _curseur != Vector3.INF and _fantome.mesh != null and not pinceau
+	if _fantome.visible:
+		_fantome.position = _curseur
+		_fantome.rotation.y = rot
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if _pause.visible:
+		return
+	if e is InputEventMouseButton:
+		get_viewport().gui_release_focus()
+		if e.button_index == MOUSE_BUTTON_RIGHT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if e.pressed else Input.MOUSE_MODE_VISIBLE
+		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
+			var s := 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+			if categorie in ["Relief", "Sol", "Routes", "Nature"]:
+				taille = clampf(taille * (1.0 + s * 0.12), 3.0, 80.0)
+				_maj_curseurs()
+			else:
+				rot += s * PI / 12
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed and _curseur != Vector3.INF:
+				_commencer()
+				if categorie in ["Relief", "Sol", "Routes", "Nature"]:
+					_peint = true
+					_niveau = _curseur.y
+				else:
+					_cliquer()
+					_finir()
+			elif not e.pressed and _peint:
+				_peint = false
+				_finir()
+	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		cam.rotation.y -= e.relative.x * 0.003 * Reglages.sensibilite
+		cam.rotation.x = clampf(cam.rotation.x - e.relative.y * 0.003 * Reglages.sensibilite, -1.5, 1.4)
+
+
+func _input(e: InputEvent) -> void:
+	if e.is_action_pressed("echap"):
+		get_viewport().set_input_as_handled()
+		_pause.visible = not _pause.visible
+	elif e is InputEventKey and e.pressed and e.ctrl_pressed:
+		if e.keycode == KEY_Z:
+			get_viewport().set_input_as_handled()
+			annuler()
+		elif e.keycode == KEY_S:
+			get_viewport().set_input_as_handled()
+			enregistrer()
+	elif e.is_action_pressed("tourner") and not get_viewport().gui_get_focus_owner() is LineEdit:
+		rot += PI / 12
+
+
+# ============================================================ Gestes et annulation
+
+func _commencer() -> void:
+	_geste = {"relief": {}, "sol": {}, "route": {}, "inverse": []}
+	_zone = Rect2(_curseur.x, _curseur.z, 0, 0)
+
+
+func _finir() -> void:
+	if _geste.is_empty():
+		return
+	if not _geste["relief"].is_empty():
+		_reposer()
+	elif categorie == "Nature":
+		monde.nature.redessiner(_zone)
+	if not _geste["relief"].is_empty() or not _geste["sol"].is_empty() or not _geste["route"].is_empty() or not _geste["inverse"].is_empty():
+		_passe.append(_geste)
+		if _passe.size() > 40:
+			_passe.pop_front()
+		modifiee = true
+		_maj_etat()
+	_geste = {}
+
+
+## Garde une copie d'un carreau avant de le changer.
+func _garder(quoi: String, c: Vector2i) -> void:
+	if _geste[quoi].has(c):
+		return
+	_geste[quoi][c] = _lire(quoi, c)
+	{"relief": _touches, "sol": _touches_sol, "route": _touches_route}[quoi][c] = true
+
+
+func _lire(quoi: String, c: Vector2i) -> Variant:
+	var cote := gen.cote_sol if quoi == "sol" else gen.points
+	var pas := 4 if quoi == "sol" else 1
+	var t = PackedFloat32Array() if quoi == "relief" else PackedByteArray()
+	t.resize(B * B * pas)
+	var source = {"relief": gen.hauteurs, "sol": gen.sol, "route": gen.masque_route}[quoi]
+	for z in B:
+		for x in B:
+			var ix := c.x * B + x
+			var iz := c.y * B + z
+			if ix < cote and iz < cote:
+				for k in pas:
+					t[(z * B + x) * pas + k] = source[(iz * cote + ix) * pas + k]
+	return t
+
+
+func _ecrire(quoi: String, c: Vector2i, t: Variant) -> void:
+	var cote := gen.cote_sol if quoi == "sol" else gen.points
+	var pas := 4 if quoi == "sol" else 1
+	for z in B:
+		for x in B:
+			var ix := c.x * B + x
+			var iz := c.y * B + z
+			if ix < cote and iz < cote:
+				var i := (z * B + x)
+				match quoi:
+					"relief": gen.hauteurs[iz * cote + ix] = t[i]
+					"route": gen.masque_route[iz * cote + ix] = t[i]
+					_:
+						for k in pas:
+							gen.sol[(iz * cote + ix) * 4 + k] = t[i * 4 + k]
+
+
+func annuler() -> void:
+	if _passe.is_empty() or _peint:
+		_dire("Rien à annuler.")
+		return
+	var g: Dictionary = _passe.pop_back()
+	var inverses: Array = g["inverse"]
+	inverses.reverse()
+	for f: Callable in inverses:
+		f.call()
+	if not g["relief"].is_empty():
+		var appuis := _appuis(_rect_tuiles(g["relief"].keys()))
+		for c: Vector2i in g["relief"]:
+			_ecrire("relief", c, g["relief"][c])
+		_remettre(appuis)
+		_zone = _rect_tuiles(g["relief"].keys())
+		_reposer()
+	for c: Vector2i in g["sol"]:
+		_ecrire("sol", c, g["sol"][c])
+	for c: Vector2i in g["route"]:
+		_ecrire("route", c, g["route"][c])
+	monde.terrain.rafraichir(not g["relief"].is_empty(), not g["sol"].is_empty() or not g["route"].is_empty())
+	modifiee = true
+	_maj_etat()
+	_dire("Dernière action annulée.")
+
+
+func _rect_tuiles(l: Array) -> Rect2:
+	var a := Rect2()
+	for c: Vector2i in l:
+		var q := Rect2(Vector2(c) * B * Generateur.PAS - Vector2.ONE * gen.demi, Vector2.ONE * B * Generateur.PAS)
+		a = q if a.size == Vector2.ZERO else a.merge(q)
+	return a
+
+
+# ============================================================ Pinceaux
+
+func _brosser() -> void:
+	var p := _curseur
+	_zone = _zone.merge(Rect2(p.x - taille, p.z - taille, taille * 2, taille * 2))
+	match categorie:
+		"Relief": _sculpter(p, taille, func(h: float, f: float, i: int) -> float:
+			match outil:
+				"Monter": return h + f * force * 1.3
+				"Creuser": return h - f * force * 1.3
+				"Aplanir": return lerpf(h, _niveau, f * (0.1 + force * 0.5))
+			var n := gen.points
+			return lerpf(h, (gen.hauteurs[i - 1] + gen.hauteurs[i + 1] + gen.hauteurs[i - n] + gen.hauteurs[i + n]) / 4.0, f * (0.3 + force * 0.7)))
+		"Sol": _peindre_sol(p)
+		"Routes": _peindre_route(p)
+		"Nature": _planter(p)
+
+
+## Applique f(hauteur, force du pinceau, indice) dans un cercle.
+func _sculpter(p: Vector3, rayon: float, f: Callable) -> void:
+	var appuis := _appuis(Rect2(p.x - rayon, p.z - rayon, rayon * 2, rayon * 2))
+	var pas := Generateur.PAS
+	for iz in range(maxi(int((p.z - rayon + gen.demi) / pas), 1), mini(int((p.z + rayon + gen.demi) / pas) + 2, gen.points - 1)):
+		for ix in range(maxi(int((p.x - rayon + gen.demi) / pas), 1), mini(int((p.x + rayon + gen.demi) / pas) + 2, gen.points - 1)):
+			var d := Vector2(ix * pas - gen.demi - p.x, iz * pas - gen.demi - p.z).length() / rayon
+			if d >= 1.0:
+				continue
+			_garder("relief", Vector2i(ix / B, iz / B))
+			var i := iz * gen.points + ix
+			var v: float = f.call(gen.hauteurs[i], (1.0 - d * d) * (1.0 - d * d), i)
+			gen.hauteurs[i] = clampf(v, -16.0, 260.0)
+	_remettre(appuis)
+	monde.terrain.rafraichir(true, false)
+
+
+## Écart entre chaque chose posée et le sol, pour qu'elle suive le terrain.
+func _appuis(z: Rect2) -> Array:
+	var l := []
+	for i in monde.nature.dans(z):
+		var q := gen.nat_pos[i]
+		l.append([i, q.y - gen.hauteur(q.x, q.z)])
+	for c: Dictionary in monde.paysage.dans(z):
+		var q: Vector3 = c["d"]["pos"]
+		l.append([c["d"], q.y - gen.hauteur(q.x, q.z)])
+	return l
+
+
+func _remettre(l: Array) -> void:
+	for a: Array in l:
+		if a[0] is int:
+			if gen.nat_type[a[0]] != "nenuphar":
+				gen.nat_pos[a[0]].y = gen.hauteur(gen.nat_pos[a[0]].x, gen.nat_pos[a[0]].z) + a[1]
+		else:
+			a[0]["pos"].y = gen.hauteur(a[0]["pos"].x, a[0]["pos"].z) + a[1]
+
+
+func _reposer() -> void:
+	monde.nature.redessiner(_zone)
+	monde.paysage.redresser()
+	monde.terrain.refaire_herbe(Vector3(_zone.get_center().x, 0, _zone.get_center().y), _zone.size.length() / 2)
+
+
+func _peindre_sol(p: Vector3) -> void:
+	var but: Vector4 = SOLS[outil]
+	var pas := GenerateurMonde.PAS_SOL
+	var rayon := maxf(taille, 7.0)
+	for iz in range(maxi(int((p.z - rayon + gen.demi) / pas), 0), mini(int((p.z + rayon + gen.demi) / pas) + 2, gen.cote_sol)):
+		for ix in range(maxi(int((p.x - rayon + gen.demi) / pas), 0), mini(int((p.x + rayon + gen.demi) / pas) + 2, gen.cote_sol)):
+			var d := Vector2(ix * pas - gen.demi - p.x, iz * pas - gen.demi - p.z).length() / rayon
+			if d >= 1.0:
+				continue
+			_garder("sol", Vector2i(ix / B, iz / B))
+			var i := (iz * gen.cote_sol + ix) * 4
+			for k in 4:
+				gen.sol[i + k] = int(lerpf(gen.sol[i + k], but[k] * 255.0, (1.0 - d * d) * (0.15 + force * 0.6)) + 0.5 * signf(but[k] - 0.5) + 0.5)
+	monde.terrain.rafraichir(false, true)
+	monde.terrain.refaire_herbe(p, rayon)
+
+
+func _peindre_route(p: Vector3) -> void:
+	var pas := Generateur.PAS
+	var rayon := clampf(taille, 3.0, 20.0)
+	for iz in range(maxi(int((p.z - rayon + gen.demi) / pas), 0), mini(int((p.z + rayon + gen.demi) / pas) + 2, gen.points)):
+		for ix in range(maxi(int((p.x - rayon + gen.demi) / pas), 0), mini(int((p.x + rayon + gen.demi) / pas) + 2, gen.points)):
+			var d := Vector2(ix * pas - gen.demi - p.x, iz * pas - gen.demi - p.z).length()
+			if d >= rayon + 1.5:
+				continue
+			_garder("route", Vector2i(ix / B, iz / B))
+			var i := iz * gen.points + ix
+			var v := int(255.0 * (1.0 - smoothstep(rayon - 1.2, rayon + 1.4, d)))
+			gen.masque_route[i] = maxi(gen.masque_route[i], v) if outil == "Tracer une route" else mini(gen.masque_route[i], 255 - v)
+	if outil == "Tracer une route":
+		_arracher(p, rayon + 1.0, false)
+	monde.terrain.rafraichir(false, true)
+	monde.terrain.refaire_herbe(p, rayon)
+
+
+func _planter(p: Vector3) -> void:
+	if outil == "Tout arracher":
+		_arracher(p, taille, true)
+		return
+	var a: Array = ARBRES[outil]
+	var petit: bool = not DB.NATURE[a[0]].has("rayon")
+	for essai in maxi(1, int(taille * taille * 0.006 * (0.4 + force * 1.6) * (2.0 if petit else 1.0))):
+		var q := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * sqrt(randf()) * taille
+		if absf(q.x) > gen.demi - 8 or absf(q.z) > gen.demi - 8 or not monde.nature.autour(q, 1.6 if petit else 3.4).is_empty():
+			continue
+		q.y = gen.hauteur(q.x, q.z)
+		if q.y < 0.3:
+			continue
+		q = Vector3(snappedf(q.x, 0.25), q.y - 0.1, snappedf(q.z, 0.25))
+		var ligne := [a[0], a[1].pick_random(), q.x, q.z, randf() * TAU, randf_range(a[2].x, a[2].y)]
+		var i := monde.nature.ajouter(ligne[0], ligne[1], q, ligne[4], ligne[5])
+		r.arraches.erase(Retouches.cle(q))
+		r.plantes.append(ligne)
+		_geste["inverse"].append(func():
+			r.plantes.erase(ligne)
+			_masquer(i))
+	monde.nature.redessiner(Rect2(p.x - taille, p.z - taille, taille * 2, taille * 2))
+
+
+func _masquer(i: int) -> void:
+	monde.nature.vides[i] = INF
+	monde.nature._montrer(i, false)
+
+
+func _arracher(p: Vector3, rayon: float, tout: bool) -> void:
+	for i in monde.nature.autour(p, rayon):
+		if not tout and not DB.NATURE[gen.nat_type[i]].has("rayon"):
+			continue
+		var q := gen.nat_pos[i]
+		var ligne = null
+		for l: Array in r.plantes:
+			if absf(l[2] - q.x) < 0.01 and absf(l[3] - q.z) < 0.01:
+				ligne = l
+		if ligne == null:
+			r.arraches[Retouches.cle(q)] = true
+		else:
+			r.plantes.erase(ligne)
+		_masquer(i)
+		_geste["inverse"].append(func():
+			if ligne == null:
+				r.arraches.erase(Retouches.cle(q))
+			else:
+				r.plantes.append(ligne)
+			monde.nature.vides.erase(i)
+			monde.nature._montrer(i, true))
+
+
+# ============================================================ Objets et lieux
+
+func _cliquer() -> void:
+	match categorie:
+		"Maisons", "Objets":
+			if outil == "Retirer":
+				_retirer()
+			else:
+				_poser()
+		"Lieux":
+			if outil.begins_with("Déplacer"):
+				_deplacer()
+			else:
+				_ajouter_lieu()
+
+
+func _poser() -> void:
+	var p := _curseur
+	var o := {"pos": p, "rot": rot, "ech": 1.0, "genre": "decor", "modele": ""}
+	if categorie == "Maisons":
+		var type := _type_maison()
+		if type == "tour":
+			o["genre"] = "tour"
+			o["etages"] = randi_range(4, 9)
+			o["graine"] = randi() % 5
+			_aplanir_sous(p, 13.0)
+		else:
+			o["genre"] = "maison"
+			o["modele"] = type
+			o["graine"] = randi() % 5
+			o["etat"] = "abandonnee" if abandon else "habitee"
+			_aplanir_sous(p, 9.5)
+	elif outil.begins_with("Caisse"):
+		o["genre"] = "caisse"
+		o["modele"] = {"Caisse": "ruine", "Caisse militaire": "camp", "Caisse de ville": "ville"}[outil]
+	else:
+		o["modele"] = DECORS[outil]
+	if o["genre"] in ["maison", "tour"]:
+		_arracher(p, 9.0 if o["genre"] == "maison" else 12.0, true)
+	r.objets.append(o)
+	var d := gen.poser_objet(o)
+	var k := monde.paysage.ajouter(d[0], d[1], -1)
+	_geste["inverse"].append(func():
+		r.objets.erase(o)
+		_oublier(d[0], d[1])
+		monde.paysage.enlever(k))
+
+
+func _liste_de(genre: String) -> Array:
+	return {"maison": gen.batiments, "tour": gen.tours, "caisse": gen.caisses, "decor": gen.decors}[genre]
+
+
+## Retire une chose des listes de la carte, sans confondre deux choses semblables.
+func _oublier(genre: String, d: Dictionary) -> void:
+	var l := _liste_de(genre)
+	for i in l.size():
+		if is_same(l[i], d):
+			l.remove_at(i)
+			return
+
+
+func _aplanir_sous(p: Vector3, rayon: float) -> void:
+	_zone = _zone.merge(Rect2(p.x - rayon * 1.7, p.z - rayon * 1.7, rayon * 3.4, rayon * 3.4))
+	var large := rayon * 1.7
+	_sculpter(p, large, func(h: float, f: float, _i: int) -> float:
+		var d := sqrt(1.0 - sqrt(f)) * large
+		return lerpf(p.y, h, smoothstep(rayon, large, d)))
+
+
+func _retirer() -> void:
+	var k := monde.paysage.plus_proche(_curseur)
+	if k < 0:
+		_dire("Rien à retirer ici : vise une maison, une épave ou une caisse.")
+		return
+	var c: Dictionary = monde.paysage._choses[k]
+	var d: Dictionary = c["d"]
+	var genre: String = c["genre"]
+	_oublier(genre, d)
+	monde.paysage.enlever(k)
+	if d.has("source"):
+		r.objets.erase(d["source"])
+	else:
+		r.retires[Retouches.cle_objet(genre, d["pos"])] = true
+	_geste["inverse"].append(func():
+		if d.has("source"):
+			r.objets.append(d["source"])
+		else:
+			r.retires.erase(Retouches.cle_objet(genre, d["pos"]))
+		_liste_de(genre).append(d)
+		monde.paysage.ajouter(genre, d, -1))
+
+
+func _ajouter_lieu() -> void:
+	var type: String = {"Camp de zombies": "camp", "Grotte et son monstre": "grotte", "Hameau en ruine": "ruine"}[outil]
+	var rayon: float = {"camp": 34.0, "ruine": 30.0, "grotte": PlanGrotte.RAYON}[type]
+	var p := _curseur
+	if not _place_libre(p, rayon, ""):
+		return
+	p.y = maxf(p.y, 2.0)
+	var n := r.lieux.filter(func(l): return l["type"] == type).size() + 1
+	var l := {"type": type, "nom": "%s %d" % [{"camp": "Camp", "grotte": "Grotte", "ruine": "Hameau"}[type], n], "x": p.x, "y": p.y, "z": p.z}
+	var bord := rayon + 52.0
+	_zone = _zone.merge(Rect2(p.x - bord, p.z - bord, bord * 2, bord * 2))
+	var z := Rect2(p.x - bord, p.z - bord, bord * 2, bord * 2)
+	var appuis := _appuis(z)
+	for iz in range(int((z.position.y + gen.demi) / 2) / B, int((z.end.y + gen.demi) / 2) / B + 1):
+		for ix in range(int((z.position.x + gen.demi) / 2) / B, int((z.end.x + gen.demi) / 2) / B + 1):
+			if ix >= 0 and iz >= 0 and ix <= gen.points / B and iz <= gen.points / B:
+				_garder("relief", Vector2i(ix, iz))
+	r.lieux.append(l)
+	_geste["inverse"].append(func():
+		r.lieux.erase(l)
+		_dire("Lieu retiré. Enregistre puis rouvre la carte pour revoir les arbres d'origine."))
+	gen.ajouter_lieu(l, r.lieux.size() - 1)
+	_remettre(appuis.filter(func(a): return not a[0] is int or gen.nat_type[a[0]] != ""))
+	monde.nature.retrier()
+	monde.paysage.construire(monde)
+	monde.terrain.rafraichir(true, false)
+	_dire(l["nom"] + " ajouté.")
+
+
+func _place_libre(p: Vector3, rayon: float, sauf: String) -> bool:
+	if p.y < 0.5:
+		_dire("Il faut un endroit au sec.")
+		return false
+	for l in gen.lieux:
+		if l["id"] != sauf and Vector2(p.x - l["pos"].x, p.z - l["pos"].z).length() < rayon + l["rayon"] + 12.0:
+			_dire("Trop près de : " + l["nom"])
+			return false
+	if maxf(absf(p.x), absf(p.z)) > gen.demi - rayon - 60.0:
+		_dire("Trop près du bord du monde.")
+		return false
+	return true
+
+
+## Une ville ou un village change de place : les routes se retracent, il faut recalculer la carte.
+func _deplacer() -> void:
+	var nom := outil.trim_prefix("Déplacer : ")
+	for l in gen.lieux:
+		if l["nom"] == nom and not l["id"].contains("_plus_"):
+			if not _place_libre(_curseur, l["rayon"], l["id"]):
+				return
+			r.deplaces[l["id"]] = Vector2(_curseur.x, _curseur.z)
+			if enregistrer():
+				Reseau.editer(Retouches.lire(r.nom))
+			return
+
+
+# ============================================================ Enregistrement
+
+## Rassemble dans r tout ce qui diffère de la carte générée.
+func rassembler() -> void:
+	# Hauteurs de référence : la carte d'origine, avec les lieux ajoutés nivelés dans le même ordre qu'au chargement
+	var miennes := gen.hauteurs
+	gen.hauteurs = gen.base.duplicate()
+	for l: Dictionary in r.lieux:
+		var rayon: float = {"camp": 34.0, "ruine": 30.0, "grotte": PlanGrotte.RAYON}[l["type"]]
+		gen._niveler(Vector3(l["x"], l["y"], l["z"]), rayon * 1.05, rayon + 50.0)
+	var reference := {}
+	for c: Vector2i in _touches:
+		reference[c] = _lire("relief", c)
+	gen.hauteurs = miennes
+	r.relief = {}
+	for c: Vector2i in _touches:
+		var t: PackedFloat32Array = _lire("relief", c)
+		var change := false
+		for i in t.size():
+			t[i] = snappedf(t[i] - reference[c][i], 0.01)
+			change = change or t[i] != 0.0
+		if change:
+			r.relief[c] = t
+	r.sol = {}
+	for c: Vector2i in _touches_sol:
+		r.sol[c] = _lire("sol", c)
+	r.routes = {}
+	for c: Vector2i in _touches_route:
+		r.routes[c] = _lire("route", c)
+	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors]:
+		for d: Dictionary in l:
+			if d.has("source"):
+				d["source"]["pos"] = d["pos"]
+
+
+func enregistrer() -> bool:
+	var nom := _titre.text.strip_edges().validate_filename()
+	if nom == "":
+		_dire("Donne d'abord un nom à ta carte.")
+		return false
+	if nom != r.nom and nom in Retouches.cartes():
+		_dire("Une autre carte porte déjà ce nom.")
+		return false
+	r.nom = nom
+	rassembler()
+	if not r.ecrire():
+		_dire("Impossible d'enregistrer la carte.")
+		return false
+	modifiee = false
+	_maj_etat()
+	_dire("Carte « %s » enregistrée." % nom)
+	return true
+
+
+func tester() -> void:
+	if not enregistrer():
+		return
+	# Le monde d'essai repart de zéro à chaque fois
+	var nom := "Essai de " + r.nom
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	Reseau.carte = Retouches.lire(r.nom)
+	Reseau.jouer_solo(nom, r.graine)
+
+
+func peut_quitter() -> bool:
+	if modifiee and not _quitter_sur:
+		_quitter_sur = true
+		_pause.visible = true
+		_dire("Ta carte n'est pas enregistrée. Ferme encore une fois pour quitter sans enregistrer.")
+		return false
+	return true
+
+
+# ============================================================ Panneaux
+
+const OUTILS := {
+	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": ["Herbe", "Neige", "Sable", "Marais", "Ville morte"], "Routes": ["Tracer une route", "Effacer la route"],
+	"Nature": [], "Maisons": [], "Objets": [], "Lieux": []}
+const AIDES := {
+	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
+	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche : poser      Molette ou R : tourner", "Lieux": "Clic gauche : placer le lieu"}
+
+
+func _creer_ui() -> void:
+	_ui = CanvasLayer.new()
+	_ui.layer = 6
+	add_child(_ui)
+	var racine := Control.new()
+	racine.theme = Style.theme()
+	racine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	racine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(racine)
+	# Outils, à gauche
+	var p := PanelContainer.new()
+	racine.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE, Control.PRESET_MODE_MINSIZE, 14)
+	p.custom_minimum_size.x = 320
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	v.add_child(Style.label("Éditeur de carte", 26, Style.TEXTE, true))
+	var g := GridContainer.new()
+	g.columns = 2
+	for c: String in OUTILS:
+		var b := Style.bouton(c, func(): _choisir(c, ""), 17)
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(b)
+		_onglets[c] = b
+	v.add_child(g)
+	_curseurs = VBoxContainer.new()
+	v.add_child(_curseurs)
+	var s := ScrollContainer.new()
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(s)
+	_liste = VBoxContainer.new()
+	_liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(_liste)
+	# Carte, à droite
+	var d := PanelContainer.new()
+	racine.add_child(d)
+	var vd := VBoxContainer.new()
+	vd.custom_minimum_size.x = 270
+	vd.add_theme_constant_override("separation", 8)
+	d.add_child(vd)
+	vd.add_child(Style.label("Nom de la carte", 15, Style.DOUX))
+	_titre = LineEdit.new()
+	_titre.text = r.nom
+	_titre.max_length = 30
+	_titre.text_submitted.connect(func(_t): _titre.release_focus())
+	vd.add_child(_titre)
+	_etat = Style.label("", 15, Style.DOUX)
+	vd.add_child(_etat)
+	vd.add_child(Style.bouton("Enregistrer (Ctrl + S)", enregistrer, 17))
+	vd.add_child(Style.bouton("Annuler (Ctrl + Z)", annuler, 17))
+	vd.add_child(Style.bouton("Jouer pour essayer", tester, 17))
+	var aller := OptionButton.new()
+	aller.focus_mode = Control.FOCUS_NONE
+	aller.add_item("Aller à...")
+	for l in gen.lieux:
+		aller.add_item(l["nom"])
+	aller.item_selected.connect(func(i: int):
+		if i > 0:
+			var l: Dictionary = gen.lieux[i - 1]
+			cam.position = l["pos"] + Vector3(0, l["rayon"] * 0.8 + 14.0, l["rayon"] * 1.5 + 14.0)
+			cam.rotation = Vector3(-0.5, 0, 0)
+			aller.selected = 0)
+	vd.add_child(aller)
+	vd.add_child(Style.label("Heure de la journée", 15, Style.DOUX))
+	var h := HSlider.new()
+	h.min_value = 0.0
+	h.max_value = 23.9
+	h.step = 0.1
+	h.value = heure
+	h.focus_mode = Control.FOCUS_NONE
+	h.value_changed.connect(func(x: float): heure = x)
+	vd.add_child(h)
+	d.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	d.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	# Aide, en bas
+	_aide = Style.ombre(Style.label("", 17))
+	_aide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	racine.add_child(_aide)
+	_aide.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 18)
+	_aide.offset_left = 350
+	_aide.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# Échap
+	_pause = PanelContainer.new()
+	_pause.visible = false
+	racine.add_child(_pause)
+	var vp := VBoxContainer.new()
+	vp.custom_minimum_size.x = 380
+	vp.add_theme_constant_override("separation", 10)
+	_pause.add_child(vp)
+	vp.add_child(Style.label("Éditeur de carte", 28, Style.TEXTE, true))
+	vp.add_child(Style.bouton("Continuer", func(): _pause.visible = false, 20))
+	vp.add_child(Style.bouton("Enregistrer et quitter", func():
+		if enregistrer():
+			Reseau.retour_menu(), 20))
+	vp.add_child(Style.bouton("Quitter sans enregistrer", func(): Reseau.retour_menu(), 20))
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_pause.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_maj_etat()
+
+
+func _choisir(c: String, o: String) -> void:
+	categorie = c
+	for k: String in _onglets:
+		_onglets[k].set_pressed_no_signal(k == c)
+	var l: Array = OUTILS[c]
+	match c:
+		"Nature": l = ["Tout arracher"] + ARBRES.keys()
+		"Maisons": l = ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
+		"Objets": l = ["Retirer", "Caisse", "Caisse militaire", "Caisse de ville"] + DECORS.keys()
+		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
+	outil = o if o in l else l[0 if c in ["Relief", "Sol", "Routes", "Lieux"] else 1]
+	Style.vider(_liste)
+	var groupe := ButtonGroup.new()
+	for n: String in l:
+		var b := Style.bouton(n, func():
+			outil = n
+			_maj_fantome(), 17)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.button_group = groupe
+		b.button_pressed = n == outil
+		_liste.add_child(b)
+	_maj_curseurs()
+	_maj_fantome()
+
+
+func _maj_curseurs() -> void:
+	Style.vider(_curseurs)
+	if categorie in ["Relief", "Sol", "Routes", "Nature"]:
+		for q: Array in [["Taille : %d m" % roundi(taille), 3.0, 80.0, taille, func(x: float): taille = x], ["Force : %d %%" % roundi(force * 100), 0.05, 1.0, force, func(x: float): force = x]]:
+			var t := Style.label(q[0], 15, Style.DOUX)
+			_curseurs.add_child(t)
+			var h := HSlider.new()
+			h.min_value = q[1]
+			h.max_value = q[2]
+			h.step = 0.01
+			h.value = q[3]
+			h.focus_mode = Control.FOCUS_NONE
+			h.value_changed.connect(func(x: float):
+				q[4].call(x)
+				t.text = "Taille : %d m" % roundi(taille) if q[2] > 2.0 else "Force : %d %%" % roundi(force * 100))
+			_curseurs.add_child(h)
+	elif categorie == "Maisons":
+		var b := Style.bouton("État : " + ("abandonnée" if abandon else "habitée et meublée"), func():
+			abandon = not abandon
+			_maj_curseurs(), 16)
+		_curseurs.add_child(b)
+	_aide.text = AIDES[categorie] + "\nClic droit maintenu : regarder      " + Commandes.texte("{avant} {gauche} {arriere} {droite} : voler      {sauter} / {accroupi} : monter, descendre      {courir} : plus vite")
+
+
+func _type_maison() -> String:
+	if outil == "Tour en ruine":
+		return "tour"
+	for t: String in Batiment.PLANS:
+		if Batiment.PLANS[t]["nom"] == outil:
+			return t
+	return "maison"
+
+
+## Silhouette de ce qu'on s'apprête à poser.
+func _maj_fantome() -> void:
+	_fantome.mesh = null
+	_fantome.scale = Vector3.ONE
+	var voile := StandardMaterial3D.new()
+	voile.albedo_color = Color(1.0, 0.75, 0.3, 0.45)
+	voile.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if outil == "Retirer":
+		return
+	if categorie == "Maisons":
+		var t := _type_maison()
+		var b := BoxMesh.new()
+		b.size = Vector3(Tour.L, 24, Tour.P) if t == "tour" else Vector3(Batiment.PLANS[t]["l"][0], Batiment.PLANS[t]["etages"][0] * 3.0 + 2.0, Batiment.PLANS[t]["p"][0])
+		# La façade regarde l'avant : une marque indique la porte
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.get_mesh_arrays())
+		var f := BoxMesh.new()
+		f.size = Vector3(1.4, 2.3, 1.2)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(f, 0, Transform3D(Basis(), Vector3(0, 0, b.size.z / 2 + 0.6)))
+		st.commit(m)
+		_fantome.mesh = m
+	elif categorie == "Objets":
+		var n: String = "ressources/containers-crate-medium-wood" if outil.begins_with("Caisse") else DECORS.get(outil, "")
+		if n.begins_with("#"):
+			_fantome.mesh = Pieces.obtenir(n)["maille"]
+		else:
+			_fantome.mesh = Modeles.maille(n)
+	_fantome.material_overlay = voile
+
+
+func _maj_etat() -> void:
+	_etat.text = "Modifications non enregistrées" if modifiee else "Enregistrée"
+	_etat.add_theme_color_override("font_color", Style.ACCENT if modifiee else Style.DOUX)
+
+
+func _dire(t: String) -> void:
+	monde.interface.message(t)

@@ -243,7 +243,7 @@ func _choisir_lieux() -> void:
 		villes.append(plan)
 	ville = villes[0]
 	# Le village de départ, à une dizaine de minutes de marche de Hauteroche
-	_inscrire("village", "refuge", "Refuge des Cendres", _site(Vector2(villes[0].centre.x, villes[0].centre.z) + Vector2(-420, 170), 230.0, 45.0, 330.0, 0), 44.0, "libres")
+	_inscrire("village", "refuge", "Refuge des Cendres", _site(Vector2(lieux[0]["origine"].x, lieux[0]["origine"].z) + Vector2(-420, 170), 230.0, 45.0, 330.0, 0), 44.0, "libres")
 	_inscrire("metropole", "valmorte", "Valmorte", _site(ANCRES[4], 260.0, 170.0, 330.0, 4), 185.0, "")
 	for i in VILLAGES.size():
 		var v: Array = VILLAGES[i]
@@ -252,7 +252,7 @@ func _choisir_lieux() -> void:
 		var plan := PlanVille.new(graine + 20 + i, lieux[-1]["pos"], "village")
 		_nommer(plan, v[0], v[1], FACTIONS[v[2]])
 		villes.append(plan)
-	var refuge: Vector3 = lieu_id("refuge")["pos"]
+	var refuge: Vector3 = lieu_id("refuge")["origine"]
 	for i in CAMPS.size():
 		var v: Array = CAMPS[i]
 		var k := MILIEUX.find(v[2])
@@ -272,11 +272,12 @@ func _nommer(plan: PlanVille, id: String, nom: String, faction: String) -> void:
 
 
 func _inscrire(type: String, id: String, nom: String, c: Vector3, rayon: float, faction: String, autres := {}) -> void:
+	var origine := c
 	if retouches and retouches.deplaces.has(id):
 		var v: Vector2 = retouches.deplaces[id]
 		c = Vector3(v.x, maxf(hauteur(v.x, v.y), 3.0), v.y)
 	_niveler(c, rayon * 1.05, rayon + (110.0 if type == "ville" or type == "metropole" else 62.0))
-	var l := {"type": type, "id": id, "nom": nom, "pos": c, "rayon": rayon, "faction": faction}
+	var l := {"type": type, "id": id, "nom": nom, "pos": c, "rayon": rayon, "faction": faction, "origine": origine}
 	l.merge(autres)
 	lieux.append(l)
 
@@ -308,7 +309,7 @@ func _site(autour: Vector2, portee: float, rayon: float, distance: float, milieu
 		for h: float in hs:
 			note += absf(h - moyenne) * 0.8
 		for l in lieux:
-			note += maxf(distance + l["rayon"] + rayon - Vector2(x - l["pos"].x, z - l["pos"].z).length(), 0.0) * 1.2
+			note += maxf(distance + l["rayon"] + rayon - Vector2(x - l["origine"].x, z - l["origine"].z).length(), 0.0) * 1.2
 		if note < note_min:
 			note_min = note
 			meilleur = Vector3(x, maxf(moyenne, 2.2), z)
@@ -760,8 +761,16 @@ func _retoucher() -> void:
 		if l["type"] in ["camp", "ruine"]:
 			l["pos"].y = hauteur(l["pos"].x, l["pos"].z)
 	# Le décor posé par le jeu suit le terrain modifié
-	for liste: Array in [decors, batiments, tours, caisses]:
-		for d: Dictionary in liste:
+	for i in cages.size():
+		hauteurs = avant
+		var h := hauteur(cages[i].x, cages[i].z)
+		hauteurs = neuf
+		cages[i].y += hauteur(cages[i].x, cages[i].z) - h
+	for q: Array in [["decor", decors], ["maison", batiments], ["tour", tours], ["caisse", caisses]]:
+		for k in range(q[1].size() - 1, -1, -1):
+			if retouches.retires.has(Retouches.cle_objet(q[0], q[1][k]["pos"])):
+				q[1].remove_at(k)
+		for d: Dictionary in q[1]:
 			var p: Vector3 = d["pos"]
 			hauteurs = avant
 			var h := hauteur(p.x, p.z)
@@ -775,11 +784,15 @@ func _retoucher() -> void:
 ## Camp, hameau ou grotte ajouté dans l'éditeur.
 func ajouter_lieu(l: Dictionary, i: int) -> void:
 	var c := Vector3(l["x"], 0, l["z"])
-	c.y = maxf(hauteur(c.x, c.z), 2.0)
+	c.y = l["y"]
 	var rayon: float = {"camp": 34.0, "ruine": 30.0, "grotte": PlanGrotte.RAYON}[l["type"]]
 	var id := "%s_plus_%d" % [l["type"], i]
 	_niveler(c, rayon * 1.05, rayon + 50.0)
-	var neuf := {"type": l["type"], "id": id, "nom": l["nom"], "pos": c, "rayon": rayon, "faction": ""}
+	for liste: Array in [batiments, tours]:
+		for k in range(liste.size() - 1, -1, -1):
+			if Vector2(liste[k]["pos"].x - c.x, liste[k]["pos"].z - c.z).length() < rayon:
+				liste.remove_at(k)
+	var neuf := {"type": l["type"], "id": id, "nom": l["nom"], "pos": c, "rayon": rayon, "faction": "", "origine": c}
 	if l["type"] == "grotte":
 		var m := milieu_en(c.x, c.z)
 		neuf["milieu"] = m
@@ -792,17 +805,28 @@ func ajouter_lieu(l: Dictionary, i: int) -> void:
 	_garnir(neuf)
 
 
-## Objet placé à la main : une maison où l'on entre, une tour, une caisse ou un simple décor.
-func poser_objet(o: Dictionary) -> void:
+## Objet placé à la main : une maison où l'on entre, une tour, une caisse ou un simple décor. Renvoie [genre, données].
+func poser_objet(o: Dictionary) -> Array:
+	var d := {"pos": o["pos"], "rot": o["rot"], "source": o}
 	match o["genre"]:
 		"maison":
 			var g: int = o.get("graine", 0) + 1000 * Batiment.PLANS.keys().find(o["modele"])
 			var plan: Dictionary = Batiment.PLANS[o["modele"]]
-			batiments.append({"t": {"type": o["modele"], "x": 0.0, "z": 0.0, "rot": 0.0, "l": plan["l"][0], "p": plan["p"][0], "etages": plan["etages"][0], "graine": g, "style": PlanVille._style(o["modele"], g), "nom": plan["nom"], "logement": false},
-				"pos": o["pos"], "rot": o["rot"], "etat": o.get("etat", "habitee"), "main": true})
+			d["t"] = {"type": o["modele"], "x": 0.0, "z": 0.0, "rot": 0.0, "l": plan["l"][0], "p": plan["p"][0], "etages": plan["etages"][0], "graine": g, "style": PlanVille._style(o["modele"], g), "nom": plan["nom"], "logement": false}
+			d["etat"] = o.get("etat", "habitee")
+			batiments.append(d)
+			return ["maison", d]
 		"tour":
-			tours.append({"pos": o["pos"], "rot": o["rot"], "etages": o.get("etages", 6), "graine": o.get("graine", 0), "main": true})
+			d["etages"] = o.get("etages", 6)
+			d["graine"] = o.get("graine", 0)
+			tours.append(d)
+			return ["tour", d]
 		"caisse":
-			caisses.append({"pos": o["pos"], "rot": o["rot"], "table": o["modele"], "main": true})
-		_:
-			decors.append({"modele": o["modele"], "pos": o["pos"], "rot": o["rot"], "ech": o["ech"], "solide": true, "main": true})
+			d["table"] = o["modele"]
+			caisses.append(d)
+			return ["caisse", d]
+	d["modele"] = o["modele"]
+	d["ech"] = o["ech"]
+	d["solide"] = true
+	decors.append(d)
+	return ["decor", d]

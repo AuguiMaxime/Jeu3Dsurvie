@@ -67,6 +67,7 @@ func _accueil() -> void:
 	_bouton("Jouer seul", func(): _choix_monde(false))
 	_bouton("Héberger une partie", func(): _choix_monde(true))
 	_bouton("Rejoindre un ami", _rejoindre)
+	_bouton("Éditeur de carte", _editeur)
 	_bouton("Réglages", _reglages)
 	_bouton("Quitter", func(): get_tree().quit())
 
@@ -84,12 +85,39 @@ func _choix_monde(heberge: bool) -> void:
 	champ.text = "Monde %d" % (Monde.mondes().size() + 1)
 	champ.max_length = 24
 	_contenu.add_child(champ)
+	var cartes := OptionButton.new()
+	cartes.focus_mode = Control.FOCUS_NONE
+	cartes.add_item("Carte : une nouvelle, au hasard")
+	for c: String in Retouches.cartes():
+		cartes.add_item("Carte : " + c)
+	_contenu.add_child(cartes)
 	_bouton("Créer mon survivant", func():
 		var nom := champ.text.strip_edges()
 		if nom == "" or nom in Monde.mondes():
 			_info.text = "Choisis un nom qui n'existe pas déjà."
 			return
+		Reseau.carte = Retouches.lire(Retouches.cartes()[cartes.selected - 1]) if cartes.selected > 0 else null
 		_creer_survivant("Créer ce monde", func(): _lancer(nom, randi_range(1, 2000000000), heberge)))
+	_bouton("Retour", _accueil)
+
+
+func _editeur() -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Éditeur de carte", 32, Style.TEXTE, true))
+	var l := Style.label("Survole le monde, sculpte le relief, peins les sols et les routes, pose des maisons, des camps et des grottes. Ta carte se choisit ensuite en créant un monde.", 18, Style.DOUX)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_contenu.add_child(l)
+	for nom: String in Retouches.cartes().slice(0, 6):
+		_bouton("Ouvrir : " + nom, func(): Reseau.editer(Retouches.lire(nom)))
+	_bouton("Nouvelle carte", func():
+		var r := Retouches.new()
+		r.graine = randi_range(1, 2000000000)
+		var n := 1
+		while "Ma carte %d" % n in Retouches.cartes():
+			n += 1
+		r.nom = "Ma carte %d" % n
+		Reseau.editer(r))
 	_bouton("Retour", _accueil)
 
 

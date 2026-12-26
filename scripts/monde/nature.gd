@@ -267,6 +267,32 @@ func ajouter(type: String, modele: String, p: Vector3, rot: float, ech: float) -
 	return i
 
 
+## Identifiants des ressources dans un rectangle.
+func dans(r: Rect2) -> PackedInt32Array:
+	var l := PackedInt32Array()
+	for z in range(floori(r.position.y / BLOC), floori(r.end.y / BLOC) + 1):
+		for x in range(floori(r.position.x / BLOC), floori(r.end.x / BLOC) + 1):
+			for i in _blocs.get(Vector2i(x, z), PackedInt32Array()):
+				if r.has_point(Vector2(gen.nat_pos[i].x, gen.nat_pos[i].z)):
+					l.append(i)
+	return l
+
+
+## Des ressources ont disparu de la carte : on refait le tri et l'affichage.
+func retrier() -> void:
+	for b: Vector2i in _groupes.keys():
+		_oublier(b)
+	for i: int in _lointains:
+		if gen.nat_type[i] == "":
+			_lointains[i][0].set_instance_transform(_lointains[i][1], Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0, -90, 0)))
+	_grille.clear()
+	_blocs.clear()
+	for i in gen.nat_type.size():
+		if gen.nat_type[i] != "":
+			_ranger(i)
+	_ici = Vector2i(99999, 0)
+
+
 ## Refait l'affichage des blocs touchés par une retouche.
 func redessiner(r: Rect2) -> void:
 	for z in range(floori(r.position.y / BLOC), floori(r.end.y / BLOC) + 1):

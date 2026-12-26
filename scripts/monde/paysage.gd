@@ -23,6 +23,8 @@ var _occupe := false
 func construire(m: Monde) -> void:
 	monde = m
 	gen = m.gen
+	for k in _noeuds.keys():
+		_retirer(k)
 	_choses.clear()
 	for l: Array in [["maison", gen.batiments], ["decor", gen.decors], ["caisse", gen.caisses]]:
 		for i in l[1].size():
@@ -448,18 +450,31 @@ func ajouter(genre: String, d: Dictionary, i: int) -> int:
 	return _choses.size() - 1
 
 
+## La chose posée le plus près d'un point du sol, ou -1.
+func plus_proche(p: Vector3) -> int:
+	var r := -1
+	var mieux := 1.0
+	for k in _choses.size():
+		if _choses[k].is_empty() or _choses[k]["genre"] == "grotte":
+			continue
+		var d: float = Vector2(_choses[k]["pos"].x - p.x, _choses[k]["pos"].z - p.z).length() / {"maison": 8.0, "tour": 11.0, "decor": 4.0, "caisse": 2.5}[_choses[k]["genre"]]
+		if d < mieux:
+			mieux = d
+			r = k
+	return r
+
+
 func enlever(k: int) -> void:
 	_retirer(k)
 	_choses[k] = {}
 
 
-## Replace tout ce qui se trouve dans une zone dont le sol a bougé.
-func redresser(r: Rect2) -> void:
-	for k in _choses.size():
-		var c: Dictionary = _choses[k]
-		if not c.is_empty() and r.has_point(Vector2(c["pos"].x, c["pos"].z)):
-			c["pos"] = c["d"]["pos"]
-			if _noeuds.has(k):
-				_noeuds[k].position = c["pos"]
-				if _portes.has(k):
-					_portes[k]["centre"].y = c["pos"].y
+## Ce qui est posé dans un rectangle.
+func dans(r: Rect2) -> Array:
+	return _choses.filter(func(c): return not c.is_empty() and r.has_point(Vector2(c["pos"].x, c["pos"].z)))
+
+
+func redresser() -> void:
+	for k: int in _noeuds:
+		_noeuds[k].position = _choses[k]["d"]["pos"]
+		_choses[k]["pos"] = _choses[k]["d"]["pos"]

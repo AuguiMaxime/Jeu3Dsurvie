@@ -15,6 +15,7 @@ var arraches := {}            # ressources retirées : position arrondie -> vrai
 var plantes: Array = []       # [type, modele, x, z, rot, ech]
 var objets: Array = []        # {genre, modele, pos, rot, ech, ...} posés à la main ; null = retiré
 var lieux: Array = []         # camps, grottes et hameaux ajoutés {type, nom, x, z}
+var retires := {}             # choses générées enlevées : cle_objet -> vrai
 var deplaces := {}            # identifiant d'un lieu généré -> Vector2
 
 
@@ -22,17 +23,22 @@ static func cle(p: Vector3) -> Vector2i:
 	return Vector2i(roundi(p.x * 4.0), roundi(p.z * 4.0))
 
 
+## Désigne une chose générée, même si le terrain a bougé dessous.
+static func cle_objet(genre: String, p: Vector3) -> String:
+	return "%s:%d:%d" % [genre, roundi(p.x * 4.0), roundi(p.z * 4.0)]
+
+
 func vide() -> bool:
-	return relief.is_empty() and sol.is_empty() and routes.is_empty() and arraches.is_empty() and plantes.is_empty() and objets.is_empty() and lieux.is_empty() and deplaces.is_empty()
+	return relief.is_empty() and sol.is_empty() and routes.is_empty() and arraches.is_empty() and plantes.is_empty() and objets.is_empty() and lieux.is_empty() and deplaces.is_empty() and retires.is_empty()
 
 
 func exporter() -> Dictionary:
-	return {"version": 1, "nom": nom, "graine": graine, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces}
+	return {"version": 1, "nom": nom, "graine": graine, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
 
 
 static func importer(d: Dictionary) -> Retouches:
 	var r := Retouches.new()
-	for c: String in ["nom", "graine", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces"]:
+	for c: String in ["nom", "graine", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
 		if d.has(c):
 			r.set(c, d[c])
 	return r

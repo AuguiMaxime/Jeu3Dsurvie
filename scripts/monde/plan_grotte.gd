@@ -60,6 +60,10 @@ func local(p: Vector3) -> Vector2:
 	return Vector2(p.x - centre.x, p.z - centre.z).rotated(-rot)
 
 
+func antre_local() -> Vector2:
+	return salles[-1][0]
+
+
 func antre() -> Vector3:
 	return monde(salles[-1][0])
 

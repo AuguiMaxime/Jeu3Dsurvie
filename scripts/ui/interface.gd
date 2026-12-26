@@ -490,6 +490,13 @@ func chargement(v: float, texte := "") -> void:
 
 # ============================================================ Menu
 
+## L'éditeur de carte ne garde de l'interface que les messages.
+func cacher() -> void:
+	for n in _hud.get_children():
+		if n != _messages:
+			n.visible = false
+
+
 func occupe() -> bool:
 	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
 
@@ -935,6 +942,8 @@ func _suivre_touches(c: Control, modele: String) -> Control:
 
 
 func _input(ev: InputEvent) -> void:
+	if monde.edition:
+		return
 	if not monde.charge or monde.local == null:
 		return
 	if _onglet == "Animaux" and _page_animaux.en_saisie():

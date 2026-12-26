@@ -23,8 +23,9 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre"]:
-		if voulues.is_empty() or nom in voulues:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre",
+			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
+		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
 	get_tree().quit()
@@ -49,6 +50,93 @@ func photo(nom: String, images := 6) -> void:
 func donner(o: Dictionary) -> void:
 	for id in o:
 		m.actions.donner(m.local, id, o[id], false)
+
+
+# --- La grande carte ---
+
+## Caméra libre placée près d'un lieu, une fois tout construit.
+func _vue(de: Vector3, vers: Vector3, haut: float, nom: String, heure := 10.0) -> void:
+	m.ciel.heure = heure
+	aller(de, vers)
+	m.local.en_cage = true
+	de.y = maxf(m.gen.hauteur(de.x, de.z), 0.0) + haut
+	var c := _cam(de, vers)
+	c.far = 1600.0
+	m.nature.tout_afficher(de)
+	m.paysage.preparer(de, 700.0)
+	m.terrain._dernier = Vector3.INF
+	RenderingServer.render_loop_enabled = false
+	for v: Ville in m.villes.values():
+		if v.plan.centre.distance_to(de) < 620.0 and v.dressee == 0:
+			await v.dresser(func(_x: float): pass)
+	for i in 130:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	await photo(nom, 5)
+	c.queue_free()
+
+
+func _milieu_vue(id: String, nom: String, heure := 10.0, recul := 150.0) -> void:
+	var p: Vector3 = m.lieu_par_id(id)["pos"]
+	var a := hash(id) % 628 / 100.0
+	var d := p + Vector3(cos(a), 0, sin(a)) * recul
+	await _vue(d, p + Vector3.UP * 6.0, 9.0, nom, heure)
+
+
+func _grand_foret() -> void: await _milieu_vue("libres_1", "grand_foret", 17.0, 190.0)
+func _grand_neige() -> void: await _milieu_vue("givre_1", "grand_neige", 10.0, 190.0)
+func _grand_desert() -> void: await _milieu_vue("sables_1", "grand_desert", 11.0, 190.0)
+func _grand_marais() -> void: await _milieu_vue("vase_1", "grand_marais", 8.0, 170.0)
+func _grand_ruine() -> void: await _milieu_vue("valmorte", "grand_ruine", 16.0, 235.0)
+
+
+func _grand_tour() -> void:
+	var t: Dictionary = m.gen.tours[0]
+	await _vue(t["pos"] + Vector3(20, 0, 26), t["pos"] + Vector3.UP * 8.0, 1.7, "grand_tour", 10.0)
+
+
+func _grand_village() -> void:
+	var p: Vector3 = m.lieu_par_id("libres_1")["pos"]
+	await _vue(p + Vector3(16, 0, 14), p + Vector3(0, 2, -6), 5.0, "grand_village", 10.0)
+
+
+func _grand_refuge() -> void:
+	var p: Vector3 = m.lieu_par_id("refuge")["pos"]
+	await _vue(p + Vector3(14, 0, 17), p + Vector3(0, 1, -4), 4.0, "grand_refuge", 10.0)
+
+
+func _grand_hameau() -> void:
+	var b: Dictionary = m.gen.batiments[8]
+	await _vue(b["pos"] + Vector3(14, 0, 16), b["pos"] + Vector3(0, 2, 0), 2.5, "grand_hameau", 15.0)
+
+
+func _grand_route() -> void:
+	var r: PackedVector3Array = m.gen.routes[2]
+	var i := r.size() / 3
+	await _vue(r[i], r[i + 14] + Vector3.UP * 2.0, 3.0, "grand_route", 15.0)
+
+
+func _grand_grotte() -> void:
+	for id in ["grotte_foret", "grotte_neige"]:
+		var g: PlanGrotte = m.lieu_par_id(id)["plan"]
+		await _vue(g.monde(Vector2(8, 84)), g.monde(Vector2(0, 40), 7.0), 3.0, id, 10.0)
+		await _vue(g.monde(g.salles[0][0] + Vector2(0, 5)), g.monde(g.salles[0][0] + Vector2(0, -20), 2.0), 2.2, id + "_dedans", 10.0)
+
+
+func _grand_boss() -> void:
+	var g: PlanGrotte = m.lieu_par_id("grotte_foret")["plan"]
+	await _vue(g.monde(g.antre_local() + Vector2(1, 9)), g.antre() + Vector3.UP * 1.6, 2.2, "grand_boss", 10.0)
+
+
+func _grand_carte() -> void:
+	for l in m.gen.lieux.size():
+		m.interface.carte.decouverts[l] = true
+	m.interface.ouvrir_menu("Carte")
+	await get_tree().create_timer(4.0).timeout
+	m.interface.carte.zoom = 1.0
+	m.interface.carte.milieu = Vector2.ZERO
+	await photo("grand_carte", 5)
+	m.interface.fermer_menu()
 
 
 func _village() -> void:
