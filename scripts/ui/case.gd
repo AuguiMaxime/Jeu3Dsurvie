@@ -50,6 +50,8 @@ func maj(c, sel := false) -> void:
 		_style()
 	_icone.texture = DB.icone(c["id"]) if c != null else null
 	_nb.text = str(c["n"]) if c != null and c["n"] > 1 else ""
+	if c != null and DB.OBJETS[c["id"]].has("gorgees"):
+		_nb.text = ("%dx " % c["n"] if c["n"] > 1 else "") + "%d/%d" % [Inventaire.gorgees(c), DB.OBJETS[c["id"]]["gorgees"]]
 
 
 func _gui_input(ev: InputEvent) -> void:

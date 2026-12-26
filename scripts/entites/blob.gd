@@ -760,7 +760,7 @@ func _chercher_atelier() -> Dictionary:
 			continue
 		for sid: int in monde.structures.pieces:
 			var s: Dictionary = monde.structures.pieces[sid]
-			if DB.CONSTRUCTIONS[s["type"]].get("station", "") == r["station"] and s["t"].origin.distance_to(poste) < DB.RAYON_BASE:
+			if DB.CONSTRUCTIONS[s["type"]].get("station", "") == r["station"] and Structures.allume(s) and s["t"].origin.distance_to(poste) < DB.RAYON_BASE:
 				return {"genre": "recette", "objet": o, "sid": sid, "reste": 4.5}
 	return {}
 

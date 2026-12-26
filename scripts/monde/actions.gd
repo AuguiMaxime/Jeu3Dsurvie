@@ -11,6 +11,10 @@ var _ouverts := {}        # pair -> clé du conteneur ouvert
 var _recharge := {}       # pair -> instant de la prochaine attaque permise
 var _dormeurs := {}
 
+const SOIF := 0.050          # par seconde : une barre pleine tient une demi-heure
+const GUERISON := 0.015      # l'infection recule seule : près de deux heures pour tout effacer
+const INFECTION_GRAVE := 85.0
+
 
 # ============================================================ Fiche du joueur
 
@@ -146,7 +150,7 @@ func _survie(j: Joueur, dt: float) -> void:
 		return
 	var effort := 1.5 if j.etat == "course" else 1.0
 	f["faim"] = maxf(f["faim"] - dt * 0.060 * effort, 0.0)
-	f["soif"] = maxf(f["soif"] - dt * 0.082 * effort, 0.0)
+	f["soif"] = maxf(f["soif"] - dt * SOIF * effort, 0.0)
 	# Froid
 	var ressenti: float = monde.ciel.temperature(j.global_position.y, monde.gen.milieux(j.global_position.x, j.global_position.z))
 	for e in ["corps", "armure"]:
@@ -169,17 +173,13 @@ func _survie(j: Joueur, dt: float) -> void:
 		feu = maxf(feu, 0.8 if j.vehicule.marche() else 0.45)
 	ressenti = maxf(ressenti, lerpf(ressenti, 24.0, feu))
 	if ressenti > 30.0:        # la chaleur du désert donne soif
-		f["soif"] = maxf(f["soif"] - dt * 0.082 * (ressenti - 30.0) * 0.1, 0.0)
+		f["soif"] = maxf(f["soif"] - dt * SOIF * (ressenti - 30.0) * 0.1, 0.0)
 	f["ressenti"] = ressenti
 	if ressenti < 9.0:
 		f["chaleur"] = maxf(f["chaleur"] - (9.0 - ressenti) * 0.03 * dt, 0.0)
 	else:
 		f["chaleur"] = minf(f["chaleur"] + (1.0 + feu * 4.0) * dt, 100.0)
-	# Infection
-	if f["infection"] >= 30.0:
-		f["infection"] = minf(f["infection"] + 0.035 * dt, 100.0)
-	else:
-		f["infection"] = maxf(f["infection"] - 0.03 * dt, 0.0)
+	f["infection"] = maxf(f["infection"] - GUERISON * dt, 0.0)
 	# Vie
 	f["pv_max"] = 100.0 + f["niv"]["resistance"] * 2.0
 	var perte := 0.0
@@ -189,8 +189,8 @@ func _survie(j: Joueur, dt: float) -> void:
 		perte += 0.8
 	if f["chaleur"] <= 0.0:
 		perte += 1.0
-	if f["infection"] >= 100.0:
-		perte += 1.2
+	if f["infection"] >= INFECTION_GRAVE:
+		perte += remap(f["infection"], INFECTION_GRAVE, 100.0, 0.3, 1.2)
 	if perte > 0.0:
 		f["pv"] -= perte * dt
 		if f["pv"] <= 0.0:
@@ -507,14 +507,10 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		match s.get("type", ""):
 			"mur_porte":
 				return {"genre": "porte", "id": sid, "texte": "Fermer la porte" if s["ouverte"] else "Ouvrir la porte"}
-			"coffre":
-				return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
-			"mangeoire":
-				return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Remplir la mangeoire"}
-			"lit":
-				return {"genre": "lit", "id": sid, "texte": "Dormir jusqu'au matin", "maintenir": 1.0}
-			"feu", "etabli", "four":
-				return {"genre": "station", "id": sid, "texte": "Fabriquer (%s)" % DB.CONSTRUCTIONS[s["type"]]["nom"]}
+			"": pass
+			_:
+				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure":
+					return _usage_piece(sid)
 	# Personnages, animaux et sacs
 	var meilleur := {}
 	var note := 3.2
@@ -573,6 +569,13 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
 			note = d
 			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
+	var piece := monde.structures.a_portee(p, dir, minf(note, 2.6))
+	if piece >= 0:
+		meilleur = _usage_piece(piece)
+	elif meilleur.is_empty():
+		var q2 := monde.structures.feu_public(p, 2.8)
+		if q2 != Vector3.INF and dir.angle_to((q2 - p) * Vector3(1, 0, 1)) < 0.9:
+			meilleur = {"genre": "panneau", "id": q2, "texte": "Utiliser le feu de camp"}
 	if meilleur.is_empty():
 		var i := monde.garage.epave_proche(p, dir)
 		if i >= 0:
@@ -587,9 +590,33 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if n >= 0:
 		return {"genre": "nature", "id": n, "texte": "Ramasser : " + DB.NATURE[monde.gen.nat_type[n]]["nom"]}
 	if pres_eau(p, dir):
-		var tenu := Inventaire.compter(j.fiche.get("inv", []), "gourde_vide") > 0
+		var tenu := _gourde_a_remplir(j.fiche.get("inv", [])) >= 0
 		return {"genre": "eau", "id": 0, "texte": "Remplir la gourde" if tenu else "Boire (risque d'infection)"}
 	return {}
+
+
+## Coffres et mangeoires s'ouvrent, tout le reste a son panneau d'actions.
+func _usage_piece(sid: int) -> Dictionary:
+	var type: String = monde.structures.pieces[sid]["type"]
+	match type:
+		"coffre":
+			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
+		"mangeoire":
+			return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Remplir la mangeoire"}
+		"palissade", "pieux", "cloture":
+			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
+	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
+
+
+## Case de la gourde à remplir : une vide, sinon une d'eau sale entamée. -1 = aucune.
+func _gourde_a_remplir(inv: Array) -> int:
+	var r := -1
+	for i in inv.size():
+		if inv[i] != null and inv[i]["id"] == "gourde_vide":
+			return i
+		if inv[i] != null and inv[i]["id"] == "eau_sale" and inv[i].has("g"):
+			r = i
+	return r
 
 
 func _vehicule_proche(p: Vector3, dir: Vector3, portee: float) -> Vehicule:
@@ -691,8 +718,16 @@ func interagir(genre: String, id: Variant) -> void:
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
-		"station":
-			_ouvrir_menu(j, "Fabrication")
+		"panneau":
+			if _structure_proche(id, p) or (id is Vector3 and monde.structures.feu_public(id, 0.5) != Vector3.INF and id.distance_to(p) < 6.0):
+				_maj_base(j)
+				salir(j)
+				if j.local:
+					_panneau(id)
+				else:
+					_panneau.rpc_id(j.pair, id)
+		"autour":
+			monde.ramassage.ouvrir(j)
 		"lit":
 			if _structure_proche(id, p):
 				_dormir(j)
@@ -721,9 +756,13 @@ func interagir(genre: String, id: Variant) -> void:
 				monde.elevage.donner(j, monde.entites.liste[id], j.objet_main)
 		"eau":
 			if p.y < 1.0:
-				if Inventaire.compter(j.fiche["inv"], "gourde_vide") > 0:
+				var k := _gourde_a_remplir(j.fiche["inv"])
+				if k >= 0 and j.fiche["inv"][k]["id"] == "gourde_vide":
 					Inventaire.retirer(j.fiche["inv"], "gourde_vide", 1)
 					donner(j, "eau_sale", 1)
+				elif k >= 0:
+					j.fiche["inv"][k].erase("g")
+					salir(j)
 				else:
 					j.fiche["soif"] = minf(j.fiche["soif"] + 25.0, 100.0)
 					j.fiche["infection"] = minf(j.fiche["infection"] + 4.0, 100.0)
@@ -734,6 +773,11 @@ func interagir(genre: String, id: Variant) -> void:
 			if id is int and id == j.fiche["prison"]:
 				monde.ouvrir_cage(id)
 				prevenir(j, "La cage est ouverte. Accroupis-toi ({accroupi}) pour rester discret.")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _panneau(id: Variant) -> void:
+	monde.interface.montrer_panneau(id)
 
 
 func _structure_proche(sid: Variant, p: Vector3) -> bool:
@@ -1166,6 +1210,31 @@ func tout_prendre(cle: String) -> void:
 	_apres_mouvement(j, [cle])
 
 
+## Range le sac dans un conteneur, sans toucher à la barre rapide.
+## tout = faux : seulement ce que le conteneur contient déjà.
+@rpc("any_peer", "call_local", "reliable")
+func ranger(cle: String, tout: bool) -> void:
+	var j := _joueur()
+	if j == null or cle == "inv":
+		return
+	var c = cases(j, cle)
+	if c == null:
+		return
+	var deja := {}
+	for x in c:
+		if x != null:
+			deja[x["id"]] = true
+	var mangeoire: bool = cle.begins_with("s:") and monde.structures.pieces[int(cle.substr(2))]["type"] == "mangeoire"
+	var inv: Array = j.fiche["inv"]
+	for i in range(DB.TAILLE_BARRE, inv.size()):
+		if inv[i] == null or not (tout or deja.has(inv[i]["id"])):
+			continue
+		if mangeoire and not DB.REGIMES.values().any(func(l): return inv[i]["id"] in l):
+			continue
+		Inventaire.transferer(inv, i, c)
+	_apres_mouvement(j, [cle])
+
+
 func _apres_mouvement(j: Joueur, cles: Array) -> void:
 	for c: String in cles:
 		if c.begins_with("v:"):
@@ -1201,6 +1270,9 @@ func utiliser(i: int) -> void:
 	var o: Dictionary = DB.OBJETS[id]
 	match o["type"]:
 		"conso":
+			if o.has("gorgees"):
+				_boire(j, i)
+				return
 			f["inv"][i]["n"] -= 1
 			if f["inv"][i]["n"] <= 0:
 				f["inv"][i] = null
@@ -1217,6 +1289,31 @@ func utiliser(i: int) -> void:
 			var ancien: String = f[o["emplacement"]]
 			f[o["emplacement"]] = id
 			f["inv"][i] = {"id": ancien, "n": 1} if ancien != "" else null
+	maj_main(j)
+	salir(j)
+
+
+## Une gorgée à la fois ; la gourde se vide quand il n'en reste plus.
+func _boire(j: Joueur, i: int) -> void:
+	var f := j.fiche
+	var c: Dictionary = f["inv"][i]
+	var o: Dictionary = DB.OBJETS[c["id"]]
+	if f["soif"] >= 97.0:
+		prevenir(j, "Tu n'as pas soif.")
+		return
+	f["soif"] = minf(f["soif"] + o["soif"], 100.0)
+	f["infection"] = minf(f["infection"] + o.get("infection", 0), 100.0)
+	var g := Inventaire.gorgees(c) - 1
+	if g > 0:
+		c["g"] = g
+	else:
+		c.erase("g")
+		c["n"] -= 1
+		if c["n"] <= 0:
+			f["inv"][i] = null
+		donner(j, o["rend"], 1, false)
+	monde.entites.montrer_action(j, "manger")
+	Sons.jouer("boire", j.global_position)
 	maj_main(j)
 	salir(j)
 
@@ -1323,6 +1420,34 @@ func demolir(sid: int) -> void:
 	for o: String in cout:
 		if cout[o] / 2 > 0:
 			donner(j, o, cout[o] / 2, false)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func reparer_piece(sid: int) -> void:
+	var j := _joueur()
+	if j == null or j.mort or not _structure_proche(sid, j.global_position):
+		return
+	var cout := monde.structures.cout_reparation(sid)
+	if cout.is_empty():
+		return
+	_maj_base(j)
+	if not payable(j.fiche, cout):
+		prevenir(j, "Il manque des ressources.")
+		return
+	_payer(j, cout)
+	monde.structures.reparer(sid, INF)
+	monde.entites.montrer_action(j, "utiliser")
+	maj_main(j)
+	salir(j)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func basculer_flamme(sid: int) -> void:
+	var j := _joueur()
+	if j and not j.mort and _structure_proche(sid, j.global_position):
+		monde.structures.basculer_flamme(sid)
+		_maj_base(j)
+		salir(j)
 
 
 # ============================================================ Quêtes et dialogues

@@ -8,6 +8,7 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
+	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
@@ -333,6 +334,202 @@ func _conteneurs() -> void:
 	await attendre(0.1)
 	var c = m.actions.cases(j(), "c:0")
 	ok(c != null and not Inventaire.est_vide(c), "les caisses contiennent du butin")
+
+
+func _compte(id: String) -> int:
+	return Inventaire.compter(j().fiche["inv"], id)
+
+
+func _case(id: String) -> int:
+	return j().fiche["inv"].find_custom(func(c): return c != null and c["id"] == id)
+
+
+func _gourde() -> void:
+	print("Gourde")
+	vider_sac()
+	donner("eau_propre", 1)
+	var f := j().fiche
+	var gorgees: int = DB.OBJETS["eau_propre"]["gorgees"]
+	f["soif"] = 100.0
+	m.actions.utiliser(_case("eau_propre"))
+	ok(Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees, "sans soif, on ne gaspille rien")
+	f["soif"] = 20.0
+	m.actions.utiliser(_case("eau_propre"))
+	ok(f["soif"] >= 64.0 and Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees - 1, "une gorgée désaltère, la gourde reste")
+	# La gourde entamée garde ses gorgées en changeant de case ou de coffre
+	var coffre := Inventaire.vide(3)
+	Inventaire.transferer(f["inv"], _case("eau_propre"), coffre)
+	Inventaire.deplacer(coffre, 0, coffre, 2)
+	Inventaire.transferer(coffre, 2, f["inv"])
+	ok(Inventaire.est_vide(coffre) and Inventaire.gorgees(f["inv"][_case("eau_propre")]) == gorgees - 1, "rangée puis reprise, elle n'a rien perdu")
+	for k in gorgees - 1:
+		f["soif"] = 20.0
+		m.actions.utiliser(_case("eau_propre"))
+	ok(_compte("eau_propre") == 0 and _compte("gourde_vide") == 1, "la dernière gorgée rend une gourde vide")
+	# Une pile d'avant la mise à jour se boit gourde par gourde
+	vider_sac()
+	f["inv"][9] = {"id": "eau_propre", "n": 3}
+	for k in gorgees:
+		f["soif"] = 20.0
+		m.actions.utiliser(9)
+	ok(f["inv"][9]["n"] == 2 and _compte("gourde_vide") == 1, "les anciennes piles de gourdes marchent encore")
+	# Durée : une gourde pleine, en marchant puis en courant sans arrêt
+	for effort: float in [1.0, 1.5]:
+		var tient: float = gorgees * DB.OBJETS["eau_propre"]["soif"] / (Actions.SOIF * effort) / 60.0
+		ok(tient >= 59.0 and tient <= 91.0, "une gourde tient %d min (effort x%.1f)" % [tient, effort])
+
+
+func _infection() -> void:
+	print("Infection")
+	var f := j().fiche
+	for depart: float in [20.0, 60.0]:
+		f["infection"] = depart
+		for k in 120:
+			m.actions._survie(j(), 0.5)
+		ok(f["infection"] < depart - 0.5 and f["infection"] > depart - 3.0, "elle recule lentement (%.0f puis %.1f en une minute)" % [depart, f["infection"]])
+	f["infection"] = 100.0
+	f["pv"] = 90.0
+	for k in 20:
+		m.actions._survie(j(), 0.5)
+	ok(f["pv"] < 85.0, "très forte, elle blesse toujours")
+	f["infection"] = 0.0
+	f["pv"] = 100.0
+
+
+## Se place devant une construction, sans la viser.
+func _devant(sid: int) -> void:
+	aller(m.structures.pieces[sid]["t"].origin + Vector3(0, 0, 1.6))
+	j().lacet = 0.0
+	j().tangage = 0.5         # le regard au ciel : seule la proximité compte
+	await attendre(0.3)
+
+
+func _panneaux() -> void:
+	print("Panneaux des constructions")
+	sans_zombies()
+	vider_sac()
+	var sids := {}
+	var x := -6.0
+	for t: String in ["feu", "etabli", "four", "lit", "torchere", "coffre", "mangeoire"]:
+		var q := base + Vector3(x, 0, 0)
+		q.y = m.gen.hauteur(q.x, q.z)
+		x += 2.2
+		sids[t] = m.structures.poser(t, Transform3D(Basis(), q))
+	await attendre(0.2)
+	for t: String in sids:
+		await _devant(sids[t])
+		var c := m.actions.trouver_cible(j())
+		var voulu: Variant = "s:%d" % sids[t] if t in ["coffre", "mangeoire"] else sids[t]
+		ok(typeof(c.get("id")) == typeof(voulu) and c["id"] == voulu, "%s : la touche répond en s'approchant (%s)" % [t, c.get("texte", "rien")])
+		m.actions.interagir(c.get("genre", ""), c.get("id", 0))
+		if t in ["coffre", "mangeoire"]:
+			ok(m.interface.conteneur_ouvert() == voulu, "%s ouvert" % t)
+			m.interface.fermer_menu()
+		else:
+			ok(m.interface.panneau.visible and m.interface.panneau._type == t and m.interface.occupe(), "panneau ouvert : " + t)
+			m.interface.panneau.fermer()
+	# Le feu : eau et nourriture
+	await _devant(sids["feu"])
+	donner("eau_sale", 2)
+	donner("viande_crue", 4)
+	m.actions.interagir("panneau", sids["feu"])
+	m.actions.fabriquer("eau_propre", 2)
+	m.actions.fabriquer("viande_cuite", 4)
+	ok(_compte("eau_propre") == 2 and _compte("viande_cuite") == 4, "l'eau bout et la viande cuit")
+	m.interface.panneau.fermer()
+	donner("viande_crue", 1)
+	m.actions.basculer_flamme(sids["feu"])
+	ok(not m.structures.station_proche(j().global_position, "feu"), "éteint, il ne sert plus")
+	m.actions.fabriquer("viande_cuite", 1)
+	ok(_compte("viande_crue") == 1, "rien ne cuit sur un feu éteint")
+	var paquet := m.structures.exporter(true).filter(func(e): return e["sid"] == sids["feu"])
+	ok(paquet[0].get("eteint", false), "la sauvegarde s'en souvient")
+	m.structures._retirer(sids["feu"])
+	m.structures.importer(paquet)
+	ok(not Structures.allume(m.structures.pieces[sids["feu"]]), "et le recharge éteint")
+	m.actions.basculer_flamme(sids["feu"])
+	ok(m.structures.station_proche(j().global_position, "feu"), "rallumé")
+	# Réparer
+	vider_sac()
+	await _devant(sids["etabli"])
+	m.structures.blesser(sids["etabli"], 100.0)
+	m.actions.reparer_piece(sids["etabli"])
+	ok(m.structures.pieces[sids["etabli"]]["pv"] < 60.0, "pas de réparation sans matériaux")
+	donner("bois", 10)
+	donner("pierre", 10)
+	donner("fibre", 10)
+	m.actions.reparer_piece(sids["etabli"])
+	ok(m.structures.pieces[sids["etabli"]]["pv"] == 150.0 and _compte("bois") < 10 and _compte("bois") >= 6, "réparé pour une partie du prix (%d bois)" % (10 - _compte("bois")))
+	# Ranger
+	vider_sac()
+	await _devant(sids["coffre"])
+	var cle := "s:%d" % sids["coffre"]
+	var inv: Array = j().fiche["inv"]
+	inv[0] = {"id": "bois", "n": 5}
+	inv[10] = {"id": "bois", "n": 7}
+	inv[11] = {"id": "pierre", "n": 3}
+	m.structures.pieces[sids["coffre"]]["contenu"][0] = {"id": "bois", "n": 1}
+	m.actions.ranger(cle, false)
+	ok(inv[10] == null and inv[11] != null and inv[0] != null, "« Compléter » ne dépose que ce qui y est déjà")
+	m.actions.ranger(cle, true)
+	ok(inv[11] == null and inv[0] != null, "« Tout déposer » garde la barre rapide")
+	for s: int in sids.values():
+		m.structures.pieces[s].erase("contenu")
+		m.structures.detruire(s)
+	# Le feu du village
+	var feu := m.structures.feu_public(m.gen.depart, 60.0)
+	ok(feu != Vector3.INF, "un feu brûle au village")
+	if feu != Vector3.INF:
+		aller(feu + Vector3(0, 0, 1.8))
+		await attendre(0.3)
+		donner("viande_crue", 1)
+		m.actions.interagir("panneau", feu)
+		ok(m.interface.panneau.visible, "le feu du village a aussi son panneau")
+		m.actions.fabriquer("viande_cuite", 1)
+		ok(_compte("viande_cuite") == 1, "on y cuit sa viande")
+		m.interface.panneau.fermer()
+
+
+func _autour() -> void:
+	print("Ramassage groupé")
+	sans_zombies()
+	vider_sac()
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	p = j().global_position
+	for k in 3:
+		var b := m.nature.ajouter("branche", "foret/grass-2-c-singlesided", p + Vector3(1.0 + k, 0, 0), 0.0, 1.0)
+		ok(not m.nature.vides.has(b), "branche posée")
+	var cases := Inventaire.vide(4)
+	Inventaire.ajouter(cases, "bois", 9)
+	Inventaire.ajouter(cases, "corde", 2)
+	var sac := m.entites.creer_sac(p + Vector3(0, 0, 1.5), cases, "Sac d'essai")
+	var eid := sac.eid
+	j().lacet = PI
+	var c := m.ramassage.grouper(j(), {"genre": "conteneur", "id": "e:%d" % sac.eid, "texte": "Fouiller"})
+	ok(c["genre"] == "autour", "plusieurs choses proches : %s" % c["texte"])
+	m.actions.interagir("autour", 0)
+	var l := m.ramassage.lister(j())
+	ok(m.interface.tas.visible and l.size() == 3, "la liste s'ouvre (%d lignes)" % l.size())
+	m.ramassage.prendre("o:corde")
+	ok(_compte("corde") == 2 and _compte("bois") == 0 and m.interface.tas.visible, "on peut prendre une seule ligne")
+	m.interface.tas.tout()
+	ok(_compte("bois") == 9 and _compte("branche") >= 3 and not m.interface.tas.visible, "puis tout le reste d'un coup")
+	await attendre(0.2)
+	ok(not m.entites.liste.has(eid), "le sac vidé disparaît")
+	# Sac plein : rien ne se perd
+	for i in DB.TAILLE_INVENTAIRE:
+		j().fiche["inv"][i] = {"id": "hache_pierre", "n": 1}
+	cases = Inventaire.vide(4)
+	Inventaire.ajouter(cases, "bois", 9)
+	sac = m.entites.creer_sac(p + Vector3(0, 0, 1.5), cases, "Sac d'essai")
+	m.ramassage.prendre("")
+	ok(Inventaire.compter(sac.contenu, "bois") == 9, "sac à dos plein : tout reste par terre")
+	m.interface.tas.fermer()
+	m.entites.retirer(sac.eid)
+	vider_sac()
+	ok(DB.NATURE["arbre"]["butin"].has("fibre"), "les arbres donnent de la fibre")
 
 
 func _zombie() -> void:
@@ -2375,9 +2572,11 @@ func _grand_sauvegarde() -> void:
 func piste(longueur := 70.0) -> Array:
 	var mieux := []
 	var note_min := INF
+	var hasard := RandomNumberGenerator.new()      # toujours la même piste, pour des essais comparables
+	hasard.seed = 7
 	for k in 900:
-		var p := Vector3(randf_range(-330, 330), 0, randf_range(-330, 330))
-		var rot := randf() * TAU
+		var p := Vector3(hasard.randf_range(-330, 330), 0, hasard.randf_range(-330, 330))
+		var rot := hasard.randf() * TAU
 		var d := Vector3(sin(rot), 0, cos(rot))
 		var note := 0.0
 		for i in 15:
@@ -2469,7 +2668,7 @@ func _conduite() -> void:
 	await a_bord(v)
 	var pv: float = j().fiche["pv"]
 	v.forcer = {"gaz": 1.0}
-	await jusqua(func(): return v.pv < v.pv_max, 6.0)
+	await jusqua(func(): return v.pv < v.pv_max * 0.95, 6.0)      # une bosse en route peut le griffer
 	await attendre(0.3)
 	ok(v.pv < v.pv_max * 0.95 and v.pv > 0.0 and v.global_position.distance_to(mur.global_position) < 6.0, "un mur l'arrête et l'abîme (état %d %%)" % (v.pv / v.pv_max * 100.0))
 	ok(j().fiche["pv"] < pv, "le conducteur encaisse aussi (%d)" % (pv - j().fiche["pv"]))

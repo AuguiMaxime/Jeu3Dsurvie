@@ -24,6 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+			"panneaux", "autour",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -423,6 +424,43 @@ func _sac() -> void:
 	m.interface.ouvrir_menu("Sac")
 	m.interface._montrer_objet("machette")
 	await photo("sac")
+
+
+## Panneaux d'actions : à lancer après « base ».
+func _panneaux() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"eau_sale": 2, "eau_propre": 1, "viande_crue": 6, "champignon": 3, "baies": 7, "bois": 20, "pierre": 12})
+	m.local.fiche["inv"][2]["g"] = 4
+	m.local.fiche["soif"] = 40.0
+	for t: String in ["feu", "etabli", "lit", "coffre"]:
+		var sid := m.structures.plus_proche(m.local.global_position, 40.0, t)
+		if t == "etabli":
+			m.structures.blesser(sid, 60.0)
+		var q: Vector3 = m.structures.pieces[sid]["t"].origin
+		aller(q + Vector3(0, 0, 2.2), q)
+		await get_tree().create_timer(0.8).timeout
+		m.actions.interagir("conteneur" if t == "coffre" else "panneau", "s:%d" % sid if t == "coffre" else sid)
+		await photo("panneau_" + t)
+		m.interface.panneau.fermer()
+		m.interface.fermer_menu()
+
+
+func _autour() -> void:
+	var p := m.local.global_position
+	for i in m.gen.nat_type.size():
+		if m.gen.nat_type[i] == "branche" and m.ramassage._nature(m.gen.nat_pos[i]).size() > 5:
+			p = m.gen.nat_pos[i]
+			break
+	aller(p + Vector3(0, 0, 1), p)
+	var c := Inventaire.vide(4)
+	Inventaire.ajouter(c, "tissu", 3)
+	Inventaire.ajouter(c, "cartouche", 12)
+	m.entites.creer_sac(p + Vector3(1, 0, 0), c, "Objets au sol")
+	await get_tree().create_timer(1.5).timeout
+	await photo("autour_invite")
+	m.actions.interagir("autour", 0)
+	await photo("autour_liste")
+	m.interface.tas.fermer()
 
 
 func _craft() -> void:
