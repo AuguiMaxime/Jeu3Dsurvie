@@ -45,6 +45,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
+- `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).

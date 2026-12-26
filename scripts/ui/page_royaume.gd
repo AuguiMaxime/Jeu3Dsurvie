@@ -212,7 +212,7 @@ func _carte_faction(f: String) -> Button:
 	h.add_child(v)
 	v.add_child(Style.label(def["nom"], 22, Style.TEXTE, true))
 	var s: Array = ["Soumise à toi", Style.ACCENT] if x["soumise"] else STATUTS[x["statut"]]
-	v.add_child(Style.label("%s   (relation %+d)" % [s[0], x["relation"]], 17, s[1]))
+	v.add_child(Style.label("%s   (relation %+d)" % [s[0], x["relation"]], 17, Style.TEXTE if f == _faction else s[1]))
 	var barre := _barre((x["relation"] + 100) / 200.0, s[1] if s[1] != Style.TEXTE else Style.ACCENT)
 	barre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(barre)
