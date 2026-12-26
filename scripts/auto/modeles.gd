@@ -13,6 +13,9 @@ const ECHELLES := {
 	"foret/tree-4": 2.4, "foret/tree-5-a": 2.7, "foret/tree-5-c": 1.9, "foret/tree-5-e": 2.2, "foret/tree-1": 2.4, "foret/tree-7": 2.2,
 	"foret/tree-bare": 2.6, "foret/rock-3": 3.2, "foret/bush": 1.5, "foret/grass-2-c": 1.35,
 	"ressources/iron-nugget-large": 5.5,
+	"nature/cactus": 4.2, "nature/tree-palm": 5.6, "nature/lily": 5.0, "nature/plant-flat": 4.0, "nature/statue-obelisk": 9.0, "nature/statue-head": 4.0, "nature/statue-column": 7.0,
+	"foret/rock-1-a": 4.2, "foret/rock-2-a": 9.0, "foret/rock-4": 6.0, "foret/rock-6-a": 9.0, "foret/rock-6-d": 3.0, "foret/rock-6-g": 1.7,
+	"rue/watertower": 14.0, "rue/streetlight": 6.0, "rue/trafficlight": 5.6, "rue/dumpster": 3.8, "rue/firehydrant": 3.8, "rue/car": 4.4,
 }
 
 var _mailles := {}
@@ -22,6 +25,9 @@ var _formes := {}
 ## Tout le modèle fusionné en un seul maillage (pour le décor et les objets).
 func maille(nom: String) -> Mesh:
 	if _mailles.has(nom):
+		return _mailles[nom]
+	if nom.contains("@"):        # « arbre@neige » : le même modèle, adapté à son milieu
+		_mailles[nom] = _variante(maille(nom.get_slice("@", 0)), nom.get_slice("@", 1), nom.begins_with("foret/tree"))
 		return _mailles[nom]
 	var m: Mesh = null
 	match nom:
@@ -86,6 +92,89 @@ func maille(nom: String) -> Mesh:
 			m = _fusionner(nom)
 	_mailles[nom] = m
 	return m
+
+
+## neige : tout ce qui regarde le ciel devient blanc ; gres et marais : couleurs changées.
+func _variante(base: Mesh, genre: String, arbre: bool) -> Mesh:
+	var r := ArrayMesh.new()
+	if genre != "neige":
+		var teinte := Color(1.45, 0.98, 0.62) if genre == "gres" else Color(0.62, 0.66, 0.50)
+		for s in base.get_surface_count():
+			r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, base.surface_get_arrays(s))
+			var m: Material = base.surface_get_material(s).duplicate()
+			if m is BaseMaterial3D:
+				m.albedo_color = m.albedo_color * teinte
+			r.surface_set_material(s, m)
+		return r
+	var blanc := PackedVector3Array()
+	var normales := PackedVector3Array()
+	for s in base.get_surface_count():
+		var t := base.surface_get_arrays(s)
+		var pts: PackedVector3Array = t[Mesh.ARRAY_VERTEX]
+		var ind := PackedInt32Array()
+		if t[Mesh.ARRAY_INDEX] != null:
+			ind = t[Mesh.ARRAY_INDEX]
+		else:
+			for i in pts.size():
+				ind.append(i)
+		var reste := PackedInt32Array()
+		for i in range(0, ind.size(), 3):
+			var a := pts[ind[i]]
+			var b := pts[ind[i + 1]]
+			var c := pts[ind[i + 2]]
+			var n := (c - a).cross(b - a).normalized()
+			if n.y > (0.30 if arbre else 0.45):
+				blanc.append_array([a, b, c])
+				normales.append_array([n, n, n])
+			else:
+				reste.append_array([ind[i], ind[i + 1], ind[i + 2]])
+		if reste.is_empty():
+			continue
+		t[Mesh.ARRAY_INDEX] = reste
+		r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+		r.surface_set_material(r.get_surface_count() - 1, base.surface_get_material(s))
+	if not blanc.is_empty():
+		var t := []
+		t.resize(Mesh.ARRAY_MAX)
+		t[Mesh.ARRAY_VERTEX] = blanc
+		t[Mesh.ARRAY_NORMAL] = normales
+		r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.90, 0.93, 0.97)
+		m.roughness = 0.75
+		if arbre:
+			m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			m.distance_fade_min_distance = 1.2
+			m.distance_fade_max_distance = 5.0
+		r.surface_set_material(r.get_surface_count() - 1, m)
+	return r
+
+
+## Silhouette très légère d'un arbre, pour les forêts lointaines. Hauteur 1, la couleur vient de l'instance.
+func silhouette(conifere: bool) -> Mesh:
+	var cle := "#conifere" if conifere else "#feuillu"
+	if _mailles.has(cle):
+		return _mailles[cle]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var anneaux: Array = [[0.12, 0.17], [0.55, 0.13], [0.56, 0.08], [1.0, 0.0]] if conifere else [[0.22, 0.10], [0.42, 0.29], [0.75, 0.25], [1.0, 0.04]]
+	for k in 3:
+		for c in 5:
+			var a := c * TAU / 5
+			var b := (c + 1) * TAU / 5
+			var p := [Vector3(sin(a) * anneaux[k][1], anneaux[k][0], cos(a) * anneaux[k][1]), Vector3(sin(b) * anneaux[k][1], anneaux[k][0], cos(b) * anneaux[k][1]),
+				Vector3(sin(b) * anneaux[k + 1][1], anneaux[k + 1][0], cos(b) * anneaux[k + 1][1]), Vector3(sin(a) * anneaux[k + 1][1], anneaux[k + 1][0], cos(a) * anneaux[k + 1][1])]
+			for i in [0, 2, 1, 0, 3, 2]:
+				st.add_vertex(p[i])
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	_mailles[cle] = st.commit()
+	return _mailles[cle]
 
 
 func echelle(nom: String) -> float:

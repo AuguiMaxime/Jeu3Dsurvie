@@ -150,6 +150,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -657,6 +658,7 @@ func _elevage_sauvegarde() -> void:
 	m.enregistrer()
 	Reseau.retour_menu()
 	await attendre(0.5)
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 0)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -864,6 +866,7 @@ func _blob_sauvegarde() -> void:
 	m.enregistrer()
 	Reseau.retour_menu()
 	await attendre(0.5)
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 0)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -914,6 +917,7 @@ func _sauvegarde() -> void:
 	ok(FileAccess.file_exists(Monde.chemin(NOM)), "fichier écrit")
 	Reseau.retour_menu()
 	await attendre(0.5)
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 0)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -946,6 +950,7 @@ func _survivant() -> void:
 	Reseau.retour_menu()
 	await attendre(0.5)
 	Reglages.apparence = Apparence.DEFAUT.duplicate()
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 0)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -1456,6 +1461,7 @@ func _recharger(ecrire := true) -> void:
 	Reseau.sauvegarde = ""
 	Reseau.retour_menu()
 	await attendre(0.5)
+	Reseau.petite_ile = true
 	Reseau.jouer_solo(NOM, 0)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde

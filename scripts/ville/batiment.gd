@@ -309,6 +309,41 @@ func _mur(a: Vector2, b: Vector2, y: float, ouv: Array) -> Dictionary:
 	return {"a": a, "b": b, "y": y, "h": haut, "ep": EP, "ouv": ouv, "ext": true}
 
 
+## Les battants de la porte d'entrée : [corps, sens d'ouverture]. cle : la porte se manœuvre à la main.
+func battants(racine: Node3D, visible: bool, cle := "") -> Array:
+	var r := []
+	var nb := 2 if large > 1.5 else 1
+	var larg := large / nb
+	for k in nb:
+		var m := Maillage.new()
+		var sens := 1.0 if k == 0 else -1.0
+		var mat: Array = ["bois_peint", style["volets"] if style["volets"] != null else Color(0.36, 0.25, 0.17)]
+		m.boite(mat, Vector3(larg - 0.02, 2.28, 0.06), Vector3(sens * larg / 2, 1.18, 0))
+		for y in [0.55, 1.65]:
+			for z in [-0.035, 0.035]:
+				m.boite([mat[0], mat[1].darkened(0.2)], Vector3(larg - 0.24, 0.75 if y < 1 else 0.95, 0.02), Vector3(sens * larg / 2, y, z))
+		m.boite(["metal", Color(0.55, 0.45, 0.25)], Vector3(0.05, 0.05, 0.18), Vector3(sens * (larg - 0.1), 1.08, 0))
+		m.boites.append([Vector3(larg, 2.3, 0.08), Transform3D(Basis(), Vector3(sens * larg / 2, 1.15, 0))])
+		var corps := AnimatableBody3D.new()
+		corps.sync_to_physics = false
+		corps.collision_layer = 1
+		corps.collision_mask = 0
+		if cle != "":
+			corps.set_meta("porte_ville", cle)
+		m.solidifier(corps)
+		if visible:
+			var mi := MeshInstance3D.new()
+			mi.mesh = m.finir()
+			mi.layers = 3
+			mi.visibility_range_end = 160.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			corps.add_child(mi)
+		corps.position = Vector3(porte.x - sens * large / 2, 0.04, p / 2 - EP / 2)
+		racine.add_child(corps)
+		r.append([corps, sens])
+	return r
+
+
 # ============================================================ Construction
 
 ## Renvoie {dehors, dedans, objets} : deux maillages avec leurs collisions, et les modèles à poser.

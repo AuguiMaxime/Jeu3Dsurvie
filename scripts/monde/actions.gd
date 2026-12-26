@@ -136,7 +136,7 @@ func _survie(j: Joueur, dt: float) -> void:
 	f["faim"] = maxf(f["faim"] - dt * 0.060 * effort, 0.0)
 	f["soif"] = maxf(f["soif"] - dt * 0.082 * effort, 0.0)
 	# Froid
-	var ressenti: float = monde.ciel.temperature(j.global_position.y)
+	var ressenti: float = monde.ciel.temperature(j.global_position.y, monde.gen.milieux(j.global_position.x, j.global_position.z))
 	for e in ["corps", "armure"]:
 		if f[e] != "":
 			ressenti += DB.OBJETS[f[e]].get("chaleur", 0)
@@ -152,7 +152,10 @@ func _survie(j: Joueur, dt: float) -> void:
 	var v := monde.ville_en(j.global_position)
 	if v and v.abri(j.global_position):
 		feu = maxf(feu, 0.7)
+	feu = maxf(feu, monde.paysage.abri(j.global_position))
 	ressenti = maxf(ressenti, lerpf(ressenti, 24.0, feu))
+	if ressenti > 30.0:        # la chaleur du désert donne soif
+		f["soif"] = maxf(f["soif"] - dt * 0.082 * (ressenti - 30.0) * 0.1, 0.0)
 	f["ressenti"] = ressenti
 	if ressenti < 9.0:
 		f["chaleur"] = maxf(f["chaleur"] - (9.0 - ressenti) * 0.03 * dt, 0.0)
@@ -260,7 +263,7 @@ func _mourir(j: Joueur) -> void:
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
-	var camp := monde.lieu("camp")
+	var camp := monde.camp_de(j.global_position)
 	if not Inventaire.est_vide(f["inv"]):
 		var p: Vector3 = camp["pos"] + Vector3(-4.5 + randf_range(-1, 1), 0, -4.5 + randf_range(-1, 1))
 		monde.entites.creer_sac(p, f["inv"], "Sac de " + j.nom, true)
@@ -271,7 +274,7 @@ func _mourir(j: Joueur) -> void:
 	f["chaleur"] = maxf(f["chaleur"], 70.0)
 	f["infection"] = minf(f["infection"], 45.0)
 	j.pv = 45.0
-	var k := monde.enfermer(j)
+	var k := monde.enfermer(j, camp)
 	monde.entites._relever.rpc(j.eid)
 	j.collision_layer = 4
 	teleporter(j, monde.gen.cages[k] + Vector3.UP * 0.2)
@@ -303,6 +306,8 @@ func teleporter(j: Joueur, p: Vector3) -> void:
 func _teleporter(eid: int, p: Vector3) -> void:
 	if monde.entites.liste.has(eid):
 		var j: Joueur = monde.entites.liste[eid]
+		if j.local or multiplayer.is_server():
+			monde.preparer(p)
 		j.placer(p, j.rotation.y)
 		j.velocity = Vector3.ZERO
 		j.mort = false
@@ -560,7 +565,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var d := v.length()
 		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
 			note = d
-			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "")}
+			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
 	if meilleur.is_empty():
 		var v := monde.ville_en(p)
 		if v:
@@ -912,6 +917,10 @@ func cases(j: Joueur, cle: String) -> Variant:
 				return monde.structures.pieces[id]["contenu"]
 		"c:":
 			if id >= 0 and id < monde.gen.caisses.size() and monde.gen.caisses[id]["pos"].distance_to(j.global_position) < 6.0:
+				var gardien := monde.gardien(id)
+				if gardien != "":
+					_conseil(j, "Le coffre est scellé tant que %s est debout." % gardien)
+					return null
 				return monde.contenu_caisse(id)
 		"e:":
 			var e = monde.entites.liste.get(id)

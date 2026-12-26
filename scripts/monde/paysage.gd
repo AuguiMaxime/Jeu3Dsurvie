@@ -1,0 +1,465 @@
+class_name Paysage
+extends Node3D
+## Ce que le monde d'avant a laissé : maisons isolées, tours, grottes, épaves et caisses.
+## Rien n'existe loin des joueurs : tout se construit quand on approche et se retire quand on part.
+
+const PORTEES := {"maison": 850.0, "tour": 1150.0, "grotte": 760.0, "decor": 330.0, "caisse": 120.0}
+const CHOC := 160.0          # l'hôte n'a besoin des murs que près des autres joueurs
+
+var monde: Monde
+var gen: Generateur
+var _choses: Array = []      # {genre, pos, d, i}
+var _noeuds := {}            # indice -> noeud
+var _moules := {}            # maisons identiques : mêmes maillages
+var _file: Array = []
+var _portes := {}            # indice -> {battants, centre, angle, t}
+var _lampes := {}            # indice -> [lumières]
+var _roches := {}            # indice de grotte -> maillage et forme déjà taillés
+var _t := 0.0
+var _t_porte := 0.0
+var _occupe := false
+
+
+func construire(m: Monde) -> void:
+	monde = m
+	gen = m.gen
+	_choses.clear()
+	for l: Array in [["maison", gen.batiments], ["decor", gen.decors], ["caisse", gen.caisses]]:
+		for i in l[1].size():
+			_ranger(l[0], l[1][i], i)
+	if gen is GenerateurMonde:
+		for i in gen.tours.size():
+			_ranger("tour", gen.tours[i], i)
+	for i in gen.grottes.size():
+		_ranger("grotte", gen.grottes[i], i)
+
+
+func _ranger(genre: String, d: Dictionary, i: int) -> void:
+	_choses.append({"genre": genre, "pos": d["pos"], "d": d, "i": i})
+
+
+func _process(delta: float) -> void:
+	if gen == null:
+		return
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.4
+		_suivre()
+	if not _occupe and not _file.is_empty():
+		_avancer()
+	_t_porte -= delta
+	if _t_porte <= 0.0:
+		_t_porte = 0.15
+		_ouvrir_devant()
+	_battre(delta)
+
+
+## Points autour desquels les choses doivent exister : [position, tout voir ou seulement les murs].
+func _yeux() -> Array:
+	var r := []
+	var cam := get_viewport().get_camera_3d()
+	if cam and not monde.headless:
+		r.append([cam.global_position, true])
+	if monde.entites:
+		for j in monde.entites.joueurs():
+			if j.local or multiplayer.is_server():
+				r.append([j.global_position, j.local and not monde.headless])
+	return r
+
+
+func _distance(c: Dictionary, yeux: Array) -> float:
+	var portee: float = PORTEES[c["genre"]]
+	var mieux := INF
+	for o: Array in yeux:
+		var p := portee * clampf(Reglages.distance_vue(), 0.6, 1.4) if o[1] else minf(portee, CHOC)
+		mieux = minf(mieux, Vector2(c["pos"].x - o[0].x, c["pos"].z - o[0].z).length() / p)
+	return mieux
+
+
+func _suivre() -> void:
+	var yeux := _yeux()
+	if yeux.is_empty():
+		return
+	_file.clear()
+	for k in _choses.size():
+		var c: Dictionary = _choses[k]
+		if c.is_empty():
+			continue
+		var d := _distance(c, yeux)
+		if d < 1.0:
+			if not _noeuds.has(k):
+				_file.append([d, k])
+		elif d > 1.15 and _noeuds.has(k):
+			_retirer(k)
+	_file.sort_custom(func(a, b): return a[0] < b[0])
+
+
+func _retirer(k: int) -> void:
+	if _noeuds.has(k):
+		_noeuds[k].queue_free()
+	_noeuds.erase(k)
+	_portes.erase(k)
+	_lampes.erase(k)
+
+
+## Construit ce qui attend, sans jamais retenir l'image : le gros du calcul se fait à côté.
+func _avancer() -> void:
+	_occupe = true
+	var debut := Time.get_ticks_usec()
+	while not _file.is_empty() and Time.get_ticks_usec() - debut < 1500:
+		var k: int = _file.pop_front()[1]
+		if _noeuds.has(k) or _choses[k].is_empty():
+			continue
+		var c: Dictionary = _choses[k]
+		var calcul := _calcul(c)
+		if calcul.is_valid():
+			var sortie := [null]
+			var tache := WorkerThreadPool.add_task(func(): sortie[0] = calcul.call())
+			while not WorkerThreadPool.is_task_completed(tache):
+				await get_tree().process_frame
+			WorkerThreadPool.wait_for_task_completion(tache)
+			_ranger_moule(c, sortie[0])
+			await get_tree().process_frame
+			debut = Time.get_ticks_usec()
+		if not _noeuds.has(k) and not _choses[k].is_empty():
+			_creer(k)
+	_occupe = false
+
+
+## Tout construire autour d'un point avant d'y poser quelqu'un.
+func preparer(p: Vector3, rayon := 90.0) -> void:
+	for k in _choses.size():
+		var c: Dictionary = _choses[k]
+		if not c.is_empty() and not _noeuds.has(k) and Vector2(c["pos"].x - p.x, c["pos"].z - p.z).length() < minf(rayon, PORTEES[c["genre"]]):
+			var f := _calcul(c)
+			if f.is_valid():
+				_ranger_moule(c, f.call())
+			_creer(k)
+
+
+func _cle_moule(c: Dictionary) -> Variant:
+	match c["genre"]:
+		"maison": return "%s|%d|%s" % [c["d"]["t"]["type"], c["d"]["t"]["graine"], c["d"]["etat"]]
+		"tour": return "tour|%d|%d" % [c["d"]["graine"], c["d"]["etages"]]
+		"grotte": return "grotte|" + c["d"]["id"]
+	return null
+
+
+## Le calcul lourd à faire d'abord, ou rien si tout est prêt.
+func _calcul(c: Dictionary) -> Callable:
+	var cle = _cle_moule(c)
+	if cle == null or _moules.has(cle):
+		return Callable()
+	match c["genre"]:
+		"maison":
+			var t: Dictionary = c["d"]["t"]
+			var etat: String = c["d"]["etat"]
+			return func():
+				var b := Batiment.creer(t)
+				var r := b.batir(etat)
+				r["plan"] = b
+				return r
+		"tour":
+			var g: int = c["d"]["graine"]
+			var e: int = c["d"]["etages"]
+			return func(): return Tour.batir(g, e)
+	var plan: PlanGrotte = c["d"]["plan"]
+	return func():
+		var t := plan.tailler()
+		var faces := PackedVector3Array()
+		faces.resize(t[3].size())
+		for i in t[3].size():
+			faces[i] = t[0][t[3][i]]
+		var forme := ConcavePolygonShape3D.new()
+		forme.backface_collision = true
+		forme.set_faces(faces)
+		return {"tables": t, "forme": forme}
+
+
+func _ranger_moule(c: Dictionary, r: Variant) -> void:
+	var cle = _cle_moule(c)
+	if _moules.has(cle):
+		return
+	if c["genre"] == "grotte":
+		if not monde.headless:
+			r["maille"] = _roche(r["tables"], c["d"]["plan"])
+		r.erase("tables")
+	else:
+		var formes := []
+		for m: String in ["dehors", "dedans"]:
+			for b: Array in r[m].boites:
+				var f := BoxShape3D.new()
+				f.size = b[0]
+				formes.append([f, b[1]])
+		r["formes"] = formes
+		if not monde.headless:
+			r["m_dehors"] = r["dehors"].finir()
+			r["m_loin"] = r["dehors"].finir_loin()
+			r["m_ombre"] = r["dehors"].finir_ombre()
+			r["m_dedans"] = null if r["dedans"].vide() else r["dedans"].finir()
+			r["m_fonds"] = null if not r.has("fonds") or r["fonds"].vide() else r["fonds"].finir()
+		for m in ["dehors", "dedans", "fonds"]:
+			r.erase(m)
+	_moules[cle] = r
+
+
+func _roche(t: Array, plan: PlanGrotte) -> ArrayMesh:
+	var tab := []
+	tab.resize(Mesh.ARRAY_MAX)
+	tab[Mesh.ARRAY_VERTEX] = t[0]
+	tab[Mesh.ARRAY_NORMAL] = t[1]
+	tab[Mesh.ARRAY_COLOR] = t[2]
+	tab[Mesh.ARRAY_INDEX] = t[3]
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/roche.gdshader")
+	monde.terrain.regler_matiere(mat)
+	var teintes := {"neige": [Color(0.80, 1.10, 1.45), 1.0], "desert": [Color(1.35, 0.92, 0.62), 0.0], "marais": [Color(0.72, 0.86, 0.52), 0.6], "ruine": [Color(0.95, 0.93, 0.90), 0.1]}
+	var g: Array = teintes.get(plan.milieu, [Color(0.95, 0.92, 0.88), 0.2])
+	mat.set_shader_parameter("teinte", Vector3(g[0].r, g[0].g, g[0].b))
+	mat.set_shader_parameter("brillant", g[1])
+	m.surface_set_material(0, mat)
+	return m
+
+
+func _corps(parent: Node3D) -> StaticBody3D:
+	var s := StaticBody3D.new()
+	s.collision_layer = 1
+	s.collision_mask = 0
+	parent.add_child(s)
+	return s
+
+
+func _montrer(parent: Node3D, m: Mesh, couches := 1, de := 0.0, a := 0.0, ombre := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) -> MeshInstance3D:
+	if m == null or monde.headless:
+		return null
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.layers = couches
+	mi.visibility_range_begin = de
+	mi.visibility_range_end = a
+	mi.cast_shadow = ombre
+	parent.add_child(mi)
+	return mi
+
+
+func _creer(k: int) -> void:
+	var c: Dictionary = _choses[k]
+	var d: Dictionary = c["d"]
+	var n := Node3D.new()
+	add_child(n)
+	n.position = d["pos"]
+	n.rotation.y = d.get("rot", 0.0)
+	n.set_meta("chose", k)
+	_noeuds[k] = n
+	match c["genre"]:
+		"maison", "tour": _creer_murs(k, n, c)
+		"grotte": _creer_grotte(n, c)
+		"decor": _creer_decor(n, d)
+		"caisse": _creer_caisse(n, d)
+
+
+func _creer_murs(k: int, n: Node3D, c: Dictionary) -> void:
+	var r: Dictionary = _moules[_cle_moule(c)]
+	var corps := _corps(n)
+	for f: Array in r["formes"]:
+		var s := CollisionShape3D.new()
+		s.shape = f[0]
+		s.transform = f[1]
+		corps.add_child(s)
+	var tour: bool = c["genre"] == "tour"
+	if not monde.headless:
+		_montrer(n, r["m_dehors"], 1, 0.0, Ville.LOIN)
+		_montrer(n, r["m_loin"], 1, Ville.LOIN)
+		_montrer(n, r["m_ombre"], 1, 0.0, 220.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		_montrer(n, r["m_dedans"], 1 if tour else 3, 0.0, 90.0 if tour else Ville.DEDANS)
+		_montrer(n, r["m_fonds"], 1, Ville.DEDANS)
+	if tour:
+		return
+	var b: Batiment = r["plan"]
+	for o: Array in r["objets"]:
+		if not monde.headless:
+			var mi := _montrer(n, Modeles.maille(o[0]), 3, 0.0, 28.0)
+			mi.transform = o[1]
+			if o.size() > 2 and o[2] > 0.0:
+				var boite := mi.mesh.get_aabb()
+				mi.scale = Vector3.ONE * o[2] / boite.size[boite.size.max_axis_index()]
+				mi.position -= mi.basis * boite.get_center()
+	_portes[k] = {"battants": b.battants(n, not monde.headless), "centre": n.global_transform * Vector3(b.porte.x, 0, b.p / 2), "angle": 0.0, "t": 0.0}
+	if c["d"]["etat"] == "habitee" and not monde.headless:
+		_lampes[k] = []
+		for e in b.etages:
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.78, 0.52)
+			l.omni_range = 9.0
+			l.omni_attenuation = 0.7
+			l.light_specular = 0.3
+			l.light_cull_mask = 2
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = Ville.DEDANS - 14.0
+			l.distance_fade_length = 12.0
+			l.position = Vector3(0, b.y_etage(e) + b.haut - 0.7, 0.4)
+			n.add_child(l)
+			_lampes[k].append(l)
+
+
+func _creer_grotte(n: Node3D, c: Dictionary) -> void:
+	var r: Dictionary = _moules[_cle_moule(c)]
+	var plan: PlanGrotte = c["d"]["plan"]
+	n.rotation = Vector3.ZERO
+	var corps := _corps(n)
+	var s := CollisionShape3D.new()
+	s.shape = r["forme"]
+	corps.add_child(s)
+	if monde.headless:
+		return
+	_montrer(n, r["maille"], 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	var a := RandomNumberGenerator.new()
+	a.seed = plan.graine
+	for q: Array in plan.lumieres:
+		# Une grappe de cristaux qui éclaire
+		var g := Node3D.new()
+		n.add_child(g)
+		g.position = q[0] - n.position
+		var teinte: Color = q[1]
+		for i in 5:
+			var p := PrismMesh.new()
+			var h := a.randf_range(0.4, 1.3)
+			p.size = Vector3(0.22, h, 0.2)
+			p.material = Modeles.materiau(teinte, 1.6)
+			var mi := MeshInstance3D.new()
+			mi.mesh = p
+			mi.position = Vector3(a.randf_range(-0.5, 0.5), h * 0.4, a.randf_range(-0.5, 0.5))
+			mi.rotation = Vector3(a.randf_range(-0.4, 0.4), a.randf() * TAU, a.randf_range(-0.4, 0.4))
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 90.0
+			g.add_child(mi)
+		var l := OmniLight3D.new()
+		l.light_color = teinte
+		l.light_energy = 2.2
+		l.omni_range = 13.0
+		l.omni_attenuation = 1.2
+		l.position.y = 1.6
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 55.0
+		l.distance_fade_length = 15.0
+		g.add_child(l)
+	# Ossements et traces de ceux qui sont entrés
+	var antre := plan.antre()
+	for i in 14:
+		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.0, 5.5), 0.3)
+		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked", "decor/rubble-half"][a.randi() % 4]
+		if q.distance_to(antre) < 13.0:
+			nom = "ressources/stone-chunks-small"
+		var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 60.0)
+		mi.position = q - n.position
+		mi.rotation.y = a.randf() * TAU
+		mi.scale = Vector3.ONE * a.randf_range(0.6, 1.1)
+
+
+func _creer_decor(n: Node3D, d: Dictionary) -> void:
+	var corps := _corps(n)
+	if d["modele"].begins_with("#"):
+		Structures._habiller(corps, d["modele"])
+		return
+	if not monde.headless:
+		var mi := _montrer(corps, Modeles.maille(d["modele"]), 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		mi.scale = Vector3.ONE * d["ech"]
+		if d["modele"].begins_with("maisons/") or d["modele"].begins_with("props/") or d["modele"].begins_with("rue/"):
+			mi.material_overlay = monde._patine(d["modele"])
+	if d["solide"]:
+		var c := CollisionShape3D.new()
+		c.shape = Modeles.forme(d["modele"])
+		c.scale = Vector3.ONE * d["ech"]
+		corps.add_child(c)
+	if d["modele"] == "nature/campfire-stones":
+		var f := Effets.flamme(1.3)
+		f.position.y = 0.2
+		corps.add_child(f)
+
+
+func _creer_caisse(n: Node3D, d: Dictionary) -> void:
+	if monde.headless:
+		return
+	var nom: String = "props/chest" if d["table"] in ["chef", "boss"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
+	var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	var b := mi.mesh.get_aabb()
+	mi.scale = Vector3.ONE * (0.95 if d["table"] != "boss" else 1.4) / maxf(b.size.x, b.size.z)
+
+
+# --- Portes : elles s'ouvrent devant tout ce qui passe ---
+
+func _ouvrir_devant() -> void:
+	for p: Dictionary in _portes.values():
+		p["passage"] = false
+	for e: Entite in monde.entites.liste.values():
+		if e is Sac or e.mort or not (e is Joueur or e.is_physics_processing()):
+			continue
+		for p: Dictionary in _portes.values():
+			if e.global_position.distance_squared_to(p["centre"]) < 5.0:
+				if not p["passage"] and p["angle"] == 0.0:
+					Sons.jouer("porte", p["centre"])
+				p["passage"] = true
+
+
+func _battre(delta: float) -> void:
+	for p: Dictionary in _portes.values():
+		p["t"] = 1.5 if p.get("passage", false) else p["t"] - delta
+		var voulu := 1.0 if p["t"] > 0.0 else 0.0
+		if p["angle"] != voulu:
+			p["angle"] = move_toward(p["angle"], voulu, delta * 2.6)
+			for b: Array in p["battants"]:
+				b[0].rotation.y = b[1] * 1.75 * ease(p["angle"], 0.6)
+
+
+# --- Renseignements ---
+
+## 0 dehors, sinon la protection contre le froid : maison habitée, ruine, tour ou grotte.
+func abri(p: Vector3) -> float:
+	for b in gen.batiments:
+		var v: Vector3 = p - b["pos"]
+		if absf(v.x) < 11.0 and absf(v.z) < 11.0:
+			var q := v.rotated(Vector3.UP, -b["rot"])
+			if absf(q.x) < b["t"]["l"] / 2 and absf(q.z) < b["t"]["p"] / 2 and q.y > -1.0 and q.y < b["t"]["etages"] * 4.0:
+				return 0.7 if b["etat"] == "habitee" else 0.4
+	return 0.4 if grotte_en(p) != null else 0.0
+
+
+func grotte_en(p: Vector3) -> PlanGrotte:
+	for g in gen.grottes:
+		if g["plan"].profondeur(p) > 0.5:
+			return g["plan"]
+	return null
+
+
+## Distance à la caméra : à quel point on est dans le noir d'une grotte.
+func noirceur(p: Vector3) -> float:
+	for g in gen.grottes:
+		if Vector2(p.x - g["pos"].x, p.z - g["pos"].z).length_squared() < 4200.0:
+			return g["plan"].profondeur(p)
+	return 0.0
+
+
+# --- Éditeur ---
+
+func ajouter(genre: String, d: Dictionary, i: int) -> int:
+	_ranger(genre, d, i)
+	return _choses.size() - 1
+
+
+func enlever(k: int) -> void:
+	_retirer(k)
+	_choses[k] = {}
+
+
+## Replace tout ce qui se trouve dans une zone dont le sol a bougé.
+func redresser(r: Rect2) -> void:
+	for k in _choses.size():
+		var c: Dictionary = _choses[k]
+		if not c.is_empty() and r.has_point(Vector2(c["pos"].x, c["pos"].z)):
+			c["pos"] = c["d"]["pos"]
+			if _noeuds.has(k):
+				_noeuds[k].position = c["pos"]
+				if _portes.has(k):
+					_portes[k]["centre"].y = c["pos"].y

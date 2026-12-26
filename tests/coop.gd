@@ -15,6 +15,7 @@ func _ready() -> void:
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
 		DirAccess.remove_absolute(Monde.chemin("coop_auto"))
+		Reseau.petite_ile = true
 		ok(Reseau.heberger("coop_auto", 42) == OK, "serveur ouvert")
 	else:
 		await attendre(1.0)          # se connecte pendant que l'hôte charge encore

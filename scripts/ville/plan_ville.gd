@@ -3,12 +3,8 @@ extends RefCounted
 ## Plan de la ville, tiré de la graine : rues, terrains à bâtir, remparts, champs et décor.
 ## Tout est en mètres autour du centre ; chez tous les joueurs le plan est le même.
 
-const DX := 74.0            # demi-longueur des remparts (est-ouest)
-const DZ := 61.0            # demi-largeur (nord-sud)
-const COIN := 18.0          # coins coupés
-const RAYON := 90.0         # terrain aplani
-const PORTE := 7.0          # ouverture des portes de la ville
-const ENCLOS := Vector2(13.4, 7.6)      # blobs à vendre, au bord de la place
+const RAYON := 90.0         # terrain aplani pour une grande ville
+const RAYON_VILLAGE := 54.0
 const PAS := 0.5            # finesse du masque de sol
 
 const ENDUITS := [Color(0.80, 0.70, 0.52), Color(0.84, 0.78, 0.66), Color(0.72, 0.60, 0.46), Color(0.70, 0.67, 0.60), Color(0.78, 0.58, 0.45), Color(0.62, 0.64, 0.55), Color(0.60, 0.65, 0.68), Color(0.85, 0.74, 0.60)]
@@ -18,6 +14,15 @@ const TOITS := [Color(0.42, 0.20, 0.13), Color(0.47, 0.25, 0.16), Color(0.36, 0.
 var id := "hauteroche"
 var nom := "Hauteroche"
 var faction := "libres"      # à qui elle appartient quand elle se gouverne seule
+var modele := "ville"        # "ville" (remparts, 34 bâtiments) ou "village" (palissade, une quinzaine)
+var dx := 74.0               # demi-longueur de l'enceinte (est-ouest)
+var dz := 61.0               # demi-largeur (nord-sud)
+var coin := 18.0             # coins coupés
+var ouverture := 7.0         # largeur des portes de la ville
+var enclos := Vector2(13.4, 7.6)       # blobs à vendre, au bord de la place
+var rondes: Array[Vector2] = [Vector2(38, 34), Vector2(-38, 34), Vector2(-38, -34), Vector2(38, -34), Vector2(0, 28), Vector2(55, 0), Vector2(-55, 0), Vector2(12, 0)]
+var groupes: Array[Vector2] = [Vector2(-10, -7), Vector2(-3, 8), Vector2(9.6, 4.6), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
+var postes := {"chantier": Vector2(39, 48), "bois": Vector2(36.5, 42.4), "epaves": [Vector2(61.2, 38.0), Vector2(-60.4, -38.6), Vector2(57.6, -38.2)]}
 var centre := Vector3.ZERO
 var terrains: Array[Dictionary] = []    # {type, x, z, rot, l, p, etages, graine, style, nom, logement}
 var rues: Array[Rect2] = []
@@ -34,29 +39,81 @@ var _masque: Image
 var _alea := RandomNumberGenerator.new()
 
 
-func _init(graine: int, c: Vector3) -> void:
+func _init(graine: int, c: Vector3, genre := "ville") -> void:
 	centre = c
+	modele = genre
 	_alea.seed = graine * 31 + 7
+	if modele == "village":
+		_tracer_village()
+		return
 	_tracer_rues()
 	_tracer_enceinte()
 	_placer_batiments()
 	_placer_decor()
 
 
+## Un village : une place, une rue, une douzaine de maisons et des champs, derrière une palissade.
+func _tracer_village() -> void:
+	dx = 45.0
+	dz = 38.0
+	coin = 12.0
+	ouverture = 6.0
+	enclos = Vector2(11.5, 7.6)
+	rondes = [Vector2(38, 0), Vector2(-38, 0), Vector2(-10, -8), Vector2(10, -8), Vector2(0, 13)]
+	groupes = [Vector2(-9, -6), Vector2(-2, 8), Vector2(9, -5), Vector2(-12, -2), Vector2(1, -8), Vector2(26, 0), Vector2(-26, 0)]
+	postes = {"chantier": Vector2(12.5, -8.5), "bois": Vector2(-37.5, 17.0), "epaves": [Vector2(37.0, 17.0), Vector2(36.0, 17.6)]}
+	rues = [Rect2(-dx - 14, -3.5, dx * 2 + 28, 7), Rect2(-15, -11, 30, 22), Rect2(-15, 11, 30, 5)]
+	_tracer_enceinte()
+	portes.pop_back()          # deux portes seulement
+	_batir("mairie", 0, -18.0, 0)
+	_batir("taverne", 23.0, -10.6, 0)
+	_batir("infirmerie", -23.0, -9.8, 0)
+	_batir("forge", 22.5, 9.8, PI)
+	_batir("entrepot", -24.0, 10.4, PI)
+	halle = Rect2(-13.0, 3.0, 8.6, 7.0)
+	for i in 2:
+		for c in [-1, 1]:
+			etals.append({"pos": Vector2(halle.get_center().x + c * 2.5, halle.position.y + 1.8 + i * 3.3), "rot": -PI / 2 if c > 0 else PI / 2})
+	_rangee(["petite_maison"], 30.5, 41.0, -3.5, true)
+	_rangee(["petite_maison"], -41.0, -30.8, -3.5, true)
+	_rangee(["petite_maison"], 30.5, 41.0, 3.5, false)
+	_rangee(["petite_maison"], -42.0, -32.0, 3.5, false)
+	_rangee(["maison", "petite_maison", "maison"], -16.0, 16.0, 15.0, false)
+	_rangee(["maison"], 11.0, 24.0, -20.0, true)
+	_rangee(["petite_maison"], -23.5, -11.5, -20.0, true)
+	cimetiere = Rect2(-7, -35, 14, 9)
+	champs = [Rect2(-34, 19.5, 16, 12), Rect2(18, 19.5, 16, 12)]
+	for t in terrains:
+		cours.append(_emprise(t).grow(2.0))
+	for x in [-34.0, -20.0, 20.0, 34.0]:
+		lampadaires.append(Vector2(x, -3.3 if absf(x) < 30.0 else 3.3))
+	lampadaires.append_array([Vector2(-14, -10), Vector2(14, -10), Vector2(-14, 12)])
+	for k in 4:
+		var a := k * PI / 2 + PI / 4
+		_objet("mobilier/banc", 4.0 + cos(a) * 4.8, sin(a) * 4.8, atan2(-cos(a), -sin(a)), 1.25)
+	_objet("props/van", 38.0, 20.0, 0.4, 1.0)
+	_objet("ressources/wood-log-stack", -37.5, 19.5, 0.2, 1.2)
+	for essai in 26:
+		var q := Vector2(_alea.randf_range(-dx + 6, dx - 6), _alea.randf_range(-dz + 4, dz - 4))
+		if _libre(q, 1.1) and dedans(q, 3.0) and not rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
+			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 5], q.x, q.y, _alea.randf() * TAU, 0.85)
+	_cultiver()
+
+
 func _tracer_rues() -> void:
-	rues.append(Rect2(-DX - 14, -4.5, DX * 2 + 28, 9))           # grand-rue
-	rues.append(Rect2(-4.5, 0, 9, DZ + 14))                      # avenue du sud
+	rues.append(Rect2(-dx - 14, -4.5, dx * 2 + 28, 9))           # grand-rue
+	rues.append(Rect2(-4.5, 0, 9, dz + 14))                      # avenue du sud
 	rues.append(Rect2(-19, -14, 38, 28))                         # place centrale
 	for z in [-34.0, 34.0]:
-		rues.append(Rect2(-DX + 6, z - 3, DX * 2 - 12, 6))
+		rues.append(Rect2(-dx + 6, z - 3, dx * 2 - 12, 6))
 	for x in [-38.0, 38.0]:
 		rues.append(Rect2(x - 3, -34, 6, 68))
 
 
 func _tracer_enceinte() -> void:
-	enceinte = PackedVector2Array([Vector2(-DX + COIN, -DZ), Vector2(DX - COIN, -DZ), Vector2(DX, -DZ + COIN), Vector2(DX, DZ - COIN),
-		Vector2(DX - COIN, DZ), Vector2(-DX + COIN, DZ), Vector2(-DX, DZ - COIN), Vector2(-DX, -DZ + COIN)])
-	portes = [{"pos": Vector2(DX, 0), "rot": PI / 2}, {"pos": Vector2(-DX, 0), "rot": -PI / 2}, {"pos": Vector2(0, DZ), "rot": 0.0}]
+	enceinte = PackedVector2Array([Vector2(-dx + coin, -dz), Vector2(dx - coin, -dz), Vector2(dx, -dz + coin), Vector2(dx, dz - coin),
+		Vector2(dx - coin, dz), Vector2(-dx + coin, dz), Vector2(-dx, dz - coin), Vector2(-dx, -dz + coin)])
+	portes = [{"pos": Vector2(dx, 0), "rot": PI / 2}, {"pos": Vector2(-dx, 0), "rot": -PI / 2}, {"pos": Vector2(0, dz), "rot": 0.0}]
 
 
 func _placer_batiments() -> void:
@@ -193,11 +250,15 @@ func _placer_decor() -> void:
 	_objet("ressources/wood-planks-stack-large", 39.0, 46.0, 1.2, 1.2)
 	_objet("ressources/fuel-b-barrels", -46.0, 1.0 + 20.0, 0.2, 1.0)
 	for essai in 60:
-		var q := Vector2(_alea.randf_range(-DX + 8, DX - 8), _alea.randf_range(-DZ + 5, DZ - 5))
+		var q := Vector2(_alea.randf_range(-dx + 8, dx - 8), _alea.randf_range(-dz + 5, dz - 5))
 		if not _libre(q, 1.1) or not dedans(q, 4.0) or rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
 			continue
 		_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "ville/tonneau", "ville/caisses", "foret/bush-1-e", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 8], q.x, q.y, _alea.randf() * TAU, 0.85)
-	# Cultures en rangs
+	_cultiver()
+
+
+## Cultures en rangs.
+func _cultiver() -> void:
 	for i in champs.size():
 		var c := champs[i]
 		var plante: String = ["nature/crops-wheat-stage-b", "nature/crops-corn-stage-c", "nature/crop-carrot", "nature/crop-pumpkin"][i]
@@ -218,7 +279,7 @@ func _objet(modele: String, x: float, z: float, rot: float, ech: float) -> void:
 
 ## Le point (en mètres autour du centre) est-il dans les remparts ?
 func dedans(q: Vector2, marge := 0.0) -> bool:
-	return absf(q.x) < DX - marge and absf(q.y) < DZ - marge and absf(q.x) + absf(q.y) < DX + DZ - COIN - marge * 1.4
+	return absf(q.x) < dx - marge and absf(q.y) < dz - marge and absf(q.x) + absf(q.y) < dx + dz - coin - marge * 1.4
 
 
 ## Rien de sauvage ne pousse ici : dans les murs, contre les remparts et devant les portes.
@@ -230,11 +291,11 @@ func occupe(q: Vector2) -> bool:
 
 ## Là où l'herbe ne perce pas : pavés, terre battue, champs et maisons.
 func sans_herbe(q: Vector2) -> bool:
-	if absf(q.x) > DX + 16.0 or absf(q.y) > DZ + 16.0:
+	if absf(q.x) > dx + 16.0 or absf(q.y) > dz + 16.0:
 		return false
 	if _masque == null:
 		_masque = masque()
-	return _masque.get_pixel(int((q.x + DX + 16.0) / PAS), int((q.y + DZ + 16.0) / PAS)).v > 0.1
+	return _masque.get_pixel(int((q.x + dx + 16.0) / PAS), int((q.y + dz + 16.0) / PAS)).v > 0.1
 
 
 ## Position du monde -> mètres autour du centre.
@@ -253,15 +314,15 @@ func repere(t: Dictionary) -> Transform3D:
 
 ## Image du sol : rouge = pavés, vert = terre, bleu = potager.
 func masque() -> Image:
-	var larg := int((DX * 2 + 32) / PAS)
-	var haut := int((DZ * 2 + 32) / PAS)
+	var larg := int((dx * 2 + 32) / PAS)
+	var haut := int((dz * 2 + 32) / PAS)
 	var img := Image.create(larg, haut, false, Image.FORMAT_RGB8)
 	for c in cours + [cimetiere.grow(1.0)]:
 		_remplir(img, c, Color(0, 1, 0))
 	# Chemin de ronde le long des remparts
 	for z in haut:
 		for x in larg:
-			var q := Vector2(x * PAS - DX - 16, z * PAS - DZ - 16)
+			var q := Vector2(x * PAS - dx - 16, z * PAS - dz - 16)
 			if dedans(q, 0.4) and not dedans(q, 3.2):
 				img.set_pixel(x, z, Color(0, 1, 0))
 	for r in rues:
@@ -280,4 +341,4 @@ func masque() -> Image:
 
 
 func _remplir(img: Image, r: Rect2, c: Color) -> void:
-	img.fill_rect(Rect2i(Vector2i(((r.position + Vector2(DX + 16, DZ + 16)) / PAS).round()), Vector2i((r.size / PAS).round())), c)
+	img.fill_rect(Rect2i(Vector2i(((r.position + Vector2(dx + 16, dz + 16)) / PAS).round()), Vector2i((r.size / PAS).round())), c)

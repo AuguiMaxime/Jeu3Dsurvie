@@ -5,6 +5,7 @@ extends Node3D
 const MINUTES_PAR_JOUR := 24.0   # durée réelle d'une journée de jeu
 
 var jour := 1
+var grand := false          # grande carte : horizon plus lointain, un air par milieu
 var heure := 8.0
 var soleil: DirectionalLight3D
 var env: Environment
@@ -72,8 +73,49 @@ func clarte() -> float:
 
 
 ## Température de l'air en degrés.
-func temperature(altitude: float) -> float:
-	return lerpf(1.0, 17.0, clarte()) - maxf(altitude - 12.0, 0.0) * 0.18
+func temperature(altitude: float, m := Vector4.ZERO) -> float:
+	return lerpf(1.0, 17.0, clarte()) - clampf(altitude - 12.0, 0.0, 50.0) * 0.18 - 10.0 * m.x + lerpf(-7.0, 17.0, clarte()) * m.y - 2.0 * m.z
+
+
+# --- Ambiance de chaque milieu, vue depuis la caméra ---
+
+var _milieu := Vector4.ZERO
+var _noir := 0.0
+var _flocons: CPUParticles3D
+
+func ambiance(m: Vector4, noir: float, oeil: Vector3, delta: float) -> void:
+	_milieu = _milieu.lerp(m, 1.0 - exp(-1.5 * delta))
+	_noir = move_toward(_noir, noir, delta * 0.8)
+	if _flocons == null:
+		_flocons = CPUParticles3D.new()
+		_flocons.amount = 420
+		_flocons.lifetime = 5.0
+		_flocons.local_coords = false
+		_flocons.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_flocons.emission_box_extents = Vector3(17, 7, 17)
+		_flocons.direction = Vector3(0.3, -1, 0.1)
+		_flocons.spread = 18.0
+		_flocons.gravity = Vector3.ZERO
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 0.045
+		var mat := StandardMaterial3D.new()
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		q.material = mat
+		_flocons.mesh = q
+		_flocons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_flocons.emitting = false
+		add_child(_flocons)
+	var neige := _milieu.x > 0.5
+	_flocons.global_position = oeil + Vector3(0, 4, 0)
+	_flocons.emitting = _noir < 0.3 and (neige or _milieu.y > 0.7)
+	_flocons.color = Color(0.95, 0.97, 1.0) if neige else Color(0.72, 0.55, 0.35)
+	_flocons.initial_velocity_min = 1.0 if neige else 3.0
+	_flocons.initial_velocity_max = 2.0 if neige else 6.0
+	_flocons.direction = Vector3(0.3, -1, 0.1) if neige else Vector3(1, -0.1, 0.4)
+	_flocons.scale_amount_min = 0.7 if neige else 0.3
+	_flocons.scale_amount_max = 1.3 if neige else 0.6
 
 
 func _appliquer() -> void:
@@ -102,6 +144,16 @@ func _appliquer() -> void:
 	env.ambient_light_energy = lerpf(0.38, 0.62, c)
 	env.fog_light_color = bas
 	env.fog_density = lerpf(0.0065, 0.0024, c) + aube * 0.0015
+	if grand:
+		# L'air est plus clair sur la grande carte : on voit les montagnes et les villes de loin
+		env.fog_density = lerpf(0.0042, 0.0013, c) + aube * 0.0008 + (_milieu.x * 0.0010 + _milieu.y * 0.0006 + _milieu.z * 0.0062 + _milieu.w * 0.0024)
+		var teinte := bas.lerp(Color(0.74, 0.80, 0.86) * bas.v * 1.25, _milieu.x * 0.7).lerp(Color(0.86, 0.68, 0.46) * bas.v * 1.2, _milieu.y * 0.7)
+		env.fog_light_color = teinte.lerp(Color(0.46, 0.53, 0.38) * bas.v * 1.15, _milieu.z * 0.8).lerp(Color(0.60, 0.57, 0.52) * bas.v * 1.1, _milieu.w * 0.8)
+	if _noir > 0.0:
+		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.10, _noir)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.45, 0.50, 0.65), _noir)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.02, 0.02, 0.025), _noir)
+		env.fog_density = lerpf(env.fog_density, 0.012, _noir)
 
 
 @rpc("authority", "call_remote", "reliable")

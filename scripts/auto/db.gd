@@ -49,6 +49,11 @@ const OBJETS := {
 	"lance": {"nom": "Lance", "type": "arme", "pile": 1, "modele": "armes/spear-a", "taille": 1.8, "degats": 20, "bois": 3, "roche": 2, "cadence": 0.7, "portee": 3.6, "desc": "Garde les zombies à distance."},
 	"epieu": {"nom": "Épieu à ramure", "type": "arme", "pile": 1, "modele": "armes/spear-a", "teinte": Color(0.86, 0.78, 0.62), "taille": 1.9, "degats": 33, "bois": 3, "roche": 2, "cadence": 0.75, "portee": 3.7, "desc": "Une lance aux pointes de cerf, bien plus méchante."},
 	"machette": {"nom": "Machette", "type": "arme", "pile": 1, "modele": "armes/skeleton-blade", "taille": 0.85, "degats": 34, "bois": 12, "roche": 2, "cadence": 0.55, "portee": 2.7, "desc": "Rapide et tranchante."},
+	"faux": {"nom": "Faux de la Matriarche", "type": "arme", "pile": 1, "modele": "armes/scythe", "taille": 1.6, "degats": 52, "bois": 6, "roche": 2, "cadence": 0.8, "portee": 3.3, "desc": "Prise à la Matriarche. Fauche tout ce qui approche."},
+	"hallebarde": {"nom": "Hallebarde du Roi Gelé", "type": "arme", "pile": 1, "modele": "armes/halberd", "teinte": Color(0.55, 0.80, 1.0), "taille": 2.0, "degats": 58, "bois": 10, "roche": 4, "cadence": 0.9, "portee": 4.0, "desc": "Le givre ne fond jamais sur sa lame."},
+	"hache_ecorcheur": {"nom": "Hache de l'Écorcheur", "type": "arme", "pile": 1, "modele": "armes/axe-2handed", "taille": 1.4, "degats": 74, "bois": 55, "roche": 6, "cadence": 1.1, "portee": 3.0, "desc": "Lente et terrible. Abat aussi les arbres en deux coups."},
+	"lame_noyee": {"nom": "Lame du Noyeur", "type": "arme", "pile": 1, "modele": "armes/sword-e", "teinte": Color(0.45, 0.80, 0.45), "taille": 1.1, "degats": 42, "bois": 8, "roche": 2, "cadence": 0.45, "portee": 2.9, "desc": "Couverte de vase, plus vive que toutes les autres."},
+	"masse_chantier": {"nom": "Masse du Contremaître", "type": "arme", "pile": 1, "modele": "armes/hammer-d", "taille": 1.2, "degats": 66, "bois": 5, "roche": 60, "cadence": 1.0, "portee": 2.8, "desc": "Écrase les crânes et les rochers."},
 	"arc": {"nom": "Arc", "type": "tir", "pile": 1, "modele": "armes/bow-with-string", "taille": 1.1, "degats": 32, "cadence": 0.9, "munition": "fleche", "vitesse": 42.0, "bruit": 8, "desc": "Silencieux. Clic droit pour viser."},
 	"fusil": {"nom": "Fusil à pompe", "type": "tir", "pile": 1, "modele": "armes/shotgun", "taille": 0.78, "degats": 90, "cadence": 1.1, "munition": "cartouche", "vitesse": 0.0, "bruit": 90, "desc": "Dévastateur, mais attire tous les zombies du coin."},
 	"fleche": {"nom": "Flèche", "type": "munition", "pile": 50, "modele": "armes/arrow-bow", "desc": "Munition pour l'arc."},
@@ -126,6 +131,9 @@ const NATURE := {
 	"herbe": {"nom": "Hautes herbes", "outil": "main", "repousse": 1.0, "butin": {"fibre": [2, 4]}},
 	"buisson": {"nom": "Buisson à baies", "outil": "main", "repousse": 1.0, "butin": {"baies": [2, 4], "fibre": [0, 1]}},
 	"champignon": {"nom": "Champignon", "outil": "main", "repousse": 1.0, "butin": {"champignon": [1, 2]}},
+	"cactus": {"nom": "Cactus", "outil": "bois", "pv": 30, "rayon": 0.35, "repousse": 3.0, "butin": {"fibre": [3, 6], "baies": [0, 2]}, "xp": "recolte"},
+	"gravats": {"nom": "Gravats", "outil": "roche", "pv": 60, "rayon": 1.2, "repousse": 4.0, "butin": {"ferraille": [2, 5], "pierre": [2, 5]}, "xp": "recolte"},
+	"nenuphar": {"nom": "Nénuphar", "outil": "main", "repousse": 1.0, "butin": {"fibre": [1, 2], "fleur": [0, 1]}},
 	"fleur": {"nom": "Fleur médicinale", "outil": "main", "repousse": 1.5, "butin": {"fleur": [1, 2]}},
 }
 
@@ -133,6 +141,12 @@ const ZOMBIES := {
 	"rodeur": {"nom": "Rôdeur", "modele": "personnages/worker", "hauteur": 1.8, "pv": 60, "degats": 9, "vitesse": 1.5, "course": 2.9, "cadence": 1.4, "infection": 7, "peau": Color(0.42, 0.52, 0.36), "habits": Color(0.30, 0.28, 0.24), "butin": {"tissu": [0, 1], "ferraille": [0, 1]}},
 	"coureur": {"nom": "Coureur", "modele": "personnages/hooded_adventurer", "hauteur": 1.75, "pv": 40, "degats": 7, "vitesse": 2.2, "course": 5.3, "cadence": 0.9, "infection": 6, "peau": Color(0.55, 0.55, 0.45), "habits": Color(0.35, 0.18, 0.16), "butin": {"tissu": [0, 2]}},
 	"brute": {"nom": "Brute", "modele": "personnages/worker", "hauteur": 2.6, "largeur": 1.35, "pv": 240, "degats": 26, "vitesse": 1.3, "course": 3.2, "cadence": 2.0, "infection": 12, "peau": Color(0.38, 0.42, 0.44), "habits": Color(0.16, 0.14, 0.18), "butin": {"ferraille": [2, 4], "tissu": [1, 2], "cartouche": [0, 3]}},
+	# Monstres des grottes : tresor = arme unique dans leur coffre, renforts = ceux qu'ils appellent
+	"matriarche": {"nom": "La Matriarche", "boss": true, "modele": "personnages/hooded_adventurer", "hauteur": 3.1, "largeur": 1.25, "pv": 900, "degats": 26, "vitesse": 1.6, "course": 4.3, "cadence": 1.4, "infection": 10, "peau": Color(0.50, 0.42, 0.50), "habits": Color(0.20, 0.07, 0.16), "lueur": Color(0.8, 0.2, 0.9), "tresor": "faux", "renforts": "coureur", "butin": {"cuir": [4, 8], "tissu": [4, 8], "antidote": [1, 3]}},
+	"roi_gele": {"nom": "Le Roi Gelé", "boss": true, "modele": "personnages/worker", "hauteur": 3.5, "largeur": 1.4, "pv": 1200, "degats": 32, "vitesse": 1.3, "course": 3.5, "cadence": 1.9, "infection": 8, "peau": Color(0.45, 0.66, 0.85), "habits": Color(0.10, 0.18, 0.32), "lueur": Color(0.3, 0.7, 1.0), "tresor": "hallebarde", "renforts": "rodeur", "butin": {"lingot_fer": [4, 8], "cuir": [4, 8], "antidote": [1, 3]}},
+	"ecorcheur": {"nom": "L'Écorcheur", "boss": true, "modele": "personnages/worker", "hauteur": 3.2, "largeur": 1.5, "pv": 1050, "degats": 36, "vitesse": 1.5, "course": 4.0, "cadence": 1.8, "infection": 10, "peau": Color(0.62, 0.24, 0.16), "habits": Color(0.30, 0.16, 0.08), "lueur": Color(1.0, 0.45, 0.1), "tresor": "hache_ecorcheur", "renforts": "coureur", "butin": {"cuir": [6, 12], "cartouche": [6, 12], "antidote": [1, 3]}},
+	"noyeur": {"nom": "Le Noyeur", "boss": true, "modele": "personnages/hooded_adventurer", "hauteur": 3.3, "largeur": 1.45, "pv": 950, "degats": 28, "vitesse": 1.4, "course": 3.9, "cadence": 1.5, "infection": 18, "peau": Color(0.28, 0.42, 0.26), "habits": Color(0.10, 0.14, 0.08), "lueur": Color(0.4, 1.0, 0.3), "tresor": "lame_noyee", "renforts": "rodeur", "butin": {"fleur": [4, 8], "champignon": [4, 8], "antidote": [2, 4]}},
+	"contremaitre": {"nom": "Le Contremaître", "boss": true, "modele": "personnages/worker", "hauteur": 3.4, "largeur": 1.6, "pv": 1400, "degats": 38, "vitesse": 1.2, "course": 3.3, "cadence": 2.0, "infection": 10, "peau": Color(0.40, 0.42, 0.44), "habits": Color(0.55, 0.32, 0.05), "lueur": Color(1.0, 0.8, 0.2), "tresor": "masse_chantier", "renforts": "rodeur", "butin": {"ferraille": [10, 20], "lingot_fer": [4, 8], "antidote": [1, 3]}},
 }
 
 # regime : ce qu'il mange (REGIMES) ; espece : avec qui il se reproduit ; petits : taille d'une portée
@@ -149,8 +163,8 @@ const NOMS_ANIMAUX := ["Rex", "Nova", "Cendre", "Brume", "Oslo", "Pixel", "Vega"
 
 # Corvées que l'on confie à un blob. sources : ressources naturelles qu'il récolte
 const METIERS := {
-	"bois": {"nom": "Bûcheron", "desc": "coupe les arbres", "sources": ["arbre", "arbre_mort"]},
-	"mine": {"nom": "Mineur", "desc": "casse les rochers et le minerai", "sources": ["rocher", "filon_fer"]},
+	"bois": {"nom": "Bûcheron", "desc": "coupe les arbres", "sources": ["arbre", "arbre_mort", "cactus"]},
+	"mine": {"nom": "Mineur", "desc": "casse les rochers et le minerai", "sources": ["rocher", "filon_fer", "gravats"]},
 	"cueillette": {"nom": "Cueilleur", "desc": "ramasse baies, fibre, fleurs, branches", "sources": ["buisson", "herbe", "champignon", "fleur", "branche", "caillou"]},
 	"atelier": {"nom": "Atelier", "desc": "scie, fond et cuit ce qu'il y a dans les coffres"},
 	"entretien": {"nom": "Entretien", "desc": "ramasse les sacs oubliés et répare les murs avec du bois"},
@@ -170,7 +184,7 @@ const VALEURS := {
 	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
 	"legumes": 4, "pain": 11,
-	"massue": 70, "lance": 35, "machette": 165, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
+	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"manteau": 155, "armure": 250, "collier": 65, "filet": 48,
 }
 
@@ -216,6 +230,7 @@ const QUETES := [
 const BUTIN_CAISSES := {
 	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2]],
 	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2]],
+	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }
 

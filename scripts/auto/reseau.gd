@@ -11,6 +11,9 @@ var sauvegarde := ""      # nom du monde à charger ou à créer
 var graine := 0           # graine de génération d'un nouveau monde
 var message_menu := ""    # message affiché au retour au menu
 var en_ligne := false
+var carte: Retouches              # carte faite dans l'éditeur pour le nouveau monde, ou null
+var petite_ile := false           # nouvelle partie sur l'ancienne île de 1 km (essais)
+var edition: Retouches            # carte ouverte dans l'éditeur, ou null
 
 signal connexion_echouee
 
@@ -25,8 +28,16 @@ func _ready() -> void:
 
 func jouer_solo(nom_monde: String, g: int) -> void:
 	fermer()
+	edition = null
 	sauvegarde = nom_monde
 	graine = g
+	get_tree().change_scene_to_file(SCENE_MONDE)
+
+
+func editer(c: Retouches) -> void:
+	fermer()
+	edition = c
+	sauvegarde = ""
 	get_tree().change_scene_to_file(SCENE_MONDE)
 
 
@@ -38,6 +49,7 @@ func heberger(nom_monde: String, g: int) -> Error:
 		return err
 	multiplayer.multiplayer_peer = pair
 	en_ligne = true
+	edition = null
 	sauvegarde = nom_monde
 	graine = g
 	get_tree().change_scene_to_file(SCENE_MONDE)
@@ -63,6 +75,7 @@ func fermer() -> void:
 
 
 func retour_menu(message := "") -> void:
+	edition = null
 	message_menu = message
 	fermer()
 	get_tree().paused = false

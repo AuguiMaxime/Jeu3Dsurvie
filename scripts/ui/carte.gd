@@ -2,10 +2,28 @@ class_name Carte
 extends Control
 ## Carte de l'île avec les lieux connus, la base, les animaux et les joueurs.
 
+const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95)}
+const CONNUS := ["refuge", "camp", "hauteroche"]        # lieux dont on a entendu parler dès le début
+const FICHIER := "user://decouvertes.cfg"
+
 var monde: Monde
 var decouverts := {}
+var zoom := 1.0
+var milieu := Vector2.ZERO        # point du monde au centre de la carte
 var _tex: ImageTexture
+var _fil: Thread
 var _noms := {}
+var _lu := false
+
+
+func _ready() -> void:
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _exit_tree() -> void:
+	if _fil:
+		_fil.wait_to_finish()
 
 
 func _process(_d: float) -> void:
@@ -13,68 +31,150 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 
+## Molette pour zoomer, glisser pour se déplacer.
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var avant := _depuis(e.position)
+		zoom = clampf(zoom * (1.25 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8), 1.0, 10.0)
+		milieu += avant - _depuis(e.position)
+		_borner()
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		milieu -= e.relative / _echelle()
+		_borner()
+
+
+func _borner() -> void:
+	var m := monde.gen.demi * (1.0 - 1.0 / zoom)
+	milieu = milieu.clamp(-Vector2.ONE * m, Vector2.ONE * m)
+
+
+func _cle() -> String:
+	return "%d_%s" % [monde.gen.graine, Reseau.sauvegarde.validate_filename()]
+
+
 func reperer() -> void:
 	if monde.local == null:
 		return
+	if not _lu:
+		_lu = true
+		var cfg := ConfigFile.new()
+		cfg.load(FICHIER)
+		for i: int in cfg.get_value("lieux", _cle(), []):
+			if i < monde.gen.lieux.size():
+				decouverts[i] = true
+	var avant := decouverts.size()
+	var ici := monde.local.global_position
 	for i in monde.gen.lieux.size():
+		if decouverts.has(i):
+			continue
 		var l: Dictionary = monde.gen.lieux[i]
-		if l["type"] != "ruine" or l["pos"].distance_to(monde.local.global_position) < 70.0:
+		if monde.grand:
+			if l["id"] in CONNUS:
+				decouverts[i] = true
+			elif l["pos"].distance_to(ici) < l["rayon"] + (60.0 if l["type"] in ["ruine", "grotte", "camp"] else 160.0):
+				decouverts[i] = true
+				monde.interface.message("Lieu découvert : " + l["nom"])
+		elif l["type"] != "ruine" or l["pos"].distance_to(ici) < 70.0:
 			decouverts[i] = true
+	if decouverts.size() != avant and Reseau.sauvegarde != "":
+		var cfg := ConfigFile.new()
+		cfg.load(FICHIER)
+		cfg.set_value("lieux", _cle(), decouverts.keys())
+		cfg.save(FICHIER)
 
 
-func _fabriquer() -> void:
-	var n := Generateur.N
-	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
-	var h := monde.gen.hauteurs
-	for z in range(0, n):
-		for x in range(0, n):
-			var y := h[z * n + x]
+## Dessine la carte vue du ciel. Se fait à côté du jeu : une à deux secondes pour les 4 km.
+static func fabriquer(gen: Generateur) -> Image:
+	var pas := 2 if gen.points > 1100 else 1
+	var n := (gen.points - 1) / pas + 1
+	var o := PackedByteArray()
+	o.resize(n * n * 3)
+	var h := gen.hauteurs
+	var grand := gen is GenerateurMonde
+	for z in n:
+		for x in n:
+			var i := z * pas * gen.points + x * pas
+			var y := h[i]
 			var c: Color
 			if y < 0.0:
 				c = Color(0.16, 0.25, 0.28).lerp(Color(0.08, 0.13, 0.16), clampf(-y / 9.0, 0, 1))
-			elif y < 1.4:
-				c = Color(0.62, 0.56, 0.40)
 			else:
-				c = Color(0.30, 0.36, 0.21).lerp(Color(0.52, 0.49, 0.42), clampf((y - 6.0) / 32.0, 0, 1))
+				c = Color(0.30, 0.36, 0.21).lerp(Color(0.52, 0.49, 0.42), clampf((y - 6.0) / 50.0, 0, 1))
+				if grand:
+					var m := gen.milieux(x * pas * Generateur.PAS - gen.demi, z * pas * Generateur.PAS - gen.demi)
+					var reste := 1.0 - m.x - m.y - m.z - m.w
+					c = Color(c.r * reste + 0.80 * m.x + 0.72 * m.y + 0.24 * m.z + 0.42 * m.w, c.g * reste + 0.84 * m.x + 0.58 * m.y + 0.27 * m.z + 0.41 * m.w, c.b * reste + 0.88 * m.x + 0.36 * m.y + 0.15 * m.z + 0.38 * m.w)
+				if y < 1.4:
+					c = c.lerp(Color(0.62, 0.56, 0.40), 0.6)
 				if x > 0 and z > 0:
-					c = c.lightened(clampf((y - h[(z - 1) * n + x - 1]) * 0.09, -0.3, 0.3)) if y >= h[(z - 1) * n + x - 1] else c.darkened(clampf((h[(z - 1) * n + x - 1] - y) * 0.11, 0, 0.45))
-			img.set_pixel(x, z, c)
-	for i in range(0, monde.gen.nat_type.size()):
-		if monde.gen.nat_type[i] == "arbre":
-			var p := monde.gen.nat_pos[i]
-			var px := int((p.x + Generateur.DEMI) / Generateur.PAS)
-			var pz := int((p.z + Generateur.DEMI) / Generateur.PAS)
-			img.set_pixel(px, pz, img.get_pixel(px, pz).lerp(Color(0.13, 0.22, 0.11), 0.75))
-	_tex = ImageTexture.create_from_image(img)
+					var d := (y - h[i - pas * gen.points - pas]) / pas
+					c = c.lightened(clampf(d * 0.09, 0, 0.3)) if d >= 0.0 else c.darkened(clampf(-d * 0.11, 0, 0.45))
+			if grand:
+				var r: float = gen.masque_route[i] / 255.0
+				if r > 0.2:
+					c = c.lerp(Color(0.16, 0.14, 0.12), r * 0.8)
+			var k := (z * n + x) * 3
+			o[k] = int(c.r * 255.0)
+			o[k + 1] = int(c.g * 255.0)
+			o[k + 2] = int(c.b * 255.0)
+	for i in gen.nat_type.size():
+		if gen.nat_type[i] == "arbre":
+			var p := gen.nat_pos[i]
+			var k := (int((p.z + gen.demi) / Generateur.PAS / pas) * n + int((p.x + gen.demi) / Generateur.PAS / pas)) * 3
+			var s := 0.45 if gen.nat_modele[i].ends_with("@neige") else 0.62
+			o[k] = int(lerpf(o[k], 34, s))
+			o[k + 1] = int(lerpf(o[k + 1], 56, s))
+			o[k + 2] = int(lerpf(o[k + 2], 30, s))
+	return Image.create_from_data(n, n, false, Image.FORMAT_RGB8, o)
+
+
+func _echelle() -> float:
+	return minf(size.x, size.y) / monde.gen.taille * zoom
 
 
 func _vers(p: Vector3) -> Vector2:
-	var c := minf(size.x, size.y)
-	return Vector2((size.x - c) / 2, (size.y - c) / 2) + Vector2(p.x + Generateur.DEMI, p.z + Generateur.DEMI) / Generateur.TAILLE * c
+	return size / 2 + (Vector2(p.x, p.z) - milieu) * _echelle()
+
+
+func _depuis(p: Vector2) -> Vector2:
+	return (p - size / 2) / _echelle() + milieu
 
 
 func _draw() -> void:
 	if not monde.charge:
 		return
 	if _tex == null:
-		_fabriquer()
-	var c := minf(size.x, size.y)
-	draw_texture_rect(_tex, Rect2((size.x - c) / 2, (size.y - c) / 2, c, c), false)
+		if _fil == null:
+			_fil = Thread.new()
+			_fil.start(fabriquer.bind(monde.gen))
+			if monde.local:
+				zoom = 2.5 if monde.grand else 1.0
+				milieu = Vector2(monde.local.global_position.x, monde.local.global_position.z)
+				_borner()
+		if _fil.is_alive():
+			draw_string(Style.police(600), size / 2 - Vector2(110, 0), "La carte se dessine...", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Style.DOUX)
+			return
+		_tex = ImageTexture.create_from_image(_fil.wait_to_finish())
+		_fil = null
+	var c := monde.gen.taille * _echelle()
+	draw_texture_rect(_tex, Rect2(_vers(Vector3(-monde.gen.demi, 0, -monde.gen.demi)), Vector2(c, c)), false)
 	for s in monde.structures.pieces.values():
 		draw_rect(Rect2(_vers(s["t"].origin) - Vector2.ONE * 1.5, Vector2.ONE * 3), Color(1.0, 0.8, 0.45))
 	for i: int in decouverts:
 		var l: Dictionary = monde.gen.lieux[i]
 		var p := _vers(l["pos"])
-		var col: Color = {"village": Style.VERT, "camp": Style.ROUGE, "ruine": Style.DOUX, "ville": Style.ACCENT}[l["type"]]
-		draw_circle(p, 8, Color(0, 0, 0, 0.7))
-		draw_circle(p, 6, col)
-		if l["type"] == "camp":
+		var col: Color = COULEURS[l["type"]]
+		var gros := 3.0 if l["type"] in ["ville", "metropole"] else (-2.0 if l["type"] == "ruine" else 0.0)
+		draw_circle(p, 8 + gros, Color(0, 0, 0, 0.7))
+		draw_circle(p, 6 + gros, col)
+		if l["type"] in ["camp", "grotte"]:
 			draw_line(p - Vector2(3, 3), p + Vector2(3, 3), Color.BLACK, 2)
 			draw_line(p - Vector2(3, -3), p + Vector2(3, -3), Color.BLACK, 2)
 		if not _noms.has(i):
 			_noms[i] = Style.ombre(Style.label(l["nom"], 16, col.lightened(0.35)))
 			add_child.call_deferred(_noms[i])
-		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34)
+		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34 + gros)
+		_noms[i].visible = (l["type"] != "ruine" or zoom > 2.0 or not monde.grand) and Rect2(Vector2.ZERO, size).has_point(p)
 	for e: Entite in monde.entites.liste.values():
 		if e is Animal and monde.local and e.maitre == monde.local.ident:
 			var ou := _vers(e.global_position)

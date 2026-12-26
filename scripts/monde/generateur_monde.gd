@@ -147,7 +147,12 @@ func route_en(x: float, z: float) -> float:
 
 
 func sans_herbe(x: float, z: float) -> bool:
-	return route_en(x, z) > 0.25 or super(x, z)
+	if route_en(x, z) > 0.25 or super(x, z):
+		return true
+	for g in grottes:
+		if Vector2(x - g["pos"].x, z - g["pos"].z).length() < PlanGrotte.RAYON:
+			return true
+	return false
 
 
 # ============================================================ Relief
@@ -233,16 +238,20 @@ func _choisir_lieux() -> void:
 		var k := MILIEUX.find(v[2])
 		var c := _site(ANCRES[k] + (Vector2(330, -180) if i == 0 else Vector2.ZERO), 330.0, 95.0, 300.0, k)
 		_inscrire("ville", v[0], v[1], c, PlanVille.RAYON, FACTIONS[v[2]])
-		var plan := PlanVille.new(graine + i, c)
+		var plan := PlanVille.new(graine + i, lieux[-1]["pos"])
 		_nommer(plan, v[0], v[1], FACTIONS[v[2]])
 		villes.append(plan)
 	ville = villes[0]
 	# Le village de départ, à une dizaine de minutes de marche de Hauteroche
 	_inscrire("village", "refuge", "Refuge des Cendres", _site(Vector2(villes[0].centre.x, villes[0].centre.z) + Vector2(-420, 170), 230.0, 45.0, 330.0, 0), 44.0, "libres")
 	_inscrire("metropole", "valmorte", "Valmorte", _site(ANCRES[4], 260.0, 170.0, 330.0, 4), 185.0, "")
-	for v: Array in VILLAGES:
+	for i in VILLAGES.size():
+		var v: Array = VILLAGES[i]
 		var k := MILIEUX.find(v[2])
-		_inscrire("village", v[0], v[1], _site(ANCRES[k], 720.0, 48.0, 330.0, k), 48.0, FACTIONS[v[2]])
+		_inscrire("village", v[0], v[1], _site(ANCRES[k], 720.0, 52.0, 330.0, k), PlanVille.RAYON_VILLAGE, FACTIONS[v[2]])
+		var plan := PlanVille.new(graine + 20 + i, lieux[-1]["pos"], "village")
+		_nommer(plan, v[0], v[1], FACTIONS[v[2]])
+		villes.append(plan)
 	var refuge: Vector3 = lieu_id("refuge")["pos"]
 	for i in CAMPS.size():
 		var v: Array = CAMPS[i]

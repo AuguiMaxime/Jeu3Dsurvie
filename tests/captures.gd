@@ -15,6 +15,7 @@ func _ready() -> void:
 	dossier = a[0]
 	voulues = a.slice(1)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
+	Reseau.petite_ile = not voulues.any(func(n): return n.begins_with("grand_"))
 	Reseau.jouer_solo("captures", 42)
 	RenderingServer.render_loop_enabled = false      # rien à montrer pendant le chargement
 	while not (get_tree().current_scene is Monde and get_tree().current_scene.charge):

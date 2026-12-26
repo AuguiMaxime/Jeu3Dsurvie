@@ -126,6 +126,31 @@ func pas(pos: Vector3, eau: bool, force: float) -> void:
 		nuage(pos + Vector3.UP * 0.05, Color(0.52, 0.46, 0.34, 0.12 + 0.22 * force), roundi(2 + 7 * force), 0.25 + 0.3 * force, Vector3.UP, 0.4 + 0.9 * force, 0.8)
 
 
+## Cercle qui se remplit au sol avant un coup puissant, puis poussière.
+@rpc("authority", "call_local", "reliable")
+func menace(pos: Vector3, rayon: float, delai: float, couleur: Color) -> void:
+	if _muet():
+		return
+	var d := Decal.new()
+	d.texture_albedo = _texture_ronde()
+	d.texture_emission = _texture_ronde()
+	d.emission_energy = 1.6
+	d.modulate = Color(couleur, 0.75)
+	d.size = Vector3(0.5, 3.0, 0.5)
+	add_child(d)
+	d.global_position = pos
+	var tw := d.create_tween()
+	tw.tween_property(d, "size", Vector3(rayon * 2.2, 3.0, rayon * 2.2), delai)
+	tw.tween_callback(func():
+		Sons.jouer("roche_cassee", pos, 60.0)
+		for k in 14:
+			var a := k * TAU / 14
+			nuage(pos + Vector3(sin(a), 0.1, cos(a)) * rayon * 0.6, Color(0.55, 0.50, 0.44, 0.5), 5, 1.4, Vector3(sin(a), 0.4, cos(a)), 3.5, 1.1)
+		eclats(pos + Vector3.UP * 0.3, Color(0.4, 0.38, 0.35), 40, Vector3.UP, Vector3.ONE * 0.16))
+	tw.tween_property(d, "albedo_mix", 0.0, 0.5)
+	tw.tween_callback(d.queue_free)
+
+
 static func flamme(taille := 1.0) -> Node3D:
 	var racine := Node3D.new()
 	var p := CPUParticles3D.new()

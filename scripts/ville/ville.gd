@@ -4,6 +4,8 @@ extends Node3D
 ## L'hôte fait vivre la population ; chez les invités, seuls l'état des maisons et les portes sont reçus.
 
 const VUE := 150.0           # au-delà, les habitants ne sont plus simulés un par un
+const PRESENCE := 300.0      # au-delà, ils n'existent plus que dans la Societe
+const APPROCHE := 620.0      # distance où l'on commence à dresser les bâtiments
 const TRAJETS := 2           # trajets calculés au plus par image
 const DEDANS := 50.0         # distance où l'on cesse de dessiner l'intérieur des maisons
 const LOIN := 170.0          # au-delà, un bâtiment n'est plus qu'un volume aux couleurs unies
@@ -28,6 +30,11 @@ var _chemins := {}           # terrain -> AStar3D
 var _places := {}            # "terrain:place" -> habitant
 var _corps := {}             # habitant -> Citoyen
 var _eveillee := false
+var _presente := false       # ses habitants existent autour des joueurs
+var _file: Array = []        # habitants à faire apparaître, quelques-uns par image
+var dressee := 0             # 0 = pas encore construite, 1 = en cours, 2 = debout
+var _pres := false           # un joueur est dans le coin
+var _morts: Array = []       # noms gravés au cimetière
 var _budget := 0
 var _tour := 0
 var _chez := -1              # bâtiment où se trouve la caméra
@@ -47,7 +54,7 @@ func construire(progres: Callable) -> void:
 		etats.append(["habitee", 1.0])
 	for e in plan.etals:
 		etals.append(Transform3D(Basis(Vector3.UP, e["rot"]), plan.monde(e["pos"], 0.04)))
-	enclos = plan.monde(PlanVille.ENCLOS)
+	enclos = plan.monde(plan.enclos)
 	_reperer_reserves()
 	if multiplayer.is_server():
 		_tracer_trajets()
@@ -55,15 +62,42 @@ func construire(progres: Callable) -> void:
 		societe.nom = plan.nom
 		societe.faction = plan.faction
 		societe.preparer(plan)
-	_sol()
-	_remparts()
-	_place_et_halle()
-	_decor()
-	for i in plan.terrains.size():
-		_poser(i)
-		if i % 4 == 3:
-			progres.call(float(i) / plan.terrains.size())
+	# Une ville proche du départ se dresse pendant le chargement, les autres quand on s'en approche
+	if monde.gen.depart.distance_to(plan.centre) < APPROCHE:
+		await dresser(progres)
+
+
+## Construit les bâtiments, un peu à chaque image pour ne pas figer le jeu.
+func dresser(progres := Callable()) -> void:
+	if dressee > 0:
+		return
+	dressee = 1
+	for f: Callable in [_sol, _remparts, _place_et_halle, _decor]:
+		f.call()
+		if not progres.is_valid():
 			await get_tree().process_frame
+	var faits := {}
+	for i in plan.terrains.size():
+		if not progres.is_valid() and not monde.headless:
+			# Le calcul des murs se fait à côté, l'affichage au retour
+			var tache := WorkerThreadPool.add_task(func(): faits[i] = [etats[i].duplicate(), _plans[i].batir(etats[i][0], etats[i][1])] if etats[i][0] != "libre" else [])
+			while not WorkerThreadPool.is_task_completed(tache):
+				await get_tree().process_frame
+			WorkerThreadPool.wait_for_task_completion(tache)
+			_pret = faits[i][1] if not faits[i].is_empty() and faits[i][0] == etats[i] else {}
+		_poser(i)
+		_pret = {}
+		if progres.is_valid():
+			if i % 4 == 3:
+				progres.call(float(i) / plan.terrains.size())
+				await get_tree().process_frame
+		else:
+			await get_tree().process_frame
+	dressee = 2
+	_enterrer(_morts)
+
+
+var _pret := {}
 
 
 func _reperer_reserves() -> void:
@@ -79,7 +113,7 @@ func _sol() -> void:
 	if monde.headless:
 		return
 	var p := PlaneMesh.new()
-	p.size = Vector2(PlanVille.DX * 2 + 32, PlanVille.DZ * 2 + 32)
+	p.size = Vector2(plan.dx * 2 + 32, plan.dz * 2 + 32)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/shaders/paves.gdshader")
 	mat.set_shader_parameter("masque", ImageTexture.create_from_image(plan.masque()))
@@ -159,7 +193,7 @@ func _poser(i: int) -> void:
 		_terrain_vague(racine, t)
 		return
 	var b := _plans[i]
-	var r := b.batir(etat, etats[i][1])
+	var r := _pret if not _pret.is_empty() else b.batir(etat, etats[i][1])
 	_ajouter(r["dehors"], racine)
 	# L'intérieur ne se dessine que de près ; plus loin, un fond sombre derrière les vitres suffit
 	_ajouter(r["dedans"], racine, 3, DEDANS, 0.0, false)
@@ -223,41 +257,75 @@ func _terrain_vague(racine: Node3D, t: Dictionary) -> void:
 
 
 func _porte(i: int, b: Batiment, racine: Node3D, etat: String) -> void:
-	var battants := []
-	var nb := 2 if b.large > 1.5 else 1
-	var larg := b.large / nb
-	for k in nb:
-		var m := Maillage.new()
-		var sens := 1.0 if k == 0 else -1.0
-		var mat: Array = ["bois_peint", b.style["volets"] if b.style["volets"] != null else Color(0.36, 0.25, 0.17)]
-		m.boite(mat, Vector3(larg - 0.02, 2.28, 0.06), Vector3(sens * larg / 2, 1.18, 0))
-		for y in [0.55, 1.65]:
-			for z in [-0.035, 0.035]:
-				m.boite([mat[0], mat[1].darkened(0.2)], Vector3(larg - 0.24, 0.75 if y < 1 else 0.95, 0.02), Vector3(sens * larg / 2, y, z))
-		m.boite(["metal", Color(0.55, 0.45, 0.25)], Vector3(0.05, 0.05, 0.18), Vector3(sens * (larg - 0.1), 1.08, 0))
-		m.boites.append([Vector3(larg, 2.3, 0.08), Transform3D(Basis(), Vector3(sens * larg / 2, 1.15, 0))])
-		var corps := AnimatableBody3D.new()
-		corps.sync_to_physics = false
-		corps.collision_layer = 1
-		corps.collision_mask = 0
-		corps.set_meta("porte_ville", "%s:%d" % [plan.id, i])
-		m.solidifier(corps)
-		if not monde.headless:
-			var mi := MeshInstance3D.new()
-			mi.mesh = m.finir()
-			mi.layers = 3
-			mi.visibility_range_end = 160.0
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			corps.add_child(mi)
-		corps.position = Vector3(b.porte.x - sens * b.large / 2, SOL_PORTE, b.p / 2 - Batiment.EP / 2)
-		racine.add_child(corps)
-		battants.append([corps, sens])
+	var battants := b.battants(racine, not monde.headless, "%s:%d" % [plan.id, i])
 	# Les portes des maisons abandonnées pendent, entrouvertes
 	portes[i] = {"battants": battants, "ouverte": etat == "abandonnee", "angle": 0.0, "centre": racine.global_transform * Vector3(b.porte.x, 0, b.p / 2)}
 
 
 
+## Palissade de rondins d'un village, avec deux portails sous une traverse.
+func _palissade() -> void:
+	var m := Maillage.new()
+	m.dehors = 1.0
+	var alea := RandomNumberGenerator.new()
+	alea.seed = monde.gen.graine
+	var rondin := ["bois", Color(0.50, 0.38, 0.27)]
+	var pts := plan.enceinte
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var long := a.distance_to(b)
+		var dir := (b - a) / long
+		var n := int(long / 0.42)
+		var debut := -1.0
+		for k in n + 1:
+			var q := a + dir * (k * long / n)
+			var ouvert := k == n or plan.portes.any(func(g): return q.distance_to(g["pos"]) < plan.ouverture / 2 + 0.6)
+			if not ouvert:
+				var h := alea.randf_range(2.7, 3.2)
+				m.cylindre(rondin, 0.2, h, plan.monde(q, -0.4), false, 5, 0.17)
+				m.cylindre(["bois", Color(0.62, 0.50, 0.36)], 0.17, 0.35, plan.monde(q, h - 0.4), false, 5, 0.01)
+				if debut < 0.0:
+					debut = k * long / n
+			if ouvert and debut >= 0.0:
+				var fin := (k - 1) * long / n
+				var base := Transform3D(Basis(Vector3.UP, atan2(-dir.y, dir.x)), plan.monde(a + dir * (debut + fin) / 2))
+				m.boites.append([Vector3(fin - debut + 0.4, 4.0, 0.45), base * Transform3D(Basis(), Vector3(0, 1.4, 0))])
+				for y in [0.9, 2.1]:
+					m.boite(Meubles.BOIS_FONCE, Vector3(fin - debut, 0.14, 0.1), Vector3(0, y, 0.22), Vector3.ZERO, false, base)
+				debut = -1.0
+	for g in plan.portes:
+		var base := Transform3D(Basis(Vector3.UP, g["rot"]), plan.monde(g["pos"]))
+		for c in [-1, 1]:
+			var x: float = c * (plan.ouverture / 2 + 0.3)
+			m.cylindre(rondin, 0.3, 5.4, base * Vector3(x, -0.4, 0), true, 8, 0.25)
+			m.boite(rondin, Vector3(0.16, 2.7, 2.8), Vector3(c * (plan.ouverture / 2 - 0.1), 1.4, -1.7), Vector3.ZERO, true, base)
+			if not monde.headless:
+				var f := Effets.flamme(0.8)
+				add_child(f)
+				f.position = base * Vector3(x, 2.6, 0.5)
+				m.cylindre(["metal", Color(0.2, 0.2, 0.2)], 0.05, 0.35, base * Vector3(x, 2.3, 0.5), false, 6, 0.14)
+		m.boite(rondin, Vector3(plan.ouverture + 1.6, 0.4, 0.4), Vector3(0, 4.7, 0), Vector3.ZERO, false, base)
+		m.boite(Meubles.BOIS, Vector3(3.6, 0.8, 0.08), Vector3(0, 4.0, 0.12), Vector3.ZERO, false, base)
+		if not monde.headless:
+			for face in 2:
+				var n := Label3D.new()
+				n.text = plan.nom
+				n.font = Style.police(700, true)
+				n.font_size = 90
+				n.pixel_size = 0.0055
+				n.modulate = Color(0.12, 0.09, 0.06)
+				n.outline_size = 0
+				n.visibility_range_end = 90.0
+				add_child(n)
+				n.transform = base * Transform3D(Basis(Vector3.UP, face * PI), Vector3(0, 4.0, 0.18 if face == 0 else 0.06))
+	_ajouter(m, self)
+
+
 func _remparts() -> void:
+	if plan.modele == "village":
+		_palissade()
+		return
 	var m := Maillage.new()
 	m.dehors = 1.0
 	var pierre := ["beton", Color(0.60, 0.56, 0.49)]
@@ -272,7 +340,7 @@ func _remparts() -> void:
 		for g in plan.portes:
 			var p: Vector2 = g["pos"]
 			if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < 0.1:
-				var d := (b - a).normalized() * (PlanVille.PORTE / 2 + 1.6)
+				var d := (b - a).normalized() * (plan.ouverture / 2 + 1.6)
 				coupes = [[a, p - d], [p + d, b]]
 		for s: Array in coupes:
 			var long: float = s[0].distance_to(s[1])
@@ -293,7 +361,7 @@ func _remparts() -> void:
 	for g in plan.portes:
 		var base := Transform3D(Basis(Vector3.UP, g["rot"]), plan.monde(g["pos"]))
 		for c in [-1, 1]:
-			var x: float = c * (PlanVille.PORTE / 2 + 1.5)
+			var x: float = c * (plan.ouverture / 2 + 1.5)
 			m.boite(pierre, Vector3(3.0, 7.4, 3.0), Vector3(x, 2.9, 0), Vector3.ZERO, true, base)
 			m.boite(["beton", Color(0.50, 0.47, 0.42)], Vector3(3.4, 0.35, 3.4), Vector3(x, 6.6, 0), Vector3.ZERO, false, base)
 			for k in 4:
@@ -302,10 +370,10 @@ func _remparts() -> void:
 				var r := Basis(Vector3.UP, k * PI / 2)
 				m.polygone(["tuiles", Color(0.24, 0.24, 0.25), 0.3], [base * (Vector3(x, 8.4, 0) + r * Vector3(-2.0, 0, 2.0)), base * (Vector3(x, 8.4, 0) + r * Vector3(2.0, 0, 2.0)), base * Vector3(x, 10.2, 0)])
 			# Lourds vantaux, ouverts contre les tours
-			m.boite(["bois", Color(0.62, 0.48, 0.34)], Vector3(0.18, 4.1, 3.2), Vector3(c * (PlanVille.PORTE / 2 - 0.1), 2.1, -3.1), Vector3.ZERO, true, base)
+			m.boite(["bois", Color(0.62, 0.48, 0.34)], Vector3(0.18, 4.1, 3.2), Vector3(c * (plan.ouverture / 2 - 0.1), 2.1, -3.1), Vector3.ZERO, true, base)
 			for y in [0.8, 2.1, 3.4]:
-				m.boite(["metal", Color(0.2, 0.2, 0.2)], Vector3(0.24, 0.14, 3.2), Vector3(c * (PlanVille.PORTE / 2 - 0.1), y, -3.1), Vector3.ZERO, false, base)
-		m.boite(pierre, Vector3(PlanVille.PORTE, 0.9, 1.4), Vector3(0, 5.3, 0), Vector3.ZERO, true, base)
+				m.boite(["metal", Color(0.2, 0.2, 0.2)], Vector3(0.24, 0.14, 3.2), Vector3(c * (plan.ouverture / 2 - 0.1), y, -3.1), Vector3.ZERO, false, base)
+		m.boite(pierre, Vector3(plan.ouverture, 0.9, 1.4), Vector3(0, 5.3, 0), Vector3.ZERO, true, base)
 		if not monde.headless:
 			for c in [-1, 1]:
 				var f := Effets.flamme(1.0)
@@ -462,7 +530,8 @@ func _decor() -> void:
 ## Une pierre par habitant perdu, avec son nom.
 @rpc("authority", "call_local", "reliable")
 func _enterrer(noms: Array) -> void:
-	if plan == null:
+	_morts = noms.duplicate()
+	if plan == null or dressee < 2:
 		return
 	for n in _tombes:
 		n.queue_free()
@@ -502,7 +571,7 @@ func _case(q: Vector2) -> Vector2i:
 
 
 func _tracer_trajets() -> void:
-	_grille.region = Rect2i(-int(PlanVille.DX) - 16, -int(PlanVille.DZ) - 16, int(PlanVille.DX) * 2 + 32, int(PlanVille.DZ) * 2 + 32)
+	_grille.region = Rect2i(-int(plan.dx) - 16, -int(plan.dz) - 16, int(plan.dx) * 2 + 32, int(plan.dz) * 2 + 32)
 	_grille.cell_size = Vector2.ONE
 	_grille.offset = Vector2(0.5, 0.5)
 	_grille.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -515,7 +584,7 @@ func _tracer_trajets() -> void:
 	for z in range(_grille.region.position.y, _grille.region.end.y):
 		for x in range(_grille.region.position.x, _grille.region.end.x):
 			var q := Vector2(x + 0.5, z + 0.5)
-			if plan.dedans(q, -1.2) and not plan.dedans(q, 1.2) and not plan.portes.any(func(g): return q.distance_to(g["pos"]) < PlanVille.PORTE / 2 - 0.4):
+			if plan.dedans(q, -1.2) and not plan.dedans(q, 1.2) and not plan.portes.any(func(g): return q.distance_to(g["pos"]) < plan.ouverture / 2 - 0.4):
 				_grille.set_point_solid(Vector2i(x, z))
 	for t in plan.terrains:
 		_boucher(plan._emprise(t).grow(0.15))
@@ -523,7 +592,7 @@ func _tracer_trajets() -> void:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
 	_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
 	_boucher(plan.cimetiere)
-	_boucher(Rect2(PlanVille.ENCLOS - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
+	_boucher(Rect2(plan.enclos - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
 	for d in plan.decor:
 		if d["solide"]:
 			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
@@ -535,7 +604,7 @@ func _tracer_trajets() -> void:
 	for g in plan.portes:  # vantaux ouverts et tours
 		var b := Transform2D(-g["rot"], g["pos"])
 		for c in [-1, 1]:
-			var r := b * Rect2(c * PlanVille.PORTE / 2 - 0.8, -4.9, 1.6, 6.6)
+			var r := b * Rect2(c * plan.ouverture / 2 - 0.8, -4.9, 1.6, 6.6)
 			_boucher(r)
 	for q in plan.lampadaires:
 		_boucher(Rect2(q - Vector2.ONE * 0.5, Vector2.ONE))
@@ -690,9 +759,6 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for i in societe.lots.size():
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
-	for id: int in societe.gens:
-		_incarner(id)
-	_placer_tous()
 	var cibles := {"legumes": 260, "pain": 40, "baies": 40, "viande_cuite": 15, "viande_crue": 15, "bois": 110, "pierre": 80, "ferraille": 45, "minerai_fer": 20, "fibre": 30}
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
@@ -715,6 +781,31 @@ func _incarner(id: int) -> Citoyen:
 	return c
 
 
+## Les habitants apparaissent quand un joueur approche, et redeviennent de simples fiches quand il s'éloigne.
+func _reveiller() -> void:
+	var proche := monde.joueur_proche(plan.centre, PRESENCE)
+	if proche != _presente:
+		_presente = proche
+		_file.clear()
+		if proche:
+			_file = societe.gens.keys().filter(func(id): return not _corps.has(id))
+		else:
+			for id: int in _corps:
+				if societe.gens.has(id):
+					societe.gens[id]["pv"] = _corps[id].pv
+				monde.entites.retirer(_corps[id].eid)
+			_corps.clear()
+			_places.clear()
+
+
+func _faire_venir(nb: int) -> void:
+	while nb > 0 and not _file.is_empty():
+		var id: int = _file.pop_back()
+		if societe.gens.has(id) and not _corps.has(id):
+			_placer(_incarner(id))
+			nb -= 1
+
+
 func _changer_lot(i: int) -> void:
 	var l: Dictionary = societe.lots[i]
 	var avance: float = snappedf(l["avance"], 0.25) if l["etat"] == "chantier" else 1.0
@@ -727,7 +818,8 @@ func _lot(i: int, etat: String, avance: float) -> void:
 	if plan == null or etats[i] == [etat, avance]:
 		return
 	etats[i] = [etat, avance]
-	_poser(i)
+	if dressee == 2 or _batis[i]:
+		_poser(i)
 
 
 func _heure_abs() -> float:
@@ -737,13 +829,22 @@ func _heure_abs() -> float:
 func _physics_process(delta: float) -> void:
 	if not monde.charge or plan == null:
 		return
-	_t_porte -= delta
-	if _t_porte <= 0.0:
-		_t_porte = 0.15
-		_ouvrir_devant()
-	_battre_portes(delta)
+	if _pres:
+		_t_porte -= delta
+		if _t_porte <= 0.0:
+			_t_porte = 0.15
+			_ouvrir_devant()
+		_battre_portes(delta)
+	_t_pres -= delta
+	if _t_pres <= 0.0:
+		_t_pres = 0.5
+		_pres = monde.joueur_proche(plan.centre, VUE + 60.0)
+		if dressee == 0 and monde.joueur_proche(plan.centre, APPROCHE):
+			dresser()
 	if not multiplayer.is_server():
 		return
+	if not _file.is_empty():
+		_faire_venir(3)
 	_budget = TRAJETS
 	_t -= delta
 	if _t > 0.0:
@@ -754,6 +855,7 @@ func _physics_process(delta: float) -> void:
 	if societe.fait != avant:
 		for i in coffres.size():
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
+	_reveiller()
 	_appliquer()
 	var proche := monde.joueur_proche(plan.centre, VUE)
 	if proche != _eveillee:
@@ -777,7 +879,7 @@ func _appliquer() -> void:
 		_changer_lot(i)
 	societe.changes.clear()
 	for id: int in societe.arrives:
-		if societe.gens.has(id) and not _corps.has(id):
+		if _presente and societe.gens.has(id) and not _corps.has(id):
 			var c := _incarner(id)
 			var g: Dictionary = plan.portes.pick_random()
 			var q: Vector2 = g["pos"] + (g["pos"] as Vector2).normalized() * 9.0
@@ -828,12 +930,19 @@ func _titre(eid: int, metier: String, titre: String) -> void:
 func _placer_tous() -> void:
 	_places.clear()
 	for c: Citoyen in _corps.values():
-		if not c.mort and c.sort != "combat":
-			c.sort = "routine"
-			var b := _choisir(c)
-			if not b.is_empty():
-				_reserver(c, b)
-				c.placer_au_but(b)
+		_placer(c)
+
+
+func _placer(c: Citoyen) -> void:
+	if not c.mort and c.sort != "combat":
+		c.sort = "routine"
+		var b := _choisir(c)
+		if not b.is_empty():
+			_reserver(c, b)
+			c.placer_au_but(b)
+
+
+var _t_pres := 0.0
 
 
 # --- Où va chacun ---
@@ -1020,30 +1129,30 @@ func _au_travail(c: Citoyen, g: Dictionary) -> Dictionary:
 		"caserne":
 			var poste := c.id / 2 % 9
 			if poste < 6:
-				var p: Dictionary = plan.portes[poste % 3]
+				var p: Dictionary = plan.portes[poste % plan.portes.size()]
 				var lateral := Vector2(cos(p["rot"]), -sin(p["rot"])) * (2.3 if poste < 3 else -2.3)
 				var b := _point(p["pos"] + lateral - (p["pos"] as Vector2).normalized() * 0.5, p["rot"], "repos", 60.0)
 				if randf() < 0.75:
 					return b
 			# Ronde le long des rues
-			return _point([Vector2(38, 34), Vector2(-38, 34), Vector2(-38, -34), Vector2(38, -34), Vector2(0, 28), Vector2(55, 0), Vector2(-55, 0), Vector2(12, 0)].pick_random() + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)), randf() * TAU, "repos", 6.0)
+			return _point(plan.rondes.pick_random() + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)), randf() * TAU, "repos", 6.0)
 		"chantier":
 			for i in plan.terrains.size():
 				if etats[i][0] == "chantier":
 					var t := plan.repere(plan.terrains[i])
 					return _point(plan.local(t * Vector3(randf_range(-0.4, 0.4) * plan.terrains[i]["l"], 0, plan.terrains[i]["p"] / 2 + 2.0)), plan.terrains[i]["rot"] + PI)
-			return _point(Vector2(39.0 + randf_range(-2, 2), 48.0), PI)
+			return _point(plan.postes["chantier"] + Vector2(randf_range(-2, 2), 0), PI)
 		"bois":
-			return _point(Vector2(36.5 + randf_range(-2.0, 1.5), 42.4), 0.0)
+			return _point(plan.postes["bois"] + Vector2(randf_range(-2.0, 1.5), 0), 0.0)
 		"epaves":
-			return _point([Vector2(61.2, 38.0), Vector2(-60.4, -38.6), Vector2(57.6, -38.2)][c.id % 3] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if c.id % 3 != 1 else -1))
+			return _point(plan.postes["epaves"][c.id % plan.postes["epaves"].size()] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if c.id % 3 != 1 else -1))
 	var b := _dans(ou, ["travail"], c)
 	return b if not b.is_empty() else _dans(ou, ["debout", "assis", "soin"], c)
 
 
 ## Petits groupes qui bavardent sur la place et le long de la grand-rue.
 func _sur_la_place(c: Citoyen) -> Dictionary:
-	var groupes := [Vector2(-10, -7), Vector2(-3, 8), Vector2(9.6, 4.6), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
+	var groupes := plan.groupes
 	for essai in 8:
 		var k := randi() % groupes.size()
 		var s := randi() % 4
@@ -1335,7 +1444,7 @@ func _alleger() -> void:
 
 
 func _process(_delta: float) -> void:
-	if plan == null or monde.headless:
+	if plan == null or monde.headless or not _pres:
 		return
 	_alleger()
 	var nuit := 1.0 - monde.ciel.clarte()

@@ -86,7 +86,7 @@ func animer(delta: float) -> void:
 	_phase += delta * (1.2 + allure * 1.6)
 	var vivant := 0.0 if mort else 1.0
 	posture.jambes = not mort
-	var dos := {"rodeur": 0.3, "coureur": 0.38, "brute": 0.2}.get(type, 0.3) as float
+	var dos := {"rodeur": 0.3, "coureur": 0.38, "brute": 0.2}.get(type, 0.16 if def.has("boss") else 0.3) as float
 	posture.cote = sin(_phase) * 0.09 * clampf(allure, 0.0, 1.0) * vivant * (0.5 + absf(_boite))
 	posture.penche_tete = lerpf(posture.penche_tete, (_boite * 0.55 + sin(_phase * 0.4) * 0.12) * vivant, 0.1)
 	posture.tete = Vector2(0.1, sin(_phase * 0.27) * 0.4 if etat == "repos" else 0.0) * vivant
@@ -120,7 +120,7 @@ func animer(delta: float) -> void:
 
 func geste(cle: String, vitesse := 1.0) -> void:
 	if cle == "attaque" and posture:
-		_geste = "griffer" if type == "brute" or randf() < 0.45 else "gifler"
+		_geste = "griffer" if type == "brute" or def.has("boss") or randf() < 0.45 else "gifler"
 		_geste_t = 0.0
 	else:
 		super(cle, vitesse)
@@ -148,6 +148,8 @@ func _physics_process(delta: float) -> void:
 	if _penser <= 0.0:
 		_penser = 0.35
 		_reflechir()
+	if def.has("boss"):
+		_regner(delta)
 	if _cible:
 		_poursuivre(delta)
 	elif raid != Vector3.INF:
@@ -279,11 +281,13 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if mort:
 		return
 	pv -= degats
+	if def.has("boss"):
+		_paliers()
 	monde.entites.montrer_coup(self, degats, source)
 	if source and _attaquable(source):
 		_cible = source
 		_oubli = 0.0
-	if type != "brute":
+	if type != "brute" and not def.has("boss"):
 		_attaque = maxf(_attaque, 0.45)
 	if pv <= 0.0:
 		mort = true
@@ -294,3 +298,56 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 		collision_layer = 0
 		collision_mask = 1
 		monde.entites.mort_zombie(self, source)
+
+
+# ============================================================ Monstres des grottes
+
+const PORTEE_ONDE := 6.5
+var _onde := 4.0
+var _palier := 0
+
+## Il ne quitte pas son antre, frappe le sol à intervalles et se soigne si on l'abandonne.
+func _regner(delta: float) -> void:
+	if _cible and Vector2(_cible.global_position.x - camp.x, _cible.global_position.z - camp.z).length() > 21.0:
+		oublier()
+	if _cible == null:
+		_onde = 4.0
+		if global_position.distance_to(camp) > 6.0:
+			_but = camp
+		if pv < pv_max and not monde.joueur_proche(camp, 45.0):
+			pv = pv_max
+			_palier = 0
+			monde.entites.synchro_pv(self)
+		return
+	_onde -= delta
+	if _onde <= 0.0 and global_position.distance_to(_cible.global_position) < 9.0:
+		_onde = 7.5 if pv > pv_max * 0.33 else 4.5
+		_frapper_le_sol()
+
+
+## Un cercle s'allume au sol, puis tout ce qui s'y trouve encore est frappé.
+func _frapper_le_sol() -> void:
+	_attaque = 2.0
+	var ou := global_position
+	monde.effets.menace.rpc(ou, PORTEE_ONDE, 1.1, def["lueur"])
+	await get_tree().create_timer(0.7).timeout
+	if not is_inside_tree() or mort:
+		return
+	monde.entites.montrer_action(self, "attaque")
+	await get_tree().create_timer(0.4).timeout
+	if not is_inside_tree() or mort:
+		return
+	for e: Entite in monde.entites.proies():
+		if _attaquable(e) and e.global_position.distance_to(ou) < PORTEE_ONDE and absf(e.global_position.y - ou.y) < 2.5:
+			e.blesser(def["degats"] * 1.3, self, {"infection": def["infection"]})
+
+
+## Aux deux tiers puis au tiers de sa vie, il appelle les siens.
+func _paliers() -> void:
+	var voulu := 2 if pv < pv_max * 0.33 else (1 if pv < pv_max * 0.66 else 0)
+	while _palier < voulu:
+		_palier += 1
+		monde.entites.crier(self, "horde")
+		for i in 3:
+			var p := camp + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(7.0, 11.0) + Vector3.UP * 0.4
+			monde.entites.creer("zombie", {"type": def["renforts"], "camp": camp, "lieu": donnees.get("lieu", ""), "renfort": true}, p)

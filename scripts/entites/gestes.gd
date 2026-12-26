@@ -79,6 +79,7 @@ const TOUS := {
 const COUPS := {
 	"hache_pierre": "hache", "hache_fer": "hache", "pioche_pierre": "pioche", "pioche_fer": "pioche",
 	"massue": "pioche", "lance": "estoc", "epieu": "estoc", "machette": "tranche", "torche": "tranche", "filet": "hache",
+	"faux": "hache", "hallebarde": "estoc", "hache_ecorcheur": "pioche", "lame_noyee": "tranche", "masse_chantier": "pioche",
 }
 
 

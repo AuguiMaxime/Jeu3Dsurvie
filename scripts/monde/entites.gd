@@ -102,6 +102,7 @@ func _apparaitre(id: int, genre: String, donnees: Dictionary, p: Vector3, rot: f
 	liste[id] = e
 	if e is Joueur and e.local:
 		monde.local = e
+		monde.preparer(p)
 
 
 func _nouvelle(genre: String) -> Entite:
@@ -378,10 +379,12 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", z.type, 1)
+	if z.def.has("boss"):
+		monde.actions.annoncer("%s est vaincu ! Le coffre au fond de la grotte est ouvert." % z.nom)
 	if source is Animal:
 		source.gagner_xp(10.0)
 	if z.camp != Vector3.INF:
-		monde.mort_resident(z.type)
+		monde.mort_resident(z)
 	_enlever_plus_tard(z.eid, 12.0)
 
 

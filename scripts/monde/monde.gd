@@ -5,11 +5,13 @@ extends Node3D
 const DOSSIER := "user://mondes/"
 const GROUPES_BLOBS := 8
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
-const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang"]
+const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2"]
+const RETOUR_BOSS := 7           # jours avant qu'un monstre de grotte ne revienne
 
-var gen := Generateur.new()
+var gen: Generateur = Generateur.new()
 var terrain: Terrain
 var nature: Nature
+var paysage: Paysage
 var structures: Structures
 var entites: Entites
 var actions: Actions
@@ -29,8 +31,9 @@ var cages_fermees: Array[bool] = []
 var _portes: Array[Node3D] = []
 var _t_cage: Array[float] = []
 var _contenus := {}              # caisses déjà ouvertes : i -> {jour, cases}
-var _camp := {}                  # résidents vivants du camp : type -> nombre
-var _jour_camp := 0
+var _camps := {}                 # camps et grottes : id -> {"vivants": {type: nombre}, "jour": dernier repeuplement, "la": déjà en place}
+var grand := false               # vrai sur la grande carte, faux sur l'île des premières parties
+var edition := false             # l'éditeur de carte est ouvert : personne ne vit ici
 var _nuit_raid := 0
 var _t := 0.0
 var _t_sauve := 0.0
@@ -47,6 +50,7 @@ func _ready() -> void:
 	for id: String in VILLES:
 		_enfant(Ville.new(), "Ville_" + id)
 	nature = _enfant(Nature.new(), "Nature")
+	paysage = _enfant(Paysage.new(), "Paysage")
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
@@ -54,7 +58,9 @@ func _ready() -> void:
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
-	if multiplayer.is_server():
+	if Reseau.edition != null:
+		_demarrer_edition()
+	elif multiplayer.is_server():
 		_demarrer_hote()
 
 
@@ -72,6 +78,8 @@ func _exit_tree() -> void:
 
 func _notification(quoi: int) -> void:
 	if quoi == NOTIFICATION_WM_CLOSE_REQUEST:
+		if edition and not get_node("Editeur").peut_quitter():
+			return
 		enregistrer()
 		get_tree().quit()
 
@@ -87,9 +95,33 @@ func jeu_actif() -> bool:
 
 # ============================================================ Démarrage
 
+func _demarrer_edition() -> void:
+	edition = true
+	_choisir_carte(2, Reseau.edition)
+	await _construire(Reseau.edition.graine)
+	var e := Editeur.new()
+	_enfant(e, "Editeur")
+	interface.chargement(-1.0)
+
+
+## Les parties commencées avant la grande carte gardent leur île.
+func _choisir_carte(version: int, retouches: Retouches) -> void:
+	grand = version >= 2
+	ciel.grand = grand
+	if grand:
+		gen = GenerateurMonde.new()
+		gen.retouches = retouches
+
+
 func _demarrer_hote() -> void:
 	var s := _lire(Reseau.sauvegarde)
 	var g: int = s.get("graine", Reseau.graine)
+	if s.is_empty():
+		_choisir_carte(1 if Reseau.petite_ile else 2, Reseau.carte)
+		if Reseau.carte and grand:
+			g = Reseau.carte.graine
+	else:
+		_choisir_carte(s.get("carte", 1), Retouches.depuis_paquet(s["retouches"]) if s.has("retouches") else null)
 	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
 	await _construire(g)
 	charge = true
@@ -102,6 +134,10 @@ func _demarrer_hote() -> void:
 	for id: String in villes:
 		villes[id].demarrer(etats.get(id, {}))
 	_declarer_soigneurs()
+	var ici = fiches.get(Reglages.identifiant, {}).get("pos")
+	var pres := ville_en(ici, 30.0) if ici is Vector3 else null
+	if pres:
+		await pres.dresser(func(_v: float): pass)
 	_accueillir(1, Reglages.identifiant, Reglages.pseudo, Reglages.apparence)
 	interface.chargement(-1.0)
 
@@ -120,7 +156,7 @@ func _bases_existantes(s: Dictionary) -> Array:
 
 
 func _construire(g: int) -> void:
-	interface.chargement(0.05, "Création de l'île...")
+	interface.chargement(0.05, "Création du monde...")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var fil := Thread.new()
@@ -135,7 +171,8 @@ func _construire(g: int) -> void:
 	nature.construire(self)
 	interface.chargement(0.9, "Traces du monde d'avant...")
 	await get_tree().process_frame
-	_construire_decors()
+	paysage.construire(self)
+	_construire_cages()
 	for i in gen.villes.size():
 		var p := gen.villes[i]
 		var v: Ville = get_node("Ville_" + p.id)
@@ -146,42 +183,13 @@ func _construire(g: int) -> void:
 	interface.chargement(0.96, "Réveil des créatures...")
 	await effets.prechauffer()
 	_genere = true
+	if not headless:
+		var d := gen.depart
+		terrain.suivre(d)
+		nature.tout_afficher(d)
 
 
-func _construire_decors() -> void:
-	for d in gen.decors:
-		var corps := StaticBody3D.new()
-		corps.collision_layer = 1
-		corps.collision_mask = 0
-		add_child(corps)
-		corps.position = d["pos"]
-		corps.rotation.y = d["rot"]
-		if d["modele"].begins_with("#"):
-			Structures._habiller(corps, d["modele"])
-			continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = Modeles.maille(d["modele"])
-		mi.scale = Vector3.ONE * d["ech"]
-		if d["modele"].begins_with("maisons/") or d["modele"].begins_with("props/"):
-			mi.material_overlay = _patine(d["modele"])
-		corps.add_child(mi)
-		if d["solide"]:
-			var c := CollisionShape3D.new()
-			c.shape = Modeles.forme(d["modele"])
-			c.scale = Vector3.ONE * d["ech"]
-			corps.add_child(c)
-		if d["modele"] == "nature/campfire-stones":
-			var f := Effets.flamme(1.3)
-			f.position.y = 0.2
-			corps.add_child(f)
-	for c in gen.caisses:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Modeles.maille("props/chest" if c["table"] == "chef" else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(c["table"] == "camp")])
-		var b := mi.mesh.get_aabb()
-		mi.scale = Vector3.ONE * 0.95 / maxf(b.size.x, b.size.z)
-		mi.position = c["pos"]
-		mi.rotation.y = c["rot"]
-		add_child(mi)
+func _construire_cages() -> void:
 	for p in gen.cages:
 		var cage := StaticBody3D.new()
 		cage.collision_layer = 1
@@ -227,6 +235,19 @@ func _par_ville(fonction: String) -> Dictionary:
 	return r
 
 
+## Rend solide tout ce qui entoure un point avant d'y poser un joueur.
+func preparer(p: Vector3) -> void:
+	nature.preparer(p)
+	paysage.preparer(p)
+
+
+func lieu_par_id(id: String) -> Dictionary:
+	for l in gen.lieux:
+		if l.get("id", l["type"]) == id:
+			return l
+	return {}
+
+
 func lieu(type: String) -> Dictionary:
 	for l in gen.lieux:
 		if l["type"] == type:
@@ -237,28 +258,29 @@ func lieu(type: String) -> Dictionary:
 # ============================================================ Peuplement (hôte)
 
 func _peupler() -> void:
-	_camp = {"rodeur": 9, "coureur": 3, "brute": 1}
-	_jour_camp = 1
-	_peupler_camp()
 	_habitants()
+	_peupler_camps()
 	_peupler_faune()
 	_peupler_blobs()
 	_ouvrir_marches()
 
 
 func _peupler_faune() -> void:
-	for t: String in DB.ANIMAUX:
-		for i in DB.ANIMAUX[t]["nombre"]:
-			_animal_sauvage(t)
+	if not grand:
+		for t: String in DB.ANIMAUX:
+			for i in DB.ANIMAUX[t]["nombre"]:
+				_animal_sauvage(t)
 	# Un chien errant rôde toujours près du village, pour la première rencontre
-	var p := _point_autour(lieu("village")["pos"], 42.0, 56.0)
+	var p := _point_autour(lieu("village")["pos"], 48.0, 62.0)
 	if p != Vector3.INF:
 		entites.creer("animal", {"type": "chien", "zone": p}, p, randf() * TAU)
 
 
 ## Un groupe tout près du village pour la première rencontre, un au camp, les autres au hasard.
 func _peupler_blobs() -> void:
-	_groupe_blobs(_point_autour(lieu("village")["pos"], 44.0, 58.0))
+	_groupe_blobs(_point_autour(lieu("village")["pos"], 48.0, 62.0))
+	if grand:        # les autres apparaissent autour des joueurs, au fil du voyage
+		return
 	var camp: Vector3 = lieu("camp")["pos"]
 	_groupe_blobs(camp + Vector3(-3.2, 0.2, 5.0))
 	for i in GROUPES_BLOBS - 2:
@@ -303,17 +325,108 @@ func _declarer_soigneurs() -> void:
 		elevage.ajouter_soigneur(id, "l'infirmerie", villes[id].devant_infirmerie())
 
 
-func _peupler_camp() -> void:
-	var c: Vector3 = lieu("camp")["pos"]
-	for t: String in _camp:
-		for i in _camp[t]:
+## Les repaires : camps de zombies et grottes. Sur la grande carte, ils ne prennent vie que près des joueurs.
+func _repaires() -> Array:
+	return gen.lieux.filter(func(l): return l["type"] in ["camp", "grotte"])
+
+
+func _effectif(l: Dictionary) -> Dictionary:
+	if l["type"] == "grotte":
+		return {"rodeur": 5 + ciel.jour / 4, "coureur": 2 + ciel.jour / 5, l["boss"]: 1}
+	return {"rodeur": 9 + ciel.jour / 2, "coureur": 3 + ciel.jour / 3, "brute": 1}
+
+
+func _peupler_camps() -> void:
+	for l: Dictionary in _repaires():
+		var id: String = l.get("id", "camp")
+		if not _camps.has(id):
+			_camps[id] = {"vivants": _effectif(l), "jour": ciel.jour, "la": false}
+		var c: Dictionary = _camps[id]
+		var proche := not grand or joueur_proche(l["pos"], 210.0)
+		if proche and not c["la"]:
+			c["la"] = true
+			_peupler_camp(id)
+		elif c["la"] and grand and not joueur_proche(l["pos"], 270.0):
+			_vider_camp(id)
+		# On se repeuple quand personne ne regarde
+		if ciel.jour >= c["jour"] + (RETOUR_BOSS if l["type"] == "grotte" else 2) and not joueur_proche(l["pos"], 120.0):
+			_vider_camp(id)
+			c["jour"] = ciel.jour
+			c["vivants"] = _effectif(l)
+
+
+func _vider_camp(id: String) -> void:
+	_camps[id]["la"] = false
+	for z: Zombie in entites.de_genre("zombie"):
+		if z.donnees.get("lieu", "") == id and not z.mort:
+			entites.retirer(z.eid)
+
+
+func _peupler_camp(id := "camp") -> void:
+	var l := lieu_par_id(id)
+	if l.is_empty():
+		return
+	var c: Vector3 = l["pos"]
+	var vivants: Dictionary = _camps[id]["vivants"]
+	for t: String in vivants:
+		for i in vivants[t]:
 			var p := c + Vector3(-3, 0, -3) if t == "brute" else c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4, 20)
-			p.y = gen.hauteur(p.x, p.z) + 0.2
-			entites.creer("zombie", {"type": t, "camp": c}, p, randf() * TAU)
+			var centre := c
+			if l["type"] == "grotte":
+				var plan: PlanGrotte = l["plan"]
+				var salle: Array = plan.salles[i % 3]
+				centre = plan.monde(salle[0])
+				p = plan.monde((salle[0] as Vector2) + Vector2.from_angle(randf() * TAU) * randf_range(1.0, 5.0), 0.7)
+				if DB.ZOMBIES[t].has("boss"):
+					centre = plan.antre()
+					p = centre + Vector3.UP * 0.4
+			else:
+				p.y = gen.hauteur(p.x, p.z) + 0.2
+			entites.creer("zombie", {"type": t, "camp": centre, "lieu": id}, p, randf() * TAU)
 
 
-func mort_resident(type: String) -> void:
-	_camp[type] = maxi(_camp.get(type, 0) - 1, 0)
+func mort_resident(z: Zombie) -> void:
+	var c: Dictionary = _camps.get(z.donnees.get("lieu", "camp"), {})
+	if not c.is_empty() and not z.donnees.has("renfort"):
+		c["vivants"][z.type] = maxi(c["vivants"].get(z.type, 0) - 1, 0)
+
+
+## Le monstre qui garde cette grotte est-il encore debout ?
+func boss_vivant(id: String) -> bool:
+	var l := lieu_par_id(id)
+	return not l.is_empty() and l.has("boss") and _camps.has(id) and _camps[id]["vivants"].get(l["boss"], 0) > 0
+
+
+## Un endroit où rien de mauvais n'apparaît : villages et villes.
+func zone_sure(p: Vector3) -> bool:
+	for l in gen.lieux:
+		if l["type"] == "village" and Vector2(p.x - l["pos"].x, p.z - l["pos"].z).length() < maxf(62.0, l["rayon"] + 14.0):
+			return true
+	return ville_en(p, 40.0) != null
+
+
+## Bêtes et blobs de la grande carte : ils vivent autour des joueurs, selon le milieu, et s'effacent au loin.
+const FAUNE := {"foret": ["loup", "cerf", "biche", "biche"], "neige": ["loup", "loup", "cerf"], "desert": ["loup", "chien"], "marais": ["biche", "cerf"], "ruine": ["chien", "chien", "loup"]}
+const DENSITE := {"foret": 9, "neige": 6, "desert": 3, "marais": 6, "ruine": 4}
+
+func _vie_sauvage() -> void:
+	var betes := entites.de_genre("animal").filter(func(a): return a.sauvage() and not a.mort)
+	var libres := entites.blobs_de("")
+	for e: Entite in betes + libres:
+		if not joueur_proche(e.global_position, 330.0) and e.global_position.distance_to(gen.depart) > 120.0:
+			entites.retirer(e.eid)
+	for j in entites.joueurs():
+		var p := j.global_position
+		if paysage.grotte_en(p) != null:
+			continue
+		var m := gen.milieu_en(p.x, p.z)
+		var autour := betes.filter(func(a): return is_instance_valid(a) and a.global_position.distance_to(p) < 220.0).size()
+		if autour < DENSITE[m] and randf() < 0.4:
+			var q := _point_autour(p, 85.0, 190.0)
+			if q != Vector3.INF and not zone_sure(q) and gen.hauteur(q.x, q.z) < 70.0:
+				entites.creer("animal", {"type": FAUNE[gen.milieu_en(q.x, q.z)].pick_random(), "zone": q}, q, randf() * TAU)
+		if libres.filter(func(b): return is_instance_valid(b) and b.global_position.distance_to(p) < 260.0).is_empty() and randf() < 0.02:
+			_groupe_blobs(_point_autour(p, 80.0, 180.0))
 
 
 func _animal_sauvage(type: String) -> void:
@@ -346,13 +459,24 @@ func bruit(p: Vector3, rayon: float) -> void:
 			z.entendre(p, rayon)
 
 
+func _process(delta: float) -> void:
+	if headless or not _genere:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var p := cam.global_position
+		terrain.suivre(p)
+		terrain.maj_herbe(p)
+		ciel.ambiance(gen.milieux(p.x, p.z), paysage.noirceur(p), p, delta)
+
+
 func _physics_process(delta: float) -> void:
+	if edition:
+		return
 	if not charge:
 		if not multiplayer.is_server():
 			_demander_monde(delta)
 		return
-	if local and not headless:
-		terrain.maj_herbe(local.global_position)
 	if not multiplayer.is_server():
 		return
 	_t -= delta
@@ -378,7 +502,6 @@ func _battement() -> void:
 	nature.verifier_repousse()
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
-	var village: Vector3 = lieu("village")["pos"]
 	for z: Zombie in zs:
 		if z.camp == Vector3.INF and not z.mort and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
@@ -388,32 +511,35 @@ func _battement() -> void:
 			if not z.mort and z.global_position.distance_to(j.global_position) < 80.0:
 				autour += 1
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
+		if grand:
+			var ruine := gen.lieu_proche(j.global_position, ["ruine", "metropole"])
+			if gen.milieu_en(j.global_position.x, j.global_position.z) == "ruine":
+				voulu += 5
+			elif not ruine.is_empty() and ruine["pos"].distance_to(j.global_position) < ruine["rayon"] + 50.0:
+				voulu += 2
+			if paysage.grotte_en(j.global_position) != null:
+				voulu = 0
 		if autour < voulu and randf() < (0.5 if nuit else 0.12):
 			var p := _point_autour(j.global_position, 42.0, 65.0)
-			if p != Vector3.INF and p.distance_to(village) > 62.0 and ville_en(p, 40.0) == null:
+			if p != Vector3.INF and not zone_sure(p):
 				entites.creer("zombie", {"type": _type_zombie()}, p)
 	# Une horde attaque la base au milieu de la nuit
 	if nuit and ciel.heure > 22.0 and _nuit_raid != ciel.jour:
 		_nuit_raid = ciel.jour
 		_lancer_raid()
-	# Faune
-	for t: String in DB.ANIMAUX:
-		var n := entites.de_genre("animal").filter(func(a): return a.type == t and a.sauvage() and not a.mort).size()
-		if n < DB.ANIMAUX[t]["nombre"] and randf() < 0.05:
-			_animal_sauvage(t)
-	# Les blobs capturés finissent par être remplacés
-	if randf() < 0.03 and entites.blobs_de("").size() < GROUPES_BLOBS * 2:
-		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
+	if grand:
+		_vie_sauvage()
+	else:
+		for t: String in DB.ANIMAUX:
+			var n := entites.de_genre("animal").filter(func(a): return a.type == t and a.sauvage() and not a.mort).size()
+			if n < DB.ANIMAUX[t]["nombre"] and randf() < 0.05:
+				_animal_sauvage(t)
+		# Les blobs capturés finissent par être remplacés
+		if randf() < 0.03 and entites.blobs_de("").size() < GROUPES_BLOBS * 2:
+			_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
-	# Le camp se repeuple tous les deux jours si personne n'est là
-	if ciel.jour >= _jour_camp + 2 and not joueur_proche(lieu("camp")["pos"], 120.0):
-		_jour_camp = ciel.jour
-		for z: Zombie in zs:
-			if z.camp != Vector3.INF:
-				entites.retirer(z.eid)
-		_camp = {"rodeur": 9 + ciel.jour / 2, "coureur": 3 + ciel.jour / 3, "brute": 1}
-		_peupler_camp()
+	_peupler_camps()
 
 
 func _type_zombie() -> String:
@@ -427,7 +553,7 @@ func _point_autour(c: Vector3, rmin: float, rmax: float) -> Vector3:
 	for essai in 12:
 		var p := c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(rmin, rmax)
 		p.y = gen.hauteur(p.x, p.z)
-		if p.y > 0.8 and not joueur_proche(p, rmin * 0.8) and absf(p.x) < 480 and absf(p.z) < 480:
+		if p.y > 0.8 and not joueur_proche(p, rmin * 0.8) and absf(p.x) < gen.demi - 32 and absf(p.z) < gen.demi - 32 and not gen.grottes.any(func(g): return p.distance_to(g["pos"]) < PlanGrotte.RAYON):
 			return p + Vector3.UP * 0.2
 	return Vector3.INF
 
@@ -473,9 +599,15 @@ func _pieges(delta: float) -> void:
 
 # ============================================================ Cages
 
-func enfermer(j: Joueur) -> int:
-	var k := 0
-	for i in cages_fermees.size():
+## Le camp de zombies le plus proche : c'est là qu'on ramène les perdants.
+func camp_de(p: Vector3) -> Dictionary:
+	return gen.lieu_proche(p, ["camp"])
+
+
+func enfermer(j: Joueur, camp: Dictionary) -> int:
+	var ici := range(gen.cages.size()).filter(func(i): return gen.cages[i].distance_to(camp["pos"]) < 40.0)
+	var k: int = ici[0]
+	for i: int in ici:
 		if not cages_fermees[i]:
 			k = i
 			break
@@ -514,7 +646,9 @@ func contenu_caisse(i: int) -> Array:
 	if not _contenus.has(i) or (ciel.jour >= _contenus[i]["jour"] + 4 and Inventaire.est_vide(_contenus[i]["cases"])):
 		var cases := Inventaire.vide(8)
 		var nom_table: String = gen.caisses[i]["table"]
-		if nom_table == "chef":
+		if nom_table == "boss":
+			_tresor(gen.lieu_proche(gen.caisses[i]["pos"], ["grotte"]), cases, not _contenus.has(i))
+		elif nom_table == "chef":
 			if not _contenus.has(i):
 				Inventaire.ajouter(cases, "fusil", 1)
 			Inventaire.ajouter(cases, "cartouche", 10)
@@ -536,6 +670,25 @@ func contenu_caisse(i: int) -> Array:
 	return _contenus[i]["cases"]
 
 
+## Ce que garde le monstre d'une grotte ; son arme n'y est qu'une fois.
+func _tresor(l: Dictionary, cases: Array, premier: bool) -> void:
+	if premier:
+		Inventaire.ajouter(cases, DB.ZOMBIES[l["boss"]]["tresor"], 1)
+		Inventaire.ajouter(cases, "armure", 1)
+	Inventaire.ajouter(cases, "lingot_fer", randi_range(8, 14))
+	Inventaire.ajouter(cases, "cartouche", randi_range(12, 20))
+	Inventaire.ajouter(cases, "antidote", 3)
+	Inventaire.ajouter(cases, "ferraille", randi_range(10, 18))
+
+
+## Le coffre d'une grotte reste scellé tant que son gardien est debout. Renvoie son nom, ou rien.
+func gardien(i: int) -> String:
+	if gen.caisses[i]["table"] != "boss":
+		return ""
+	var l := gen.lieu_proche(gen.caisses[i]["pos"], ["grotte"])
+	return DB.ZOMBIES[l["boss"]]["nom"] if boss_vivant(l["id"]) else ""
+
+
 # ============================================================ Arrivée et départ des joueurs
 
 func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void:
@@ -555,6 +708,7 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 		f["pv"] = 40.0
 	var p: Vector3 = f["pos"] if f["pos"] is Vector3 else gen.depart + Vector3(entites.joueurs().size() * 1.2, 0, 0)
 	p.y = maxf(p.y, gen.hauteur(p.x, p.z)) + 0.3
+	preparer(p)
 	var c = f["inv"][f["main"]]
 	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
@@ -598,13 +752,14 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter)
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, 2 if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray) -> void:
 	if gen.graine != 0:
 		return
+	_choisir_carte(version, Retouches.depuis_paquet(retouches))
 	gen.graine = g
 	gen.eviter = eviter
 	await _construire(g)
@@ -679,8 +834,10 @@ func enregistrer() -> void:
 			blobs.append(b.exporter())
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
-		"caisses": _contenus, "camp": _camp, "jour_camp": _jour_camp, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter")}
+		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "carte": 2 if grand else 1}
+	if gen.retouches:
+		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
 	# On écrit à côté puis on remplace : une coupure ne casse pas la sauvegarde.
 	var tmp := chemin(Reseau.sauvegarde) + ".tmp"
@@ -700,10 +857,11 @@ func _restaurer(s: Dictionary) -> void:
 	nature.charger(s["vides"])
 	structures.importer(s["structures"])
 	_contenus = s["caisses"]
-	_camp = s["camp"]
-	_jour_camp = s["jour_camp"]
+	_camps = s["camps"] if s.has("camps") else {"camp": {"vivants": s["camp"], "jour": s["jour_camp"], "la": false}}
+	for c: Dictionary in _camps.values():
+		c["la"] = false
 	_nuit_raid = s["nuit_raid"]
-	_peupler_camp()
+	_peupler_camps()
 	_habitants()
 	_peupler_faune()
 	for a: Dictionary in s["animaux"]:

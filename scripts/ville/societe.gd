@@ -79,14 +79,15 @@ func fonder(graine: int, jour: int, heure: float) -> void:
 		if _logement[i] and _types[i] != "immeuble":
 			maisons.append(i)
 	maisons.shuffle()
+	var part := 1.0 if maisons.size() > 15 else maisons.size() / 24.0      # un village a moins de ruines et de monde
 	for k in maisons.size():
-		if k < 7:
+		if k < int(7 * part):
 			lots[maisons[k]]["etat"] = "abandonnee"
-		elif k < 11:
+		elif k < int(11 * part):
 			lots[maisons[k]] = {"etat": "libre", "avance": 0.0, "vide": 0}
-		elif k == 11:
+		elif k == int(11 * part):
 			lots[maisons[k]] = {"etat": "chantier", "avance": 0.4, "vide": 0}
-	for k in 58:
+	for k in (58 if part == 1.0 else 17):
 		_naturaliser(randi_range(19, 68), jour - randi_range(5, 400))
 	enfants = [2, 3, 5, 6, 7, 1, 4]
 	_loger()

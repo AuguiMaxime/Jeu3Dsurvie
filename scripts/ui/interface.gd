@@ -272,8 +272,9 @@ func _dessiner_boussole() -> void:
 	for i: int in carte.decouverts:
 		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
 		var t: String = monde.gen.lieux[i]["type"]
-		if t != "ruine" and Vector2(d.x, d.z).length() > 45.0:
-			reperes.append([atan2(-d.x, -d.z), {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], {"village": Style.VERT, "camp": Style.ROUGE, "ville": Style.ACCENT}[t], 15, true])
+		var loin := Vector2(d.x, d.z).length()
+		if t != "ruine" and loin > 45.0 and (not monde.grand or loin < 900.0):
+			reperes.append([atan2(-d.x, -d.z), monde.gen.lieux[i]["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.COULEURS[t], 15, true])
 	# Points cardinaux sur la première ligne, lieux en dessous ; un nom qui en toucherait un autre descend d'une ligne.
 	var pris: Array[Rect2] = []
 	for r in reperes:
@@ -311,11 +312,40 @@ func _process(delta: float) -> void:
 		carte.reperer()
 		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_maj_boss()
 	_viseur.visible = _onglet == ""
 	var capture := monde.jeu_actif()
 	var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode
+
+
+## Nom et vie du monstre quand on entre dans son antre.
+var _boss: VBoxContainer
+var _boss_nom: Label
+var _boss_vie: ProgressBar
+func _maj_boss() -> void:
+	var z: Zombie = null
+	for e: Entite in monde.entites.liste.values():
+		if e is Zombie and e.def.has("boss") and not e.mort and e.global_position.distance_to(monde.local.global_position) < 26.0:
+			z = e
+	if _boss == null:
+		_boss = VBoxContainer.new()
+		_boss_nom = Style.ombre(Style.label("", 24, Style.TEXTE, true))
+		_boss_nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_boss_vie = ProgressBar.new()
+		_boss_vie.show_percentage = false
+		_boss_vie.custom_minimum_size = Vector2(520, 14)
+		_boss_vie.add_theme_stylebox_override("fill", Style.boite(Style.ROUGE, 4))
+		_boss.add_child(_boss_nom)
+		_boss.add_child(_boss_vie)
+		_hud.add_child(_boss)
+		_ancrer(_boss, Control.PRESET_CENTER_TOP, 130)
+	_boss.visible = z != null
+	if z:
+		_boss_nom.text = z.nom
+		_boss_vie.max_value = z.pv_max
+		create_tween().tween_property(_boss_vie, "value", z.pv, 0.3)
 
 
 func fiche_changee() -> void:
