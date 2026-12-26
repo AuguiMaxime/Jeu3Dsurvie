@@ -88,6 +88,12 @@ func _hote() -> void:
 	m.actions.blesser_joueur(inv, 999.0, null, {})
 	ok(await jusqua(func(): return inv.en_cage, 10), "il est capturé")
 	ok(await jusqua(func(): return not inv.en_cage, 15), "il s'échappe")
+	# Il porte son chien inconscient, puis le repose
+	await attendre(0.5)
+	var chien := m.entites.creer("animal", {"type": "chien", "maitre": inv.ident, "nom": "Rex", "ordre": "rester", "poste": inv.global_position}, inv.global_position + Vector3(1, 0.3, 0)) as Animal
+	chien.blesser(999.0, null)
+	ok(await jusqua(func(): return inv.porte == chien.eid and chien.global_position.y > inv.global_position.y + 0.8, 10), "on le voit porter son chien")
+	ok(await jusqua(func(): return inv.porte == 0 and chien.porteur == 0, 10), "on le voit le reposer")
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 20), "il quitte, l'hôte continue")
 	ok(m.fiches.size() == 2, "sa fiche est gardée pour son retour")
 
@@ -131,4 +137,14 @@ func _invite() -> void:
 	ok(j.global_position.distance_to(m.gen.cages[j.fiche["prison"]]) < 2.0 and not j.mort, "téléporté dans le camp, debout")
 	m.actions.interagir.rpc_id(1, "cage", j.fiche["prison"])
 	ok(await jusqua(func(): return j.fiche["prison"] < 0, 5), "cage ouverte")
+	var mien := func(): return m.entites.de_genre("animal").filter(func(a): return a.maitre == j.ident and a.soin == "inconscient")
+	ok(await jusqua(func(): return not mien.call().is_empty(), 10), "je vois mon chien inconscient")
+	if not mien.call().is_empty():
+		var chien: Animal = mien.call()[0]
+		m.actions.interagir.rpc_id(1, "porter", chien.eid)
+		ok(await jusqua(func(): return j.porte == chien.eid, 5), "je le porte")
+		await attendre(1.0)
+		ok(chien.global_position.distance_to(j.global_position) < 2.0 and chien.global_position.y > j.global_position.y + 0.8, "il est sur mes épaules")
+		m.actions.interagir.rpc_id(1, "poser", chien.eid)
+		ok(await jusqua(func(): return j.porte == 0, 5), "je le repose")
 	await attendre(0.5)

@@ -209,6 +209,34 @@ func _construire(type: String) -> void:
 			_boite(Vector3(1.12, 0.1, 1.3), Vector3(0, 0.52, 0.35), Color(0.36, 0.2, 0.18))
 			_boite(Vector3(0.8, 0.14, 0.4), Vector3(0, 0.58, -0.72), Color(0.75, 0.72, 0.62))
 			_solide(Vector3(1.2, 0.6, 2.2), Vector3(0, 0.3, 0))
+		"mangeoire":
+			# Auge en planches, garnie de paille, sur deux chevalets
+			_boite(Vector3(2.0, 0.07, 0.5), Vector3(0, 0.36, 0), BOIS)
+			for z in [-0.32, 0.32]:
+				_boite(Vector3(2.1, 0.36, 0.06), Vector3(0, 0.52, z), BOIS2, Vector3(signf(z) * 0.3, 0, 0))
+			for x in [-1.0, 1.0]:
+				_boite(Vector3(0.07, 0.42, 0.66), Vector3(x, 0.5, 0), BOIS3)
+			for x in [-0.75, 0.75]:
+				for z in [-0.24, 0.24]:
+					_rondin(0.05, 0.42, Vector3(x, 0.2, z), BOIS3, Vector3(-signf(z) * 0.25, 0, 0))
+			_boite(Vector3(1.85, 0.2, 0.46), Vector3(0, 0.5, 0), PAILLE)
+			for k in 9:
+				_boite(Vector3(0.5, 0.025, 0.03), Vector3(-0.8 + k * 0.2, 0.62, 0.1 * sin(k * 2.3)), PAILLE.lightened(0.15), Vector3(0, k * 1.1, 0.15 * cos(k * 1.7)))
+			_solide(Vector3(2.1, 0.7, 0.75), Vector3(0, 0.35, 0))
+		"cloture":
+			for x in [-1.5, 0.0, 1.5]:
+				_rondin(0.07, 1.25, Vector3(x, 0.55, 0), BOIS3)
+			for y in [0.42, 0.88]:
+				_rondin(0.045, 3.1, Vector3(0, y, 0.05), BOIS if y < 0.5 else BOIS2, Vector3(0, 0, PI / 2 + (0.02 if y < 0.5 else -0.015)))
+			_solide(Vector3(3.0, 1.15, 0.16), Vector3(0, 0.55, 0))
+		"#litiere":
+			# Couche de paille où un animal blessé se repose
+			for q: Array in [[0.62, -0.38, 0.06], [0.7, 0.05, 0.075], [0.6, 0.42, 0.05]]:
+				_rondin(q[0], q[2], Vector3(0.05, q[2] / 2.0, q[1]), PAILLE.darkened(0.08))
+			for k in 90:
+				var a := k * 2.39996          # angle d'or : des brins répartis sans motif visible
+				var r := 0.95 * sqrt((k + 0.5) / 90.0)
+				_boite(Vector3(0.34 + 0.16 * sin(k * 1.7), 0.018, 0.022), Vector3(cos(a) * r * 0.75, 0.075 - r * 0.04 + 0.012 * (k % 3), sin(a) * r), PAILLE.lightened(0.07 * (k % 4)), Vector3(0, k * 1.9, 0.12 * sin(k * 2.1)))
 		"#etal":
 			# Étal de marché : comptoir, auvent rayé et caisses de marchandises
 			for i in 5:

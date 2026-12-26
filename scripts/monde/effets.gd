@@ -252,7 +252,8 @@ func prechauffer() -> void:
 	var modeles := {}
 	for table: Dictionary in [DB.ZOMBIES, DB.ANIMAUX]:
 		for t: String in table:
-			modeles[table[t]["modele"]] = true
+			for nom: String in table[t].get("modeles", [table[t].get("modele", "")]):
+				modeles[nom] = true
 	for nom: String in modeles:
 		var n := Modeles.scene(nom)
 		decor.add_child(n)

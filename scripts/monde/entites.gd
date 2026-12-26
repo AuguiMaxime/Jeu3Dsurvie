@@ -133,6 +133,7 @@ func exporter() -> Array:
 		d["pv"] = e.pv
 		if e is Animal:
 			d.merge(e.exporter(), true)
+			d["porteur"] = e.porteur
 		if e is Blob:
 			d.merge(e.exporter(), true)
 			d.erase("contenu")
@@ -418,6 +419,8 @@ func _enlever_sac_plus_tard(id: int) -> void:
 func apprivoiser(a: Animal, j: Joueur) -> void:
 	Inventaire.retirer(j.fiche["inv"], "collier", 1)
 	a.maitre = j.ident
+	if a.nom == a.def["nom"]:
+		a.nom = DB.NOMS_ANIMAUX.pick_random()
 	a.capture = 0.0
 	a.ordre = "suivre"
 	a._cible = null
@@ -427,28 +430,26 @@ func apprivoiser(a: Animal, j: Joueur) -> void:
 	a._calculer_pv()
 	a.pv = a.pv_max
 	synchro_animal(a)
+	_feter.rpc(a.global_position)
 	monde.actions.gagner(j, "dressage", 25.0)
 	monde.actions.maj_main(j)
-	monde.actions.prevenir(j, "%s apprivoisé ! F : changer son ordre (suivre, rester, travailler)." % a.nom)
+	monde.actions.prevenir(j, "%s apprivoisé ! Son nom : %s. {ordre} : lui donner un ordre, ou attaquer l'ennemi que tu vises." % [a.def["nom"], a.nom])
 	monde.actions.evenement(j, "apprivoiser", a.type, 1)
 
 
+@rpc("authority", "call_local", "unreliable")
+func _feter(p: Vector3) -> void:
+	monde.effets.eclats(p + Vector3.UP, Color(0.4, 0.9, 1.0), 40)
+	Sons.jouer("apprivoise", p)
+
+
 func synchro_animal(a: Animal) -> void:
-	_animal.rpc(a.eid, a.nom, a.niveau, a.maitre, a.ordre, a.pv, a.pv_max)
+	_animal.rpc(a.eid, a.infos())
 
 
 @rpc("authority", "call_local", "reliable")
-func _animal(id: int, nom_: String, niveau: int, maitre: String, ordre: String, pv: float, m: float) -> void:
+func _animal(id: int, d: Dictionary) -> void:
 	if not liste.has(id):
 		return
 	var a: Animal = liste[id]
-	if a.maitre == "" and maitre != "":
-		monde.effets.eclats(a.global_position + Vector3.UP, Color(0.4, 0.9, 1.0), 40)
-		Sons.jouer("apprivoise", a.global_position)
-	a.nom = nom_
-	a.niveau = niveau
-	a.maitre = maitre
-	a.ordre = ordre
-	a.pv = pv
-	a.pv_max = m
-	a.maj_etiquette()
+	a.recevoir_infos(d)

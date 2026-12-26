@@ -5,7 +5,7 @@ extends RefCounted
 const HABITANTS := [
 	{"role": "mado", "nom": "Mado", "modele": "personnages/hooded_adventurer", "pos": Vector2(2.2, 3.6), "rot": 0.6},
 	{"role": "ilyes", "nom": "Ilyès", "modele": "personnages/adventurer", "pos": Vector2(-5.0, -4.4), "rot": 0.4},
-	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6},
+	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6, "soigneur": "village"},
 	{"role": "basile", "nom": "Basile", "modele": "personnages/worker", "pos": Vector2(1.0, -12.9), "rot": 0.0, "rayon": "Ressources"},
 	{"role": "zora", "nom": "Zora", "modele": "personnages/hooded_adventurer", "pos": Vector2(4.7, -9.6), "rot": 0.3, "rayon": "Blobs"},
 ]
@@ -43,6 +43,9 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 			].pick_random()
 		"nour":
 			return [
+				["Ton animal est à terre ? Il n'est pas forcément perdu. Prends-le sur tes épaules et amène-le-moi : un peu de paille, un peu de temps, et il remarchera.", "Mais ne traîne pas. Deux jours sans soins, et même moi je n'y peux rien."],
+				["Il y a des chiens errants autour des vieilles maisons. Ils avaient des maîtres, avant. Approche doucement, collier en main : ils n'attendent que ça."],
+				["Une mangeoire pleine, un mâle, une femelle, et de la patience. C'est comme ça que le monde d'avant a commencé."],
 				["Les loups ne sont pas nos ennemis. Affaiblis-en un, garde ton calme, et passe-lui un collier. Il te suivra jusqu'au bout."],
 				["Un cerf apprivoisé t'apportera des baies et de la fibre, si tu lui laisses un coffre à portée."],
 				["Fais bouillir ton eau. Et cuis ta viande. J'ai enterré trop de gens pressés."],

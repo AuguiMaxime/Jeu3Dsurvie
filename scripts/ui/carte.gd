@@ -77,7 +77,13 @@ func _draw() -> void:
 		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34)
 	for e: Entite in monde.entites.liste.values():
 		if e is Animal and monde.local and e.maitre == monde.local.ident:
-			draw_circle(_vers(e.global_position), 4, Color(0.45, 0.9, 0.95))
+			var ou := _vers(e.global_position)
+			if e.soin == "inconscient":
+				draw_circle(ou, 8, Color(0, 0, 0, 0.7))
+				draw_line(ou - Vector2(5, 0), ou + Vector2(5, 0), Style.ROUGE, 3)
+				draw_line(ou - Vector2(0, 5), ou + Vector2(0, 5), Style.ROUGE, 3)
+			else:
+				draw_circle(ou, 4, Color(0.45, 0.9, 0.95) if e.soin == "" else Style.VERT)
 		elif e is Sac and e.donnees.get("joueur", false):
 			draw_circle(_vers(e.global_position), 5, Color(0.4, 0.7, 1.0))
 		elif e is Joueur:

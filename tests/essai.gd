@@ -11,6 +11,7 @@ const GROUPES := {
 	"combat": ["_zombie", "_capture", "_tir"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
+	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde"],
 	"survivant": ["_survivant", "_raccourcis"],
 }
 var echecs := 0
@@ -363,10 +364,18 @@ func _capture() -> void:
 	m.interface.fermer_menu()
 
 
+## Un loup sauvage de passage peut s'en mêler et fausser l'essai.
+func sans_fauves() -> void:
+	for a in m.entites.de_genre("animal"):
+		if a.sauvage():
+			m.entites.retirer(a.eid)
+
+
 var loup: Animal
 func _dressage() -> void:
 	print("Apprivoisement")
 	sans_zombies()
+	sans_fauves()
 	j().fiche["pv"] = 100.0
 	aller(base + Vector3(0, 0, 9))
 	vider_sac()
@@ -387,6 +396,23 @@ func _dressage() -> void:
 	ok(Inventaire.compter(j().fiche["inv"], "collier") == 0, "le collier est utilisé")
 	aller(base + Vector3(18, 0, 9))
 	ok(await jusqua(func(): return loup.global_position.distance_to(j().global_position) < 6.0, 12), "il suit son maître")
+	# Quelqu'un d'immobile pile sur son chemin ne doit pas l'arrêter
+	aller(loup.global_position + Vector3(0, 0, 16))
+	var gene := animal("cerf", loup.global_position + Vector3(0, 0, 2.5))
+	ok(await jusqua(func(): return loup.global_position.distance_to(j().global_position) < 6.0, 12), "il contourne une créature qui gêne")
+	m.entites.retirer(gene.eid)
+	# Un rocher bas non plus : c'est là que les bêtes restaient coincées
+	for i in m.gen.nat_type.size():
+		var r := m.gen.nat_pos[i]
+		if m.gen.nat_type[i] == "rocher" and r.y > 3.0 and m.gen.normale(r.x, r.z).y > 0.97 and m.nature.autour(r, 6.0, ["arbre", "arbre_mort", "rocher", "filon_fer"]).size() == 1:
+			aller(r + Vector3(0, 0, 9))
+			loup.global_position = r + Vector3(0, 0.5, -5)
+			break
+	ok(await jusqua(func(): return loup.global_position.distance_to(j().global_position) < 6.0, 12), "il contourne un rocher")
+	aller(base + Vector3(18, 0, 9))
+	await attendre(0.1)
+	loup.global_position = j().global_position + Vector3(3, 0.3, 0)
+	print("    loup : vie %d, à terre %s, à %.1f m, cible %s, bloqué %.1f s" % [loup.pv, loup.mort, loup.global_position.distance_to(j().global_position), loup._cible, loup.bloque])
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, loup.global_position + Vector3(5, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return z.pv < z.pv_max, 10), "il attaque les zombies")
 	sans_zombies()
@@ -406,6 +432,227 @@ func _travail() -> void:
 	var fait := await jusqua(func(): return not Inventaire.est_vide(m.structures.pieces[sid]["contenu"]), 300)
 	Engine.time_scale = 1.0
 	ok(fait, "il récolte et remplit le coffre")
+
+
+func animal(type: String, p: Vector3, d := {}) -> Animal:
+	var x := {"type": type, "maitre": j().ident, "ordre": "rester", "poste": p, "nom": "Essai"}
+	x.merge(d, true)
+	return m.entites.creer("animal", x, p + Vector3.UP * 0.3) as Animal
+
+
+## Fait passer des heures de jeu, avec des battements réguliers.
+func heures(n: float) -> void:
+	while n > 0.0:
+		m.ciel.heure += minf(n, 1.0)
+		if m.ciel.heure >= 24.0:
+			m.ciel.heure -= 24.0
+			m.ciel.jour += 1
+		m.elevage.battement()
+		n -= 1.0
+
+
+var chien: Animal
+func _chien() -> void:
+	print("Chien")
+	ok(m.entites.de_genre("animal").filter(func(a): return a.type == "chien").size() >= 4, "des chiens errants vivent sur l'île")
+	sans_zombies()
+	sans_fauves()
+	base = plat()
+	aller(base)
+	vider_sac()
+	donner("collier", 1)
+	en_main("collier")
+	await attendre(0.3)
+	chien = m.entites.creer("animal", {"type": "chien"}, base + Vector3(10, 0.5, 0)) as Animal
+	ok(await jusqua(func(): return chien.global_position.distance_to(j().global_position) < 6.0, 12), "un chien errant s'approche tout seul")
+	var vie: float = j().fiche["pv"]
+	for k in 90:
+		m.actions.dresser(chien.eid)
+		await attendre(0.12)
+		if not chien.sauvage():
+			break
+	ok(not chien.sauvage() and j().fiche["pv"] >= vie, "il se laisse apprivoiser sans se battre (%s)" % chien.nom)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, base + Vector3(-16, 0.5, 0)) as Zombie
+	m.actions.ordre_rapide(z.eid)
+	ok(chien._cible == z, "« attaque » : il part sur l'ennemi visé")
+	var debut := chien.pv
+	ok(await jusqua(func(): return z.mort, 25), "il tue un rôdeur (vie %d puis %d)" % [debut, chien.pv])
+	sans_zombies()
+	m.elevage.renommer(chien.eid, "  Capitaine Croquette le grand ")
+	ok(chien.nom == "Capitaine Croque", "on peut le renommer")
+
+
+func _blesse() -> void:
+	print("Soins")
+	vider_sac()
+	aller(chien.global_position + Vector3(1.5, 0, 0))
+	await attendre(0.2)
+	chien.pv = chien.pv_max * 0.2
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, chien.global_position + Vector3(25, 0.3, 0)) as Zombie
+	chien.aider(z)
+	ok(chien._cible == null, "gravement blessé, il ne retourne pas au combat")
+	sans_zombies()
+	donner("bandage", 1)
+	en_main("bandage")
+	j().lacet = atan2(-(chien.global_position.x - j().global_position.x), -(chien.global_position.z - j().global_position.z))
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "soin", "on propose : %s" % c.get("texte", "rien"))
+	m.actions.interagir("soin", chien.eid)
+	ok(chien.pv > chien.pv_max * 0.65 and Inventaire.compter(j().fiche["inv"], "bandage") == 0, "le bandage le soigne (%d / %d)" % [chien.pv, chien.pv_max])
+	donner("baies", 1)
+	donner("viande_crue", 1)
+	m.elevage.demander_soin(chien.eid, "baies")
+	ok(Inventaire.compter(j().fiche["inv"], "baies") == 1, "un chien ne mange pas de baies")
+	m.elevage.demander_soin(chien.eid, "viande_crue")
+	ok(chien.repu > m.elevage.heure() + 10.0, "il mange de la viande")
+	var v := chien.pv
+	chien._calme = 20.0
+	await attendre(2.0)
+	ok(chien.pv > v, "au calme, il récupère tout seul")
+
+
+func _inconscient() -> void:
+	print("Animal inconscient")
+	chien.blesser(9999.0, null)
+	ok(chien.soin == "inconscient" and chien.mort and m.entites.liste.has(chien.eid), "à zéro vie, il est inconscient, pas mort")
+	await attendre(0.5)
+	aller(chien.global_position + Vector3(1.2, 0, 0))
+	await attendre(0.2)
+	j().lacet = atan2(-(chien.global_position.x - j().global_position.x), -(chien.global_position.z - j().global_position.z))
+	ok(m.actions.trouver_cible(j()).get("genre", "") == "porter", "on propose de le porter")
+	m.actions.interagir("porter", chien.eid)
+	await attendre(0.2)
+	ok(j().porte == chien.eid and chien.global_position.distance_to(j().global_position) < 2.0 and chien.global_position.y > j().global_position.y + 0.8, "il est sur les épaules")
+	aller(base + Vector3(3, 0, 3))
+	Input.action_press("avant")
+	Input.action_press("courir")
+	await attendre(1.0)
+	ok(j().etat == "marche" and chien.global_position.distance_to(j().global_position) < 2.0, "on marche avec lui, sans pouvoir courir")
+	Input.action_release("avant")
+	Input.action_release("courir")
+	m.actions.interagir("poser", chien.eid)
+	await attendre(1.0)
+	var sol := m.gen.hauteur(chien.global_position.x, chien.global_position.z)
+	ok(j().porte == 0 and absf(chien.global_position.y - sol) < 0.4, "on le repose au sol")
+	# Capturé en le portant : l'animal reste sur place
+	m.elevage.porter(j(), chien)
+	var la := j().global_position
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	ok(j().porte == 0 and chien.global_position.distance_to(la) < 2.0, "si je tombe, il reste là")
+	await attendre(5.2)
+	m.ouvrir_cage(j().fiche["prison"])
+	sans_zombies()
+	# Sauvegardé puis rechargé à terre
+	m.enregistrer()
+	var garde: Dictionary = m._lire(NOM)["animaux"][0]
+	ok(garde["soin"] == "inconscient" and garde["echeance"] == chien.echeance, "la sauvegarde retient son état")
+	aller(chien.global_position + Vector3(1, 0, 0))
+	await attendre(0.2)
+	m.elevage.porter(j(), chien)
+	var nour: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.has("soigneur"))[0]
+	aller(nour.global_position + Vector3(0, 0, 1.8))
+	await attendre(0.3)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "confier", "près de Nour : %s" % c.get("texte", "rien"))
+	m.actions.interagir("confier", chien.eid)
+	await attendre(0.3)
+	ok(chien.soin == "convalescence" and j().porte == 0 and chien.global_position.distance_to(nour.global_position) < 7.0, "Nour le prend en charge (à %.1f m)" % chien.global_position.distance_to(nour.global_position))
+	heures(9.0)
+	ok(chien.mort and chien.pv > chien.pv_max * 0.4 and chien.pv < chien.pv_max * 0.6, "à mi-chemin : %d / %d" % [chien.pv, chien.pv_max])
+	heures(10.0)
+	ok(not chien.mort and chien.pv == chien.pv_max and chien.soin == "", "il est guéri et debout")
+	m.actions.ordonner(chien.eid, "suivre")
+	aller(nour.global_position + Vector3(0, 0, 14))
+	ok(await jusqua(func(): return chien.global_position.distance_to(j().global_position) < 6.0, 12), "il me suit de nouveau")
+	# Abandonné trop longtemps
+	var perdu := animal("loup", base)
+	perdu.blesser(9999.0, null)
+	heures(47.0)
+	ok(m.entites.liste.has(perdu.eid), "il tient près de deux jours")
+	heures(2.0)
+	ok(not m.entites.liste.has(perdu.eid), "sans soins, il finit par mourir")
+
+
+func _enclos() -> void:
+	print("Enclos")
+	sans_zombies()
+	for a in m.entites.de_genre("animal"):
+		m.entites.retirer(a.eid)
+	base = plat()
+	aller(base + Vector3(0, 0, 3))
+	await attendre(0.2)
+	var a := animal("biche", base + Vector3(2, 0, 2))
+	m.actions.ordonner(a.eid, "elevage")
+	ok(a.ordre == "rester", "pas d'enclos sans mangeoire")
+	vider_sac()
+	donner("bois", 20)
+	donner("fibre", 10)
+	m.actions.construire("mangeoire", Transform3D(Basis(), base))
+	var sid := m.structures.plus_proche(base, 1.0, "mangeoire")
+	ok(sid > 0 and m.structures.pieces[sid]["contenu"].size() == 8 and m.structures.coffres_autour(base).is_empty(), "mangeoire posée, le craft n'y touche pas")
+	m.actions.ordonner(a.eid, "elevage")
+	ok(a.ordre == "elevage", "la biche va à l'enclos")
+	heures(30.0)
+	var contenu: Array = m.structures.pieces[sid]["contenu"]
+	ok(Inventaire.est_vide(contenu) and a.production == 0.0, "sans nourriture, rien")
+	Inventaire.ajouter(contenu, "baies", 3)
+	m.structures.poser("coffre", Transform3D(Basis(), base + Vector3(4, 0, 0)))
+	var coffre: Array = m.structures.pieces[m.structures.plus_proche(base + Vector3(4, 0, 0), 1.0, "coffre")]["contenu"]
+	heures(26.0)
+	ok(Inventaire.compter(coffre, "lait") >= 1 and Inventaire.compter(contenu, "baies") == 0, "nourrie, elle donne du lait dans le coffre (%d), 3 baies mangées" % Inventaire.compter(coffre, "lait"))
+	a.global_position = base + Vector3(14, 0.5, 0)
+	ok(await jusqua(func(): return a.global_position.distance_to(base) < 7.0, 15), "elle revient autour de la mangeoire")
+
+
+func _naissance() -> void:
+	print("Naissance")
+	var sid := m.structures.plus_proche(base, 1.0, "mangeoire")
+	Inventaire.ajouter(m.structures.pieces[sid]["contenu"], "baies", 60)
+	var mere: Animal = m.entites.de_genre("animal").filter(func(x): return x.type == "biche" and x.maitre == j().ident)[0]
+	heures(2.0)
+	ok(mere.gestation == 0.0, "seule, elle n'attend rien")
+	m.actions.ordonner(animal("cerf", base + Vector3(-2, 0, 2)).eid, "elevage")
+	heures(2.0)
+	ok(mere.gestation > 0.0, "avec un cerf, elle attend un petit")
+	heures(25.0)
+	var petits := m.entites.de_genre("animal").filter(func(x): return x.maitre == j().ident and not x.adulte())
+	ok(petits.size() == 1 and petits[0].type in ["cerf", "biche"] and petits[0].ordre == "elevage", "un petit est né : %s" % petits.map(func(x): return x.def["nom"]))
+	var p: Animal = petits[0]
+	p._grandir()
+	var t0 := p.modele.scale.x
+	ok(t0 < p._echelle.x * 0.55 and p.pv_max < p.def["pv"] * 0.6, "il est petit et fragile")
+	heures(49.0)
+	p._grandir()
+	ok(p.adulte() and is_equal_approx(p.modele.scale.x, p._echelle.x) and p.pv_max >= p.def["pv"], "deux jours plus tard, il est adulte")
+	Inventaire.ajouter(m.structures.pieces[sid]["contenu"], "fibre", 300)
+	heures(24.0 * 25)
+	var n := m.entites.de_genre("animal").filter(func(x): return x.maitre == j().ident).size()
+	ok(n >= 6 and n <= Elevage.PAR_ENCLOS, "l'enclos se remplit sans déborder (%d)" % n)
+
+
+func _elevage_sauvegarde() -> void:
+	print("Élevage : sauvegarde")
+	sans_zombies()
+	var resume := func() -> Array:
+		var r := m.entites.de_genre("animal").filter(func(x): return x.maitre == j().ident).map(func(x): return [x.nom, x.type, x.sexe, x.race, x.ordre, snappedf(x.naissance, 0.01), snappedf(x.gestation, 0.01), snappedf(x.repu, 0.01), x.niveau])
+		r.sort()
+		return r
+	var b := animal("chien", base + Vector3(5, 0, 5))
+	b.blesser(9999.0, null)
+	var avant: Array = resume.call()
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	ok(resume.call() == avant, "tout le troupeau est retrouvé (%d)" % avant.size())
+	var c := m.entites.de_genre("animal").filter(func(x): return x.type == "chien" and x.maitre == j().ident)
+	ok(c.size() == 1 and c[0].soin == "inconscient" and c[0].mort, "le chien inconscient l'est toujours")
+	# Partie d'avant les soins : un animal n'a que ses anciens champs
+	var v := m.entites.creer("animal", {"type": "loup", "nom": "Loup", "niveau": 3, "xp": 1.0, "maitre": j().ident, "ordre": "travailler", "poste": base, "pv": 50.0, "pos": base}, base + Vector3(0, 0.3, 6)) as Animal
+	ok(v.adulte() and v.soin == "" and v.pv == 50.0 and v.sexe in ["m", "f"], "un animal d'une ancienne partie se charge")
 
 
 func creer_blob(p: Vector3, d := {}) -> Blob:

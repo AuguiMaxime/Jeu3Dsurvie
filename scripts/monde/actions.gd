@@ -248,6 +248,8 @@ func _coup_recu(degats: float) -> void:
 func _mourir(j: Joueur) -> void:
 	if j.mort:
 		return
+	if j.porte != 0:
+		monde.elevage.poser(j)
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
@@ -325,7 +327,7 @@ func maj_main(j: Joueur) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func attaquer(dir: Vector3, regard: Vector3) -> void:
 	var j := _joueur()
-	if j == null or j.mort or not dir.is_finite() or not regard.is_finite():
+	if j == null or j.mort or j.porte != 0 or not dir.is_finite() or not regard.is_finite():
 		return
 	var t := Time.get_ticks_msec() / 1000.0
 	if _recharge.get(j.pair, 0.0) > t:
@@ -481,6 +483,12 @@ func _fleche(de: Vector3, vitesse: Vector3, tireur: int, degats: float) -> void:
 func trouver_cible(j: Joueur) -> Dictionary:
 	var p := j.global_position
 	var dir := j.avant_camera()
+	if j.porte != 0 and monde.entites.liste.has(j.porte):
+		var nom: String = monde.entites.liste[j.porte].nom
+		var id := monde.elevage.soigneur_proche(p)
+		if id != "":
+			return {"genre": "confier", "id": j.porte, "texte": "Confier %s à %s" % [nom, monde.elevage.soigneurs[id]["nom"]]}
+		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
 		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
 	# Ce qu'on regarde directement : constructions
@@ -494,6 +502,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				return {"genre": "porte", "id": sid, "texte": "Fermer la porte" if s["ouverte"] else "Ouvrir la porte"}
 			"coffre":
 				return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Ouvrir le coffre"}
+			"mangeoire":
+				return {"genre": "conteneur", "id": "s:%d" % sid, "texte": "Remplir la mangeoire"}
 			"lit":
 				return {"genre": "lit", "id": sid, "texte": "Dormir jusqu'au matin", "maintenir": 1.0}
 			"feu", "etabli", "four":
@@ -502,7 +512,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Joueur or (e is Animal and (e.sauvage() or e.maitre != j.ident)):
+		if e == j or e is Zombie or e is Joueur or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -522,9 +532,17 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				elif not e.sauvage():
 					texte = "Dire bonjour à " + e.nom
 				meilleur = {"genre": "blob", "id": e.eid, "texte": texte}
+			elif e is Animal and e.soin == "inconscient":
+				meilleur = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
+			elif e is Animal and e.soin == "convalescence":
+				meilleur = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
 			elif e is Animal and not e.mort:
-				var suite: String = {"suivre": "rester ici", "rester": "travailler ici", "travailler": "me suivre"}[e.ordre]
-				meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
+				var usage := monde.elevage.usage(e, j.objet_main)
+				if usage != "":
+					meilleur = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
+				else:
+					var suite: String = {"suivre": "me suivre", "rester": "rester ici", "travailler": "récolter ici", "elevage": "vivre dans l'enclos"}[_ordre_suivant(j, e)]
+					meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
 	for i in monde.gen.caisses.size():
 		var v: Vector3 = monde.gen.caisses[i]["pos"] - p
 		if absf(v.y) > 2.5:
@@ -585,6 +603,17 @@ func interagir(genre: String, id: Variant) -> void:
 		"animal":
 			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].maitre == j.ident:
 				_ordre(j, monde.entites.liste[id])
+		"porter":
+			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
+				monde.elevage.porter(j, monde.entites.liste[id])
+		"poser":
+			if j.porte != 0:
+				monde.elevage.poser(j)
+		"confier":
+			monde.elevage.confier(j)
+		"soin":
+			if id is int and monde.entites.liste.get(id) is Animal:
+				monde.elevage.donner(j, monde.entites.liste[id], j.objet_main)
 		"eau":
 			if p.y < 1.0:
 				if Inventaire.compter(j.fiche["inv"], "gourde_vide") > 0:
@@ -641,6 +670,10 @@ func _dormir(j: Joueur) -> void:
 		k.fiche["soif"] = maxf(k.fiche["soif"] - 18.0, 5.0)
 		k.fiche["pv"] = minf(k.fiche["pv"] + 40.0, k.fiche["pv_max"])
 		salir(k)
+	for a: Animal in monde.entites.de_genre("animal"):
+		if not a.sauvage() and not a.mort:
+			a.pv = minf(a.pv + a.pv_max * 0.4, a.pv_max)
+			monde.entites.synchro_pv(a)
 	_reveil.rpc()
 	monde.enregistrer()
 
@@ -672,18 +705,46 @@ func _progres(v: float) -> void:
 	monde.interface.jauge(clampf(v, 0.02, 1.0), "Apprivoisement")
 
 
+## Ordre obtenu en appuyant une fois de plus. L'enclos n'est proposé que près d'une mangeoire.
+func _ordre_suivant(j: Joueur, a: Animal) -> String:
+	var enclos := monde.structures.plus_proche(j.global_position, Elevage.RAYON, "mangeoire") > 0
+	match a.ordre:
+		"suivre":
+			return "rester"
+		"rester":
+			return "travailler" if a.adulte() else ("elevage" if enclos else "suivre")
+		"travailler":
+			return "elevage" if enclos else "suivre"
+	return "suivre"
+
+
 func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
+	if a.mort:
+		prevenir(j, "%s n'est pas en état de t'écouter." % a.nom)
+		return
 	if ordre == "":
-		ordre = {"suivre": "rester", "rester": "travailler", "travailler": "suivre"}[a.ordre]
+		ordre = _ordre_suivant(j, a)
+	if ordre == "travailler" and not a.adulte():
+		prevenir(j, "%s est encore trop petit pour récolter." % a.nom)
+		return
+	var poste := a.global_position if ordre == "rester" else j.global_position
+	if ordre == "elevage":
+		var sid := monde.structures.plus_proche(j.global_position, Elevage.RAYON, "mangeoire")
+		if sid < 0:
+			prevenir(j, "Il faut une mangeoire à moins de %d m. Elle se construit dans Élevage." % Elevage.RAYON)
+			return
+		poste = monde.structures.pieces[sid]["t"].origin
 	a.ordre = ordre
-	a.poste = a.global_position if ordre == "rester" else j.global_position
+	a.poste = poste
+	a._cible = null
+	a._but = Vector3.INF
 	a.sac = {}
 	a._tache = -1
 	monde.entites.synchro_animal(a)
 	if ordre == "travailler" and monde.structures.coffres_autour(a.poste, 40.0).is_empty():
 		prevenir(j, "%s va récolter, mais il lui faut un coffre à moins de 40 m." % a.nom)
 	else:
-		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "travailler": "récolte et remplit le coffre"}[ordre]])
+		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "travailler": "récolte et remplit le coffre", "elevage": "vit maintenant dans l'enclos"}[ordre]])
 
 
 # --- Blobs ---
@@ -751,9 +812,11 @@ func baluchon(eid: int) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func ordre_rapide() -> void:
+func ordre_rapide(ennemi := 0) -> void:
 	var j := _joueur()
 	if j == null:
+		return
+	if _lacher_sur(j, ennemi):
 		return
 	var proche: Animal = null
 	for a in monde.entites.de_genre("animal"):
@@ -773,11 +836,29 @@ func ordre_rapide() -> void:
 		prevenir(j, "Aucun animal ni blob à toi n'est à portée de voix.")
 
 
+## « Attaque ! » : tous les animaux qui accompagnent le joueur foncent sur ce qu'il vise.
+func _lacher_sur(j: Joueur, ennemi: int) -> bool:
+	var e = monde.entites.liste.get(ennemi)
+	if not (e is Zombie or (e is Animal and e.sauvage())) or e.mort or e.global_position.distance_to(j.global_position) > 45.0:
+		return false
+	var noms := []
+	for a: Animal in monde.entites.de_genre("animal"):
+		if a.maitre == j.ident and a.global_position.distance_to(j.global_position) < 25.0:
+			a.aider(e)
+			if a._cible == e:
+				noms.append(a.nom)
+	if noms.is_empty():
+		return false
+	monde.entites.montrer_action(j, "utiliser")
+	prevenir(j, "%s, attaque !" % ", ".join(noms))
+	return true
+
+
 @rpc("any_peer", "call_local", "reliable")
 func ordonner(eid: int, ordre: String) -> void:
 	var j := _joueur()
 	var a = monde.entites.liste.get(eid)
-	if j and a is Animal and a.maitre == j.ident and ordre in ["suivre", "rester", "travailler"]:
+	if j and a is Animal and a.maitre == j.ident and DB.ORDRES_ANIMAL.has(ordre):
 		_ordre(j, a, ordre)
 
 
@@ -808,7 +889,7 @@ func cases(j: Joueur, cle: String) -> Variant:
 
 func _titre(cle: String) -> String:
 	match cle.left(2):
-		"s:": return "Coffre"
+		"s:": return DB.CONSTRUCTIONS[monde.structures.pieces[int(cle.substr(2))]["type"]]["nom"]
 		"c:": return "Caisse"
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:": return monde.entites.liste[int(cle.substr(2))].nom
@@ -1074,7 +1155,7 @@ func _quete_suivante(j: Joueur) -> void:
 					fait += int(s["type"] == q["cible"])
 			"apprivoiser":
 				for a in monde.entites.de_genre("animal"):
-					fait += int(a.maitre == j.ident)
+					fait += int(a.maitre == j.ident and q["cible"] in ["", a.type])
 			"capturer":
 				fait = monde.entites.blobs_de(j.ident).size()
 			"employer":

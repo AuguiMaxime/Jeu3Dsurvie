@@ -17,6 +17,7 @@ var local := false
 var accroupi := false
 var en_cage := false
 var objet_main := ""
+var porte := 0             # eid de l'animal porté sur les épaules
 
 var souffle := 100.0
 var souffle_max := 100.0
@@ -248,6 +249,14 @@ func _animer_gestes(delta: float) -> void:
 			if _geste_t > 0.17 and _geste_t < 0.36 and _mi_main:
 				_trainee.ajouter(_mi_main.global_position, _bout_objet())
 		return
+	if _mi_main:
+		_mi_main.visible = porte == 0
+	if porte != 0:
+		# Une main sur les pattes avant, l'autre sur les pattes arrière
+		posture.droite = {"poids": 1.0, "pos": Vector3(0.27, 1.38, 0.24)}
+		posture.gauche = {"poids": 1.0, "pos": Vector3(-0.27, 1.38, 0.24)}
+		_penche_geste = 0.2
+		return
 	if etat == "nage":
 		# Crawl : les bras tournent l'un après l'autre
 		for c: String in ["droite", "gauche"]:
@@ -461,7 +470,7 @@ func _bouger(delta: float) -> void:
 	var veut_courir := libre and Input.is_action_pressed("courir") and entree.length() > 0.2 and not viser and not eau and _peut_se_lever()
 	if _essouffle and souffle > 25.0:
 		_essouffle = false
-	var court := veut_courir and not _essouffle
+	var court := veut_courir and not _essouffle and porte == 0
 	if court:
 		accroupi = false
 		souffle -= delta * 11.0
@@ -473,10 +482,12 @@ func _bouger(delta: float) -> void:
 	var v := COURSE * (1.0 + niveau("endurance") * 0.006) if court else MARCHE
 	if accroupi:
 		v = ACCROUPI
+	if porte != 0:
+		v *= 0.75
 	if viser:
 		v = 1.9
 	_roule -= delta
-	if libre and Input.is_action_just_pressed("esquive") and _roule < -0.25 and is_on_floor() and not eau and souffle > 18.0:
+	if libre and Input.is_action_just_pressed("esquive") and _roule < -0.25 and porte == 0 and is_on_floor() and not eau and souffle > 18.0:
 		souffle -= 18.0
 		_roule = 0.8
 		accroupi = false
@@ -494,7 +505,7 @@ func _bouger(delta: float) -> void:
 	velocity.y -= GRAVITE * delta
 	if eau:
 		velocity.y = (-0.95 - position.y) * 4.0
-	elif libre and Input.is_action_just_pressed("sauter") and is_on_floor() and souffle > 8.0 and _peut_se_lever():
+	elif libre and Input.is_action_just_pressed("sauter") and porte == 0 and is_on_floor() and souffle > 8.0 and _peut_se_lever():
 		velocity.y = SAUT
 		souffle -= 8.0
 		accroupi = false
@@ -551,7 +562,10 @@ func _actions(delta: float) -> void:
 		construction.maj(delta)
 		return
 	var type: String = DB.OBJETS.get(objet_main, {}).get("type", "")
-	if Input.is_action_pressed("frapper"):
+	if porte != 0:
+		if Input.is_action_just_pressed("frapper"):
+			monde.interface.message("Tu as les mains prises : pose-le d'abord ({interagir}).")
+	elif Input.is_action_pressed("frapper"):
 		if objet_main == "collier":
 			_dresser(delta)
 		elif type == "conso" and Input.is_action_just_pressed("frapper"):
@@ -576,9 +590,26 @@ func _actions(delta: float) -> void:
 	elif Input.is_action_just_pressed("interagir") and not cible.is_empty():
 		monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
 	if Input.is_action_just_pressed("ordre"):
-		monde.actions.ordre_rapide.rpc_id(1)
+		monde.actions.ordre_rapide.rpc_id(1, _ennemi_vise())
 	if Input.is_action_just_pressed("jeter"):
 		monde.actions.jeter.rpc_id(1, "inv", fiche["main"])
+
+
+## La créature hostile au centre de l'écran, pour y envoyer ses animaux. 0 = aucune.
+func _ennemi_vise() -> int:
+	var de := camera.global_position
+	var axe := -camera.global_basis.z
+	var meilleur := 0
+	var note := INF
+	for e: Entite in monde.entites.liste.values():
+		if e.mort or not (e is Zombie or (e is Animal and e.sauvage())) or e.global_position.distance_to(global_position) > 40.0:
+			continue
+		var v := e.global_position + Vector3.UP * 0.9 - de
+		var ecart := axe.angle_to(v)
+		if ecart < 0.06 + 0.7 / v.length() and ecart < note and voit(e):
+			note = ecart
+			meilleur = e.eid
+	return meilleur
 
 
 func _attaquer(type: String) -> void:

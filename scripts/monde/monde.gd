@@ -13,6 +13,7 @@ var entites: Entites
 var actions: Actions
 var effets: Effets
 var commerce: Commerce
+var elevage: Elevage
 var ciel: Ciel
 var interface: Interface
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
+	elevage = _enfant(Elevage.new(), "Elevage")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -192,11 +194,19 @@ func _peupler() -> void:
 	_jour_camp = 1
 	_peupler_camp()
 	_habitants()
-	for t in ["loup", "cerf", "biche"]:
-		for i in 12:
-			_animal_sauvage(t)
+	_peupler_faune()
 	_peupler_blobs()
 	_ouvrir_marches()
+
+
+func _peupler_faune() -> void:
+	for t: String in DB.ANIMAUX:
+		for i in DB.ANIMAUX[t]["nombre"]:
+			_animal_sauvage(t)
+	# Un chien errant rôde toujours près du village, pour la première rencontre
+	var p := _point_autour(lieu("village")["pos"], 42.0, 56.0)
+	if p != Vector3.INF:
+		entites.creer("animal", {"type": "chien", "zone": p}, p, randf() * TAU)
 
 
 ## Un groupe tout près du village pour la première rencontre, un au camp, les autres au hasard.
@@ -227,6 +237,9 @@ func _habitants() -> void:
 		var p := c + Vector3(h["pos"].x, 0, h["pos"].y)
 		p.y = gen.hauteur(p.x, p.z)
 		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
+		if h.has("soigneur"):
+			d["soigneur"] = h["soigneur"]
+			elevage.ajouter_soigneur(h["soigneur"], h["nom"], p)
 		if h.has("rayon"):
 			d.merge({"rayon": h["rayon"], "marche": "village"})
 		entites.creer("pnj", d, p, h["rot"])
@@ -246,6 +259,12 @@ func mort_resident(type: String) -> void:
 
 
 func _animal_sauvage(type: String) -> void:
+	if type == "chien":            # les chiens errants restent près des maisons abandonnées
+		var ruines := gen.lieux.filter(func(l): return l["type"] == "ruine")
+		var r := _point_autour(ruines.pick_random()["pos"], 14.0, 34.0) if not ruines.is_empty() else Vector3.INF
+		if r != Vector3.INF and not joueur_proche(r, 50.0):
+			entites.creer("animal", {"type": type, "zone": r}, r, randf() * TAU)
+		return
 	for essai in 30:
 		var p := Vector3(randf_range(-430, 430), 0, randf_range(-430, 430))
 		p.y = gen.hauteur(p.x, p.z)
@@ -320,14 +339,15 @@ func _battement() -> void:
 		_nuit_raid = ciel.jour
 		_lancer_raid()
 	# Faune
-	for t in ["loup", "cerf", "biche"]:
+	for t: String in DB.ANIMAUX:
 		var n := entites.de_genre("animal").filter(func(a): return a.type == t and a.sauvage() and not a.mort).size()
-		if n < 12 and randf() < 0.05:
+		if n < DB.ANIMAUX[t]["nombre"] and randf() < 0.05:
 			_animal_sauvage(t)
 	# Les blobs capturés finissent par être remplacés
 	if randf() < 0.03 and entites.blobs_de("").size() < GROUPES_BLOBS * 2:
 		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
+	elevage.battement()
 	# Le camp se repeuple tous les deux jours si personne n'est là
 	if ciel.jour >= _jour_camp + 2 and not joueur_proche(lieu("camp")["pos"], 120.0):
 		_jour_camp = ciel.jour
@@ -494,6 +514,8 @@ func _depart(pair: int) -> void:
 		j.fiche["pos"] = j.global_position
 		if j.fiche["prison"] >= 0:
 			_cage.rpc(j.fiche["prison"], false)
+		if j.porte != 0:
+			elevage.poser(j)
 		actions._ouverts.erase(pair)
 		actions._dormeurs.erase(pair)
 		actions._sales.erase(pair)
@@ -620,9 +642,7 @@ func _restaurer(s: Dictionary) -> void:
 	_nuit_raid = s["nuit_raid"]
 	_peupler_camp()
 	_habitants()
-	for t in ["loup", "cerf", "biche"]:
-		for i in 12:
-			_animal_sauvage(t)
+	_peupler_faune()
 	for a: Dictionary in s["animaux"]:
 		entites.creer("animal", a, a["pos"] + Vector3.UP * 0.3)
 	for b: Dictionary in s["sacs"]:
