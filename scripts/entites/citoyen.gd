@@ -28,13 +28,6 @@ var _assise: Assise
 var _echelle := Vector3.ONE
 var _ecart := Vector3.ZERO     # il s'écarte pour laisser passer un joueur
 var _etiquette: Label3D
-var _pieces: Array[MeshInstance3D] = []
-var _squelette: Skeleton3D
-var _ecran: VisibleOnScreenNotifier3D
-var _ombre := true
-var _fige := false             # personne ne le voit : son corps n'est plus animé
-var _cadence := 0.0            # temps entre deux poses ; 0 = à chaque image
-var _retard := 0.0
 
 
 func initialiser() -> void:
@@ -63,13 +56,6 @@ func initialiser() -> void:
 	_assise = Assise.new()
 	sq.add_child(_assise)
 	posture = _assise
-	_squelette = sq
-	if not monde.headless:       # sans image, l'animation reste celle du moteur
-		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		sq.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
-		_ecran = VisibleOnScreenNotifier3D.new()
-		_ecran.aabb = AABB(Vector3(-1.2, -0.3, -1.2), Vector3(2.4, taille + 0.8, 2.4))
-		add_child(_ecran)
 	if metier == "garde":
 		_tenir(sq, "lance" if id % 2 == 0 else "machette")
 	elif OUTILS.has(metier):
@@ -85,31 +71,7 @@ func initialiser() -> void:
 	_etiquette.modulate = Color(0.95, 0.92, 0.82)
 	_etiquette.text = "%s\n%s" % [nom, donnees["titre"]]
 	add_child(_etiquette)
-	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
-		_pieces.append(mi)
-
-
-## Règle la finesse de l'animation et du dessin selon la distance de la caméra (voir Ville).
-func detailler(d: float, cache: bool) -> void:
-	modele.visible = not cache
-	_fige = cache or d > PORTEE or not _ecran.is_on_screen()
-	_cadence = 0.0 if d < 22.0 else (0.05 if d < 50.0 else 0.12)
-	var o := d < 45.0
-	if o != _ombre:
-		_ombre = o
-		for mi in _pieces:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if o else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-func _process(delta: float) -> void:
-	if _ecran == null or _fige:
-		return
-	_retard += delta
-	if _retard < _cadence:
-		return
-	anim.advance(_retard)
-	_squelette.advance(_retard)
-	_retard = 0.0
+	menager(1.2, taille)
 
 
 func _physics_process(delta: float) -> void:

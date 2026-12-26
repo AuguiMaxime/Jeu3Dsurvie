@@ -86,6 +86,7 @@ func initialiser() -> void:
 	_etiquette.pixel_size = 0.005
 	_etiquette.visibility_range_end = 25.0
 	add_child(_etiquette)
+	menager(2.0, 2.4)
 	_grandir()
 	maj_etiquette()
 	if soin != "":             # sauvegarde ou nouvel arrivant : déjà à terre

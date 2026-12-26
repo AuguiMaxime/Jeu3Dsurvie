@@ -22,6 +22,20 @@ func _physics_process(delta: float) -> void:
 		_diffuser()
 
 
+## Chaque créature n'est animée et dessinée qu'autant qu'on peut la voir. Une sur huit est revue à chaque image.
+## Les habitants de la ville sont suivis par Ville, qui sait dans quel bâtiment ils sont.
+var _tour := 0
+func _process(_delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if monde.headless or cam == null:
+		return
+	_tour = (_tour + 1) % 8
+	var oeil := cam.global_position
+	for eid: int in liste:
+		if eid % 8 == _tour and not liste[eid] is Citoyen:
+			liste[eid].detailler(oeil.distance_to(liste[eid].global_position))
+
+
 ## Les créatures loin de tout joueur ne sont pas simulées.
 func _endormir() -> void:
 	var js := joueurs()
