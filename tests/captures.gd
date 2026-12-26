@@ -155,7 +155,7 @@ func _grand_carte() -> void:
 	for l in m.gen.lieux.size():
 		m.interface.carte.decouverts[l] = true
 	m.interface.ouvrir_menu("Carte")
-	await get_tree().create_timer(4.0).timeout
+	await _laisser(4.0)
 	m.interface.carte.zoom = 1.0
 	m.interface.carte.milieu = Vector2.ZERO
 	await photo("grand_carte", 5)
