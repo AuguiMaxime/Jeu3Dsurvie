@@ -4,7 +4,8 @@ extends Entite
 ## À zéro vie, un animal apprivoisé tombe inconscient : on le porte jusqu'à un soigneur (voir Elevage).
 
 ## Vitesses au sol (m/s) auxquelles la marche et le galop de chaque modèle sont animés
-const FOULEES := {"loup": [1.3, 3.2], "cerf": [1.6, 5.0], "biche": [1.6, 4.8], "chien": [1.3, 3.2]}
+const FOULEES := {"loup": [1.3, 3.2], "cerf": [1.6, 5.0], "biche": [1.6, 4.8], "chien": [1.3, 3.2], "renard": [0.8, 2.1], "tigre": [1.5, 4.8], "puma": [1.2, 3.8],
+	"panthere": [1.2, 3.8], "ours": [1.75, 4.9], "ours_blanc": [2.0, 5.5], "sanglier": [1.2, 2.9], "cheval": [1.6, 4.7], "ane": [1.5, 4.7], "vache": [1.1, 3.2], "taureau": [1.15, 3.5], "alpaga": [1.0, 3.5]}
 const JEUNE := 0.45           # taille à la naissance
 const DRESSAGE := 4.0         # secondes pour passer le collier
 const NIVEAU_MAX := 50
@@ -52,6 +53,8 @@ var _calme := 0.0          # secondes depuis le dernier coup reçu ou donné
 var _alerte := 0.0
 var _pv_envoye := 0.0
 var _litiere: MeshInstance3D
+var _petit := false
+var _dehors := 0.0         # secondes passées à chercher l'entrée de son élevage
 
 
 func initialiser() -> void:
@@ -81,22 +84,23 @@ func initialiser() -> void:
 	pv = donnees.get("pv", pv_max)
 	collision_layer = 8
 	collision_mask = 1 | 2 | 8
-	var att := "Attack" if type in ["loup", "chien"] else "Attack_Headbutt"
-	clips = {"repos": "Idle", "marche": "Walk", "course": "Gallop", "mort": "Death", "mange": "Eating", "attaque": att, "touche": "Idle_HitReact_Left"}
+	clips = {"repos": "Idle", "marche": "Walk", "course": "Gallop", "mort": "Death", "mange": "Eating", "attaque": "Attack", "touche": "Idle_HitReact_Left"}
 	charger_modele(modeles[race], def["longueurs"][race] if def.has("longueurs") else def["longueur"], Vector3.AXIS_Z)
 	_echelle = modele.scale
-	capsule(0.4, 1.1)
+	if anim and not anim.has_animation("Attack"):
+		clips["attaque"] = "Attack_Headbutt"         # cerfs, chevaux et bovins donnent de la tête
+	capsule(def.get("carrure", 0.4), 1.1)
 	pas_cales = true
 	foulees = FOULEES[type]
 	_etiquette = Label3D.new()
 	_etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_etiquette.position.y = 1.9 if type != "cerf" else 2.7
+	_etiquette.position.y = def.get("haut", 1.4) + 0.5
 	_etiquette.font_size = 40
 	_etiquette.outline_size = 12
 	_etiquette.pixel_size = 0.005
 	_etiquette.visibility_range_end = 25.0
 	add_child(_etiquette)
-	menager(2.0, 2.4)
+	menager(maxf(def["longueurs"].max() if def.has("longueurs") else def["longueur"], 2.0), maxf(def.get("haut", 1.4) + 0.4, 2.4))
 	_grandir()
 	maj_etiquette()
 	if soin != "":             # sauvegarde ou nouvel arrivant : déjà à terre
@@ -140,15 +144,27 @@ func adulte() -> bool:
 
 ## Les petits grandissent à vue d'oeil pendant leurs deux premiers jours.
 func _grandir() -> void:
-	var c := lerpf(JEUNE, 1.0, clampf((monde.elevage.heure() - naissance) / Elevage.CROISSANCE, 0.0, 1.0))
+	var c := lerpf(JEUNE, 1.0, croissance())
 	modele.scale = _echelle * c
 	taille = 1.8 * c
+	if not adulte() or _petit:       # l'étiquette suit sa croissance
+		_petit = not adulte()
+		if _etiquette:
+			maj_etiquette()
+
+
+## Part de la croissance déjà faite, de 0 à 1.
+func croissance() -> float:
+	return clampf((monde.elevage.heure() - naissance) / Elevage.CROISSANCE, 0.0, 1.0)
 
 
 func maj_etiquette() -> void:
 	_etiquette.visible = maitre != ""
 	_etiquette.text = "%s  niv. %d" % [nom, niveau]
 	_etiquette.modulate = Color(0.65, 1.0, 0.7)
+	if not adulte():
+		_etiquette.text = "%s  petit, %d %%" % [nom, int(croissance() * 100.0)]
+		_etiquette.modulate = Color(1.0, 0.9, 0.6)
 	if soin == "inconscient":
 		_etiquette.text = "%s\ninconscient" % nom
 		_etiquette.modulate = Color(1.0, 0.5, 0.4)
@@ -262,6 +278,8 @@ func _physics_process(delta: float) -> void:
 			_reflechir_dompte()
 	if _maj_capture(delta):
 		return
+	if sauvage() and apaise(_cible):
+		_cible = null
 	if _cible and is_instance_valid(_cible) and not _cible.mort:
 		_combattre(delta)
 	elif not sauvage() and ordre == "travailler":
@@ -300,6 +318,11 @@ func _maj_capture(delta: float) -> bool:
 	return true
 
 
+## Un collier à la main, un joueur ne se fait jamais attaquer par une bête sauvage, même en pleine chasse.
+static func apaise(e) -> bool:
+	return is_instance_valid(e) and e is Joueur and e.objet_main == "collier"
+
+
 func _reflechir_sauvage() -> void:
 	_peur -= 0.3
 	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and _cible.en_cage) or global_position.distance_to(_cible.global_position) > 32.0):
@@ -311,7 +334,7 @@ func _reflechir_sauvage() -> void:
 			continue
 		var d := global_position.distance_to(j.global_position)
 		# Collier en main et sans courir, on approche même les plus craintifs
-		if j.objet_main == "collier" and j.etat != "course" and def["caractere"] != "familier":
+		if apaise(j) and (j.etat != "course" or def["caractere"] == "agressif") and def["caractere"] != "familier":
 			if d < 8.0:
 				_but = Vector3.INF
 				_t = 2.0
@@ -431,7 +454,7 @@ func aider(e: Entite, expres := false) -> void:
 
 func _combattre(delta: float) -> void:
 	var d := global_position.distance_to(_cible.global_position)
-	if d < 1.9 and atteint(_cible):
+	if d < 1.5 + def.get("carrure", 0.4) and atteint(_cible):
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
@@ -449,7 +472,9 @@ func _combattre(delta: float) -> void:
 func _mordre(proie: Entite) -> void:
 	_calme = 0.0
 	await get_tree().create_timer(0.22).timeout
-	if not is_instance_valid(self) or not is_inside_tree() or mort or not is_instance_valid(proie) or proie.mort or global_position.distance_to(proie.global_position) > 2.8 or not atteint(proie):
+	if not is_instance_valid(self) or not is_inside_tree() or mort or not is_instance_valid(proie) or proie.mort or global_position.distance_to(proie.global_position) > 2.4 + def.get("carrure", 0.4) or not atteint(proie):
+		return
+	if sauvage() and apaise(proie):
 		return
 	proie.blesser(degats(), self, {})
 	if not sauvage():
@@ -467,6 +492,8 @@ func _garder(delta: float) -> void:
 
 ## Dans l'enclos : il flâne et mange autour de la mangeoire.
 func _paitre(delta: float) -> void:
+	if ordre == "elevage" and _rentrer(delta):
+		return
 	if _but != Vector3.INF:
 		etat = "marche"
 		avancer(_but, def["vitesse"] * 0.8, delta)
@@ -478,7 +505,34 @@ func _paitre(delta: float) -> void:
 	etat = "mange" if _t > 1.0 and (def["regime"] == "plantes" or global_position.distance_to(poste) < 2.5) else "repos"
 	avancer(global_position, 0.0, delta)
 	if _t <= 0.0 or global_position.distance_to(poste) > 9.0:
-		_but = poste + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(1.6, 5.0)
+		_but = poste + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(1.6, 4.8)
+
+
+## Vrai tant qu'il n'est pas dans la clôture de son élevage : il passe par l'entrée.
+func _rentrer(delta: float) -> bool:
+	var sid := monde.structures.plus_proche(poste, 1.0, "elevage")
+	if sid < 0:
+		return false
+	var t: Transform3D = monde.structures.pieces[sid]["t"]
+	var p := t.affine_inverse() * global_position
+	var d := Structures.DEMI_ELEVAGE
+	if absf(p.x) < d - 0.2 and absf(p.z) < d - 0.2:
+		_dehors = 0.0
+		return false
+	_dehors += delta
+	var porte := Vector3(1.5, 0, d)
+	var but := porte - Vector3(0, 0, 2.5)
+	if absf(p.x - porte.x) > 1.0 + (p.z - d) * 0.5:
+		but = porte + Vector3(0, 0, 2.0)
+		if p.z < d + 1.0 and absf(p.x - porte.x) > 1.0:      # derrière ou sur le côté : il fait le tour
+			but = Vector3((d + 2.0) * (1.0 if p.x > 0.0 else -1.0), 0, d + 2.5 if absf(p.x) > d + 0.8 else p.z)
+	if _dehors > 25.0 or bloque > 6.0:                       # il ne trouve pas : on ne le laisse pas dehors
+		global_position = t * (porte - Vector3(0, -0.4, 2.0))
+		velocity = Vector3.ZERO
+		return false
+	etat = "marche" if global_position.distance_to(poste) < 20.0 else "course"
+	avancer(t * but, def["vitesse"] * 1.4 if etat == "marche" else def["course"] * 0.8, delta)
+	return true
 
 
 func _suivre(delta: float) -> void:
@@ -655,7 +709,7 @@ func blesser(coup: float, source: Entite, _infos := {}) -> void:
 		else:
 			monde.elevage.tomber(self)
 	elif not sauvage() and pv < pv_max * 0.25 and pv + coup >= pv_max * 0.25:
-		monde.entites.prevenir(maitre, "%s est gravement blessé et se replie. Maintiens {ordre} pour le soigner." % nom)
+		monde.entites.prevenir(maitre, "%s est gravement blessé et se replie. Approche-toi et appuie sur {interagir} pour le soigner." % nom)
 
 
 ## Pour la sauvegarde et les nouveaux venus.

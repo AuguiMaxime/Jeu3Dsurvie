@@ -18,7 +18,7 @@ const FIXES := ["echap"]
 
 const GROUPES := {
 	"Se déplacer": {"avant": "Avancer", "arriere": "Reculer", "gauche": "Aller à gauche", "droite": "Aller à droite", "courir": "Courir", "sauter": "Sauter", "accroupi": "S'accroupir", "esquive": "Roulade"},
-	"Agir": {"frapper": "Frapper, poser", "viser": "Viser, annuler", "interagir": "Utiliser, parler", "jeter": "Jeter l'objet", "ordre": "Ordres (maintenir), attaque", "tourner": "Recharger, tourner la pièce"},
+	"Agir": {"frapper": "Frapper, poser", "viser": "Viser, annuler", "interagir": "Utiliser, parler, ordres", "jeter": "Jeter l'objet", "ordre": "Animal : attaque, attendre ou suivre", "tourner": "Recharger, tourner la pièce"},
 	"Menus": {"menu": "Sac, fabrication", "construire": "Construction", "carte": "Carte", "curseur": "Montrer la souris"},
 	"Barre rapide": {"case_1": "Objet 1", "case_2": "Objet 2", "case_3": "Objet 3", "case_4": "Objet 4", "case_5": "Objet 5", "case_6": "Objet 6", "case_7": "Objet 7", "case_8": "Objet 8"},
 }
@@ -167,4 +167,4 @@ static func texte(t: String) -> String:
 static func resume() -> String:
 	return texte("{avant} {gauche} {arriere} {droite} : bouger      {courir} : courir      {sauter} : sauter      {accroupi} : s'accroupir      {esquive} : roulade
 {frapper} : frapper      {viser} : viser      {tourner} : recharger      {interagir} : utiliser      {jeter} : jeter
-{menu} : sac et fabrication      {construire} : construction      {carte} : carte      {ordre} : attaque de l'animal      maintenir {ordre} : ordres      {curseur} : souris")
+{menu} : sac et fabrication      {construire} : construction      {carte} : carte      {interagir} sur un des tiens : ordres      {ordre} : attaque de l'animal      {curseur} : souris")

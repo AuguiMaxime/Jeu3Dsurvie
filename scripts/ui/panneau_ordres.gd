@@ -1,7 +1,7 @@
 class_name PanneauOrdres
 extends PanelContainer
 ## Ordres à un seul des nôtres : animal, blob, recrue ou habitant de notre ville.
-## S'ouvre en maintenant la touche d'ordre (voir Joueur._commander) ou depuis le cadre de l'animal.
+## S'ouvre avec la touche « utiliser » devant lui ou en le visant (voir Joueur._actions), ou depuis le cadre de l'animal.
 
 const SOINS := ["bandage", "viande_crue", "viande_cuite", "baies", "champignon", "fibre", "fleur"]
 
@@ -143,7 +143,7 @@ func _animal(a: Animal, refaire: bool) -> void:
 			fermer(), 18)
 		_corps.add_child(att)
 	var choix := {"suivre": ["Me suivre", "Il t'accompagne et te défend. Un seul à la fois : l'actuel rejoint la base."], "rester": ["Attendre ici", "Il garde cet endroit."], "base": ["Aller à la base", "Il garde ta base."],
-		"travailler": ["Récolter ici", "Il ramasse autour de toi et remplit le coffre."], "elevage": ["Vivre à l'enclos", "Il lui faut une mangeoire toute proche : production et petits."]}
+		"travailler": ["Récolter ici", "Il ramasse autour de toi et remplit le coffre."], "elevage": ["Vivre à l'enclos", "Il lui faut un élevage ou une mangeoire tout proche : production et petits."]}
 	_groupe("Ordres", choix, a.ordre, func(o: String):
 		monde.actions.ordonner.rpc_id(1, a.eid, o)
 		fermer())
@@ -206,6 +206,7 @@ func _recrue(s: Survivant, refaire: bool) -> void:
 		_groupe("Ordres", {"suivre": ["Me suivre", ""], "rester": ["Attendre ici", ""], "ville": ["Rejoindre ma ville", "S'installe dans ta ville la plus proche."]}, s.ordre, func(o: String):
 			monde.recrues.ordonner.rpc_id(1, s.eid, o)
 			fermer())
+		_congedier(func(): monde.recrues.ordonner.rpc_id(1, s.eid, "partir"))
 
 
 func _habitant(refaire: bool) -> void:
@@ -220,6 +221,25 @@ func _habitant(refaire: bool) -> void:
 	_groupe("Tâche", taches, _infos["tache"], func(m: String):
 		monde.villes[_infos["ville"]].mairie.confier_tache.rpc_id(1, _infos["id"], m)
 		fermer())
+	var eid := qui.eid
+	_corps.add_child(Style.bouton("Discuter", func():
+		fermer()
+		monde.actions.interagir.rpc_id(1, "discuter", eid), 16))
+	_congedier(func(): monde.villes[_infos["ville"]].mairie.laisser_partir.rpc_id(1, _infos["id"]))
+
+
+## « Va-t'en » : un second clic confirme.
+func _congedier(action: Callable) -> void:
+	var b := Style.bouton("Va-t'en", func(): pass, 16)
+	b.tooltip_text = "Il quitte ton groupe ou ta ville pour de bon."
+	b.pressed.connect(func():
+		if b.has_meta("sur"):
+			action.call()
+			fermer()
+		else:
+			b.set_meta("sur", true)
+			b.text = "Sûr ? Clique encore pour qu'il s'en aille")
+	_corps.add_child(b)
 
 
 ## Une rangée de boutons : clé -> [nom, explication].

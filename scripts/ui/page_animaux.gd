@@ -56,7 +56,7 @@ func maj() -> void:
 	if miens.is_empty():
 		_titre.text = Commandes.texte("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement (Fabrication, Outils), prends-le en main, approche un animal sans courir et appuie sur {interagir}. Reste près de lui 4 secondes et il te suit.")
 		return
-	_titre.text = Commandes.texte("Un seul animal t'accompagne, les autres vivent à la base. {ordre} en visant un ennemi : il l'attaque. À zéro vie, l'animal est inconscient : porte-le à Nour, au village, ou à l'infirmerie de la ville.")
+	_titre.text = Commandes.texte("Un seul animal t'accompagne, les autres vivent à la base. {interagir} en le regardant : ses ordres. {ordre} en visant un ennemi : il l'attaque. À zéro vie, l'animal est inconscient : porte-le à Nour, au village, ou à l'infirmerie de la ville.")
 	# Ceux qui ont besoin de toi d'abord, puis les plus proches
 	miens.sort_custom(func(a, b):
 		var ua: bool = a.soin == "inconscient"
@@ -81,7 +81,7 @@ func _etat(a: Animal) -> String:
 		return "Se remet : encore %d h" % ceili(maxf(a.echeance - h, 0.0))
 	var r := []
 	if not a.adulte():
-		r.append("Petit, adulte dans %d h" % ceili(Elevage.CROISSANCE - (h - a.naissance)))
+		r.append("Petit, grandi à %d %%, adulte dans %d h" % [int(a.croissance() * 100.0), ceili(Elevage.CROISSANCE - (h - a.naissance))])
 	if a.gestation > 0.0:
 		r.append("Attend des petits (%d h)" % ceili(maxf(a.gestation - h, 0.0)))
 	if a.repu > h:

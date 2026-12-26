@@ -13,10 +13,9 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 | Clic gauche / clic droit | Frapper / viser |
 | R | Recharger ; avec un arc, changer de flèches |
 | C | Roulade (esquive les coups) |
-| E | Utiliser, ramasser, parler, ouvrir |
+| E | Utiliser, ramasser, parler, ouvrir ; sur ton animal, ton blob, ta recrue ou un habitant de ta ville (même à quelques mètres, en le visant) : panneau d'ordres |
 | Tab | Sac et fabrication |
 | B / M | Construction / carte |
-| F maintenu | Panneau d'ordres de l'animal, du blob, de la recrue ou de l'habitant regardé ; sinon celui de ton compagnon |
 | F | En visant un ennemi, ton compagnon l'attaque ; sinon il attend ou te suit |
 | Alt | Montrer la souris, pour cliquer les boutons près de la vie de ton animal |
 | 1 à 8, molette | Choisir un objet |

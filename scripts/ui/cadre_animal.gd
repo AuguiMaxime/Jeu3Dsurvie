@@ -75,8 +75,8 @@ func _process(delta: float) -> void:
 	_xp.max_value = a.xp_requis()
 	_xp.value = a.xp
 	_soin.visible = not a.mort and part < 0.95 and Inventaire.compter(monde.local.fiche.get("inv", []), "bandage") > 0 and a.global_position.distance_to(monde.local.global_position) < 7.0
-	_bouton.text = Commandes.texte("Ordres ({ordre})")
-	_bouton.tooltip_text = Commandes.texte("Maintiens {ordre}, ou libère la souris avec {curseur} et clique ici.")
+	_bouton.text = Commandes.texte("Ordres ({interagir})")
+	_bouton.tooltip_text = Commandes.texte("Regarde-le et appuie sur {interagir}, ou libère la souris avec {curseur} et clique ici.")
 	_etat.text = etat_court(a, monde)
 	_etat.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if a.soin == "inconscient" or part < 0.25 else Style.DOUX)
 

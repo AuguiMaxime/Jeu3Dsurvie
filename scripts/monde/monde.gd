@@ -508,8 +508,15 @@ func zone_sure(p: Vector3) -> bool:
 
 
 ## Bêtes et blobs de la grande carte : ils vivent autour des joueurs, selon le milieu, et s'effacent au loin.
-const FAUNE := {"foret": ["loup", "cerf", "biche", "biche"], "neige": ["loup", "loup", "cerf"], "desert": ["loup", "chien"], "marais": ["biche", "cerf"], "ruine": ["chien", "chien", "loup"]}
-const DENSITE := {"foret": 9, "neige": 6, "desert": 3, "marais": 6, "ruine": 4}
+## Un nom répété apparaît plus souvent.
+const FAUNE := {
+	"foret": ["cerf", "cerf", "biche", "biche", "biche", "renard", "renard", "sanglier", "sanglier", "loup", "loup", "ours", "cheval", "cheval", "vache"],
+	"neige": ["cerf", "cerf", "biche", "renard", "loup", "loup", "ours_blanc", "puma", "alpaga"],
+	"desert": ["ane", "ane", "alpaga", "alpaga", "cheval", "chien", "puma", "loup"],
+	"marais": ["biche", "biche", "cerf", "vache", "taureau", "sanglier", "sanglier", "tigre", "panthere"],
+	"ruine": ["chien", "chien", "chien", "renard", "vache", "ane", "loup", "sanglier"],
+}
+const DENSITE := {"foret": 13, "neige": 9, "desert": 6, "marais": 10, "ruine": 6}
 
 func _vie_sauvage() -> void:
 	var betes := entites.de_genre("animal").filter(func(a): return a.sauvage() and not a.mort)

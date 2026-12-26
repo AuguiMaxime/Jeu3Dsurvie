@@ -531,7 +531,7 @@ func apprivoiser(a: Animal, j: Joueur) -> void:
 	monde.actions.gagner(j, "dressage", 25.0)
 	monde.actions.maj_main(j)
 	if a.compagnon:
-		monde.actions.prevenir(j, "%s apprivoisé ! %s te suit. Maintiens {ordre} pour ses ordres, ou appuie une fois en visant un ennemi pour l'attaquer." % [a.def["nom"], a.nom])
+		monde.actions.prevenir(j, "%s apprivoisé ! %s te suit. Regarde-le et appuie sur {interagir} pour ses ordres ; {ordre} en visant un ennemi, et il l'attaque." % [a.def["nom"], a.nom])
 	else:
 		monde.actions.prevenir(j, "%s apprivoisé ! %s t'accompagne déjà, alors %s %s" % [a.def["nom"], ancien.nom, a.nom, "part pour ta base." if monde.elevage.a_une_base(a) else "t'attend ici jusqu'à ce que tu aies une base."])
 	monde.actions.evenement(j, "apprivoiser", a.type, 1)
