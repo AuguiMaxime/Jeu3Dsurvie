@@ -23,7 +23,10 @@ const HAMEAUX := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lo
 const SAPINS := ["foret/tree-4-a", "foret/tree-5-a", "foret/tree-5-c", "foret/tree-5-e", "foret/tree-4-b"]
 const FEUILLUS := ["foret/tree-1-a", "foret/tree-1-b", "foret/tree-7-a"]
 
-var version := 3                    # 2 : parties commencées avant les aérodromes
+var version := 4                    # 2 : parties commencées avant les aérodromes, 3 : avant le remplissage (il s'y ajoute après coup)
+var remplir := true                 # faux dans l'éditeur, pour une carte dessinée avant le remplissage
+var menagees: Array = []            # x, z, rayon : bases et affaires des joueurs, où une ancienne partie ne reçoit rien de neuf
+var nb_avant := {}                  # nombre de lieux, décors, caisses et maisons avant le remplissage
 var cote_sol := 513
 var sol := PackedByteArray()        # neige, désert, marais, ville morte par point, de 0 à 255
 var masque_route := PackedByteArray()
@@ -64,11 +67,20 @@ func generer(g: int) -> void:
 		_garnir(l)
 	_bord_de_route()
 	_semer()
+	if version >= 4:
+		_remplir()
 	base = hauteurs
 	base_sol = sol
 	base_route = masque_route
 	if retouches:
 		_retoucher()
+	if version < 4 and remplir:
+		_remplir()
+
+
+func _remplir() -> void:
+	nb_avant = {"lieux": lieux.size(), "decors": decors.size(), "caisses": caisses.size(), "batiments": batiments.size()}
+	Remplissage.new(self).faire()
 
 
 func lieu_id(id: String) -> Dictionary:
@@ -830,7 +842,7 @@ func _retoucher() -> void:
 		nat_rot.append(p[4])
 		nat_ech.append(p[5])
 	for l in lieux:
-		if l["type"] in ["camp", "ruine"]:
+		if l["type"] in ["camp", "ruine", "isole", "infeste", "repaire", "bivouac"]:
 			l["pos"].y = hauteur(l["pos"].x, l["pos"].z)
 	# Le décor posé par le jeu suit le terrain modifié
 	for i in cages.size():

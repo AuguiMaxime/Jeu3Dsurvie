@@ -31,6 +31,9 @@ const GROUPES := {
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
+	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
+	"rencontres": ["_vie_piege", "_vie_appel"],
+	"services": ["_vie_services"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur"]
@@ -179,7 +182,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ("monde" in OS.get_cmdline_user_args() or "aerodromes" in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -2643,10 +2646,10 @@ func _boite_libre(p: Vector3, rayon := 0.34) -> bool:
 func _grand_monde() -> void:
 	print("Grande carte")
 	ok(m.grand and m.gen.taille >= 4000.0, "carte de %d m de côté" % m.gen.taille)
-	ok(m.villes.size() == 12, "quatre villes et huit villages")
+	ok(m.villes.size() == 20, "quatre villes et seize villages")
 	for f: String in Factions.FACTIONS:
 		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 3, "territoire de la faction « %s »" % f)
-	ok(m.gen.grottes.size() == 5 and m.gen.batiments.size() > 100 and m.gen.tours.size() > 5, "%d grottes, %d maisons, %d tours" % [m.gen.grottes.size(), m.gen.batiments.size(), m.gen.tours.size()])
+	ok(m.gen.grottes.size() == 15 and m.gen.batiments.size() > 100 and m.gen.tours.size() > 5, "%d grottes, %d maisons, %d tours" % [m.gen.grottes.size(), m.gen.batiments.size(), m.gen.tours.size()])
 	var milieux := {}
 	for k in 3000:
 		var p := Vector3(randf_range(-1900, 1900), 0, randf_range(-1900, 1900))
@@ -2710,7 +2713,222 @@ func _grand_grottes() -> void:
 				if r.is_empty() or not _boite_libre(r["position"], 0.4):
 					bouche += 1
 		ok(bouche <= 2, "%s : couloirs dégagés de l'entrée à l'antre (%d gênes sur %d)" % [l["nom"], bouche, pas])
-		ok(m.gardien(m.gen.caisses.find_custom(func(c): return c["table"] == "boss" and c["pos"].distance_to(l["pos"]) < 70.0)) != "", "  trésor gardé par %s" % DB.ZOMBIES[l["boss"]]["nom"])
+		if l.has("boss"):
+			ok(m.gardien(m.gen.caisses.find_custom(func(c): return c["table"] == "boss" and c["pos"].distance_to(l["pos"]) < 70.0)) != "", "  trésor gardé par %s" % DB.ZOMBIES[l["boss"]]["nom"])
+
+
+# ============================================================ Lieux et rencontres (voir Remplissage et Annexes)
+
+func _vivants(id: String) -> Array:
+	return m.entites.liste.values().filter(func(e): return (e is Zombie or e is Bandit) and not e.mort and e.donnees.get("lieu", "") == id)
+
+
+func _vie_lieux() -> void:
+	print("Lieux de la carte")
+	j().fiche["pv_max"] = 1000000.0
+	j().fiche["pv"] = 1000000.0
+	for t: Array in [["village", 17], ["nid", 10], ["infeste", 14], ["repaire", 8], ["bivouac", 14], ["isole", 70]]:
+		ok(m.gen.lieux.filter(func(l): return l["type"] == t[0]).size() == t[1], "%d × %s" % [t[1], t[0]])
+	for id: String in ["infeste_0", "repaire_0"]:
+		var l := m.lieu_par_id(id)
+		aller(l["pos"] + Vector3(l["rayon"] + 30.0, 0, 0))
+		await jusqua(func(): return _vivants(id).size() > 4, 8.0)
+		await attendre(1.0)
+		var gens := _vivants(id)
+		ok(gens.size() >= (5 if id == "repaire_0" else 13), "%s : %d occupants" % [l["nom"], gens.size()])
+		ok(gens.all(func(e): return e.global_position.y > m.gen.hauteur(e.global_position.x, e.global_position.z) - 1.0), "  debout sur le sol")
+	var chef: Bandit = _vivants("repaire_0").filter(func(b): return b.chef)[0]
+	chef.blesser(9999.0, j())
+	await attendre(0.3)
+	ok(m._camps["repaire_0"]["vivants"]["chef_pillard"] == 0, "le chef abattu ne revient pas tout de suite")
+
+
+func _vie_nid() -> void:
+	print("Nid")
+	var l := m.lieu_par_id("nid_0")
+	var g: PlanGrotte = l["plan"]
+	m.actions.teleporter(j(), g.monde(Vector2(0, 58), 1.0))
+	await jusqua(func(): return _vivants("nid_0").size() > 10, 8.0)
+	await attendre(2.0)
+	var n := _vivants("nid_0").size()
+	ok(n >= 15 and _vivants("nid_0").all(func(z): return z.global_position.y > g.monde(Vector2.ZERO, 0.0).y - 3.0), "%s : %d zombies, aucun sous le sol" % [l["nom"], n])
+	var c: int = m.gen.caisses.find_custom(func(x): return x["table"] == "nid" and x["pos"].distance_to(l["pos"]) < 70.0)
+	ok(c >= 0 and not Inventaire.est_vide(m.contenu_caisse(c)), "un beau coffre au fond")
+
+
+func _vie_services() -> void:
+	print("Services des bivouacs")
+	var l := m.lieu_par_id("bivouac_0")
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	var gens: Array = m.annexes._presents["bivouac_0"].map(func(i): return m.entites.liste[i])
+	ok(gens.size() == 2, "%s et %s au coin du feu" % [gens[0].nom, gens[1].nom])
+	var argent: int = j().fiche["argent"]
+	var vus := {}
+	for essai in 60:
+		m.annexes._attente.clear()
+		m.annexes._pret.clear()
+		m.actions._parler(j(), gens[0])
+		var q: Dictionary = m.annexes._attente[j().ident]["service"]
+		if vus.has(q["genre"]):
+			continue
+		vus[q["genre"]] = true
+		m.annexes.repondre(0)
+		ok(j().fiche["annexes"].size() == 1, "%s, à %d m, %d éclats" % [q["titre"], q["ou"].distance_to(l["pos"]), q["gain"]])
+		var but := m.lieu_par_id(q["cible"])
+		match q["genre"]:
+			"nettoyer", "chef":
+				m.actions.teleporter(j(), but["plan"].monde(Vector2(0, 58), 1.0) if but.has("plan") else but["pos"] + Vector3(20, 2, 0))
+				await jusqua(func(): return _vivants(q["cible"]).size() > 4, 8.0)
+				for e in _vivants(q["cible"]):
+					e.blesser(99999.0, j())
+				await attendre(2.3)
+			"souvenir":
+				aller(but["pos"] + Vector3(3, 0, 0))
+				await attendre(2.5)
+				var s = m.entites.liste.get(m.annexes._objets.get(j().ident, 0))
+				ok(s is Sac and s.global_position.distance_to(but["pos"]) < but["rayon"] * 1.5, "  le souvenir est là-bas")
+				donner("souvenir", 1)
+				await attendre(2.3)
+			"colis", "escorte":
+				aller(but["pos"])
+				if q["genre"] == "escorte":
+					m.annexes._protege(j(), q).global_position = j().global_position + Vector3(2, 1, 0)
+				await attendre(2.5)
+		if q["genre"] in ["nettoyer", "chef", "souvenir"]:
+			ok(q["fini"] and q["ou"] == q["retour"], "  accompli, il faut revenir le dire")
+			aller(l["pos"] + Vector3(2, 0, 2))
+			await attendre(2.5)
+			gens = m.annexes._presents["bivouac_0"].map(func(i): return m.entites.liste[i])
+			m.actions._parler(j(), gens[0])
+		ok(j().fiche["annexes"].is_empty() and j().fiche["argent"] > argent and Inventaire.compter(j().fiche["inv"], q["genre"]) == 0 if q["genre"] in ["souvenir", "colis"] else j().fiche["annexes"].is_empty() and j().fiche["argent"] > argent, "  payé")
+		argent = j().fiche["argent"]
+		vider_sac()
+		aller(l["pos"] + Vector3(2, 0, 2))
+		await attendre(2.5)
+		gens = m.annexes._presents["bivouac_0"].map(func(i): return m.entites.liste[i])
+	ok(vus.size() == 5, "cinq sortes de services : %s" % ", ".join(vus.keys()))
+	m.actions._parler(j(), gens[1])
+	ok(j().fiche.get("reperes", []).size() == 1, "l'autre voyageur montre un lieu : %s" % ", ".join(j().fiche.get("reperes", [])))
+
+
+## Un coin de nature, loin de tout.
+func _nature_libre() -> void:
+	for essai in 200:
+		var p := m.gen.depart + Vector3(randf_range(-700, 700), 0, randf_range(-700, 700))
+		p.y = m.gen.hauteur(p.x, p.z)
+		if p.y > 2.0 and p.y < 60.0 and m.gen._libre(p.x, p.z, 110.0) and not m.zone_sure(p):
+			aller(p)
+			return
+
+
+func _rencontre(genre: String) -> Dictionary:
+	for essai in 20:
+		_nature_libre()
+		await attendre(0.6)
+		sans_zombies()
+		if m.annexes.rencontrer(j(), genre):
+			return m.annexes._rencontres[-1]
+	return {}
+
+
+func _vie_piege() -> void:
+	print("Faux appel à l'aide")
+	for complice in [true, false]:
+		var r := await _rencontre("piege")
+		r["complice"] = complice
+		await attendre(2.3)
+		var bandits: Array = r["ids"].map(func(i): return m.entites.liste[i])
+		ok(bandits.size() >= 3 and bandits.all(func(b): return b.cache and b.etat == "accroupi"), "%d pillards cachés autour" % bandits.size())
+		ok(j().fiche["appel"] == r["pos"], "l'appel est indiqué au joueur")
+		var s: Survivant = m.entites.liste[r["victime"]]
+		aller(r["pos"] + Vector3(3, 0, 0))
+		await attendre(2.3)
+		ok(r["surgi"] and r["ids"].size() == bandits.size() + (1 if complice else 0), "le piège se referme" + (", la victime en était" if complice else ""))
+		var pv: float = j().fiche["pv"]
+		await jusqua(func(): return j().fiche["pv"] < pv - 5.0, 12.0)
+		ok(j().fiche["pv"] < pv - 5.0, "ils frappent")
+		if not complice:
+			m.recrues.aborder(j(), s) if s.global_position.distance_to(j().global_position) < 5.0 else null
+			ok(s.maitre == "", "l'otage attend qu'on les batte")
+		for i in r["ids"]:
+			m.entites.liste[i].blesser(9999.0, j())
+		await attendre(0.3)
+		if not complice:
+			aller(s.global_position + Vector3(1.5, 0, 0))
+			m.recrues.aborder(j(), s)
+			m.annexes.repondre(0)
+			ok(s.maitre == j().ident and s.besoin == "", "l'otage libéré nous suit")
+			m.entites.retirer(s.eid)
+		aller(m.gen.depart)
+		await attendre(4.5)
+		ok(m.annexes._rencontres.is_empty() and j().fiche["appel"] == null, "tout est rangé en partant")
+
+
+func _vie_appel() -> void:
+	print("Vrai appel à l'aide, voyageur")
+	var r := await _rencontre("vrai")
+	await attendre(4.5)
+	ok(r["ids"].size() >= 3, "%d zombies autour de lui" % r["ids"].size())
+	for i in r["ids"]:
+		m.entites.liste[i].blesser(9999.0, j())
+	var s: Survivant = m.entites.liste[r["victime"]]
+	aller(s.global_position + Vector3(1.5, 0, 0))
+	vider_sac()
+	m.recrues.aborder(j(), s)
+	ok(not Inventaire.est_vide(j().fiche["inv"]), "il remercie")
+	m.annexes.repondre(1)
+	ok(s.maitre == "", "et part de son côté")
+	aller(m.gen.depart)
+	await attendre(4.5)
+	r = await _rencontre("voyageur")
+	s = m.entites.liste[r["victime"]]
+	aller(s.global_position + Vector3(1.5, 0, 0))
+	var n: int = j().fiche.get("reperes", []).size()
+	m.recrues.aborder(j(), s)
+	ok(j().fiche["reperes"].size() == n + 1, "le voyageur montre un lieu")
+
+
+## Une partie commencée avant tout ceci : rien ne bouge, les nouveaux lieux s'ajoutent.
+func _vie_ancienne() -> void:
+	print("Partie d'avant")
+	j().fiche["pv_max"] = 100.0
+	j().fiche["pv"] = 100.0
+	m.enregistrer()
+	var s := m._lire(NOM)
+	s["carte"] = 3
+	s.erase("annexes")
+	s.erase("menagees")
+	for id: String in ["libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4"]:
+		s["villes"].erase(id)
+		s["commerce"].erase(id)
+	for id: String in s["camps"].keys():
+		if not (id.begins_with("camp") or id.begins_with("grotte")):
+			s["camps"].erase(id)
+	# Une base à l'endroit exact où un village mort se poserait
+	var v3 := GenerateurMonde.new()
+	v3.version = 3
+	v3.generer(s["graine"])
+	var c: Vector3 = v3.lieu_id("infeste_0")["pos"]
+	s["structures"] = [{"sid": 1, "type": "coffre", "t": Transform3D(Basis(), c), "pv": 100.0, "contenu": Inventaire.vide(24)}]
+	_reecrire(s)
+	await _recharger(false)
+	ok(m.gen.version == 3 and m.villes.size() == 20 and m.gen.grottes.size() == 15, "les nouveaux lieux sont là")
+	ok(m.structures.pieces.size() == 1 and m.gen.lieu_id("infeste_0")["pos"].distance_to(c) > 60.0, "le village mort s'est posé à %d m de la base" % m.gen.lieu_id("infeste_0")["pos"].distance_to(c))
+	ok(absf(m.gen.hauteur(c.x, c.z) - _hauteur_v2(s, c)) < 0.05, "le sol sous la base n'a pas bougé")
+	var avant := m.gen.lieux.map(func(l): return l["pos"])
+	m.structures.pieces.clear()
+	await _recharger()
+	ok(m.gen.lieux.map(func(l): return l["pos"]) == avant, "et tout reste à sa place aux chargements suivants")
+
+
+func _hauteur_v2(s: Dictionary, c: Vector3) -> float:
+	var g := GenerateurMonde.new()
+	g.version = 3
+	g.remplir = false
+	g.eviter = s.get("eviter", [])
+	g.generer(s["graine"])
+	return g.hauteur(c.x, c.z)
 
 
 func _grand_boss() -> void:

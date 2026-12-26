@@ -60,6 +60,10 @@ var _dialogue: PanelContainer
 var _dialogue_nom: Label
 var _dialogue_txt: Label
 var _dialogue_suite: Array = []
+var _dialogue_b: Button
+var _dialogue_choix: HBoxContainer
+var _reponses: Array = []
+var _annexes: Label
 var _pause: PanelContainer
 var _registre: Registre
 var panneau: PanneauConstruction
@@ -202,6 +206,10 @@ func _creer_hud() -> void:
 	obj.add_child(_objectif)
 	_objectif_n = Style.ombre(Style.label("", 17, Style.DOUX))
 	obj.add_child(_objectif_n)
+	_annexes = Style.ombre(Style.label("", 17, Style.TEXTE))
+	_annexes.custom_minimum_size.x = 380
+	_annexes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj.add_child(_annexes)
 	_hud.add_child(obj)
 	_ancrer(obj, Control.PRESET_TOP_LEFT)
 	# Boussole et heure
@@ -304,8 +312,14 @@ func _dessiner_boussole() -> void:
 		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
 		var t: String = monde.gen.lieux[i]["type"]
 		var loin := Vector2(d.x, d.z).length()
-		if t != "ruine" and loin > 45.0 and (not monde.grand or loin < 900.0):
+		if not t in ["ruine", "isole"] and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire"] else 900.0)):
 			reperes.append([atan2(-d.x, -d.z), monde.gen.lieux[i]["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.COULEURS[t], 15, true])
+	for q: Dictionary in monde.local.fiche.get("annexes", []):
+		var d: Vector3 = q["ou"] - monde.local.global_position
+		reperes.append([atan2(-d.x, -d.z), "◆ " + (q["nom"] if q["fini"] else q["court"]), Style.ACCENT, 15, true])
+	if monde.local.fiche.get("appel") is Vector3:
+		var d: Vector3 = monde.local.fiche["appel"] - monde.local.global_position
+		reperes.append([atan2(-d.x, -d.z), "À l'aide !", Style.ROUGE, 17, true])
 	# Points cardinaux sur la première ligne, lieux en dessous ; un nom qui en toucherait un autre descend d'une ligne.
 	var pris: Array[Rect2] = []
 	for r in reperes:
@@ -344,6 +358,7 @@ func _process(delta: float) -> void:
 		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_maj_boss()
+		_maj_annexes()
 	var lunette := j.dans_lunette() and _onglet == "" and j.vehicule == null
 	if _lunette.visible != lunette:
 		_lunette.visible = lunette
@@ -480,6 +495,16 @@ func _maj_boss() -> void:
 		_boss_nom.text = z.nom
 		_boss_vie.max_value = z.pv_max
 		create_tween().tween_property(_boss_vie, "value", z.pv, 0.3)
+
+
+## Les services promis aux voyageurs, sous l'objectif.
+func _maj_annexes() -> void:
+	var l := []
+	for q: Dictionary in monde.local.fiche.get("annexes", []):
+		var d := Vector2(q["ou"].x - monde.local.global_position.x, q["ou"].z - monde.local.global_position.z).length()
+		var etat: String = "Retourne voir %s" % q["nom"] if q["fini"] else q["titre"] + (" (%d / %d)" % [q["n"], q["nb"]] if q["nb"] > 1 else "")
+		l.append("%s, à %d m" % [etat, roundi(d / 10.0) * 10])
+	_annexes.text = ("\nSERVICES\n" + "\n".join(l)) if not l.is_empty() else ""
 
 
 func fiche_changee() -> void:
@@ -1083,22 +1108,41 @@ func _creer_dialogue() -> void:
 	var b := _suivre_touches(Style.bouton("", _dialogue_suivant), "Suite ({interagir})") as Button
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	v.add_child(b)
+	_dialogue_b = b
+	_dialogue_choix = HBoxContainer.new()
+	_dialogue_choix.alignment = BoxContainer.ALIGNMENT_END
+	_dialogue_choix.add_theme_constant_override("separation", 14)
+	v.add_child(_dialogue_choix)
 
 
-func dialogue(nom: String, textes: Array) -> void:
+func dialogue(nom: String, textes: Array, choix := []) -> void:
 	fermer_menu()
 	ordres.fermer()
 	_dialogue_nom.text = nom
 	_dialogue_suite = textes.duplicate()
+	_reponses = choix
+	Style.vider(_dialogue_choix)
+	for i in choix.size():
+		_dialogue_choix.add_child(Style.bouton(choix[i], func(): _repondre(i), 20))
 	_dialogue.visible = true
 	_dialogue_suivant()
 
 
 func _dialogue_suivant() -> void:
 	if _dialogue_suite.is_empty():
-		_dialogue.visible = false
+		if _reponses.is_empty():       # sinon, il attend une réponse
+			_dialogue.visible = false
 		return
 	_dialogue_txt.text = Commandes.texte(_dialogue_suite.pop_front())
+	var au_choix := _dialogue_suite.is_empty() and not _reponses.is_empty()
+	_dialogue_choix.visible = au_choix
+	_dialogue_b.visible = not au_choix
+
+
+func _repondre(i: int) -> void:
+	_dialogue.visible = false
+	_reponses = []
+	monde.annexes.repondre.rpc_id(1, i)
 
 
 ## Panneau d'une construction : son numéro, ou la place d'un feu de village.

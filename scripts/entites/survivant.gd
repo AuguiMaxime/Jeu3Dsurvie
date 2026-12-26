@@ -85,6 +85,9 @@ func maj_etiquette() -> void:
 	_etiquette.position.y = 1.35 if a_terre() else taille + 0.28
 	var gene: String = Recrues.BESOINS[besoin]["etat"] if besoin != "" else ("ligoté" if captif else "")
 	_etiquette.text = nom if gene == "" else "%s\n%s%s" % [nom, gene, "e" if fiche["femme"] else ""]
+	if besoin == "aide":
+		_etiquette.text = "À l'aide !\nPar ici !"
+	_etiquette.visibility_range_end = 70.0 if besoin == "aide" else 20.0
 	_etiquette.modulate = Color(1.0, 0.82, 0.45) if besoin != "" else Color(0.95, 0.92, 0.82)
 
 

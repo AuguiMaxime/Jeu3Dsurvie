@@ -319,7 +319,7 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 	# Traces de ceux qui sont entrés
 	var antre := plan.antre()
 	for i in 14:
-		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
+		var q := plan.monde((plan.salles[a.randi() % plan.salles.size()][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
 		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked"][a.randi() % 3]
 		var t := Transform3D(Basis(Vector3.UP, a.randf() * TAU).scaled(Vector3.ONE * a.randf_range(0.6, 0.9)), q - n.position)
 		if q.distance_to(antre) < 13.0:
@@ -388,7 +388,7 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 func _creer_caisse(n: Node3D, d: Dictionary) -> void:
 	if monde.headless:
 		return
-	var nom: String = "props/chest" if d["table"] in ["chef", "boss"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
+	var nom: String = "props/chest" if d["table"] in ["chef", "boss", "nid"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
 	var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 	var b := mi.mesh.get_aabb()
 	mi.scale = Vector3.ONE * (0.95 if d["table"] != "boss" else 1.4) / maxf(b.size.x, b.size.z)

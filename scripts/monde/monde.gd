@@ -6,6 +6,7 @@ const DOSSIER := "user://mondes/"
 const GROUPES_BLOBS := 8
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
 const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2",
+	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4",
 	"fondee_1", "fondee_2", "fondee_3", "fondee_4", "fondee_5", "fondee_6", "fondee_7", "fondee_8"]      # celles des joueurs
 const RETOUR_BOSS := 7           # jours avant qu'un monstre de grotte ne revienne
 
@@ -22,6 +23,7 @@ var elevage: Elevage
 var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
+var annexes: Annexes
 var ramassage: Ramassage
 var garage: Garage
 var combat: Combat
@@ -68,6 +70,7 @@ func _ready() -> void:
 	factions = _enfant(Factions.new(), "Factions")
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
+	annexes = _enfant(Annexes.new(), "Annexes")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	garage = _enfant(Garage.new(), "Garage")
 	combat = _enfant(Combat.new(), "Combat")
@@ -114,7 +117,9 @@ func jeu_actif() -> bool:
 
 func _demarrer_edition() -> void:
 	edition = true
-	_choisir_carte(3, Reseau.edition)
+	_choisir_carte(Reseau.edition.generation, Reseau.edition)
+	if gen is GenerateurMonde:
+		gen.remplir = gen.version >= 4      # une vieille carte s'ouvre telle qu'elle a été dessinée
 	await _construire(Reseau.edition.graine)
 	var e := Editeur.new()
 	_enfant(e, "Editeur")
@@ -135,12 +140,14 @@ func _demarrer_hote() -> void:
 	var s := _lire(Reseau.sauvegarde)
 	var g: int = s.get("graine", Reseau.graine)
 	if s.is_empty():
-		_choisir_carte(1 if Reseau.petite_ile else 3, Reseau.carte)
+		_choisir_carte(1 if Reseau.petite_ile else (Reseau.carte.generation if Reseau.carte else 4), Reseau.carte)
 		if Reseau.carte and grand:
 			g = Reseau.carte.graine
 	else:
 		_choisir_carte(s.get("carte", 1), Retouches.depuis_paquet(s["retouches"]) if s.has("retouches") else null)
 	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
+	if grand:
+		gen.menagees = s["menagees"] if s.has("menagees") else _terrains_pris(s)
 	await _construire(g, s.get("fondees", []))
 	charge = true
 	if s.is_empty():
@@ -175,6 +182,20 @@ func _bases_existantes(s: Dictionary) -> Array:
 	for o: Vector3 in points:
 		if not r.any(func(q: Vector3): return q.distance_to(o) < 12.0):
 			r.append(o)
+	return r
+
+
+## Une partie commencée avant le remplissage de la carte : rien de neuf ne se pose sur ce que les joueurs ont bâti ou laissé.
+func _terrains_pris(s: Dictionary) -> Array:
+	var r := []
+	for p: Vector3 in _bases_existantes(s):
+		r.append(Vector3(p.x, p.z, 32.0))
+	for f: Dictionary in s.get("fondees", []):
+		r.append(Vector3(f["centre"].x, f["centre"].z, Generateur.BORD_FONDEE + 10.0))
+	for l: Array in [s.get("garage", {}).get("vehicules", []), s.get("sacs", []), s.get("animaux", []), s.get("blobs", []), s.get("recrues", {}).get("gens", [])]:
+		for x: Dictionary in l:
+			if x.get("pos") is Vector3:
+				r.append(Vector3(x["pos"].x, x["pos"].z, 9.0))
 	return r
 
 
@@ -355,12 +376,24 @@ func _declarer_soigneurs() -> void:
 
 ## Les repaires : camps de zombies et grottes. Sur la grande carte, ils ne prennent vie que près des joueurs.
 func _repaires() -> Array:
-	return gen.lieux.filter(func(l): return l["type"] in ["camp", "grotte"])
+	return gen.lieux.filter(func(l): return l["type"] in REPAIRES)
+
+
+const REPAIRES := ["camp", "grotte", "nid", "infeste", "repaire"]
+const REPEUPLE := {"camp": 2, "grotte": RETOUR_BOSS, "nid": 4, "infeste": 3, "repaire": 3}      # jours
 
 
 func _effectif(l: Dictionary) -> Dictionary:
 	if l["type"] == "grotte":
 		return {"rodeur": 5 + ciel.jour / 4, "coureur": 2 + ciel.jour / 5, l["boss"]: 1}
+	if l["type"] == "repaire":
+		return {"pillard": mini(4 + ciel.jour / 5, 8), "chef_pillard": 1}
+	if l["type"] in ["nid", "infeste"]:       # de tous les styles, une brute au moins
+		var r := {"brute": 1 + ciel.jour / 12}
+		for i in mini((16 if l["type"] == "nid" else 13) + ciel.jour / 3, 22):
+			var t := _type_zombie()
+			r[t] = r.get(t, 0) + 1
+		return r
 	return {"rodeur": mini(4 + ciel.jour / 4, 8), "coureur": mini(1 + ciel.jour / 6, 3), "brute": 1}
 
 
@@ -381,7 +414,7 @@ func _peupler_camps() -> void:
 		elif c["la"] and grand and not joueur_proche(l["pos"], 270.0):
 			_vider_camp(id)
 		# On se repeuple quand personne ne regarde
-		if ciel.jour >= c["jour"] + (RETOUR_BOSS if l["type"] == "grotte" else 2) and not joueur_proche(l["pos"], 120.0):
+		if ciel.jour >= c["jour"] + int(REPEUPLE[l["type"]]) and not joueur_proche(l["pos"], 120.0):
 			_vider_camp(id)
 			c["jour"] = ciel.jour
 			c["vivants"] = _effectif(l)
@@ -392,6 +425,9 @@ func _vider_camp(id: String) -> void:
 	for z: Zombie in entites.de_genre("zombie"):
 		if z.donnees.get("lieu", "") == id and not z.mort:
 			entites.retirer(z.eid)
+	for b: Bandit in entites.de_genre("bandit"):
+		if b.donnees.get("lieu", "") == id and not b.mort:
+			entites.retirer(b.eid)
 
 
 func _peupler_camp(id := "camp") -> void:
@@ -400,18 +436,26 @@ func _peupler_camp(id := "camp") -> void:
 		return
 	var c: Vector3 = l["pos"]
 	var vivants: Dictionary = _camps[id]["vivants"]
+	var rang := 0
 	for t: String in vivants:
 		for i in vivants[t]:
+			rang += 1
+			if l["type"] == "repaire":
+				annexes.bandit(_dans_la_rue(c, 4.0, 14.0), t == "chef_pillard", {"lieu": id})
+				continue
 			var p := c + Vector3(-3, 0, -3) if t == "brute" else c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4, 20)
 			var centre := c
-			if l["type"] == "grotte":
+			if l.has("plan"):
 				var plan: PlanGrotte = l["plan"]
-				var salle: Array = plan.salles[i % 3]
+				var salle: Array = plan.salles[i % 3] if l["type"] == "grotte" else plan.salles[rang % plan.salles.size()]
 				centre = plan.monde(salle[0])
 				p = plan.monde((salle[0] as Vector2) + Vector2.from_angle(randf() * TAU) * randf_range(1.0, 5.0), 0.7)
 				if DB.ZOMBIES[t].has("boss"):
 					centre = plan.antre()
 					p = centre + Vector3.UP * 0.4
+			elif l["type"] == "infeste":
+				p = _dans_la_rue(c, 3.0, 34.0)
+				centre = p.lerp(c, 0.3)
 			else:
 				while couloir_cages(p):
 					p = c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4, 20)
@@ -419,15 +463,27 @@ func _peupler_camp(id := "camp") -> void:
 			entites.creer("zombie", {"type": t, "camp": centre, "lieu": id}, p, randf() * TAU)
 
 
+## Un point du sol autour d'un lieu, hors des maisons.
+func _dans_la_rue(c: Vector3, rmin: float, rmax: float) -> Vector3:
+	var p := c
+	for essai in 14:
+		p = c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(rmin, rmax)
+		if not gen.batiments.any(func(b): return absf(b["pos"].x - p.x) < 9.0 and absf(b["pos"].z - p.z) < 9.0 and Vector2(b["pos"].x - p.x, b["pos"].z - p.z).length() < b["t"]["l"] / 2 + 1.5):
+			break
+	p.y = gen.hauteur(p.x, p.z) + 0.2
+	return p
+
+
 ## Le passage entre les cages et la sortie du camp : ses zombies n'y traînent pas, on peut s'y faufiler.
 func couloir_cages(p: Vector3) -> bool:
 	return gen.cages.any(func(c): return p.x > c.x - 4.0 and p.x < c.x + 24.0 and absf(p.z - c.z) < 6.0)
 
 
-func mort_resident(z: Zombie) -> void:
+func mort_resident(z: Entite) -> void:
 	var c: Dictionary = _camps.get(z.donnees.get("lieu", "camp"), {})
 	if not c.is_empty() and not z.donnees.has("renfort"):
-		c["vivants"][z.type] = maxi(c["vivants"].get(z.type, 0) - 1, 0)
+		var t: String = z.type if z is Zombie else ("chef_pillard" if z.chef else "pillard")
+		c["vivants"][t] = maxi(c["vivants"].get(t, 0) - 1, 0)
 
 
 ## Le monstre qui garde cette grotte est-il encore debout ?
@@ -440,6 +496,8 @@ func boss_vivant(id: String) -> bool:
 func zone_sure(p: Vector3) -> bool:
 	for l in gen.lieux:
 		if l["type"] == "village" and Vector2(p.x - l["pos"].x, p.z - l["pos"].z).length() < maxf(62.0, l["rayon"] + 14.0):
+			return true
+		if l["type"] == "bivouac" and Vector2(p.x - l["pos"].x, p.z - l["pos"].z).length() < 34.0:
 			return true
 	var v := ville_en(p, 40.0)
 	return v != null and (v.plan.modele != "fondee" or v.mairie.palissade())
@@ -544,7 +602,7 @@ func _battement() -> void:
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
 	for z: Zombie in zs:
-		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
+		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
 	for j in entites.joueurs():
 		var autour := 0
@@ -553,7 +611,7 @@ func _battement() -> void:
 				autour += 1
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
 		if grand:
-			var ruine := gen.lieu_proche(j.global_position, ["ruine", "metropole", "aerodrome"])
+			var ruine := gen.lieu_proche(j.global_position, ["ruine", "metropole", "aerodrome", "isole"])
 			if gen.milieu_en(j.global_position.x, j.global_position.z) == "ruine":
 				voulu += 5
 			elif not ruine.is_empty() and ruine["pos"].distance_to(j.global_position) < ruine["rayon"] + 50.0:
@@ -582,6 +640,7 @@ func _battement() -> void:
 	elevage.battement()
 	factions.battement()
 	recrues.battement()
+	annexes.battement()
 	_peupler_camps()
 
 
@@ -819,16 +878,18 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees)
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [])
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array) -> void:
 	if gen.graine != 0:
 		return
 	_choisir_carte(version, Retouches.depuis_paquet(retouches))
 	gen.graine = g
 	gen.eviter = eviter
+	if grand:
+		gen.menagees = menagees
 	await _construire(g, fondees)
 	_t_demande = 0.0
 
@@ -909,6 +970,9 @@ func enregistrer() -> void:
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
 		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter()}
+	if grand:
+		s["menagees"] = gen.menagees
+		s["annexes"] = annexes.exporter()
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
@@ -950,5 +1014,6 @@ func _restaurer(s: Dictionary) -> void:
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))
 	recrues.importer(s.get("recrues", {}))
+	annexes.importer(s.get("annexes", {}))
 	_peupler_blobs()
 	_ouvrir_marches()

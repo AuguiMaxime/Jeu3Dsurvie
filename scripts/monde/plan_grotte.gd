@@ -45,10 +45,33 @@ func _init(g: int, c: Vector3, m: String, b: String, i: String, n: String) -> vo
 	tunnels = [[Vector2(0, 64), coude, 3.2, 4.8], [coude, hall, 2.8, 4.4], [hall, ga, 2.3, 3.6], [hall, gb, 2.3, 3.6],
 		[hall, Vector2(-5 * cote, 3), 2.7, 4.2], [Vector2(-5 * cote, 3), antre, 3.0, 5.0], [gb, antre + Vector2(12 * cote, 4), 2.0, 3.2]]
 	tresors = [[monde(ga + Vector2(-2.5 * cote, 1.5)), "camp"], [monde(gb + Vector2(3.0 * cote, -1)), "camp"], [monde(ga + Vector2(0.5, -3.2)), "ville"], [monde(antre + Vector2(0, -11.0)), "boss"]]
+	if boss == "":
+		_creuser_nid(a, cote)
 	var teinte: Color = {"neige": Color(0.45, 0.75, 1.0), "desert": Color(1.0, 0.55, 0.2), "marais": Color(0.45, 1.0, 0.4), "ruine": Color(1.0, 0.8, 0.5)}.get(milieu, Color(0.75, 0.5, 1.0))
+	if boss == "":
+		for t: Array in tunnels.slice(0, 2):
+			lumieres.append([monde(t[1]), teinte])
+		for q: Array in salles.slice(1):
+			lumieres.append([monde(q[0] + Vector2.from_angle(a.randf() * TAU) * q[1] * 0.55), teinte])
+		return
 	for q: Array in [[coude, 2.4], [hall + Vector2(5, -5), 1.5], [hall + Vector2(-6, 3), 1.5], [ga, 0.8], [gb + Vector2(0, 4), 0.8], [Vector2(-5 * cote, 3), 0.8],
 			[antre + Vector2(12, 5), 1.0], [antre + Vector2(-12, 5), 1.0], [antre + Vector2(9, -11), 1.0], [antre + Vector2(-9, -11), 1.0]]:
 		lumieres.append([monde(q[0]), teinte])
+
+
+## Un nid n'a pas de monstre : six salles reliées en boucle, toutes habitées.
+func _creuser_nid(a: RandomNumberGenerator, cote: float) -> void:
+	var hall := Vector2(a.randf_range(-3, 3), 22)
+	var coeur := Vector2(-2 * cote, a.randf_range(-3, 1))
+	var ga := Vector2(-28 * cote, a.randf_range(8, 13))
+	var gb := Vector2(27 * cote, a.randf_range(3, 8))
+	var gc := Vector2(-21 * cote, a.randf_range(-19, -15))
+	var gd := Vector2(15 * cote, a.randf_range(-27, -23))
+	salles = [[hall, 7.5, 6.0], [coeur, 8.0, 7.0], [ga, 7.0, 5.5], [gb, 7.5, 6.0], [gc, 8.5, 6.5], [gd, 9.0, 7.5]]
+	var coude := Vector2(-6 * cote, 42)
+	tunnels = [[Vector2(0, 64), coude, 3.2, 4.8], [coude, hall, 2.8, 4.4], [hall, coeur, 2.5, 3.8], [hall, ga, 2.2, 3.5], [coeur, gb, 2.3, 3.6],
+		[ga, gc, 2.2, 3.5], [coeur, gc, 2.2, 3.5], [gb, gd, 2.4, 3.8], [gc, gd, 2.0, 3.2]]
+	tresors = [[monde(ga + Vector2(-2.5 * cote, 1.5)), "ruine"], [monde(gb + Vector2(3.0 * cote, -1)), "camp"], [monde(gc + Vector2(-3.4 * cote, -2)), "ville"], [monde(gc + Vector2(0, -4.6)), "camp"], [monde(gd + Vector2(1.5, -5.0)), "nid"]]
 
 
 func monde(q: Vector2, y := 0.35) -> Vector3:

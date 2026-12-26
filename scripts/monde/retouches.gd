@@ -8,6 +8,7 @@ const BLOC := 32              # points de hauteur par côté d'un carreau retouc
 
 var nom := ""
 var graine := 0
+var generation := 3          # version du générateur avec laquelle elle a été dessinée
 var relief := {}              # carreau -> PackedFloat32Array (mètres ajoutés à la hauteur générée)
 var sol := {}                 # carreau de 32 points -> PackedByteArray (4 milieux par point)
 var routes := {}              # carreau de 32 points -> PackedByteArray
@@ -33,12 +34,12 @@ func vide() -> bool:
 
 
 func exporter() -> Dictionary:
-	return {"version": 1, "nom": nom, "graine": graine, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
+	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
 
 
 static func importer(d: Dictionary) -> Retouches:
 	var r := Retouches.new()
-	for c: String in ["nom", "graine", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
+	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
 		if d.has(c):
 			r.set(c, d[c])
 	return r

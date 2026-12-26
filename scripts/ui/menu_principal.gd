@@ -112,6 +112,7 @@ func _editeur() -> void:
 		_bouton("Ouvrir : " + nom, func(): Reseau.editer(Retouches.lire(nom)))
 	_bouton("Nouvelle carte", func():
 		var r := Retouches.new()
+		r.generation = 4
 		r.graine = randi_range(1, 2000000000)
 		var n := 1
 		while "Ma carte %d" % n in Retouches.cartes():

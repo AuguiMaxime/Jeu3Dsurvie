@@ -9,6 +9,7 @@ const ARMES := ["lance", "machette", "epee", "massue", "fourche", "hache_guerre"
 var faction := ""
 var ville: Ville               # la ville qu'il attaque, ou null
 var proie := ""                # le joueur qu'il traque, ou ""
+var force := 14.0              # dégâts d'un coup
 var but := Vector3.INF         # où il va quand il ne voit personne
 var _ennemi: Entite
 var _penser := 0.0
@@ -23,7 +24,7 @@ func initialiser() -> void:
 	ville = monde.villes.get(donnees.get("ville", ""))
 	proie = donnees.get("proie", "")
 	but = donnees.get("but", Vector3.INF)
-	var f: Dictionary = Factions.FACTIONS[faction]
+	var f := _uniforme()
 	nom = f["soldat"]
 	pv_max = 85.0
 	pv = donnees.get("pv", pv_max)
@@ -53,6 +54,10 @@ func initialiser() -> void:
 	l.modulate = (f["couleur"] as Color).lightened(0.35)
 	add_child(l)
 	menager(1.2, taille)
+
+
+func _uniforme() -> Dictionary:
+	return Factions.FACTIONS[faction]
 
 
 func _physics_process(delta: float) -> void:
@@ -104,7 +109,7 @@ func _reflechir() -> void:
 		_ennemi = null
 	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie) or not hait(e):
+		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant) or not hait(e):
 			continue
 		var d := global_position.distance_to(e.global_position)
 		if e is Joueur:
@@ -133,7 +138,7 @@ func _combattre(delta: float) -> void:
 	var vise := _ennemi
 	await get_tree().create_timer(0.35).timeout
 	if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
-		vise.blesser(14.0, self)
+		vise.blesser(force, self)
 
 
 ## Droit devant en pleine nature ; par les rues et les portes dès qu'il approche d'une ville.
@@ -172,4 +177,8 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 		etat = "mort"
 		collision_layer = 0
 		collision_mask = 1
-		monde.entites.mort_soldat(self, source)
+		_tomber(source)
+
+
+func _tomber(source: Entite) -> void:
+	monde.entites.mort_soldat(self, source)
