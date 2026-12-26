@@ -11,6 +11,7 @@ var _ouverts := {}        # pair -> clé du conteneur ouvert
 var _recharge := {}       # pair -> instant de la prochaine attaque permise
 var _dormeurs := {}
 
+const ILLIMITE := 9999       # ce que montre le mode « ressources illimitées »
 const SOIF := 0.050          # par seconde : une barre pleine tient une demi-heure
 const GUERISON := 0.015      # l'infection recule seule : près de deux heures pour tout effacer
 const INFECTION_GRAVE := 85.0
@@ -74,9 +75,25 @@ func _maj_base(j: Joueur) -> void:
 	for s in ["feu", "etabli", "four"]:
 		if monde.structures.station_proche(j.global_position, s):
 			stations.append(s)
+	if monde.illimite:
+		for o: String in DB.OBJETS:
+			stock[o] = ILLIMITE
+		stations = ["feu", "etabli", "four"]
+	j.fiche["illimite"] = monde.illimite
 	j.fiche["stock"] = stock
 	j.fiche["stations"] = stations
 	j.fiche["pos"] = j.global_position
+
+
+## Bouton du menu pause, chez l'hôte seulement.
+func basculer_illimite() -> void:
+	if not multiplayer.is_server():
+		return
+	monde.illimite = not monde.illimite
+	for j in monde.entites.joueurs():
+		_maj_base(j)
+		salir(j)
+	annoncer("Ressources illimitées : fabriquer et construire ne coûte plus rien." if monde.illimite else "Ressources illimitées coupées.")
 
 
 ## La ville où se tient ce joueur, si ses réserves lui sont ouvertes.
@@ -1349,6 +1366,8 @@ static func payable(f: Dictionary, cout: Dictionary, fois := 1) -> bool:
 
 
 func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
+	if monde.illimite:
+		return
 	var coffres := monde.structures.coffres_autour(j.global_position)
 	var v := _ma_ville(j)
 	for o: String in cout:

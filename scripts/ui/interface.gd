@@ -948,7 +948,7 @@ func _maj_catalogue(o: String) -> void:
 		l.add_child(Style.label("%d / %d" % [sac + base, def["cout"][r]], 18, Style.VERT if sac + base >= def["cout"][r] else Style.ROUGE))
 		d.add_child(l)
 	if not f.get("stock", {}).is_empty():
-		d.add_child(Style.label("Coffres de la base et réserves de ta ville inclus", 15, Style.DOUX))
+		d.add_child(Style.label("Ressources illimitées activées" if f.get("illimite", false) else "Coffres de la base et réserves de ta ville inclus", 15, Style.DOUX))
 	var pied := HBoxContainer.new()
 	d.add_child(pied)
 	for n in ([1, 5] if o == "Fabrication" else [1]):
@@ -1184,6 +1184,13 @@ func _creer_pause() -> void:
 	v.add_child(Style.label("Pause", 34, Style.TEXTE, true))
 	v.add_child(Style.bouton("Reprendre", func(): _pause.visible = false, 20))
 	v.add_child(Reglages_UI.creer())
+	var illimite := Style.bouton("", func(): monde.actions.basculer_illimite(), 20)
+	illimite.tooltip_text = "Pour essayer : tout se fabrique et se construit gratuitement, partout."
+	illimite.visible = multiplayer.is_server()
+	var maj := func(): illimite.text = "Ressources illimitées : " + ("oui" if monde.illimite else "non")
+	illimite.pressed.connect(maj)
+	_pause.visibility_changed.connect(maj)
+	v.add_child(illimite)
 	v.add_child(Style.bouton("Sauvegarder", func(): monde.enregistrer(), 20))
 	v.add_child(Style.bouton("Quitter vers le menu", func(): monde.quitter(), 20))
 	v.add_child(_suivre_touches(Style.label("", 16, Style.DOUX), ""))

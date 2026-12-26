@@ -8,7 +8,7 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
-	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit"],
+	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"defense": ["_ville_defense", "_ville_reveil"],
@@ -576,6 +576,34 @@ func _jour_et_nuit() -> void:
 		m.ciel._process(1.0)
 	ok(absf(clair / 60.0 - 20.0) < 0.1 and absf(noir / 60.0 - 4.0) < 0.1, "%.1f min de jour, %.1f min de nuit" % [clair / 60.0, noir / 60.0])
 	m.ciel.regler(avant[0], avant[1])
+
+
+func _illimite() -> void:
+	print("Ressources illimitées")
+	sans_zombies()
+	aller(plat())
+	await attendre(0.3)
+	m.actions.basculer_illimite()
+	var rates := []
+	for o: String in DB.RECETTES:
+		vider_sac()
+		m.actions.fabriquer(o, 1)
+		if _compte(o) < 1:
+			rates.append(o)
+	ok(rates.is_empty(), "les %d recettes se fabriquent sans rien avoir %s" % [DB.RECETTES.size(), rates])
+	vider_sac()
+	var p := j().global_position
+	var n := m.structures.pieces.size()
+	m.actions.construire("four", Transform3D(Basis(), p + Vector3(3, 0, 0)))
+	ok(m.structures.pieces.size() == n + 1, "on construit gratuitement")
+	ok(Actions.payable(j().fiche, DB.BATISSES["fonder"]["cout"]), "fonder une ville aussi")
+	m.enregistrer()
+	ok(m._lire(NOM)["illimite"], "le réglage est gardé avec le monde")
+	m.structures.detruire(m.structures.plus_proche(p + Vector3(3, 0, 0), 1.0, "four"))
+	m.actions.basculer_illimite()
+	vider_sac()
+	m.actions.fabriquer("planche", 1)
+	ok(_compte("planche") == 0 and not Actions.payable(j().fiche, {"bois": 1}), "coupé, tout redevient payant")
 
 
 func _zombie() -> void:

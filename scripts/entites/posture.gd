@@ -12,6 +12,9 @@ const SQUELETTE := {
 	"CuisseR": ["UpperLeg.R"], "TibiaR": ["LowerLeg.R"], "PiedR": ["Foot.R"],
 }
 
+const PHALANGES := [0.0, 0.96, 0.9, 0.8]
+const PAUME := Vector3(0, 0.128, -0.042)          # milieu du manche tenu, vu du poignet
+
 var bas := 0.0             # 0 debout, 1 accroupi
 var avance := 0.0          # inclinaison du corps vers l'avant (radians)
 var cote := 0.0            # inclinaison sur le côté
@@ -28,8 +31,12 @@ var gauche_sur_objet := 0.0        # si > 0, la main gauche tient l'objet à cet
 var objet_axe := Vector3(-0.837, -0.547, 0.0)      # axe et tranchant de l'objet, vus de la main droite
 var objet_arete := Vector3(-0.547, 0.837, 0.0)
 var face_devant := false
-var serre_droite := false          # doigts refermés sur l'objet tenu
-var serre_gauche := false
+var objet_origine := PAUME         # origine du modèle, vue du poignet droit
+## Main gauche : "" empoigne le manche, "dessous" soutient un fût, "poignee" prend une seconde poignée, "barre" un arceau en travers.
+var appui_mode := ""
+var appui_haut := 0.0              # hauteur de l'appui au-dessus de l'axe du modèle
+var serre_droite := 0.0            # doigts refermés sur l'objet tenu, de 0 à 1
+var serre_gauche := 0.0
 var gauche_axe := Vector3.UP
 var gauche_arete := Vector3.RIGHT
 
@@ -37,7 +44,8 @@ var gauche_arete := Vector3.RIGHT
 var conduite := {}
 
 var _os := {}
-var _doigts := {"L": [], "R": []}
+var _doigts := {"L": [], "R": []}         # [os, pli quand la main est fermée]
+var _pouce := {"L": -1, "R": -1}
 var _metre := 0.01
 var _choc := Vector3.ZERO          # avance, côté, torsion
 var _elan := Vector3.ZERO
@@ -51,10 +59,16 @@ func _ready() -> void:
 			if _os[n] < 0:
 				_os[n] = sq.find_bone(nom)
 	for c: String in _doigts:
-		for n: String in ["Index2", "Index3", "Middle2", "Middle3", "Ring1", "Ring2", "Pinky2", "Pinky3"]:
-			var i := sq.find_bone("%s.%s" % [n, c])
+		for n: String in ["Index", "Middle", "Ring", "Pinky"]:
+			for k in PHALANGES.size():
+				var i := sq.find_bone("%s%d.%s" % [n, k + 1, c])
+				if i >= 0:
+					_doigts[c].append([i, PHALANGES[k]])
+		for k in 2:
+			var i := sq.find_bone("Thumb%d.%s" % [k + 2, c])
 			if i >= 0:
-				_doigts[c].append(i)
+				_doigts[c].append([i, 0.6])
+		_pouce[c] = sq.find_bone("Thumb1." + c)
 	active = not _os.values().has(-1)
 	if active:
 		_metre = sq.get_bone_global_rest(_os["Head"]).origin.z / 1.5555
@@ -97,10 +111,11 @@ func _process_modification_with_delta(delta: float) -> void:
 	_tourner(sq, "Neck", r)
 	_tourner(sq, "Head", r)
 	_bras(sq)
-	if serre_droite:
-		_fermer(sq, "R", 1.0)
-	if serre_gauche or (gauche_sur_objet > 0.0 and droite.get("poids", 0.0) > 0.5):
-		_fermer(sq, "L", -1.0)
+	if serre_droite > 0.0:
+		_fermer(sq, "R", serre_droite)
+	var appuie: float = droite.get("poids", 0.0) if gauche_sur_objet > 0.0 else 0.0
+	if serre_gauche > 0.0 or appuie > 0.0:
+		_fermer(sq, "L", maxf(serre_gauche, appuie * (0.6 if appui_mode == "dessous" else 1.0)))
 
 
 ## Le bassin sur la selle, les mains au guidon, les pieds sur les pédales ou le plancher.
@@ -129,21 +144,47 @@ func _asseoir(sq: Skeleton3D) -> void:
 		# Paume sur la poignée, doigts refermés dessus
 		var m := sq.get_bone_global_pose(_os["Main" + c])
 		var y := Vector3(0, -1.0, -0.25).normalized()
-		var z := Vector3(-ext, 0, 0)
+		var z := Vector3(0, -0.25, 1.0).normalized()       # la paume regarde vers le bas
 		m.basis = Basis(y.cross(z), y, z).scaled_local(m.basis.get_scale())
 		sq.set_bone_global_pose(_os["Main" + c], m)
-		for d: int in _doigts[c]:
-			var p2 := sq.get_bone_global_pose(d)
-			p2.basis = Basis(Vector3.RIGHT, 0.85) * p2.basis
-			sq.set_bone_global_pose(d, p2)
+		_fermer(sq, c, 1.0)
 
 
-func _fermer(sq: Skeleton3D, c: String, sens: float) -> void:
-	var axe := sq.get_bone_global_pose(_os["Main" + c]).basis.z.normalized() * sens
-	for d: int in _doigts[c]:
-		var p := sq.get_bone_global_pose(d)
-		p.basis = Basis(axe, 0.95) * p.basis
-		sq.set_bone_global_pose(d, p)
+## Referme les doigts autour d'un manche posé en travers de la paume, le pouce par-dessus.
+## Dans le repère de la main : doigts vers +Y, paume vers -Z, pouce vers -X à droite et +X à gauche.
+func _fermer(sq: Skeleton3D, c: String, force: float) -> void:
+	for d: Array in _doigts[c]:
+		sq.set_bone_pose_rotation(d[0], sq.get_bone_rest(d[0]).basis.get_rotation_quaternion() * Quaternion(Vector3.RIGHT, -d[1] * force))
+	var pouce: int = _pouce[c]
+	if pouce >= 0:
+		var r := Quaternion(Vector3.UP, (-1.15 if c == "R" else 1.15) * force)
+		sq.set_bone_pose_rotation(pouce, r * sq.get_bone_rest(pouce).basis.get_rotation_quaternion())
+
+
+## Où se place un objet dans la main droite : le manche traverse la paume, un canon part dans l'axe du bras.
+static func dans_la_main(id: String, mi: MeshInstance3D) -> Transform3D:
+	var o: Dictionary = DB.OBJETS[id]
+	if o.get("prise", "") == "arc":           # main gauche
+		return Transform3D(Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT), PAUME)
+	if id == "tronconneuse":                  # poignée arrière, tenue comme une valise
+		var b := Basis(Vector3.FORWARD, Vector3.DOWN, Vector3.LEFT)
+		return Transform3D(b, PAUME - b * Vector3(0, 0.098, -0.19))
+	if o.has("prise"):
+		return Transform3D(Basis(Vector3.FORWARD, Vector3.LEFT, Vector3.UP), PAUME + Vector3(-0.015, 0, 0))
+	if o["type"] in ["outil", "arme"] or id in ["couteau_lancer", "tomahawk", "javelot"]:
+		# Pointés vers l'avant et un peu vers le haut
+		return Transform3D(Basis(Vector3.BACK, 1.85), PAUME)
+	# Le reste se tient par le milieu, le haut du côté du pouce
+	var pose := Basis(Vector3.BACK, PI / 2)
+	var b := mi.mesh.get_aabb()
+	var centre := pose * (mi.basis * b.get_center())
+	return Transform3D(pose, Vector3(PAUME.x, PAUME.y, -0.025 - epaisseur(mi)) - centre)
+
+
+## Demi-épaisseur d'un objet tenu, en mètres.
+static func epaisseur(mi: MeshInstance3D) -> float:
+	var t := mi.mesh.get_aabb().size * mi.basis.get_scale()
+	return clampf(minf(t.x, t.z) * 0.5, 0.012, 0.12)
 
 
 func _bras(sq: Skeleton3D) -> void:
@@ -163,11 +204,44 @@ func _bras(sq: Skeleton3D) -> void:
 		if gauche_sur_objet > 0.0:
 			var main := sq.get_bone_global_pose(_os["MainR"])
 			var axe := main.basis.orthonormalized() * objet_axe
-			var but := main.origin + axe * gauche_sur_objet * _metre
-			var ici := sq.get_bone_global_pose(_os["MainL"]).origin
-			_deux_os(sq, "BrasL", "AvantL", "MainL", ici.lerp(but, droite["poids"]), Vector3(0.6, 0.2, -0.9), true)
+			var cadre_main := main.basis.orthonormalized()
+			var haut := cadre_main * objet_arete
+			var epaule := sq.get_bone_global_pose(_os["BrasL"]).origin
+			var coude := sq.get_bone_global_pose(_os["AvantL"]).origin
+			var portee := (epaule.distance_to(coude) + coude.distance_to(sq.get_bone_global_pose(_os["MainL"]).origin)) * 0.985
+			var paume: Basis
+			var but: Vector3
+			for k in 8:
+				var recule := 1.0 - 0.09 * k      # trop loin pour le bras : la main se rapproche de l'autre
+				var prise := main.origin + (cadre_main * objet_origine + axe * gauche_sur_objet * recule + haut * appui_haut) * _metre
+				paume = _paume_gauche(axe, haut, (prise - epaule).normalized())
+				but = prise - paume * PAUME * _metre
+				if but.distance_to(epaule) < portee or not appui_mode in ["", "dessous"]:
+					break
+			var ici := sq.get_bone_global_pose(_os["MainL"])
+			_deux_os(sq, "BrasL", "AvantL", "MainL", ici.origin.lerp(but, droite["poids"]), Vector3(0.6, 0.2, -0.9), true)
+			var g := sq.get_bone_global_pose(_os["MainL"])
+			g.basis = Basis(g.basis.get_rotation_quaternion().slerp(paume.get_rotation_quaternion(), droite["poids"])).scaled_local(g.basis.get_scale())
+			sq.set_bone_global_pose(_os["MainL"], g)
 	if gauche.get("poids", 0.0) > 0.01:
 		_guider(sq, "L", gauche, cadre, gauche_axe, gauche_arete)
+
+
+## Orientation de la main gauche sur l'objet : pouce vers x, doigts vers y, paume vers -z.
+func _paume_gauche(axe: Vector3, haut: Vector3, bras: Vector3) -> Basis:
+	var x := axe
+	var y := bras                     # par défaut, les doigts prolongent le bras autour du manche
+	match appui_mode:
+		"dessous":
+			y = bras * 0.35 + axe.cross(haut)
+		"poignee":
+			x = haut
+			y = axe - haut.cross(axe) * 0.35
+		"barre":
+			x = axe.cross(haut)
+			y = axe - haut * 0.4
+	y = (y - x * y.dot(x)).normalized()
+	return Basis(x, y, x.cross(y))
 
 
 func _guider(sq: Skeleton3D, c: String, g: Dictionary, cadre: Transform3D, axe: Vector3, arete: Vector3) -> void:
