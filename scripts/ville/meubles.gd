@@ -6,7 +6,7 @@ extends RefCounted
 const FICHES := {
 	"lit": [1.05, 2.1, 0.55, "lit"], "lit_double": [1.6, 2.1, 0.55, "lit"], "superpose": [1.05, 2.1, 1.9, "lit"], "lit_soin": [1.0, 2.1, 0.7, "soin"],
 	"table_repas": [1.9, 1.95, 0.78, "assis"], "table_longue": [2.6, 1.95, 0.78, "assis"], "table_ronde": [1.6, 1.6, 0.78, "assis"],
-	"bureau": [1.5, 1.45, 0.78, "travail"], "comptoir": [3.2, 1.6, 1.08, "travail"], "cuisine": [2.7, 0.65, 0.95, "travail"], "armoire": [1.15, 0.6, 2.0, ""], "commode": [1.0, 0.48, 0.85, ""],
+	"bureau": [1.5, 1.45, 0.78, "travail"], "comptoir": [3.2, 1.5, 1.08, "travail"], "cuisine": [2.7, 0.65, 0.95, "travail"], "armoire": [1.15, 0.6, 2.0, ""], "commode": [1.0, 0.48, 0.85, ""],
 	"rayonnage": [2.0, 0.65, 2.1, "travail"], "bibliotheque": [1.6, 0.38, 2.2, "debout"], "banc_eglise": [2.4, 1.0, 0.9, "assis"], "autel": [2.2, 1.2, 1.05, "travail"],
 	"forge": [1.8, 1.2, 1.1, "travail"], "enclume": [1.0, 0.9, 0.85, "travail"], "ratelier": [1.8, 0.45, 1.7, "debout"], "cheminee": [1.7, 0.6, 2.6, "debout"], "etabli": [2.0, 0.85, 0.95, "travail"],
 	"four_pain": [1.8, 1.4, 2.0, "travail"], "sacs": [1.7, 0.95, 0.8, ""], "caisses": [1.3, 1.3, 1.1, ""], "caisses_nourriture": [1.8, 0.8, 0.9, ""], "reserve": [1.3, 0.85, 0.95, "reserve"], "tonneaux": [2.1, 1.05, 1.1, ""],
@@ -101,10 +101,10 @@ static func poser(nom: String, t: Transform3D, m: Maillage, objets: Array, alea:
 			for x in [-0.36, 0.36]:
 				_o(objets, t, "mobilier/chaise_ecole", Vector3(x, 0, 0.45), 0.0, 0.92)
 		"comptoir":
-			_b(m, t, BOIS_FONCE, Vector3(3.1, 1.0, 0.5), Vector3(0, 0.5, 1.3))
-			_b(m, t, BOIS, Vector3(3.2, 0.06, 0.65), Vector3(0, 1.03, 1.28))
+			_b(m, t, BOIS_FONCE, Vector3(3.1, 1.0, 0.5), Vector3(0, 0.5, 1.15))
+			_b(m, t, BOIS, Vector3(3.2, 0.06, 0.65), Vector3(0, 1.03, 1.13))
 			for k in 5:
-				_b(m, t, BOIS, Vector3(0.5, 0.75, 0.03), Vector3(-1.2 + k * 0.6, 0.48, 1.56))
+				_b(m, t, BOIS, Vector3(0.5, 0.75, 0.03), Vector3(-1.2 + k * 0.6, 0.48, 1.41))
 			_b(m, t, BOIS_FONCE, Vector3(3.0, 0.05, 0.32), Vector3(0, 1.45, 0.18))
 			_b(m, t, BOIS_FONCE, Vector3(3.0, 0.05, 0.32), Vector3(0, 1.85, 0.18))
 			for k in 9:

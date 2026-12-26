@@ -1152,7 +1152,7 @@ func _ville_violence() -> void:
 	# Un zombie qui entre est abattu
 	j().fiche["pv"] = 100.0
 	var p := v.plan.monde(v.plan.portes[2]["pos"] - Vector2(0, 6), 0.2)
-	aller(p + Vector3(0, 0, 25))
+	aller(p - Vector3(0, 0, 20))
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, p)
 	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort, 25), "les gardes tuent le zombie")
 	m.ciel.jour += 3
