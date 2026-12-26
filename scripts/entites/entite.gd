@@ -2,7 +2,7 @@ class_name Entite
 extends CharacterBody3D
 ## Base de tout ce qui bouge. L'hôte simule, les autres joueurs affichent.
 
-const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis", "roulade"]
+const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis", "roulade", "dort", "travaille"]
 const EN_BOUCLE := ["gauche", "droite", "salut"]
 const GRAVITE := 22.0
 # Vitesse au sol (m/s) pour laquelle les pas des personnages sont animés

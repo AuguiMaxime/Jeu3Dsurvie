@@ -20,6 +20,8 @@ func construire(m: Monde) -> void:
 	var groupes := {}
 	var corps := {}
 	for i in gen.nat_type.size():
+		if gen.nat_type[i] == "":
+			continue      # la ville a pris sa place
 		var p := gen.nat_pos[i]
 		var c := Vector2i(floori(p.x / CASE), floori(p.z / CASE))
 		if not _grille.has(c):

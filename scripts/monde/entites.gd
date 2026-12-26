@@ -110,6 +110,7 @@ func _nouvelle(genre: String) -> Entite:
 		"zombie": return Zombie.new()
 		"animal": return Animal.new()
 		"pnj": return Pnj.new()
+		"citoyen": return Citoyen.new()
 		"blob": return Blob.new()
 	return Sac.new()
 
@@ -178,13 +179,13 @@ func joueur_par_id(id: String) -> Joueur:
 
 var _proies: Array[Entite] = []
 var _proies_image := -1
-## Ce que les zombies attaquent : joueurs et animaux apprivoisés.
+## Ce que les zombies attaquent : joueurs, habitants des villes et animaux apprivoisés.
 func proies() -> Array[Entite]:
 	if _proies_image != Engine.get_physics_frames():
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or e is Citoyen or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 

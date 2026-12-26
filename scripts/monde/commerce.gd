@@ -116,7 +116,7 @@ func _nouveau_jour(id: String) -> void:
 func nouvelle(id: String) -> String:
 	for b in marches[id]["besoins"].values():
 		return b["texte"]
-	return "Rien ne manque au village en ce moment."
+	return "Rien ne manque ici en ce moment."
 
 
 func blobs_a_vendre(id: String) -> Array:
@@ -178,7 +178,9 @@ func _a_portee(j: Joueur, id: String) -> bool:
 	for e in monde.entites.de_genre("pnj"):
 		if e.donnees.get("marche", "") == id and e.global_position.distance_to(j.global_position) < PORTEE:
 			return true
-	return blobs_a_vendre(id).any(func(b): return b.global_position.distance_to(j.global_position) < PORTEE)
+	if reserves.has(id) and not reserves[id].marche_ouvert(j):
+		return false
+	return reserves.has(id) or blobs_a_vendre(id).any(func(b): return b.global_position.distance_to(j.global_position) < PORTEE)
 
 
 func ouvrir(j: Joueur, id: String, rayon: String) -> void:

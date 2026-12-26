@@ -41,6 +41,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/auto/commandes.gd` : actions et touches. Dans un texte, `{interagir}` affiche la touche du joueur.
 - `scripts/monde/commerce.gd` : marchés, prix, achat et vente. Valeurs de base dans `db.gd` (`VALEURS`).
 - `scripts/monde/elevage.gd` : blessures, soins, repas, production et naissances des animaux. Les durées sont en haut du fichier.
+- `scripts/ville/` : la grande ville. `plan_ville.gd` (rues et terrains), `batiment.gd` et `meubles.gd` (murs et intérieurs), `societe.gd` (population et ressources, sans affichage), `ville.gd` (les relie au monde), `paroles.gd` (ce que disent les habitants).
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
