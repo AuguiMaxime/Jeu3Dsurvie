@@ -103,7 +103,7 @@ func aider(j: Joueur, i: int) -> void:
 	if t - _aides.get(j.ident, -10.0) < 1.6:
 		return
 	_aides[j.ident] = t
-	s.batir_un_peu(i, 0.2 * (1.0 + j.niveau("artisanat") * 0.02), ville.monde.ciel.jour)
+	s.batir_un_peu(i, 1.0 if ville.monde.illimite else 0.2 * (1.0 + j.niveau("artisanat") * 0.02), ville.monde.ciel.jour)
 	ville.monde.entites.montrer_action(j, "attaque")
 	_coup.rpc(j.global_position + j.avant())
 	ville.monde.actions.gagner(j, "artisanat", 6.0)
