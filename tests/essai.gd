@@ -8,7 +8,8 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
-	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite"],
+	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite", "_fouilles", "_mondes"],
+	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
@@ -30,7 +31,7 @@ const GROUPES := {
 	"survivant": ["_survivant", "_raccourcis"],
 	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
-	"monde": ["_grand_monde", "_grand_entrer", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
+	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
 	"editeur": [],
 }
@@ -602,6 +603,121 @@ func _illimite() -> void:
 	vider_sac()
 	m.actions.fabriquer("planche", 1)
 	ok(_compte("planche") == 0 and not Actions.payable(j().fiche, {"bois": 1}), "coupé, tout redevient payant")
+
+
+## Place le joueur devant un meuble ou un décor et rend ce que la touche propose.
+func _face_a(q: Vector3, avant: Vector3) -> Dictionary:
+	var p := q + avant * 0.6
+	j().global_position = p
+	return m.fouille.cible(p, -avant, j())
+
+
+func _fouilles() -> void:
+	print("Meubles et décors à fouiller")
+	sans_zombies()
+	vider_sac()
+	for l: Dictionary in Butin.GENRES.values():
+		ok(l["table"].all(func(x): return DB.OBJETS.has(x[0]) and x[1] <= x[2]), "table de butin valable")
+	for r: String in Butin.REGIONS:
+		ok(Butin.REGIONS[r].all(func(x): return DB.OBJETS.has(x[0])) and Butin.REGIONS[r].any(func(x): return DB.OBJETS[x[0]]["type"] in ["tir", "arme"]), "région %s : objets connus, armes comprises" % r)
+	ok(Butin.MEUBLES.values().all(func(x): return Butin.GENRES.has(x[0])) and Butin.DECORS.values().all(func(x): return Butin.GENRES.has(x[0])), "chaque meuble a sa table")
+	ok(Butin.MEUBLES.keys().all(func(x): return Meubles.FICHES.has(x)), "et existe")
+	m.fouille._ranger()
+	var bidon := {}
+	for e: Dictionary in m.fouille._par_cle.values():
+		if e.has("decor") and e["decor"]["modele"] == "decor/barrel-large" and e["decor"]["pos"].y > 0.0:
+			bidon = e
+			break
+	ok(not bidon.is_empty(), "il y a des bidons (%d endroits)" % m.fouille._par_cle.size())
+	if bidon.is_empty():
+		return
+	var q: Vector3 = bidon["decor"]["pos"]
+	var c := _face_a(q + Vector3(0, 0, 0.4), Vector3.BACK)
+	ok(c.get("id", "") == "f:" + bidon["cle"] and c["texte"].begins_with("Fouiller"), "un bidon se fouille : %s" % c.get("texte", "rien"))
+	m.actions.interagir("conteneur", c["id"])
+	ok(m.fouille.deja(bidon["cle"]), "il est noté comme fouillé")
+	var cases = m.fouille.cases(j(), bidon["cle"])
+	cases.fill(null)
+	cases[0] = {"id": "essence", "n": 1}
+	m.actions.tout_prendre(c["id"])
+	ok(_compte("essence") == 1 and Inventaire.est_vide(cases), "on prend ce qu'il contient")
+	ok(Inventaire.est_vide(m.fouille.cases(j(), bidon["cle"])), "puis il est vide")
+	ok("déjà" in _face_a(q + Vector3(0, 0, 0.4), Vector3.BACK).get("texte", ""), "et le dit")
+	m.enregistrer()
+	ok(m._lire(NOM)["fouille"]["ouverts"].has(bidon["cle"]), "c'est sauvegardé")
+	m.temps_jeu += 3601.0
+	ok(not m.fouille.deja(bidon["cle"]), "une heure plus tard, à refouiller")
+	m.fouille.exporter()
+	ok(not m.fouille.ouverts.has(bidon["cle"]), "la sauvegarde oublie ce qui est vide")
+	j().global_position = q + Vector3(30, 0, 0)
+	ok(m.fouille.cases(j(), bidon["cle"]) == null, "de loin, rien")
+	for faux: String in ["", "m:1:2:3", "t:nulle:1:2", "t:hauteroche:9999:0", "t:hauteroche:0:9999", "o:hauteroche:-4", "d:x"]:
+		ok(m.fouille.cases(j(), faux) == null, "clé inventée refusée : « %s »" % faux)
+	# Chez les habitants d'une ville : devant témoin, c'est du vol
+	var v := m.ville
+	if v == null:
+		return
+	for i in v.plan.terrains.size():
+		if v.etats[i][0] != "habitee":
+			continue
+		for k: int in v.batiment(i).presents("habitee"):
+			var meuble: Dictionary = v.batiment(i).meubles[k]
+			if meuble["nom"] != "armoire":
+				continue
+			var t: Transform3D = v.plan.repere(v.plan.terrains[i]) * (meuble["t"] as Transform3D)
+			var a := _face_a(t * Vector3(0, 0, Meubles.FICHES["armoire"][1]), t.basis.z)
+			ok("vol" in a.get("texte", "") and a["id"].begins_with("f:t:"), "une armoire en ville : %s" % a.get("texte", "rien"))
+			ok(m.fouille.cases(j(), a["id"].substr(2)) != null, "elle s'ouvre")
+			return
+
+
+func _mondes() -> void:
+	print("Supprimer un monde")
+	var nom := "essai à jeter"
+	DirAccess.copy_absolute(Monde.chemin(NOM), Monde.chemin(nom))
+	ok(nom in Monde.mondes(), "le monde est dans la liste")
+	var r := Monde.supprimer(nom)
+	ok(r in ["corbeille", "efface"] and not nom in Monde.mondes(), "il est supprimé (%s)" % r)
+	ok(NOM in Monde.mondes(), "les autres restent")
+	ok(Monde.supprimer(nom) == "echec", "supprimer deux fois ne casse rien")
+
+
+## Sur la grande carte : maisons abandonnées meublées, fouillables, caisses jamais dans un meuble.
+func _grand_fouilles() -> void:
+	print("Maisons à fouiller")
+	var meubles := 0
+	var vues := 0
+	var bouches := 0
+	var regions := {}
+	for b: Dictionary in m.gen.batiments:
+		var bat := Batiment.connu(b["t"])
+		regions[m.gen.milieu_en(b["pos"].x, b["pos"].z)] = true
+		for k: int in bat.presents(b["etat"]):
+			var nom: String = bat.meubles[k]["nom"]
+			if not Butin.MEUBLES.has(nom):
+				continue
+			meubles += 1
+			if vues + bouches < 400:
+				var t: Transform3D = Fouille._repere(b) * (bat.meubles[k]["t"] as Transform3D)
+				if _face_a(t * Vector3(0, 0, Meubles.FICHES[nom][1]), t.basis.z).get("genre", "") == "conteneur":
+					vues += 1
+				else:
+					bouches += 1
+	ok(meubles > 300, "%d meubles à fouiller dans %d maisons, régions %s" % [meubles, m.gen.batiments.size(), regions.keys()])
+	ok(bouches == 0, "tous s'atteignent (%d sur %d)" % [vues, vues + bouches])
+	var dedans := 0
+	for b: Dictionary in m.gen.batiments:
+		var bat := Batiment.connu(b["t"])
+		for c: Dictionary in m.gen.caisses:
+			var q: Vector3 = Fouille._repere(b).affine_inverse() * c["pos"]
+			if absf(q.x) > bat.l / 2 or absf(q.z) > bat.p / 2 or absf(q.y) > 12.0:
+				continue
+			for k: int in bat.presents(b["etat"]):
+				var f: Array = Meubles.FICHES[bat.meubles[k]["nom"]]
+				var ici := (bat.meubles[k]["t"] as Transform3D).affine_inverse() * q
+				if absf(ici.y) < 1.5 and absf(ici.x) < f[0] / 2 and ici.z > 0.0 and ici.z < f[1]:
+					dedans += 1
+	ok(dedans == 0, "aucune caisse prise dans un meuble (%d)" % dedans)
 
 
 func _zombie() -> void:
