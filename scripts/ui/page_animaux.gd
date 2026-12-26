@@ -52,7 +52,7 @@ func maj() -> void:
 	if miens.is_empty():
 		_titre.text = Commandes.texte("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement (Fabrication, Outils), prends-le en main, regarde un animal et maintiens « {frapper} ». Les chiens errants se laissent faire ; un loup cède plus vite s'il est blessé.")
 		return
-	_titre.text = Commandes.texte("{ordre} en visant un ennemi : tes animaux l'attaquent. À zéro vie, l'animal est inconscient : porte-le à Nour, au village.")
+	_titre.text = Commandes.texte("{ordre} en visant un ennemi : tes animaux l'attaquent. À zéro vie, l'animal est inconscient : porte-le à Nour, au village, ou à l'infirmerie de la ville.")
 	# Ceux qui ont besoin de toi d'abord, puis les plus proches
 	miens.sort_custom(func(a, b):
 		var ua: bool = a.soin == "inconscient"

@@ -40,7 +40,6 @@ var _compte := 0             # objets en réserve avant le mouvement en cours
 # ============================================================ Construction (chez tout le monde)
 
 func construire(progres: Callable) -> void:
-	plan = monde.gen.ville
 	for t in plan.terrains:
 		_plans.append(Batiment.creer(t))
 		_batis.append(null)
@@ -53,6 +52,8 @@ func construire(progres: Callable) -> void:
 	if multiplayer.is_server():
 		_tracer_trajets()
 		societe = Societe.new()
+		societe.nom = plan.nom
+		societe.faction = plan.faction
 		societe.preparer(plan)
 	_sol()
 	_remparts()
@@ -239,7 +240,7 @@ func _porte(i: int, b: Batiment, racine: Node3D, etat: String) -> void:
 		corps.sync_to_physics = false
 		corps.collision_layer = 1
 		corps.collision_mask = 0
-		corps.set_meta("porte_ville", i)
+		corps.set_meta("porte_ville", "%s:%d" % [plan.id, i])
 		m.solidifier(corps)
 		if not monde.headless:
 			var mi := MeshInstance3D.new()
@@ -315,7 +316,7 @@ func _remparts() -> void:
 					if c > 0:
 						continue
 					var n := Label3D.new()
-					n.text = Societe.new().nom.to_upper()
+					n.text = plan.nom.to_upper()
 					n.font = Style.police(700, true)
 					n.font_size = 110
 					n.pixel_size = 0.0065
@@ -629,7 +630,7 @@ func trajet(de: Vector3, lieu: int, vers: Dictionary) -> PackedVector3Array:
 
 
 ## Chemin d'un garde vers celui qu'il poursuit, même dans une maison.
-func piste(c: Citoyen, e: Entite) -> PackedVector3Array:
+func piste(c: Entite, e: Entite) -> PackedVector3Array:
 	var p := e.global_position
 	if _budget <= 0 or not _grille.is_in_boundsv(_case(plan.local(p))) or not _grille.is_in_boundsv(_case(plan.local(c.global_position))):
 		return PackedVector3Array()
@@ -696,7 +697,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
 			cibles[o] = t[o][0]
-	monde.commerce.creer_marche("ville", "Marché de " + societe.nom, cibles, enclos, self)
+	monde.commerce.creer_marche(plan.id, "Marché de " + societe.nom, cibles, enclos, self)
 
 
 func exporter() -> Dictionary:
@@ -708,7 +709,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.gens[id]
-	var c := monde.entites.creer("citoyen", {"id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"]}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"]}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -752,7 +753,7 @@ func _physics_process(delta: float) -> void:
 	societe.avancer(monde.ciel.jour, monde.ciel.heure)
 	if societe.fait != avant:
 		for i in coffres.size():
-			monde.actions.conteneur_change("v:%d" % i)
+			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
 	_appliquer()
 	var proche := monde.joueur_proche(plan.centre, VUE)
 	if proche != _eveillee:
@@ -764,7 +765,7 @@ func _physics_process(delta: float) -> void:
 	if _eveillee:
 		_monter_la_garde()
 	# Quand la faim menace, la ville paie les vivres presque le double
-	var besoins: Dictionary = monde.commerce.marches["ville"]["besoins"]
+	var besoins: Dictionary = monde.commerce.marches[plan.id]["besoins"]
 	if societe.jours_de_vivres() < 3.0 and not besoins.has("legumes"):
 		for o in ["legumes", "viande_cuite", "pain", "baies"]:
 			besoins[o] = {"facteur": 1.8, "fin": monde.ciel.jour + 1, "texte": "La ville a faim : les vivres sont payés presque le double."}
@@ -1064,7 +1065,7 @@ func _ouvrir_devant() -> void:
 		if portes[i]:
 			portes[i]["passage"] = false
 	for e: Entite in monde.entites.liste.values():
-		if e is Citoyen and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course"]:
+		if e is Citoyen and e.ville == self and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course"]:
 			for i in portes.size():
 				if portes[i] and e.global_position.distance_squared_to(portes[i]["centre"]) < 3.2:
 					portes[i]["passage"] = true
@@ -1106,9 +1107,9 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 		var v: Vector3 = coffres[i] - p
 		if v.length() < note and absf(v.y) < 2.0 and (v.length() < 0.7 or dir.angle_to(-_sens_reserve(i)) < 1.4):
 			note = v.length()
-			meilleur = {"genre": "conteneur", "id": "v:%d" % i, "texte": "Ouvrir la réserve : " + ("vivres" if i < 3 else "matériaux")}
+			meilleur = {"genre": "conteneur", "id": "v:%s:%d" % [plan.id, i], "texte": "Ouvrir la réserve : " + ("vivres" if i < 3 else "matériaux")}
 	if registre.distance_to(p) < note:
-		meilleur = {"genre": "registre", "id": 0, "texte": "Lire le registre de la ville"}
+		meilleur = {"genre": "registre", "id": plan.id, "texte": "Lire le registre de la ville"}
 	return meilleur
 
 
@@ -1183,7 +1184,7 @@ func parler(j: Joueur, c: Citoyen) -> void:
 	if not hostile and a_son_etal(c):
 		c.ecouter(j)
 		monde.entites.montrer_action(c, "salut")
-		monde.commerce.ouvrir(j, "ville", "Ressources")
+		monde.commerce.ouvrir(j, plan.id, "Ressources")
 		return
 	if not hostile and c.sort == "routine":
 		c.ecouter(j)
@@ -1324,7 +1325,7 @@ func _alleger() -> void:
 		if eid % 8 != _tour:
 			continue
 		var c := monde.entites.liste[eid] as Citoyen
-		if c:
+		if c and c.ville == self:
 			var d := oeil.distance_to(c.global_position)
 			var cache := false
 			if d > 26.0 and d < Citoyen.PORTEE:

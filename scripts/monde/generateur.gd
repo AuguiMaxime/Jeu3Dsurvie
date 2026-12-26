@@ -157,7 +157,7 @@ func sans_herbe(x: float, z: float) -> bool:
 func _choisir_lieux() -> void:
 	# Le village d'abord, puis le camp assez loin, puis les ruines.
 	var village := _chercher_plat(34.0, 330.0, [], 0.0)
-	lieux.append({"type": "village", "nom": "Refuge des Cendres", "pos": village, "rayon": 34.0})
+	lieux.append({"type": "village", "id": "refuge", "nom": "Refuge des Cendres", "faction": "libres", "pos": village, "rayon": 34.0})
 	var camp := _chercher_plat(34.0, 370.0, [village], 260.0)
 	lieux.append({"type": "camp", "nom": "Camp des Affamés", "pos": camp, "rayon": 34.0})
 	var noms := ["Ferme abandonnée", "Hameau éventré", "Relais routier", "Lotissement mort"]
@@ -229,7 +229,7 @@ func _fonder_ville() -> void:
 				f *= smoothstep(16.0, 34.0, Vector2(x - e.x, z - e.z).length())
 			hauteurs[iz * points + ix] = lerpf(hauteurs[iz * points + ix], c.y, f)
 	ville = PlanVille.new(graine, c)
-	villes = [ville]
+	villes.append(ville)
 	# Les ressources suivent le nouveau sol ; celles qui gênent la ville sont retirées sans changer les numéros
 	var neuf := hauteurs
 	for i in nat_pos.size():
@@ -245,7 +245,7 @@ func _fonder_ville() -> void:
 		var ancien := hauteur(p.x, p.z)
 		hauteurs = neuf
 		nat_pos[i].y += hauteur(p.x, p.z) - ancien
-	lieux.append({"type": "ville", "nom": "Hauteroche", "pos": c, "rayon": r})
+	lieux.append({"type": "ville", "id": ville.id, "nom": ville.nom, "faction": ville.faction, "pos": c, "rayon": r})
 
 
 ## Le grand terrain le plus plat, loin des autres lieux et des bases des joueurs.

@@ -362,3 +362,6 @@ func exporter() -> Dictionary:
 ## À appeler avant creer_marche : le marché retrouve alors son étal d'avant.
 func importer(d: Dictionary) -> void:
 	marches = d.duplicate(true)
+	if marches.has("ville"):          # nom d'avant les autres villes
+		marches["hauteroche"] = marches["ville"]
+		marches.erase("ville")

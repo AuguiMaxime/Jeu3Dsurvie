@@ -160,7 +160,7 @@ func tomber(a: Animal) -> void:
 	a.sac = {}
 	monde.entites._mourir.rpc(a.eid)
 	monde.entites.synchro_animal(a)
-	monde.entites.prevenir(a.maitre, "%s est inconscient ! Ramasse-le ({interagir}) et porte-le à Nour, au village." % a.nom)
+	monde.entites.prevenir(a.maitre, "%s est inconscient ! Ramasse-le ({interagir}) et porte-le à Nour, au village, ou à l'infirmerie de la ville." % a.nom)
 
 
 func _perdre(a: Animal) -> void:
@@ -248,7 +248,7 @@ func confier(j: Joueur) -> void:
 	a.poste = lit
 	monde.entites.montrer_action(j, "utiliser")
 	monde.entites.synchro_animal(a)
-	monde.actions.prevenir(j, "%s s'occupe de %s. Compte environ %d minutes, moins si tu dors." % [soigneurs[id]["nom"], a.nom, roundi(CONVALESCENCE)])
+	monde.actions.prevenir(j, "%s s'occupe de %s. Compte environ %d minutes, moins si tu dors." % [soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), a.nom, roundi(CONVALESCENCE)])
 	monde.actions.gagner(j, "dressage", 6.0)
 
 

@@ -149,7 +149,8 @@ func _survie(j: Joueur, dt: float) -> void:
 	for l in monde.gen.lieux:       # feux du village et du camp
 		if l["type"] in ["village", "camp"] and l["pos"].distance_to(j.global_position) < 6.0:
 			feu = 1.0
-	if monde.ville.abri(j.global_position):
+	var v := monde.ville_en(j.global_position)
+	if v and v.abri(j.global_position):
 		feu = maxf(feu, 0.7)
 	ressenti = maxf(ressenti, lerpf(ressenti, 24.0, feu))
 	f["ressenti"] = ressenti
@@ -497,8 +498,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(j.camera.global_position, j.camera.global_position - j.camera.global_basis.z * 8.0, 1 | 2, [j.get_rid()])
 	var r := j.get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty() and r["collider"].has_meta("porte_ville") and r["position"].distance_to(p + Vector3.UP) < 2.6:
-		var i: int = r["collider"].get_meta("porte_ville")
-		return {"genre": "porte_ville", "id": i, "texte": "Fermer la porte" if monde.ville.portes[i]["ouverte"] else "Ouvrir la porte"}
+		var cle: String = r["collider"].get_meta("porte_ville")
+		return {"genre": "porte_ville", "id": cle, "texte": "Fermer la porte" if porte_ville(cle)[0].portes[porte_ville(cle)[1]]["ouverte"] else "Ouvrir la porte"}
 	if not r.is_empty() and r["collider"].has_meta("sid") and r["position"].distance_to(p + Vector3.UP) < 3.6:
 		var sid: int = r["collider"].get_meta("sid")
 		var s: Dictionary = monde.structures.pieces.get(sid, {})
@@ -528,7 +529,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else "Parler à ") + e.nom}
 			elif e is Citoyen:
 				if not e.mort:
-					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if monde.ville.a_son_etal(e) else "Parler à ") + e.nom}
+					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else "Parler à ") + e.nom}
 			elif e is Sac:
 				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
@@ -561,7 +562,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			note = d
 			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] == "chef" else "")}
 	if meilleur.is_empty():
-		meilleur = monde.ville.cible(p, dir)
+		var v := monde.ville_en(p)
+		if v:
+			meilleur = v.cible(p, dir)
 	if not meilleur.is_empty():
 		return meilleur
 	var n := monde.nature.visee(p, dir, 2.4, true)
@@ -571,6 +574,20 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var tenu := Inventaire.compter(j.fiche.get("inv", []), "gourde_vide") > 0
 		return {"genre": "eau", "id": 0, "texte": "Remplir la gourde" if tenu else "Boire (risque d'infection)"}
 	return {}
+
+
+## « ville:numéro » -> [Ville, numéro de terrain], ou rien si cette porte n'existe pas.
+func porte_ville(cle: Variant) -> Array:
+	if not cle is String or not monde.villes.has(cle.get_slice(":", 0)):
+		return []
+	var v: Ville = monde.villes[cle.get_slice(":", 0)]
+	var i := int(cle.get_slice(":", 1))
+	return [v, i] if i >= 0 and i < v.portes.size() and v.portes[i] else []
+
+
+## La ville d'une clé de réserve « v:ville:numéro ».
+func ville_de(cle: String) -> Ville:
+	return monde.villes.get(cle.get_slice(":", 1))
 
 
 func pres_eau(p: Vector3, dir: Vector3) -> bool:
@@ -597,13 +614,15 @@ func interagir(genre: String, id: Variant) -> void:
 			if _structure_proche(id, p):
 				monde.structures.basculer_porte(id)
 		"porte_ville":
-			if id is int and id >= 0 and id < monde.ville.portes.size() and monde.ville.portes[id] and monde.ville.portes[id]["centre"].distance_to(p) < 6.0:
-				monde.ville.basculer_porte(id)
+			var q := porte_ville(id)
+			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
+				q[0].basculer_porte(q[1])
 		"citoyen":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
-				monde.ville.parler(j, monde.entites.liste[id])
+				monde.entites.liste[id].ville.parler(j, monde.entites.liste[id])
 		"registre":
-			monde.ville.lire_registre(j)
+			if id is String and monde.villes.has(id):
+				monde.villes[id].lire_registre(j)
 		"station":
 			_ouvrir_menu(j, "Fabrication")
 		"lit":
@@ -899,7 +918,8 @@ func cases(j: Joueur, cle: String) -> Variant:
 			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
 				return e.contenu
 		"v:":
-			return monde.ville.reserve(id, j.global_position)
+			var v := ville_de(cle)
+			return v.reserve(int(cle.get_slice(":", 2)), j.global_position) if v else null
 		"b:":
 			var b = monde.entites.liste.get(id)
 			if b is Blob and b.maitre == j.ident and b.global_position.distance_to(j.global_position) < 8.0:
@@ -911,7 +931,7 @@ func _titre(cle: String) -> String:
 	match cle.left(2):
 		"s:": return DB.CONSTRUCTIONS[monde.structures.pieces[int(cle.substr(2))]["type"]]["nom"]
 		"c:": return "Caisse"
-		"v:": return "Réserve de " + monde.ville.societe.nom
+		"v:": return "Réserve de " + ville_de(cle).plan.nom
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:": return monde.entites.liste[int(cle.substr(2))].nom
 	return ""
@@ -1000,7 +1020,7 @@ func tout_prendre(cle: String) -> void:
 func _apres_mouvement(j: Joueur, cles: Array) -> void:
 	for c: String in cles:
 		if c.begins_with("v:"):
-			monde.ville.reserve_changee(j)
+			ville_de(c).reserve_changee(j)
 		if c != "inv":
 			conteneur_change(c)
 	maj_main(j)
@@ -1119,7 +1139,8 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	if t.origin.distance_to(j.global_position) > 16.0 or not monde.structures.placement_valide(type, t):
 		return
-	if not monde.ville.peut_batir(t.origin, j.ident):
+	var v := monde.ville_en(t.origin, 2.0)
+	if v and not v.peut_batir(t.origin, j.ident):
 		prevenir(j, "On ne bâtit pas dans une ville qui n'est pas à soi.")
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[type]["cout"]
