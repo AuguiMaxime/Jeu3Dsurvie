@@ -809,6 +809,12 @@ func _ville_reveil() -> void:
 
 func _capture() -> void:
 	print("Capture par les zombies")
+	# Près d'une ville, on y serait soigné au lieu d'être capturé
+	for k in 30:
+		aller(plat())
+		if m.refuge_de(j()).is_empty():
+			break
+	ok(m.refuge_de(j()).is_empty(), "loin de toute ville")
 	sans_zombies()
 	m._peupler_camp()
 	vider_sac()
