@@ -2081,7 +2081,8 @@ func _conduite() -> void:
 		ok(j().vehicule == v and v.pilote_local(), "%s : on monte" % v.nom)
 		var depart := v.global_position
 		v.forcer = {"gaz": 1.0}
-		await attendre(3.0)
+		for i in 3 * Engine.physics_ticks_per_second:      # trois secondes de jeu, même si la machine rame
+			await get_tree().physics_frame
 		var d := v.global_position.distance_to(depart)
 		ok(d > (9.0 if type == "velo" else 13.0), "%s : %d m en 3 s, %d km/h" % [v.nom, d, v.vitesse * 3.6])
 		ok(absf(v.position.y - m.gen.hauteur(v.position.x, v.position.z)) < 0.5 and j().global_position.distance_to(v.global_position) < 0.1, "roues au sol, passager à sa place")
