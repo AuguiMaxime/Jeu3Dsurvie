@@ -20,7 +20,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	m = get_tree().current_scene
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -296,4 +296,123 @@ func _postures() -> void:
 		await photo("p_" + cas[0], 1)
 	c.queue_free()
 	j.set_physics_process(true)
+	m.interface._hud.visible = true
+
+
+## Déroulé des gestes : une image à chaque temps fort.
+func _gestes() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	var p := j.global_position
+	j.set_physics_process(false)
+	j.rotation.y = PI / 2
+	j.lacet = j.rotation.y - PI
+	var c := _cam(p + Vector3(1.9, 1.35, 2.9), p + Vector3(0.1, 1.0, 0))
+	for cas: Array in [["hache_pierre", "attaque"], ["pioche_pierre", "attaque"], ["lance", "attaque"], ["machette", "attaque"], ["machette", "attaque"], ["eau_propre", "manger"], ["torche", "ramasser"], ["fusil", "vise"], ["arc", "vise"], ["", "nage"], ["", "roulade"]]:
+		j.tenir(cas[0])
+		await _avancer(j, 0.6)
+		var i := 0
+		if cas[1] in ["vise", "nage", "roulade"]:
+			j.viser = cas[1] == "vise"
+			j.etat = cas[1] if cas[1] != "vise" else "repos"
+		else:
+			j.geste(cas[1])
+		var nom := "%s_%s%s" % [cas[0], cas[1], "_b" if j._geste == "revers" else ""]
+		for t: float in [0.17, 0.11, 0.07, 0.2]:
+			await _avancer(j, t if cas[1] != "vise" else 0.3)
+			await photo("g_%s_%d" % [nom, i], 1)
+			i += 1
+		j.viser = false
+		j.etat = "repos"
+	c.queue_free()
+	j.set_physics_process(true)
+	m.interface._hud.visible = true
+
+
+func _avancer(e: Entite, duree: float) -> void:
+	RenderingServer.render_loop_enabled = false     # à lancer avec --fixed-fps 60
+	for k in roundi(duree * 60.0):
+		e.animer(1.0 / 60.0)
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+
+
+## Zombies en chasse, qui frappent, encaissent et tombent.
+func _morts() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	m.entites.set_physics_process(false)      # sinon l'IA est réveillée près du joueur
+	m.entites.set_process(false)
+	var p := m.local.global_position + Vector3(0, 0, 10)
+	var zs := []
+	var i := 0
+	for t in ["rodeur", "coureur", "brute"]:
+		var q := p + Vector3(i * 2.0, 0, 0)
+		q.y = m.gen.hauteur(q.x, q.z)
+		var z := m.entites.creer("zombie", {"type": t}, q, 0.5) as Zombie
+		z.set_physics_process(false)
+		zs.append(z)
+		i += 1
+	var c := _cam(p + Vector3(2.0, 2.0, 7.0), p + Vector3(2.0, 1.0, 0))
+	for cas: Array in [["repos", 0.5], ["course", 0.6], ["frappe", 0.27], ["frappe2", 0.13], ["touche", 0.08], ["mort", 0.5], ["mort2", 0.9]]:
+		RenderingServer.render_loop_enabled = false
+		for z: Zombie in zs:
+			z.etat = {"course": "course", "mort": "mort", "mort2": "mort"}.get(cas[0], "repos")
+			z.mort = z.etat == "mort"
+			if cas[0] == "frappe":
+				z.geste("attaque")
+			if cas[0] == "touche":
+				z.encaisser(-z.avant(), 1.0)
+				m.effets.sang(z.global_position + Vector3.UP * 1.1, Color(0.25, 0.32, 0.08), -z.avant())
+		for k in roundi(cas[1] * 60.0):
+			for z: Zombie in zs:
+				if cas[0] == "course":
+					z._avant = z.position - z.avant() * z.def["course"] / 60.0
+				z.animer(1.0 / 60.0)
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		await photo("z_" + cas[0], 2)
+	c.queue_free()
+	for z: Zombie in zs:
+		m.entites.retirer(z.eid)
+	m.entites.set_physics_process(true)
+	m.entites.set_process(true)
+	m.interface._hud.visible = true
+
+
+## Un coup dans un arbre, un rocher, un zombie, et une course dans l'eau.
+func _impacts() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	for cas: Array in [["arbre", "hache_pierre"], ["rocher", "pioche_pierre"]]:
+		var choisi := -1
+		for i in m.gen.nat_type.size():
+			if m.gen.nat_type[i] == cas[0] and m.gen.nat_pos[i].y > 2.0 and m.nature.autour(m.gen.nat_pos[i], 7.0, ["arbre", "rocher", "buisson"]).size() == 1:
+				choisi = i
+				break
+		if choisi < 0:
+			continue
+		var a := m.gen.nat_pos[choisi]
+		aller(a + Vector3(-1.5, 0, 0), a)
+		j.set_physics_process(false)
+		j.tenir(cas[1])
+		var c := _cam(a + Vector3(-0.7, 1.9, 4.6), a + Vector3(-0.5, 1.2, 0))
+		await _avancer(j, 0.6)
+		j.geste("attaque")
+		await _avancer(j, 0.28)
+		m.nature._secouer(choisi, j.global_position)
+		for k in 5:
+			j.animer(1.0 / 60.0)
+			await get_tree().process_frame
+		await photo("i_" + cas[0], 1)
+		if cas[0] == "arbre":
+			m.nature.recolter(choisi, j.global_position)
+			c.look_at_from_position(a + Vector3(2.0, 2.4, 9.0), a + Vector3(2.0, 1.5, 0))
+			for k in 105:
+				await get_tree().process_frame
+			await photo("i_chute", 1)
+		c.queue_free()
+		j.set_physics_process(true)
 	m.interface._hud.visible = true

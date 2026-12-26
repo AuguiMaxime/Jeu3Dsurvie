@@ -2,7 +2,7 @@ class_name Entite
 extends CharacterBody3D
 ## Base de tout ce qui bouge. L'hôte simule, les autres joueurs affichent.
 
-const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis"]
+const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis", "roulade"]
 const EN_BOUCLE := ["gauche", "droite", "salut"]
 const GRAVITE := 22.0
 # Vitesse au sol (m/s) pour laquelle les pas des personnages sont animés
@@ -29,6 +29,9 @@ var _clip := ""
 var _vitesse := Vector3.ZERO      # déplacement réel, lissé, pour caler les pas
 var _avant := Vector3.INF
 var taille := 1.8
+var foulees := [PAS_MARCHE, PAS_COURSE]
+var posture: Posture
+var recul := Vector3.ZERO         # poussée reçue, côté hôte
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -92,6 +95,23 @@ func mesurer_vitesse(delta: float) -> void:
 		var v := (position - _avant) / delta
 		_vitesse = _vitesse.lerp(v if v.length() < 15.0 else Vector3.ZERO, 1.0 - exp(-14.0 * delta))
 	_avant = position
+	_marquer_pas(delta)
+
+
+## Poussière ou éclaboussures sous les pieds de tout ce qui court près de la caméra.
+var _foulee := 0.0
+func _marquer_pas(delta: float) -> void:
+	var allure := Vector2(_vitesse.x, _vitesse.z).length()
+	var eau := position.y < -0.1
+	if monde.headless or mort or (allure < 4.0 and not (eau and allure > 0.8)):
+		return
+	_foulee -= allure * delta
+	if _foulee > 0.0:
+		return
+	_foulee = 1.9
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.global_position.distance_squared_to(global_position) < 900.0:
+		monde.effets.pas(global_position, eau, 0.25)
 
 
 func suivre_reseau(delta: float) -> void:
@@ -110,13 +130,36 @@ func animer(delta: float) -> void:
 		anim.speed_scale = 1.0
 		return
 	if pas_cales:
-		var ref := PAS_COURSE if etat == "course" else PAS_MARCHE
+		var ref: float = foulees[1 if etat == "course" else 0]
 		var allure := Vector2(_vitesse.x, _vitesse.z).length()
 		anim.speed_scale = clampf(allure * 1.8 / (ref * taille), 0.5, 1.8) if etat in ["marche", "course"] else 1.0
 	var c: String = clips.get(etat, clips.get("repos", ""))
 	if c != _clip and anim.has_animation(c):
 		_clip = c
 		anim.play(c)
+
+
+## Geste demandé par l'hôte ("attaque", "touche"...). Les personnages en ont de plus fins.
+func geste(cle: String, vitesse := 1.0) -> void:
+	action(clips.get(cle, ""), vitesse)
+
+
+## Coup encaissé : le corps part dans le sens de la poussée puis revient.
+func encaisser(dir: Vector3, force: float) -> void:
+	var d := dir.rotated(Vector3.UP, -rotation.y)
+	if posture and posture.active:
+		posture.cogner(d, force)
+	elif modele:
+		var tw := create_tween()
+		tw.tween_property(modele, "rotation", Vector3(d.z, 0, -d.x) * 0.16 * force, 0.06)
+		tw.tween_property(modele, "rotation", Vector3.ZERO, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func creer_posture() -> void:
+	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
+	if sq:
+		posture = Posture.new()
+		sq.add_child(posture)
 
 
 ## Animation ponctuelle (attaque, coup reçu...).
@@ -165,6 +208,8 @@ func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
 	else:
 		velocity.x = 0.0
 		velocity.z = 0.0
+	velocity += recul
+	recul *= exp(-7.0 * delta)
 	velocity.y -= GRAVITE * delta
 	if is_on_floor() and velocity.y < 0.0:
 		velocity.y = -1.0

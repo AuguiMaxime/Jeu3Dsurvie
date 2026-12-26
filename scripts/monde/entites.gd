@@ -206,7 +206,7 @@ func montrer_action(e: Entite, cle: String, vitesse := 1.0) -> void:
 func _action(id: int, cle: String, vitesse: float) -> void:
 	if liste.has(id):
 		var e: Entite = liste[id]
-		e.action(e.clips.get(cle, ""), vitesse)
+		e.geste(cle, vitesse)
 		if e is Zombie:
 			Sons.jouer("zombie_attaque", e.global_position)
 		elif e is Animal:
@@ -224,19 +224,34 @@ func _son(son: String, p: Vector3) -> void:
 	Sons.jouer(son, p, 60.0)
 
 
-func montrer_coup(e: Entite, degats: float) -> void:
+func montrer_coup(e: Entite, degats: float, source: Entite = null) -> void:
 	synchro_pv(e)
 	var h := 1.6
 	monde.effets.chiffre.rpc(e.global_position + Vector3.UP * h, str(roundi(degats)), Color(1, 0.9, 0.5))
-	monde.effets.sang.rpc(e.global_position + Vector3.UP * 1.1, Color(0.25, 0.32, 0.08) if e is Zombie else Color(0.5, 0.05, 0.05))
-	_touche.rpc(e.eid)
+	var dir := pousser(e, degats, source)
+	monde.effets.sang.rpc(e.global_position + Vector3.UP * 1.1, Color(0.25, 0.32, 0.08) if e is Zombie else Color(0.5, 0.05, 0.05), dir if dir != Vector3.ZERO else Vector3.UP)
+
+
+## Le coup repousse la créature à l'opposé de celui qui frappe. Renvoie la direction.
+func pousser(e: Entite, degats: float, source: Entite) -> Vector3:
+	var dir := Vector3.ZERO
+	if source:
+		dir = e.global_position - source.global_position
+		dir.y = 0.0
+		dir = dir.normalized()
+	var force := clampf(degats / maxf(e.pv_max, 1.0) * 2.2, 0.15, 1.3)
+	if not e is Joueur:
+		e.recul = dir * force * 6.0
+	_touche.rpc(e.eid, dir, force)
+	return dir
 
 
 @rpc("authority", "call_local", "unreliable")
-func _touche(id: int) -> void:
-	if liste.has(id) and not liste[id].mort:
+func _touche(id: int, dir: Vector3, force: float) -> void:
+	if liste.has(id):
 		var e: Entite = liste[id]
-		if e.anim and e.clips.get("touche", "") != "" and e._anim_action <= 0.0:
+		e.encaisser(dir, force)
+		if not e.mort and e.anim and e.clips.get("touche", "") != "" and e._anim_action <= 0.0:
 			e.action(e.clips["touche"], 1.4)
 
 

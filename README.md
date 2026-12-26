@@ -11,6 +11,7 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 | Z Q S D | Bouger |
 | Maj / Espace / Ctrl | Courir / sauter / s'accroupir |
 | Clic gauche / clic droit | Frapper / viser |
+| C | Roulade (esquive les coups) |
 | E | Utiliser, ramasser, parler, ouvrir |
 | Tab | Sac et fabrication |
 | B / M | Construction / carte |

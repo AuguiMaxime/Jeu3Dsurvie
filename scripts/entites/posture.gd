@@ -1,45 +1,140 @@
 class_name Posture
 extends SkeletonModifier3D
-## Retouche la pose après l'animation : jambes pliées, buste penché, tête tournée vers le regard.
+## Retouche la pose après l'animation : jambes pliées, buste penché, regard, mains guidées, réaction aux coups.
 ## Les pieds restent là où l'animation les a posés, ce sont les genoux qui se plient.
-## Repère du squelette : X sur le côté, -Y vers l'avant, Z vers le haut, 1 unité = 100 m.
+## Repère du squelette : X à gauche, -Y vers l'avant, Z vers le haut.
 
-const DESCENTE := 0.0036   # baisse du bassin quand on est complètement accroupi
+const SQUELETTE := {
+	"Body": ["Body"], "Abdomen": ["Abdomen"], "Torso": ["Torso"], "Chest": ["Chest", "Torso"], "Neck": ["Neck"], "Head": ["Head"],
+	"BrasL": ["UpperArm.L"], "AvantL": ["LowerArm.L"], "MainL": ["Wrist.L", "Palm.L"],
+	"BrasR": ["UpperArm.R"], "AvantR": ["LowerArm.R"], "MainR": ["Wrist.R", "Palm.R"],
+	"CuisseL": ["UpperLeg.L"], "TibiaL": ["LowerLeg.L"], "PiedL": ["Foot.L"],
+	"CuisseR": ["UpperLeg.R"], "TibiaR": ["LowerLeg.R"], "PiedR": ["Foot.R"],
+}
 
 var bas := 0.0             # 0 debout, 1 accroupi
 var avance := 0.0          # inclinaison du corps vers l'avant (radians)
 var cote := 0.0            # inclinaison sur le côté
-var buste := 0.0           # buste qui suit la visée, vers l'avant
+var buste := 0.0           # dos penché vers l'avant
+var torsion := 0.0         # épaule droite en avant si positif
 var tete := Vector2.ZERO   # regard : x vers le bas, y sur le côté
+var penche_tete := 0.0     # tête inclinée sur l'épaule
+var jambes := true         # faux : on laisse les jambes à l'animation (nage)
+
+## Mains guidées : {poids, pos, axe, arete}, en mètres dans le repère de Gestes. Vide = animation seule.
+var droite := {}
+var gauche := {}
+var gauche_sur_objet := 0.0        # si > 0, la main gauche tient l'objet à cette distance de la droite
+var objet_axe := Vector3(-0.837, -0.547, 0.0)      # axe et tranchant de l'objet, vus de la main droite
+var objet_arete := Vector3(-0.547, 0.837, 0.0)
+var face_devant := false
+var gauche_axe := Vector3.UP
+var gauche_arete := Vector3.RIGHT
 
 var _os := {}
+var _metre := 0.01
+var _choc := Vector3.ZERO          # avance, côté, torsion
+var _elan := Vector3.ZERO
 
 
 func _ready() -> void:
 	var sq := get_skeleton()
-	for n in ["Body", "Abdomen", "Torso", "Neck", "Head", "UpperLeg.L", "LowerLeg.L", "Foot.L", "UpperLeg.R", "LowerLeg.R", "Foot.R"]:
-		_os[n] = sq.find_bone(n)
+	for n: String in SQUELETTE:
+		_os[n] = -1
+		for nom: String in SQUELETTE[n]:
+			if _os[n] < 0:
+				_os[n] = sq.find_bone(nom)
+	active = not _os.values().has(-1)
+	if active:
+		_metre = sq.get_bone_global_rest(_os["Head"]).origin.z / 1.5555
 
 
-func _process_modification_with_delta(_delta: float) -> void:
+## Coup reçu : direction de la poussée dans le repère du personnage (z devant, x à gauche).
+func cogner(dir: Vector3, force: float) -> void:
+	_elan += Vector3(dir.z, dir.x, -dir.x * 0.8 + randf_range(-0.4, 0.4)) * force * 7.0
+	_elan = _elan.limit_length(14.0)
+
+
+func _process_modification_with_delta(delta: float) -> void:
 	var sq := get_skeleton()
-	if sq == null or _os.values().has(-1):
+	if sq == null:
 		return
+	var dt := minf(delta, 0.03)
+	_elan += (-_choc * 130.0 - _elan * 13.0) * dt
+	_choc += _elan * dt
 	var pieds := {}
 	for c: String in ["L", "R"]:
-		pieds[c] = sq.get_bone_global_pose(_os["Foot." + c]).origin
+		pieds[c] = sq.get_bone_global_pose(_os["Pied" + c]).origin
 	var corps := sq.get_bone_global_pose(_os["Body"])
-	corps.basis = Basis(Vector3.RIGHT, avance) * Basis(Vector3.UP, cote) * corps.basis
-	corps.origin += Vector3(0, 0.0009, -DESCENTE) * bas
+	corps.basis = Basis(Vector3.RIGHT, avance + _choc.x * 0.25) * Basis(Vector3.UP, cote + _choc.y * 0.3) * corps.basis
+	corps.origin += (Vector3(0, 0.09, -0.36) * bas + Vector3(_choc.y, -_choc.x, 0) * 0.12) * _metre
 	sq.set_bone_global_pose(_os["Body"], corps)
-	for c: String in pieds:
-		_plier(sq, c, pieds[c])
-	_tourner(sq, "Abdomen", Basis(Vector3.RIGHT, 0.38 * bas + buste * 0.5))
-	_tourner(sq, "Torso", Basis(Vector3.RIGHT, 0.22 * bas + buste * 0.5))
+	if jambes:
+		for c: String in pieds:
+			_deux_os(sq, "Cuisse" + c, "Tibia" + c, "Pied" + c, pieds[c], Vector3(0, -0.8, 0) * (0.3 + bas), false)
+	var dos := 0.6 * bas + buste + _choc.x * 0.7
+	var tour := torsion + _choc.z * 0.5
+	var flanc := Basis(Vector3.UP, _choc.y * 0.35)
+	_tourner(sq, "Abdomen", Basis(Vector3.BACK, tour * 0.45) * flanc * Basis(Vector3.RIGHT, dos * 0.6))
+	_tourner(sq, "Torso", Basis(Vector3.BACK, tour * 0.55) * Basis(Vector3.RIGHT, dos * 0.4))
 	# La tête compense le buste pour continuer à regarder devant
-	var cou := -0.5 * bas - avance * 0.7 + tete.x
-	_tourner(sq, "Neck", Basis(Vector3.BACK, tete.y * 0.4) * Basis(Vector3.RIGHT, cou * 0.5))
-	_tourner(sq, "Head", Basis(Vector3.BACK, tete.y * 0.6) * Basis(Vector3.RIGHT, cou * 0.5))
+	var cou := -0.5 * bas - avance * 0.7 - buste * 0.6 + tete.x + _choc.x * 0.5
+	var r := Basis(Vector3.BACK, (tete.y - torsion * 0.8) * 0.5) * Basis(Vector3.UP, penche_tete * 0.5) * Basis(Vector3.RIGHT, cou * 0.5)
+	_tourner(sq, "Neck", r)
+	_tourner(sq, "Head", r)
+	_bras(sq)
+
+
+func _bras(sq: Skeleton3D) -> void:
+	if droite.get("poids", 0.0) <= 0.01 and gauche.get("poids", 0.0) <= 0.01:
+		return
+	# Les gestes suivent le buste : on applique ce qu'il a bougé depuis sa pose neutre
+	var torse: int = _os["Chest"]
+	var cadre := sq.get_bone_global_pose(torse) * sq.get_bone_global_rest(torse).affine_inverse()
+	cadre.basis = cadre.basis.orthonormalized()
+	if face_devant:
+		# Visée : les mains restent devant même si les épaules sont de profil
+		var pivot := sq.get_bone_global_pose(torse).origin
+		cadre.basis = Basis(Vector3.BACK, -torsion) * cadre.basis
+		cadre.origin = pivot - cadre.basis * sq.get_bone_global_rest(torse).origin
+	if droite.get("poids", 0.0) > 0.01:
+		_guider(sq, "R", droite, cadre, objet_axe, objet_arete)
+		if gauche_sur_objet > 0.0:
+			var main := sq.get_bone_global_pose(_os["MainR"])
+			var axe := main.basis.orthonormalized() * objet_axe
+			var but := main.origin + axe * gauche_sur_objet * _metre
+			var ici := sq.get_bone_global_pose(_os["MainL"]).origin
+			_deux_os(sq, "BrasL", "AvantL", "MainL", ici.lerp(but, droite["poids"]), Vector3(0.6, 0.2, -0.9), true)
+	if gauche.get("poids", 0.0) > 0.01:
+		_guider(sq, "L", gauche, cadre, gauche_axe, gauche_arete)
+
+
+func _guider(sq: Skeleton3D, c: String, g: Dictionary, cadre: Transform3D, axe: Vector3, arete: Vector3) -> void:
+	var poids: float = g["poids"]
+	var but := cadre * (_vers_os(g["pos"]) * _metre)
+	var main: int = _os["Main" + c]
+	var ici := sq.get_bone_global_pose(main)
+	var pole := Vector3(0.7 if c == "L" else -0.7, 0.35, -0.7)
+	_deux_os(sq, "Bras" + c, "Avant" + c, "Main" + c, ici.origin.lerp(but, poids), pole, true)
+	if g.has("axe"):
+		var p := sq.get_bone_global_pose(main)
+		var ech := p.basis.get_scale()
+		var voulu := _repere(cadre.basis * _vers_os(g["axe"]), cadre.basis * _vers_os(g["arete"])) * _repere(axe, arete).transposed()
+		var q := p.basis.get_rotation_quaternion().slerp(voulu.get_rotation_quaternion(), poids)
+		p.basis = Basis(q).scaled_local(ech)
+		sq.set_bone_global_pose(main, p)
+
+
+static func _vers_os(v: Vector3) -> Vector3:
+	return Vector3(-v.x, -v.z, v.y)
+
+
+## Repère droit dont le premier axe est `a` et le second le plus proche possible de `b`.
+static func _repere(a: Vector3, b: Vector3) -> Basis:
+	var x := a.normalized()
+	var z := x.cross(b)
+	z = z.normalized() if z.length() > 0.001 else x.cross(Vector3(0.3, 0.5, 0.8)).normalized()
+	return Basis(x, z.cross(x), z)
 
 
 func _tourner(sq: Skeleton3D, os: String, r: Basis) -> void:
@@ -48,28 +143,29 @@ func _tourner(sq: Skeleton3D, os: String, r: Basis) -> void:
 	sq.set_bone_global_pose(_os[os], p)
 
 
-## Place le genou pour que la jambe relie la hanche au pied.
-func _plier(sq: Skeleton3D, c: String, pied: Vector3) -> void:
-	var haut: int = _os["UpperLeg." + c]
-	var tibia: int = _os["LowerLeg." + c]
+## Plie deux os (cuisse et tibia, bras et avant-bras) pour que leur bout atteigne la cible.
+func _deux_os(sq: Skeleton3D, haut_: String, bas_: String, bout_: String, cible: Vector3, pole: Vector3, attache: bool) -> void:
+	var haut: int = _os[haut_]
+	var bas_os: int = _os[bas_]
 	var ph := sq.get_bone_global_pose(haut)
-	var hanche := ph.origin
-	var genou := sq.get_bone_global_pose(tibia).origin
-	var l1 := hanche.distance_to(genou)
-	var repos := sq.get_bone_global_rest(tibia).origin
-	var l2 := repos.distance_to(sq.get_bone_global_rest(_os["Foot." + c]).origin)
-	var vers := pied - hanche
+	var racine := ph.origin
+	var pli := sq.get_bone_global_pose(bas_os).origin
+	var l1 := racine.distance_to(pli)
+	var l2 := sq.get_bone_global_rest(bas_os).origin.distance_to(sq.get_bone_global_rest(_os[bout_]).origin)
+	var vers := cible - racine
 	var d := clampf(vers.length(), absf(l1 - l2) * 1.05, (l1 + l2) * 0.999)
 	if d < 0.00001:
 		return
 	var axe := vers.normalized()
-	var devant := (genou - hanche).normalized() + Vector3(0, -0.8, 0) * (0.3 + bas)
+	var devant := (pli - racine).normalized() * (0.4 if attache else 1.0) + pole
 	devant = (devant - axe * devant.dot(axe)).normalized()
 	var a := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
-	var cible := hanche + axe * a + devant * sqrt(maxf(l1 * l1 - a * a, 0.0))
-	ph.basis = Basis(Quaternion((genou - hanche).normalized(), (cible - hanche).normalized())) * ph.basis
+	var but := racine + axe * a + devant * sqrt(maxf(l1 * l1 - a * a, 0.0))
+	ph.basis = Basis(Quaternion((pli - racine).normalized(), (but - racine).normalized())) * ph.basis
 	sq.set_bone_global_pose(haut, ph)
-	var pt := sq.get_bone_global_pose(tibia)
-	var fin := hanche + axe * d
-	pt.basis = Basis(Quaternion(pt.basis.y.normalized(), (fin - pt.origin).normalized())) * pt.basis
-	sq.set_bone_global_pose(tibia, pt)
+	var pt := sq.get_bone_global_pose(bas_os)
+	var direction := pt.basis.y
+	if attache:
+		direction = sq.get_bone_global_pose(_os[bout_]).origin - pt.origin
+	pt.basis = Basis(Quaternion(direction.normalized(), (racine + axe * d - pt.origin).normalized())) * pt.basis
+	sq.set_bone_global_pose(bas_os, pt)

@@ -32,6 +32,9 @@ func initialiser() -> void:
 		clips = {"repos": "Idle", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Punch_Right", "touche": "HitRecieve"}
 	charger_modele(def["modele"], def["hauteur"])
 	pas_cales = true
+	creer_posture()
+	_boite = randf_range(-1.0, 1.0)
+	_phase = randf() * 10.0
 	taille = def["hauteur"]
 	if def.has("largeur"):
 		modele.scale.x *= def["largeur"]
@@ -62,6 +65,67 @@ func _teindre(n: Node) -> void:
 		_teindre(e)
 
 
+var _boite := 0.0          # chacun boite à sa façon
+var _phase := 0.0
+var _geste := ""
+var _geste_t := 0.0
+var _bras := 0.0
+var _voir := 0.0
+func animer(delta: float) -> void:
+	super(delta)
+	if posture == null:
+		return
+	_voir -= delta
+	if _voir <= 0.0:
+		_voir = 0.4
+		var cam := get_viewport().get_camera_3d()
+		posture.active = cam == null or cam.global_position.distance_squared_to(global_position) < 2500.0
+	if not posture.active:
+		return
+	var allure := Vector2(_vitesse.x, _vitesse.z).length()
+	_phase += delta * (1.2 + allure * 1.6)
+	var vivant := 0.0 if mort else 1.0
+	posture.jambes = not mort
+	var dos := {"rodeur": 0.3, "coureur": 0.38, "brute": 0.2}.get(type, 0.3) as float
+	posture.cote = sin(_phase) * 0.09 * clampf(allure, 0.0, 1.0) * vivant * (0.5 + absf(_boite))
+	posture.penche_tete = lerpf(posture.penche_tete, (_boite * 0.55 + sin(_phase * 0.4) * 0.12) * vivant, 0.1)
+	posture.tete = Vector2(0.1, sin(_phase * 0.27) * 0.4 if etat == "repos" else 0.0) * vivant
+	posture.torsion = sin(_phase * 0.5) * 0.12 * vivant
+	posture.buste = dos * vivant
+	posture.droite = {}
+	posture.gauche = {}
+	if mort:
+		return
+	# Il tend les bras vers sa proie quand il la poursuit
+	_bras = move_toward(_bras, 1.0 if etat == "course" else 0.0, delta * 2.5)
+	if _geste != "":
+		_geste_t += delta
+		if _geste_t >= Gestes.duree(_geste):
+			_geste = ""
+	if _geste != "":
+		var p := Gestes.pose(_geste, _geste_t)
+		posture.droite = {"poids": p["poids"], "pos": p["pos"]}
+		posture.torsion = p["torsion"] * (signf(_boite) if not Gestes.TOUS[_geste].has("miroir") else 1.0)
+		posture.buste += p["penche"]
+		if Gestes.TOUS[_geste].has("miroir"):
+			posture.gauche = {"poids": p["poids"], "pos": (p["pos"] as Vector3) * Vector3(-1, 1, 1)}
+		elif _boite < 0.0:
+			posture.gauche = {"poids": p["poids"], "pos": (p["pos"] as Vector3) * Vector3(-1, 1, 1)}
+			posture.droite = {}
+	elif _bras > 0.01 and type != "coureur":
+		var flotte := sin(_phase * 0.8) * 0.07
+		posture.droite = {"poids": _bras * 0.85, "pos": Vector3(0.2, 1.32 + flotte + _boite * 0.12, 0.5)}
+		posture.gauche = {"poids": _bras * 0.85, "pos": Vector3(-0.2, 1.32 - flotte - _boite * 0.12, 0.5)}
+
+
+func geste(cle: String, vitesse := 1.0) -> void:
+	if cle == "attaque" and posture:
+		_geste = "griffer" if type == "brute" or randf() < 0.45 else "gifler"
+		_geste_t = 0.0
+	else:
+		super(cle, vitesse)
+
+
 func entendre(pos: Vector3, rayon: float) -> void:
 	if _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
 		_but = pos + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
@@ -75,6 +139,9 @@ func _physics_process(delta: float) -> void:
 		return
 	animer(delta)
 	if mort:
+		# Le corps glisse sous la force du dernier coup
+		if recul.length() > 0.2 or not is_on_floor():
+			avancer(global_position, 0.0, delta)
 		return
 	_attaque -= delta
 	_penser -= delta
@@ -203,7 +270,7 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if mort:
 		return
 	pv -= degats
-	monde.entites.montrer_coup(self, degats)
+	monde.entites.montrer_coup(self, degats, source)
 	if source and _attaquable(source):
 		_cible = source
 		_oubli = 0.0
@@ -212,6 +279,9 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"
+		if source and type == "coureur":     # lui tombe à la renverse, les autres s'effondrent en avant
+			var face := source.global_position - global_position
+			rotation.y = atan2(face.x, face.z)
 		collision_layer = 0
 		collision_mask = 1
 		monde.entites.mort_zombie(self, source)
