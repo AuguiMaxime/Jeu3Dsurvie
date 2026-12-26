@@ -1,6 +1,7 @@
 extends Control
 ## Menu d'accueil : jouer seul, héberger, rejoindre.
 
+var _marge: Control
 var _contenu: VBoxContainer
 var _info: Label
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 	m.add_theme_constant_override("margin_top", 90)
 	m.add_theme_constant_override("margin_bottom", 60)
 	add_child(m)
+	_marge = m
 	var v := VBoxContainer.new()
 	v.custom_minimum_size.x = 500
 	v.add_theme_constant_override("separation", 14)
@@ -82,13 +84,22 @@ func _choix_monde(heberge: bool) -> void:
 	champ.text = "Monde %d" % (Monde.mondes().size() + 1)
 	champ.max_length = 24
 	_contenu.add_child(champ)
-	_bouton("Créer ce monde", func():
+	_bouton("Créer mon survivant", func():
 		var nom := champ.text.strip_edges()
 		if nom == "" or nom in Monde.mondes():
 			_info.text = "Choisis un nom qui n'existe pas déjà."
 			return
-		_lancer(nom, randi_range(1, 2000000000), heberge))
+		_creer_survivant("Créer ce monde", func(): _lancer(nom, randi_range(1, 2000000000), heberge)))
 	_bouton("Retour", _accueil)
+
+
+## Ouvre la création du survivant par-dessus le menu, puis continue avec « suite ».
+func _creer_survivant(valider: String, suite: Callable) -> void:
+	var c := Creation.new(valider)
+	c.valide.connect(suite)
+	_marge.visible = false
+	c.tree_exited.connect(func(): _marge.visible = true)
+	add_child(c)
 
 
 func _lancer(nom: String, g: int, heberge: bool) -> void:
@@ -118,6 +129,7 @@ func _rejoindre() -> void:
 	var ip := LineEdit.new()
 	ip.text = Reglages.derniere_ip
 	_contenu.add_child(ip)
+	_bouton("Créer mon survivant" if Reglages.apparence.is_empty() else "Modifier mon survivant", func(): _creer_survivant("Garder ce survivant", _rejoindre))
 	_bouton("Se connecter", func():
 		Reglages.derniere_ip = ip.text.strip_edges()
 		Reglages.enregistrer()
@@ -134,5 +146,4 @@ func _reglages() -> void:
 	_info.text = ""
 	_contenu.add_child(Style.label("Réglages", 32, Style.TEXTE, true))
 	_contenu.add_child(Reglages_UI.creer())
-	_contenu.add_child(Style.label(Commandes.RESUME, 16, Style.DOUX))
 	_bouton("Retour", _accueil)

@@ -3,11 +3,8 @@ extends Entite
 ## Habitant d'une ville : il a un nom, un métier, un logis, et une seule vie.
 ## L'hôte décide où il va (voir Ville) ; ici, il marche, travaille, dort, fuit ou se bat.
 
-const HABITS := [Color(0.36, 0.40, 0.45), Color(0.45, 0.31, 0.24), Color(0.33, 0.37, 0.26), Color(0.52, 0.45, 0.33), Color(0.42, 0.24, 0.22), Color(0.27, 0.31, 0.40), Color(0.50, 0.50, 0.46), Color(0.38, 0.29, 0.36)]
-const BAS := [Color(0.22, 0.21, 0.20), Color(0.27, 0.22, 0.17), Color(0.21, 0.24, 0.29), Color(0.30, 0.28, 0.23)]
-const CHEVEUX := [Color(0.10, 0.07, 0.05), Color(0.23, 0.14, 0.08), Color(0.38, 0.25, 0.13), Color(0.52, 0.42, 0.28), Color(0.45, 0.44, 0.42)]
-const PEAUX := [Color(0.80, 0.62, 0.50), Color(0.72, 0.53, 0.40), Color(0.58, 0.40, 0.28), Color(0.42, 0.28, 0.20)]
-const GARDE := Color(0.19, 0.23, 0.27)
+# Outil et geste de ceux qui travaillent dehors ou à la forge
+const OUTILS := {"fermier": ["pioche_pierre", "pioche"], "bucheron": ["hache_fer", "hache"], "macon": ["massue", "pioche"], "forgeron": ["massue", "pioche"], "ferrailleur": ["pioche_fer", "pioche"]}
 
 var id := 0                    # numéro dans le registre de la ville
 var metier := ""
@@ -23,7 +20,10 @@ var _peur_de := Vector3.INF
 var _ennemi: Entite
 var _coup := 0.0
 var _piste := 0.0
-var _geste := 0.0
+var _t_geste := 0.0            # avant le prochain geste de travail
+var _geste := ""
+var _geste_t := 0.0
+var _objet := ""              # arme ou outil
 var _assise: Assise
 var _echelle := Vector3.ONE
 var _ecart := Vector3.ZERO     # il s'écarte pour laisser passer un joueur
@@ -41,18 +41,25 @@ func initialiser() -> void:
 	collision_mask = 1 | 2
 	taille = donnees["taille"]
 	pas_cales = true
-	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Sword_Slash" if metier == "garde" else "Punch_Right", "travail": "Interact", "touche": "HitRecieve", "salut": "Wave", "assis": "Idle_Neutral", "dort": "Idle_Neutral", "travaille": "Idle_Neutral"}
-	charger_modele(donnees["modele"], taille)
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Sword_Slash", "touche": "HitRecieve", "salut": "Wave", "assis": "Idle_Neutral", "dort": "Idle_Neutral", "travaille": "Idle_Neutral"}
+	charger_modele(Apparence.MODELE, taille)
+	var a: Dictionary = donnees["apparence"].duplicate()
+	if metier == "garde":        # la tenue de la caserne
+		a.merge({"haut": 2, "c_haut": 0, "bas": 0, "c_bas": 0, "chaussures": 1, "c_chaussures": 3, "gants": 1, "sac": 0}, true)
+	Apparence.habiller(modele, a)
 	_echelle = modele.scale
 	capsule(0.3, taille)
-	_habiller(modele)
+	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 3            # éclairé aussi par les lampes des maisons
+		mi.visibility_range_end = 130.0
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
-	if sq:
-		_assise = Assise.new()
-		sq.add_child(_assise)
-		posture = _assise
+	_assise = Assise.new()
+	sq.add_child(_assise)
+	posture = _assise
 	if metier == "garde":
-		_armer(sq)
+		_tenir(sq, "lance" if id % 2 == 0 else "machette")
+	elif OUTILS.has(metier):
+		_tenir(sq, OUTILS[metier][0])
 	_etiquette = Label3D.new()
 	_etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_etiquette.position.y = taille + 0.28
@@ -65,42 +72,20 @@ func initialiser() -> void:
 	add_child(_etiquette)
 
 
-## Habits, cheveux et peau tirés au sort, toujours les mêmes pour une même personne.
-func _habiller(n: Node) -> void:
-	var g: int = donnees["teinte"]
-	if n is MeshInstance3D and n.mesh:
-		n.layers = 3            # éclairé aussi par les lampes des maisons
-		n.visibility_range_end = 150.0
-		for s in n.mesh.get_surface_count():
-			var m: Material = n.mesh.surface_get_material(s)
-			if not m is BaseMaterial3D:
-				continue
-			var c := Color.TRANSPARENT
-			match m.resource_name:
-				"Shirt", "Green", "LightBrown": c = HABITS[g % HABITS.size()] if metier != "garde" else GARDE
-				"LightGreen", "Grey", "Brown2": c = HABITS[g % HABITS.size()].darkened(0.3) if metier != "garde" else GARDE.darkened(0.3)
-				"Pants", "Brown", "DarkBrown": c = BAS[g / 8 % BAS.size()]
-				"Hair", "Eyebrows": c = CHEVEUX[g / 32 % CHEVEUX.size()]
-				"Skin": c = PEAUX[g / 160 % PEAUX.size()]
-			if c.a > 0.0:
-				n.set_surface_override_material(s, Modeles.materiau(c))
-	for e in n.get_children():
-		_habiller(e)
-
-
-func _armer(sq: Skeleton3D) -> void:
-	if sq == null:
-		return
+func _tenir(sq: Skeleton3D, objet: String) -> void:
+	_objet = objet
 	var attache := BoneAttachment3D.new()
 	sq.add_child(attache)
-	for i in sq.get_bone_count():
-		if sq.get_bone_name(i) in ["Wrist.R", "Wrist_R", "Palm.R", "Palm_R"]:
-			attache.bone_name = sq.get_bone_name(i)
+	attache.bone_name = "Wrist.R"
 	_arme = Node3D.new()
 	attache.add_child(_arme)
-	var mi := Modeles.objet("lance" if id % 2 == 0 else "machette")
-	mi.basis = Basis(Vector3.BACK, 2.9 if id % 2 == 0 else 2.15).scaled(mi.scale)
+	var mi := Modeles.objet(objet)
+	var pose := Basis(Vector3.BACK, 2.15)
+	posture.objet_axe = pose * Vector3.UP
+	posture.objet_arete = pose * Vector3.RIGHT
+	mi.basis = pose.scaled(mi.scale)
 	mi.position = Vector3(0, 0.09, 0.02)
+	mi.layers = 3
 	_arme.add_child(mi)
 	_arme.scale = Vector3.ONE / maxf(sq.global_basis.get_scale().x, 0.0001)
 
@@ -136,15 +121,58 @@ func _montrer(delta: float) -> void:
 			cote = v.normalized().rotated(Vector3.UP, -rotation.y) * (0.75 - v.length())
 	_ecart = _ecart.lerp(cote, 1.0 - exp(-8.0 * delta))
 	modele.transform = Transform3D(pose.basis.scaled_local(_echelle), pose.origin + _ecart)
-	if _assise:
-		_assise.assis = move_toward(_assise.assis, 1.0 if etat == "assis" else 0.0, delta * 3.0)
+	_assise.assis = move_toward(_assise.assis, 1.0 if etat == "assis" else 0.0, delta * 3.0)
 	if _arme:
-		_arme.visible = not etat in ["dort", "assis"]
+		_arme.visible = not etat in ["dort", "assis"] if metier == "garde" else etat == "travaille"
+	_regarder(delta)
 	if etat == "travaille":
-		_geste -= delta
-		if _geste <= 0.0:
-			_geste = randf_range(1.6, 3.8)
-			action(clips["travail"], randf_range(0.75, 1.0))
+		_t_geste -= delta
+		if _t_geste <= 0.0:
+			_t_geste = randf_range(1.5, 3.2)
+			_lancer(OUTILS[metier][1] if OUTILS.has(metier) else ["utiliser", "utiliser", "ramasser"].pick_random())
+	_animer_geste(delta)
+
+
+func _lancer(nom_: String) -> void:
+	_geste = nom_
+	_geste_t = 0.0
+
+
+func geste(cle: String, vitesse := 1.0) -> void:
+	if cle == "attaque":
+		_lancer(Gestes.COUPS.get(_objet, "revers"))
+	else:
+		super(cle, vitesse)
+
+
+func _animer_geste(delta: float) -> void:
+	posture.droite = {}
+	posture.torsion = 0.0
+	posture.buste = 0.0
+	posture.gauche_sur_objet = 0.0
+	if _geste == "" or mort:
+		return
+	_geste_t += delta
+	if _geste_t >= Gestes.duree(_geste):
+		_geste = ""
+		return
+	var p := Gestes.pose(_geste, _geste_t)
+	posture.droite = p
+	posture.torsion = p["torsion"]
+	posture.buste = p["penche"]
+	posture.gauche_sur_objet = Gestes.TOUS[_geste].get("deux_mains", 0.0)
+
+
+## Il suit des yeux le joueur qui passe.
+func _regarder(delta: float) -> void:
+	var regard := Vector2.ZERO
+	if monde.local and not mort and etat != "dort":
+		var vers := monde.local.global_position - global_position
+		if vers.length() < 5.0:
+			var ecart := angle_difference(rotation.y, atan2(vers.x, vers.z))
+			if absf(ecart) < 1.7:
+				regard.y = clampf(ecart, -1.1, 1.1)
+	posture.tete = posture.tete.lerp(regard, 1.0 - exp(-5.0 * delta))
 
 
 ## Endormi ou assis, on voit son nom de moins loin.
@@ -232,7 +260,7 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 45.0 or not monde.ville.est_ennemi(_ennemi):
+	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 85.0 or not monde.ville.est_ennemi(_ennemi):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0
@@ -267,7 +295,7 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if mort:
 		return
 	pv -= degats
-	monde.entites.montrer_coup(self, degats)
+	monde.entites.montrer_coup(self, degats, source)
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"

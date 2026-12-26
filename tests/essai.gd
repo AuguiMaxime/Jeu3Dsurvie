@@ -9,9 +9,12 @@ const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
 	"combat": ["_zombie", "_capture", "_tir"],
+	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
+	"gardes": ["_ville_violence"],
+	"survivant": ["_survivant", "_raccourcis"],
 }
 const SANS_MONDE := ["generation", "economie"]
 var echecs := 0
@@ -32,6 +35,8 @@ func _ready() -> void:
 		await _generation()
 	if "economie" in choix:
 		_economie()
+	if "survivant" in choix:
+		Reglages.apparence = Apparence.FEMME.duplicate()      # comme après l'écran de création
 	if Array(choix).any(func(g): return not g in SANS_MONDE):
 		await _lancer()
 		if m == null or m.local == null:
@@ -150,7 +155,7 @@ func _lancer() -> void:
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	ok(m.entites.de_genre("zombie").size() >= 13, "camp de zombies peuplé")
 	ok(m.entites.de_genre("animal").size() >= 30, "faune présente")
-	ok(m.entites.de_genre("pnj").size() == 3, "habitants au village")
+	ok(m.entites.de_genre("pnj").size() == Histoire.HABITANTS.size(), "habitants au village")
 	await attendre(1.0)
 	ok(j().is_on_floor(), "le joueur touche le sol")
 
@@ -416,6 +421,212 @@ func _travail() -> void:
 	ok(fait, "il récolte et remplit le coffre")
 
 
+func creer_blob(p: Vector3, d := {}) -> Blob:
+	var x := Blob.neuf()
+	x.merge(d, true)
+	return m.entites.creer("blob", x, p + Vector3.UP * 0.3) as Blob
+
+
+func sans_blobs() -> void:
+	for b in m.entites.de_genre("blob"):
+		if not b.a_vendre():
+			m.entites.retirer(b.eid)
+
+
+func _blob_immortel() -> void:
+	print("Blobs : immortels")
+	ok(m.entites.blobs_de("").size() >= 12, "des blobs vivent sur l'île (%d)" % m.entites.blobs_de("").size())
+	sans_zombies()
+	sans_blobs()
+	vider_sac()
+	donner("machette", 1)
+	en_main("machette")
+	aller(base + Vector3(0, 0, 9))
+	await attendre(0.4)
+	var b := creer_blob(j().global_position + Vector3(1.5, 0, 0), {"maitre": "personne", "ordre": "rester"})
+	var p := b.global_position
+	var vole := false
+	for k in 8:
+		aller(b.global_position + Vector3(-1.2, 0, 0))
+		await attendre(0.1)
+		var d := b.global_position - j().global_position
+		m.actions.attaquer(d.normalized(), d.normalized())
+		await attendre(0.55)
+		vole = vole or b.etat in ["vole", "assomme"]
+	ok(vole and b.global_position.distance_to(p) > 1.0, "un coup l'envoie valser (%.1f m)" % b.global_position.distance_to(p))
+	ok(is_instance_valid(b) and not b.mort and m.entites.liste.has(b.eid), "huit coups de machette : toujours vivant")
+	ok(await jusqua(func(): return b.etat != "assomme" and b.etat != "vole", 6), "il se relève")
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, b.global_position + Vector3(2, 0.3, 0)) as Zombie
+	m.actions.teleporter(j(), j().global_position + Vector3(70, 3, 0))
+	await attendre(1.5)
+	ok(z._cible == null, "les zombies l'ignorent")
+	sans_zombies()
+	m.entites.retirer(b.eid)
+
+
+var mien: Blob
+func _blob_capture() -> void:
+	print("Blobs : capture")
+	aller(base + Vector3(0, 0, 9))
+	vider_sac()
+	donner("filet", 1)
+	en_main("filet")
+	await attendre(0.4)
+	mien = creer_blob(j().global_position + Vector3(2, 0, 0), {"don": "bois"})
+	for k in 14:
+		if not mien.sauvage():
+			break
+		aller(mien.global_position + Vector3(-1.6, 0, 0))
+		await attendre(0.05)
+		var d := mien.global_position - j().global_position
+		m.actions.attaquer(d.normalized(), d.normalized())
+		await attendre(0.4)
+		await jusqua(func(): return mien.etat != "filet", 4)
+	ok(mien.maitre == j().ident, "le blob est capturé")
+	ok(Inventaire.compter(j().fiche["inv"], "filet") == 0, "le filet est utilisé")
+	aller(base + Vector3(18, 0, 9))
+	ok(await jusqua(func(): return mien.global_position.distance_to(j().global_position) < 7.0, 12), "il suit")
+
+
+func _blob_travail() -> void:
+	print("Blobs : travail")
+	var sid := m.structures.plus_proche(base + Vector3(2, 0, 4), 1.5, "coffre")
+	var contenu: Array = m.structures.pieces[sid]["contenu"]
+	aller(base + Vector3(0, 0, 8))
+	await attendre(0.3)
+	mien.global_position = j().global_position + Vector3(1, 0.3, 1)
+	for cas: Array in [["bois", "bois"], ["mine", "pierre"], ["cueillette", ""]]:
+		for i in contenu.size():
+			contenu[i] = null
+		m.actions.ordonner_blob(mien.eid, cas[0])
+		# Il s'éloigne, le patron aussi : personne pour réveiller les siestes
+		Engine.time_scale = 6.0
+		var fait := await jusqua(func(): return not Inventaire.est_vide(contenu) and (cas[1] == "" or Inventaire.compter(contenu, cas[1]) > 0), 1500)
+		Engine.time_scale = 1.0
+		ok(fait, "métier %s : le coffre se remplit (%s)" % [cas[0], ", ".join(contenu.filter(func(c): return c != null).map(func(c): return "%d %s" % [c["n"], c["id"]]))])
+	ok(mien.xp > 0.0 or mien.niveau > 1, "il apprend")
+	# Entretien : ramasse un sac oublié et répare
+	for i in contenu.size():
+		contenu[i] = null
+	Inventaire.ajouter(contenu, "bois", 10)
+	var cases := Inventaire.vide(2)
+	Inventaire.ajouter(cases, "tissu", 3)
+	m.entites.creer_sac(base + Vector3(-4, 0, 6), cases, "Oublié")
+	var etabli := m.structures.plus_proche(base + Vector3(-2, 0, 4), 1.0, "etabli")
+	m.structures.blesser(etabli, 90.0)
+	m.actions.ordonner_blob(mien.eid, "entretien")
+	Engine.time_scale = 6.0
+	var propre := await jusqua(func(): return Inventaire.compter(contenu, "tissu") == 3 and m.structures.pieces[etabli]["pv"] >= DB.CONSTRUCTIONS["etabli"]["pv"], 900)
+	Engine.time_scale = 1.0
+	ok(propre, "métier entretien : sac rangé, établi réparé avec du bois (reste %d)" % Inventaire.compter(contenu, "bois"))
+
+
+func _blob_atelier() -> void:
+	var sid := m.structures.plus_proche(base + Vector3(2, 0, 4), 1.5, "coffre")
+	var contenu: Array = m.structures.pieces[sid]["contenu"]
+	m.structures.poser("feu", Transform3D(Basis(), base + Vector3(0, 0, 6.5)))
+	for i in contenu.size():
+		contenu[i] = null
+	Inventaire.ajouter(contenu, "viande_crue", 3)
+	Inventaire.ajouter(contenu, "bois", 3)
+	m.actions.ordonner_blob(mien.eid, "atelier")
+	Engine.time_scale = 6.0
+	var fait := await jusqua(func(): return Inventaire.compter(contenu, "viande_cuite") == 3 and Inventaire.compter(contenu, "planche") == 6, 900)
+	Engine.time_scale = 1.0
+	ok(fait, "métier atelier : viande cuite et planches sciées")
+
+
+func _marche() -> void:
+	print("Marché")
+	var c := m.commerce
+	# Aucun aller-retour ne doit rapporter, même sur un étal presque vide
+	var pire := -INF
+	for o: String in DB.VALEURS:
+		for s in [1, 2, 5, 30]:
+			for n in [1, mini(s, 5)]:
+				var cible: int = c.cible("village", o)
+				pire = maxf(pire, Commerce.total(o, s - n, cible, 1.8, n, false) - Commerce.total(o, s, cible, 1.8, n, true))
+	ok(pire <= 0.0, "acheter puis revendre ne rapporte jamais (au mieux %d)" % pire)
+	for o: String in DB.OBJETS:
+		if not DB.VALEURS.has(o):
+			ok(false, "objet sans valeur : %s" % o)
+	var basile: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Ressources")[0]
+	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
+	vider_sac()
+	var inv: Array = j().fiche["inv"]
+	j().fiche["argent"] = 0
+	donner("bois", 40)
+	c.vendre("village", "bois", 10)
+	ok(j().fiche["argent"] == 0, "impossible de vendre loin du marché")
+	aller(basile.global_position + Vector3(0, 0, 2.6))
+	await attendre(0.3)
+	m.actions.interagir("pnj", basile.eid)
+	ok(m.interface.commerce.visible and not m.jeu_actif(), "Basile ouvre son étal")
+	var p1 := Commerce.total("bois", c.stock("village", "bois"), c.cible("village", "bois"), c.besoin("village", "bois"), 1, false)
+	c.vendre("village", "bois", 40)
+	var gain: int = j().fiche["argent"]
+	ok(gain > 0 and Inventaire.compter(inv, "bois") == 0, "40 bois vendus %d %s" % [gain, DB.MONNAIE])
+	var p2 := Commerce.prix_unitaire("bois", c.stock("village", "bois"), 60, 1.0)
+	ok(p2 < Commerce.prix_unitaire("bois", 60, 60, 1.0), "le prix du bois a baissé (%d au départ)" % p1)
+	mien.changer_ordre("suivre", j().global_position)
+	mien.global_position = j().global_position + Vector3(2, 0.3, 1)
+	for i in mien.contenu.size():
+		mien.contenu[i] = null
+	Inventaire.ajouter(mien.contenu, "cuir", 4)
+	c.vendre("village", "cuir", 4)
+	ok(j().fiche["argent"] > gain and Inventaire.compter(mien.contenu, "cuir") == 0, "le baluchon du porteur se vend aussi")
+	j().fiche["argent"] = 5
+	c.acheter("village", "machette", 1)
+	ok(Inventaire.compter(inv, "machette") == 0, "sans argent, pas de machette")
+	j().fiche["argent"] = 2000
+	c.acheter("village", "machette", 1)
+	ok(Inventaire.compter(inv, "machette") == 1 and j().fiche["argent"] < 2000 and c.stock("village", "machette") == 0, "machette achetée, étal vide")
+	c.acheter("village", "machette", 1)
+	ok(Inventaire.compter(inv, "machette") == 1, "plus de stock, plus d'achat")
+	m.interface.commerce.fermer()
+	ok(m.jeu_actif(), "le marché se ferme")
+	# Blobs
+	aller(zora.global_position + Vector3(0, 0, 1.5))
+	await attendre(0.3)
+	m.actions.interagir("pnj", zora.eid)
+	var en_vente := c.blobs_a_vendre("village")
+	ok(en_vente.size() == Commerce.BLOBS_EN_VENTE, "%d blobs à vendre" % en_vente.size())
+	var b: Blob = en_vente[0]
+	c.acheter_blob(b.eid)
+	ok(b.maitre == j().ident and m.entites.blobs_de(j().ident).size() == 2, "blob acheté")
+	mien.global_position = j().global_position + Vector3(2, 0.3, 1)
+	var avant: int = j().fiche["argent"]
+	c.vendre_blob(mien.eid, "village")
+	ok(mien.a_vendre() and j().fiche["argent"] > avant, "blob vendu %d" % (j().fiche["argent"] - avant))
+	mien = b
+	m.interface.commerce.fermer()
+	# Une journée passe : l'étal se regarnit
+	m.ciel.jour += 1
+	c.battement()
+	ok(c.stock("village", "machette") == 1 and c.stock("village", "bois") < 100, "le lendemain, l'étal revient vers la normale")
+
+
+func _blob_sauvegarde() -> void:
+	print("Blobs : sauvegarde")
+	Inventaire.ajouter(mien.contenu, "fleur", 2)
+	var nom := mien.nom
+	var argent: int = j().fiche["argent"]
+	var bois := m.commerce.stock("village", "bois")
+	var en_vente := m.commerce.blobs_a_vendre("village").size()
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	var miens := m.entites.blobs_de(j().ident)
+	ok(miens.size() == 1 and miens[0].nom == nom and Inventaire.compter(miens[0].contenu, "fleur") == 2, "mon blob et son baluchon sont retrouvés")
+	ok(j().fiche["argent"] == argent and m.commerce.stock("village", "bois") == bois, "argent et étal retrouvés")
+	ok(m.commerce.blobs_a_vendre("village").size() == en_vente, "enclos inchangé (%d)" % en_vente)
+	ok(m.entites.blobs_de("").size() >= 12, "les blobs sauvages sont là")
+
+
 func _tir() -> void:
 	print("Tir")
 	sans_zombies()
@@ -465,6 +676,87 @@ func _sauvegarde() -> void:
 	ok(Inventaire.compter(j().fiche["inv"], "machette") == 1, "inventaire retrouvé")
 	ok(j().global_position.distance_to(pos) < 2.0, "position retrouvée")
 	ok(m.entites.de_genre("animal").any(func(a): return a.maitre == j().ident), "l'animal est toujours là")
+
+
+func _survivant() -> void:
+	print("Survivant")
+	var sale := Apparence.nettoyer({"visage": 99, "coiffure": -1, "peau": "bleu", "taille": 50.0, "carrure": NAN, "haut": 2, "inconnu": 3})
+	ok(sale["visage"] == Apparence.DEFAUT["visage"] and sale["coiffure"] == Apparence.DEFAUT["coiffure"] and sale["peau"] == Apparence.DEFAUT["peau"]
+		and sale["taille"] == Apparence.TAILLE_MAX and sale["carrure"] == 1.0 and sale["haut"] == 2 and not sale.has("inconnu"), "une apparence invalide est corrigée")
+	ok(j().fiche["apparence"] == Apparence.FEMME, "l'apparence choisie est dans la fiche")
+	var peaux := func() -> Array: return j().modele.find_children("*", "MeshInstance3D", true, false).filter(func(x): return x.mesh.resource_path.contains("visage_"))
+	ok(peaux.call().size() == 1 and peaux.call()[0].mesh.resource_path.contains("visage_2"), "le bon visage est affiché, un seul")
+	var bons := true
+	for k in 60:
+		Apparence.habiller(j().modele, Apparence.hasard())
+		await get_tree().process_frame
+		bons = bons and peaux.call().size() == 1 and j().modele.find_children("*", "MeshInstance3D", true, false).size() < 15
+	ok(bons, "60 apparences au hasard, sans pièce en double")
+	ok(j()._mi_main != null, "l'objet en main reste en place")
+	# Après sauvegarde, le monde garde l'apparence même si le profil a changé
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reglages.apparence = Apparence.DEFAUT.duplicate()
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	ok(j().fiche["apparence"] == Apparence.FEMME, "apparence retrouvée après sauvegarde")
+
+
+func _touche(code: int, presse := true) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code as Key
+	e.keycode = code as Key
+	e.pressed = presse
+	Input.parse_input_event(e)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _raccourcis() -> void:
+	print("Raccourcis")
+	var avant := Commandes.choix()
+	Commandes.installer()
+	m.interface._pause.visible = true
+	var bouton: Button = m.interface._pause.find_children("*", "Button", true, false).filter(func(b): return b.text == "Changer les raccourcis")[0]
+	bouton.pressed.emit()
+	await get_tree().process_frame
+	var r: Raccourcis = null
+	for c in m.interface._racine.get_children():
+		if c is Raccourcis:
+			r = c
+	ok(r != null, "le menu des raccourcis s'ouvre depuis la pause")
+	r._attendre("interagir")
+	await _touche(KEY_F)
+	await _touche(KEY_F, false)
+	ok(Commandes.touche("interagir") == "p:%d" % KEY_F and Commandes.touche("ordre") == "p:%d" % KEY_E, "deux actions échangent leurs touches")
+	ok(Commandes.texte("({interagir}) {inconnu}") == "(F) {inconnu}", "les textes suivent")
+	r._attendre("sauter")
+	await _touche(KEY_ESCAPE)
+	ok(is_instance_valid(r) and Commandes.touche("sauter") == Commandes.defaut("sauter"), "Échap annule le changement")
+	await _touche(KEY_ESCAPE, false)
+	await _touche(KEY_ESCAPE)
+	await _touche(KEY_ESCAPE, false)
+	ok(not is_instance_valid(r) and m.interface._pause.visible, "Échap ferme les raccourcis, pas la pause")
+	m.interface._pause.visible = false
+	Commandes.changer("menu", "p:%d" % KEY_I)
+	await _touche(KEY_TAB)
+	await _touche(KEY_TAB, false)
+	ok(m.interface._onglet == "", "l'ancienne touche ne fait plus rien")
+	await _touche(KEY_I)
+	await _touche(KEY_I, false)
+	ok(m.interface._onglet == "Sac", "la nouvelle touche ouvre le sac")
+	m.interface.fermer_menu()
+	var garde := Commandes.choix()
+	Commandes.installer()
+	Commandes.installer(garde)
+	ok(Commandes.touche("menu") == "p:%d" % KEY_I, "les raccourcis enregistrés sont repris")
+	Commandes.installer({"menu": "n'importe quoi", "echap": "p:65", "zzz": "p:65"})
+	ok(Commandes.touche("menu") == Commandes.defaut("menu") and Commandes.touche("echap") == Commandes.defaut("echap"), "un réglage abîmé est ignoré")
+	Commandes.installer(avant)
+	Reglages.enregistrer()
 
 
 func appuyer(a: String, duree := 0.1) -> void:
@@ -753,7 +1045,7 @@ func _ville_vie() -> void:
 	for x: Citoyen in c:
 		etats[x.etat] = etats.get(x.etat, 0) + 1
 	print("    à 10 h : ", etats)
-	ok(etats.get("travaille", 0) > 20, "le jour, la plupart travaillent")
+	ok(etats.get("travaille", 0) > 20, "le jour, beaucoup travaillent")
 	var avant := {}
 	for x: Citoyen in c:
 		avant[x.eid] = x.global_position
@@ -771,6 +1063,18 @@ func _ville_vie() -> void:
 	v._placer_tous()
 	var x: Citoyen = c.filter(func(e): return e.metier == "marchand")[0]
 	aller(x.global_position + Vector3(0, 0, 1.2))
+	await attendre(0.2)
+	m.actions.interagir("citoyen", x.eid)
+	ok(m.interface.commerce.visible, "le marchand ouvre son étal")
+	donner("legumes", 20)
+	var bourse: int = j().fiche["argent"]
+	var legumes := v.stock("legumes")
+	m.commerce.vendre("ville", "legumes", 20)
+	ok(v.stock("legumes") == legumes + 20 and j().fiche["argent"] > bourse, "ce qu'on lui vend nourrit la ville (%d %s)" % [j().fiche["argent"] - bourse, DB.MONNAIE])
+	ok(m.commerce.blobs_a_vendre("ville").size() == 3, "des blobs attendent dans l'enclos")
+	m.interface.commerce.fermer()
+	x = c.filter(func(e): return e.metier == "soignant")[0]
+	m.actions.teleporter(j(), x.global_position + Vector3(0, 0.2, 0.9))
 	await attendre(0.2)
 	m.actions.interagir("citoyen", x.eid)
 	ok(m.interface._dialogue.visible and x.nom in m.interface._dialogue_txt.text, "on leur parle : " + m.interface._dialogue_txt.text)
@@ -835,7 +1139,13 @@ func _ville_violence() -> void:
 	ok(v.ennemi_public(j()), "la ville devient hostile")
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(e): return e.metier == "garde" and e.sort == "combat"), 3), "les gardes attaquent")
 	j().fiche["pv"] = 100.0
-	ok(await jusqua(func(): return j().fiche["pv"] < 99.0, 25), "un garde frappe le joueur")
+	var frappe: bool = await jusqua(func(): return j().fiche["pv"] < 99.0, 25)
+	ok(frappe, "un garde frappe le joueur")
+	if not frappe:
+		print("    joueur ", v.plan.local(j().global_position), " pv ", j().fiche["pv"])
+		for e: Citoyen in m.entites.de_genre("citoyen"):
+			if e.metier == "garde":
+				print("    garde %s %s en %s, vise %s, pas %d/%d, bloqué %.1f s" % [e.sort, e.etat, v.plan.local(e.global_position), e.chemin[e.pas] - e.global_position if e.pas < e.chemin.size() else "le joueur", e.pas, e.chemin.size(), e.bloque])
 	v.ennemis.clear()
 	await attendre(1.0)
 	ok(m.entites.de_genre("citoyen").all(func(e): return e.sort != "combat"), "la rancune passe, ils reprennent leur poste")

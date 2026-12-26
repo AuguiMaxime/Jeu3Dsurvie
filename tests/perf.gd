@@ -13,6 +13,16 @@ func _ready() -> void:
 	var m: Monde = get_tree().current_scene
 	await get_tree().create_timer(3.0).timeout
 	print("village, midi : ", await _mesurer(6.0))
+	# Au milieu de la grande ville, tous les habitants dehors
+	m.actions.teleporter(m.local, m.gen.ville.centre + Vector3(16, 0.3, 13))
+	m.local.lacet = 0.85
+	m.ciel.heure = 12.5
+	await get_tree().create_timer(6.0).timeout
+	print("grande ville, midi : ", await _mesurer(6.0))
+	m.ciel.heure = 20.5
+	await get_tree().create_timer(3.0).timeout
+	print("grande ville, soir : ", await _mesurer(6.0))
+	m.actions.teleporter(m.local, m.gen.depart + Vector3.UP * 0.3)
 	m.ciel.heure = 23.0
 	var j := m.local
 	for i in 30:

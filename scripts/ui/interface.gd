@@ -2,7 +2,7 @@ class_name Interface
 extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Carte"]
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Carte"]
 
 var monde: Monde
 var _racine: Control
@@ -44,6 +44,8 @@ var _cle := ""
 var _detail: VBoxContainer
 var _equip := {}
 var carte: Carte
+var commerce: CommerceUI
+var _page_blobs: PageBlobs
 
 var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
 var _choix := {"Fabrication": "", "Construction": ""}
@@ -66,6 +68,8 @@ func _ready() -> void:
 	_creer_hud()
 	_creer_menu()
 	_creer_dialogue()
+	commerce = CommerceUI.new(monde)
+	_racine.add_child(commerce)
 	_creer_pause()
 	_registre = Registre.new()
 	_racine.add_child(_registre)
@@ -81,6 +85,7 @@ func _ready() -> void:
 	_noir_txt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_noir.add_child(_noir_txt)
 	_creer_attente()
+	Reglages.touches_changees.connect(fiche_changee)
 
 
 func _plein(n: Control) -> Control:
@@ -146,6 +151,7 @@ func _creer_hud() -> void:
 	rangee.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in DB.TAILLE_BARRE:
 		var c := Case.new(monde, "inv", i, 62, str(i + 1))
+		_suivre_touches(c._num, "{case_%d}" % (i + 1))
 		_cases_barre.append(c)
 		rangee.add_child(c)
 	centre.add_child(rangee)
@@ -189,7 +195,7 @@ func _creer_hud() -> void:
 	h.add_theme_constant_override("separation", 10)
 	var touche := PanelContainer.new()
 	touche.add_theme_stylebox_override("panel", Style.boite(Style.ACCENT, 4, 3))
-	var lt := Style.label(" E ", 17, Color(0.08, 0.07, 0.05), true)
+	var lt := _suivre_touches(Style.label("", 17, Color(0.08, 0.07, 0.05), true), " {interagir} ")
 	touche.add_child(lt)
 	h.add_child(touche)
 	_invite_txt = Style.label("", 18)
@@ -302,7 +308,7 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		carte.reperer()
-		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis" % roundi(j.fiche.get("ressenti", 15.0))
+		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_viseur.visible = _onglet == ""
 	var capture := monde.jeu_actif()
@@ -312,7 +318,7 @@ func _process(delta: float) -> void:
 
 
 func fiche_changee() -> void:
-	if monde.local == null:
+	if monde.local == null or monde.local.fiche.is_empty():
 		return
 	var f := monde.local.fiche
 	for k in ["pv", "faim", "soif", "chaleur", "infection"]:
@@ -332,7 +338,7 @@ func fiche_changee() -> void:
 		_munitions.text = "%d" % Inventaire.compter(f["inv"], DB.OBJETS[c["id"]]["munition"])
 	if f["quete"] < DB.QUETES.size():
 		var q: Dictionary = DB.QUETES[f["quete"]]
-		_objectif.text = q["titre"]
+		_objectif.text = Commandes.texte(q["titre"])
 		_objectif_n.text = "%d / %d" % [f["quete_n"], q["nb"]] if q["nb"] > 1 else ""
 	else:
 		_objectif.text = "Survivre, explorer, agrandir ta base"
@@ -342,6 +348,7 @@ func fiche_changee() -> void:
 
 
 func message(texte: String) -> void:
+	texte = Commandes.texte(texte)      # l'hôte envoie {interagir}, chacun lit sa propre touche
 	for e in _messages.get_children():
 		if e.text == texte:
 			return
@@ -383,9 +390,9 @@ func jauge(v: float, texte := "") -> void:
 func aide_construction(nom: String) -> void:
 	_aide.visible = nom != ""
 	if nom == "Démolition":
-		_aide_txt.text = "Démolition : vise une construction\nClic gauche : démolir (rend la moitié)      Clic droit : quitter"
+		_aide_txt.text = Commandes.texte("Démolition : vise une construction\n{frapper} : démolir (rend la moitié)      {viser} : quitter")
 	else:
-		_aide_txt.text = nom + "\nClic gauche : poser      R : tourner      Clic droit : quitter"
+		_aide_txt.text = nom + Commandes.texte("\n{frapper} : poser      {tourner} : tourner      {viser} : quitter")
 
 
 func blessure(degats: float) -> void:
@@ -438,7 +445,7 @@ func _creer_attente() -> void:
 	_attente_barre.show_percentage = false
 	_attente_barre.custom_minimum_size = Vector2(420, 8)
 	v.add_child(_attente_barre)
-	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement."].pick_random(), 18, Style.DOUX)
+	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
 	astuce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(astuce)
 
@@ -453,7 +460,7 @@ func chargement(v: float, texte := "") -> void:
 # ============================================================ Menu
 
 func occupe() -> bool:
-	return _onglet != "" or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
+	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
 
 
 func conteneur_ouvert() -> String:
@@ -484,7 +491,7 @@ func _creer_menu() -> void:
 	var vide := Control.new()
 	vide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(vide)
-	h.add_child(Style.bouton("Fermer (Tab)", fermer_menu))
+	h.add_child(_suivre_touches(Style.bouton("", fermer_menu), "Fermer ({menu})"))
 	for o: String in ONGLETS:
 		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux"] else HBoxContainer.new()
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -495,6 +502,8 @@ func _creer_menu() -> void:
 	_creer_sac(_pages["Sac"])
 	for o in ["Fabrication", "Construction"]:
 		_creer_catalogue(o)
+	_page_blobs = PageBlobs.new(monde)
+	_pages["Blobs"].add_child(_page_blobs)
 	carte = Carte.new()
 	carte.monde = monde
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -521,11 +530,13 @@ func _creer_sac(p: Container) -> void:
 	g.columns = 8
 	for i in DB.TAILLE_INVENTAIRE:
 		var c := Case.new(monde, "inv", i, 72, str(i + 1) if i < DB.TAILLE_BARRE else "")
+		if i < DB.TAILLE_BARRE:
+			_suivre_touches(c._num, "{case_%d}" % (i + 1))
 		c.survol.connect(_montrer_objet)
 		_cases_sac.append(c)
 		g.add_child(c)
 	sac.add_child(g)
-	sac.add_child(Style.label("Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nLa première rangée est ta barre rapide (touches 1 à 8).", 15, Style.DOUX))
+	sac.add_child(_suivre_touches(Style.label("", 15, Style.DOUX), "Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nLa première rangée est ta barre rapide ({case_1} à {case_8})."))
 	p.add_child(sac)
 	var droite := VBoxContainer.new()
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -559,7 +570,7 @@ func _montrer_objet(id: String) -> void:
 
 
 func _paragraphe(t: String, c := Style.DOUX) -> Label:
-	var l := Style.label(t, 17, c)
+	var l := Style.label(Commandes.texte(t), 17, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
@@ -753,7 +764,7 @@ func _maj_animaux() -> void:
 	_hash_animaux = h
 	Style.vider(p)
 	if miens.is_empty():
-		p.add_child(_paragraphe("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement, prends-le en main, regarde un animal et maintiens le clic gauche. Un animal blessé cède plus vite.", Style.TEXTE))
+		p.add_child(_paragraphe("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement, prends-le en main, regarde un animal et maintiens « {frapper} ». Un animal blessé cède plus vite.", Style.TEXTE))
 		return
 	for a: Animal in miens:
 		var l := HBoxContainer.new()
@@ -786,6 +797,7 @@ func ouvrir_menu(o: String) -> void:
 		_boutons_onglets[k].set_pressed_no_signal(k == o)
 	_boite.visible = _cle != ""
 	_hash_animaux = 0
+	_page_blobs.oublier()
 	_maj_page()
 
 
@@ -806,6 +818,8 @@ func _maj_page() -> void:
 			_maj_competences()
 		"Animaux":
 			_maj_animaux()
+		"Blobs":
+			_page_blobs.maj()
 
 
 func fermer_menu() -> void:
@@ -862,7 +876,7 @@ func _creer_dialogue() -> void:
 	_dialogue_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialogue_txt.custom_minimum_size = Vector2(820, 84)
 	v.add_child(_dialogue_txt)
-	var b := Style.bouton("Suite (E)", _dialogue_suivant)
+	var b := _suivre_touches(Style.bouton("", _dialogue_suivant), "Suite ({interagir})") as Button
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	v.add_child(b)
 
@@ -879,7 +893,7 @@ func _dialogue_suivant() -> void:
 	if _dialogue_suite.is_empty():
 		_dialogue.visible = false
 		return
-	_dialogue_txt.text = _dialogue_suite.pop_front()
+	_dialogue_txt.text = Commandes.texte(_dialogue_suite.pop_front())
 
 
 func montrer_registre(d: Dictionary) -> void:
@@ -902,7 +916,16 @@ func _creer_pause() -> void:
 	v.add_child(Reglages_UI.creer())
 	v.add_child(Style.bouton("Sauvegarder", func(): monde.enregistrer(), 20))
 	v.add_child(Style.bouton("Quitter vers le menu", func(): monde.quitter(), 20))
-	v.add_child(Style.label(Commandes.RESUME, 16, Style.DOUX))
+	v.add_child(_suivre_touches(Style.label("", 16, Style.DOUX), ""))
+
+
+## Texte qui contient des touches : il se met à jour quand le joueur change ses raccourcis.
+func _suivre_touches(c: Control, modele: String) -> Control:
+	var maj := func(): c.set("text", Commandes.texte(modele) if modele != "" else Commandes.resume())
+	Reglages.touches_changees.connect(maj)
+	c.tree_exiting.connect(func(): Reglages.touches_changees.disconnect(maj))
+	maj.call()
+	return c
 
 
 func _input(ev: InputEvent) -> void:
@@ -913,6 +936,8 @@ func _input(ev: InputEvent) -> void:
 			_dialogue.visible = false
 		elif _registre.visible:
 			_registre.visible = false
+		elif commerce.visible:
+			commerce.fermer()
 		elif _onglet != "":
 			fermer_menu()
 		elif monde.local.construction.active():
@@ -930,6 +955,12 @@ func _input(ev: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif _pause.visible:
 		return
+	elif _onglet != "" and ev is InputEventMouseButton:
+		return      # dans un menu, les clics servent aux boutons même si une action utilise la souris
+	elif commerce.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			commerce.fermer()
+			get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("menu"):
 		if _onglet == "":
 			ouvrir_menu("Sac")

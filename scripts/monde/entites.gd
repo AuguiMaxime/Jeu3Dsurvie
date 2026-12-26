@@ -26,13 +26,15 @@ func _physics_process(delta: float) -> void:
 func _endormir() -> void:
 	var js := joueurs()
 	for e: Entite in liste.values():
-		if e is Zombie or e is Animal:
+		if e is Zombie or e is Animal or e is Blob:
 			var pres := false
 			for j in js:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
 					pres = true
 					break
 			if e is Animal and not e.sauvage() and e.ordre == "travailler":
+				pres = true
+			if e is Blob and e.travaille():
 				pres = true
 			e.set_physics_process(pres)
 
@@ -109,6 +111,7 @@ func _nouvelle(genre: String) -> Entite:
 		"animal": return Animal.new()
 		"pnj": return Pnj.new()
 		"citoyen": return Citoyen.new()
+		"blob": return Blob.new()
 	return Sac.new()
 
 
@@ -131,6 +134,9 @@ func exporter() -> Array:
 		d["pv"] = e.pv
 		if e is Animal:
 			d.merge(e.exporter(), true)
+		if e is Blob:
+			d.merge(e.exporter(), true)
+			d.erase("contenu")
 		if e is Joueur:
 			d["main"] = e.objet_main
 		r.append([e.eid, e.genre, d, e.global_position, e.rotation.y])
@@ -195,6 +201,50 @@ func animal_vise(j: Joueur, dir: Vector3) -> Animal:
 				note = d
 				meilleur = e
 	return meilleur
+
+
+func blobs_de(ident: String) -> Array:
+	return liste.values().filter(func(e): return e is Blob and e.maitre == ident)
+
+
+# --- Blobs ---
+
+func synchro_blob(b: Blob) -> void:
+	_blob.rpc(b.eid, b.infos())
+
+
+@rpc("authority", "call_local", "reliable")
+func _blob(id: int, d: Dictionary) -> void:
+	if not liste.has(id):
+		return
+	var b: Blob = liste[id]
+	if b.maitre != d["maitre"] and not d["maitre"].begins_with("#"):
+		monde.effets.eclats(b.global_position + Vector3.UP * 0.6, Color(0.75, 0.5, 1.0), 30)
+		Sons.jouer("blob_capture", b.global_position)
+	b.recevoir_infos(d)
+
+
+func faire_parler(b: Blob, texte: String) -> void:
+	_parler_blob.rpc(b.eid, texte)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _parler_blob(id: int, texte: String) -> void:
+	if liste.has(id) and not monde.headless:
+		liste[id].dire(texte)
+
+
+func montrer_gifle(b: Blob, force: float) -> void:
+	_gifle.rpc(b.eid, force)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _gifle(id: int, force: float) -> void:
+	if liste.has(id):
+		var b: Blob = liste[id]
+		b.corps.gifler(force)
+		monde.effets.eclats(b.global_position + Vector3.UP * 0.6, b.corps.couleur.lightened(0.15), 8)
+		Sons.jouer("blob_frappe", b.global_position)
 
 
 # --- Effets synchronisés ---

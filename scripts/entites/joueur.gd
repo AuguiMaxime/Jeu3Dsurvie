@@ -68,7 +68,8 @@ func initialiser() -> void:
 	collision_mask = 1 | 2 | 8
 	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk", "roulade": "Roll",
 		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
-	charger_modele(donnees.get("modele", "personnages/adventurer"), 1.8)
+	charger_modele(Apparence.MODELE, 1.8)
+	Apparence.habiller(modele, donnees.get("apparence", {}))
 	capsule(0.34, DEBOUT)
 	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
@@ -640,7 +641,7 @@ func avant_camera() -> Vector3:
 	return Vector3(-sin(lacet), 0, -cos(lacet))
 
 
-func point_vise(portee: float, masque := 1 | 2 | 8) -> Vector3:
+func point_vise(portee: float, masque := 1 | 2 | 8 | Blob.COUCHE) -> Vector3:
 	var de := camera.global_position
 	var vers := -camera.global_basis.z
 	var q := PhysicsRayQueryParameters3D.create(de + vers * bras.get_hit_length(), de + vers * portee, masque, [get_rid()])

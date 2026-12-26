@@ -31,7 +31,7 @@ const OBJETS := {
 	"pain": {"nom": "Pain", "type": "conso", "pile": 20, "modele": "ressources/pain", "faim": 30, "desc": "Une vraie miche, croûte et tout."},
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
-	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau (E)."},
+	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau ({interagir})."},
 	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 5, "modele": "armes/potion-medium-green", "soif": 40, "infection": 12, "rend": "gourde_vide", "desc": "À faire bouillir sur un feu de camp."},
 	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 5, "modele": "armes/potion-medium-blue", "soif": 60, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
 	"bandage": {"nom": "Bandage", "type": "conso", "pile": 10, "modele": "ressources/textiles-stack-small", "pv": 35, "desc": "Rend 35 points de vie."},
@@ -54,7 +54,8 @@ const OBJETS := {
 	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
 	# --- Spécial ---
-	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens le clic gauche. Plus il est blessé, plus c'est facile."},
+	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens « {frapper} ». Plus il est blessé, plus c'est facile."},
+	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
 const CATEGORIES_CRAFT := ["Outils", "Armes", "Survie", "Matériaux", "Équipement"]
@@ -64,6 +65,7 @@ const RECETTES := {
 	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
 	"torche": {"cat": "Outils", "cout": {"branche": 2, "fibre": 3}},
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
+	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
 	"lance": {"cat": "Armes", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
@@ -104,7 +106,7 @@ const CONSTRUCTIONS := {
 	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
 	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
-	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin (E)."},
+	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
 }
 
 # Ressources naturelles du monde. outil : bois / roche / main
@@ -133,6 +135,32 @@ const ANIMAUX := {
 	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "difficulte": 0.75, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "poids": 0.35},
 }
 
+# Corvées que l'on confie à un blob. sources : ressources naturelles qu'il récolte
+const METIERS := {
+	"bois": {"nom": "Bûcheron", "desc": "coupe les arbres", "sources": ["arbre", "arbre_mort"]},
+	"mine": {"nom": "Mineur", "desc": "casse les rochers et le minerai", "sources": ["rocher", "filon_fer"]},
+	"cueillette": {"nom": "Cueilleur", "desc": "ramasse baies, fibre, fleurs, branches", "sources": ["buisson", "herbe", "champignon", "fleur", "branche", "caillou"]},
+	"atelier": {"nom": "Atelier", "desc": "scie, fond et cuit ce qu'il y a dans les coffres"},
+	"entretien": {"nom": "Entretien", "desc": "ramasse les sacs oubliés et répare les murs avec du bois"},
+}
+# Ce qu'un blob d'atelier fabrique, et la quantité en réserve à partir de laquelle il s'arrête
+const CORVEES_ATELIER := {"viande_cuite": 20, "eau_propre": 8, "lingot_fer": 40, "planche": 40}
+
+# --- Commerce ---
+const MONNAIE := "éclats"        # éclats de vaisseau : ils brillent dans le noir, impossible à imiter
+const ARGENT_DEPART := 50
+const VALEUR_BLOB := 220.0
+const VALEUR_NIVEAU := 60.0
+# Valeur de base de chaque objet. Le prix réel dépend de ce qu'il reste sur l'étal.
+const VALEURS := {
+	"bois": 5, "branche": 2, "pierre": 4, "fibre": 3, "minerai_fer": 9, "lingot_fer": 28, "planche": 4, "corde": 11, "tissu": 20, "cuir": 22, "ferraille": 14,
+	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
+	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
+	"legumes": 4, "pain": 11,
+	"massue": 70, "lance": 35, "machette": 165, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
+	"manteau": 155, "armure": 250, "collier": 65, "filet": 48,
+}
+
 const COMPETENCES := {
 	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
 	"force": {"nom": "Force", "desc": "Monte en frappant au corps à corps. Plus de dégâts."},
@@ -148,12 +176,12 @@ const NIVEAU_MAX := 50
 # Petites quêtes de départ, dans l'ordre. evt = type d'évènement, cible = objet visé
 const QUETES := [
 	{"titre": "Parler à Mado, l'ancienne du village", "evt": "parler", "cible": "mado", "nb": 1},
-	{"titre": "Ramasser des branches au sol (E)", "evt": "obtenir", "cible": "branche", "nb": 6},
-	{"titre": "Ramasser des pierres au sol (E)", "evt": "obtenir", "cible": "pierre", "nb": 6},
-	{"titre": "Ramasser de la fibre dans les hautes herbes (E)", "evt": "obtenir", "cible": "fibre", "nb": 6},
-	{"titre": "Fabriquer une hache en pierre (Tab, Fabrication)", "evt": "fabriquer", "cible": "hache_pierre", "nb": 1},
-	{"titre": "Couper des arbres (clic gauche)", "evt": "obtenir", "cible": "bois", "nb": 20},
-	{"titre": "Construire un feu de camp (Tab, Construction)", "evt": "construire", "cible": "feu", "nb": 1},
+	{"titre": "Ramasser des branches au sol ({interagir})", "evt": "obtenir", "cible": "branche", "nb": 6},
+	{"titre": "Ramasser des pierres au sol ({interagir})", "evt": "obtenir", "cible": "pierre", "nb": 6},
+	{"titre": "Ramasser de la fibre dans les hautes herbes ({interagir})", "evt": "obtenir", "cible": "fibre", "nb": 6},
+	{"titre": "Fabriquer une hache en pierre ({menu}, Fabrication)", "evt": "fabriquer", "cible": "hache_pierre", "nb": 1},
+	{"titre": "Couper des arbres ({frapper})", "evt": "obtenir", "cible": "bois", "nb": 20},
+	{"titre": "Construire un feu de camp ({menu}, Construction)", "evt": "construire", "cible": "feu", "nb": 1},
 	{"titre": "Poser une fondation pour ta base", "evt": "construire", "cible": "fondation", "nb": 1},
 	{"titre": "Construire un coffre", "evt": "construire", "cible": "coffre", "nb": 1},
 	{"titre": "Construire un établi", "evt": "construire", "cible": "etabli", "nb": 1},
@@ -162,6 +190,10 @@ const QUETES := [
 	{"titre": "Fabriquer une vraie arme : lance, massue, arc...", "evt": "fabriquer_type", "cible": "arme", "nb": 1},
 	{"titre": "Éliminer la Brute du camp de zombies (crâne sur la carte)", "evt": "tuer", "cible": "brute", "nb": 1},
 	{"titre": "Reparler à Mado", "evt": "parler", "cible": "mado", "nb": 1},
+	{"titre": "Capturer un blob avec un filet ({menu}, Fabrication)", "evt": "capturer", "cible": "", "nb": 1},
+	{"titre": "Donner un métier à ton blob, près d'un coffre ({interagir})", "evt": "employer", "cible": "", "nb": 1},
+	{"titre": "Vendre des marchandises à Basile, au village", "evt": "vendre", "cible": "", "nb": 100},
+	{"titre": "Acheter un blob à Zora, au village", "evt": "acheter_blob", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]

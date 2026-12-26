@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dp20nxfw4nkaq"
-path="res://.godot/imported/blob_alien.glb-3af41770bf9ce00e2280df2c3a838722.scn"
+uid="uid://becglyx7sujuu"
+path="res://.godot/imported/visage_roi.glb-c9c0bb2ddadf17cd207074063b1da78b.scn"
 
 [deps]
 
-source_file="res://assets/models/blobs/blob_alien.glb"
-dest_files=["res://.godot/imported/blob_alien.glb-3af41770bf9ce00e2280df2c3a838722.scn"]
+source_file="res://assets/models/personnages/visage_roi.glb"
+dest_files=["res://.godot/imported/visage_roi.glb-c9c0bb2ddadf17cd207074063b1da78b.scn"]
 
 [params]
 

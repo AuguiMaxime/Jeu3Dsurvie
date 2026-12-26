@@ -15,6 +15,7 @@ var etats: Array = []        # état affiché de chaque terrain : [etat, avance]
 var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
 var coffres: Array = []      # positions des caisses de la réserve
 var registre := Vector3.INF
+var enclos := Vector3.INF     # blobs à vendre, sur la place
 var ennemis := {}            # joueur -> heure absolue où la ville lui pardonne
 var _torts := {}             # joueur -> dégâts faits aux habitants
 var _batis: Array[Node3D] = []
@@ -43,6 +44,7 @@ func construire(progres: Callable) -> void:
 		etats.append(["habitee", 1.0])
 	for e in plan.etals:
 		etals.append(Transform3D(Basis(Vector3.UP, e["rot"]), plan.monde(e["pos"], 0.04)))
+	enclos = plan.monde(PlanVille.ENCLOS)
 	_reperer_reserves()
 	if multiplayer.is_server():
 		_tracer_trajets()
@@ -350,6 +352,13 @@ func _place_et_halle() -> void:
 			m.boite(Meubles.BOIS_FONCE, Vector3(0.07, 0.9, 0.8), Vector3(x, 0.45, 0), Vector3.ZERO, false, b)
 		_modele(self, produits[i][0], b * Transform3D(Basis(), Vector3(-0.6, 0.91, 0)), 1, 60.0)
 		_modele(self, produits[i][1], b * Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.45, 0.91, 0)), 1, 60.0)
+	var cloture := StaticBody3D.new()
+	cloture.collision_layer = 1
+	cloture.collision_mask = 0
+	add_child(cloture)
+	cloture.position = enclos
+	cloture.rotation.y = PI
+	Structures._habiller(cloture, "#enclos_blobs")
 	# Lampadaires
 	for i in plan.lampadaires.size():
 		var q := plan.monde(plan.lampadaires[i])
@@ -487,6 +496,7 @@ func _tracer_trajets() -> void:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
 	_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
 	_boucher(plan.cimetiere)
+	_boucher(Rect2(PlanVille.ENCLOS - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
 	for d in plan.decor:
 		if d["solide"]:
 			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
@@ -647,6 +657,11 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for id: int in societe.gens:
 		_incarner(id)
 	_placer_tous()
+	var cibles := {"legumes": 260, "pain": 40, "baies": 40, "viande_cuite": 15, "viande_crue": 15, "bois": 110, "pierre": 80, "ferraille": 45, "minerai_fer": 20, "fibre": 30}
+	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
+		for o: String in t:
+			cibles[o] = t[o][0]
+	monde.commerce.creer_marche("ville", "Marché de " + societe.nom, cibles, enclos, self)
 
 
 func exporter() -> Dictionary:
@@ -658,7 +673,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.gens[id]
-	var c := monde.entites.creer("citoyen", {"id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "modele": g["modele"], "taille": g["taille"], "teinte": g["teinte"]}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"]}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -713,6 +728,11 @@ func _physics_process(delta: float) -> void:
 			c.set_physics_process(proche)
 	if _eveillee:
 		_monter_la_garde()
+	# Quand la faim menace, la ville paie les vivres presque le double
+	var besoins: Dictionary = monde.commerce.marches["ville"]["besoins"]
+	if societe.jours_de_vivres() < 3.0 and not besoins.has("legumes"):
+		for o in ["legumes", "viande_cuite", "pain", "baies"]:
+			besoins[o] = {"facteur": 1.8, "fin": monde.ciel.jour + 1, "texte": "La ville a faim : les vivres sont payés presque le double."}
 
 
 ## Répercute à l'écran ce que la simulation a changé.
@@ -795,6 +815,9 @@ func activite(c: Citoyen) -> String:
 	if g["metier"] == "aubergiste":
 		return "travail" if h > 10.0 else "loisir"
 	if (h > 7.3 and h < 12.0) or (h > 13.6 and h < 18.2):
+		# Chacun son tour, on fait une course en ville : les rues ne sont jamais vides
+		if not g["metier"] in ["garde", "marchand", "boulanger", "soignant"] and (c.id * 7 + int(h * 1.5)) % 4 == 0:
+			return "loisir"
 		return "travail"
 	return "loisir"
 
@@ -984,7 +1007,7 @@ func _au_travail(c: Citoyen, g: Dictionary) -> Dictionary:
 
 ## Petits groupes qui bavardent sur la place et le long de la grand-rue.
 func _sur_la_place(c: Citoyen) -> Dictionary:
-	var groupes := [Vector2(-10, -7), Vector2(-3, 8), Vector2(11, 5), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
+	var groupes := [Vector2(-10, -7), Vector2(-3, 8), Vector2(9.6, 4.6), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
 	for essai in 8:
 		var k := randi() % groupes.size()
 		var s := randi() % 4
@@ -1108,10 +1131,25 @@ func reserve_changee(j: Joueur) -> void:
 				return
 
 
+## Ce marchand est-il derrière son étal ?
+func a_son_etal(c: Citoyen) -> bool:
+	return c.metier == "marchand" and not c.mort and etals.any(func(t: Transform3D): return t.origin.distance_squared_to(c.global_position) < 1.0)
+
+
+## Sans marchand vivant à son étal, ou fâchée avec le joueur, la ville ne commerce pas.
+func marche_ouvert(j: Joueur) -> bool:
+	return not ennemi_public(j) and _corps.values().any(func(c: Citoyen): return a_son_etal(c) and c.global_position.distance_to(j.global_position) < Commerce.PORTEE + 14.0)
+
+
 func parler(j: Joueur, c: Citoyen) -> void:
 	if c.mort or not societe.gens.has(c.id):
 		return
 	var hostile := ennemi_public(j)
+	if not hostile and a_son_etal(c):
+		c.ecouter(j)
+		monde.entites.montrer_action(c, "salut")
+		monde.commerce.ouvrir(j, "ville", "Ressources")
+		return
 	if not hostile and c.sort == "routine":
 		c.ecouter(j)
 		if c.etat == "repos":

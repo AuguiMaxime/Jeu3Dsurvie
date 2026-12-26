@@ -7,7 +7,8 @@ var assis := 0.0           # 0 debout, 1 assis
 
 func _process_modification_with_delta(delta: float) -> void:
 	var sq := get_skeleton()
-	if sq == null or (assis < 0.01 and _elan.length() < 0.02 and _choc.length() < 0.01):
+	# Rien à corriger pour qui marche ou se tient droit : une ville entière doit rester légère
+	if sq == null or (assis < 0.01 and droite.is_empty() and tete.length() < 0.01 and _elan.length() < 0.02 and _choc.length() < 0.01):
 		return
 	super(delta)
 	if assis < 0.01:

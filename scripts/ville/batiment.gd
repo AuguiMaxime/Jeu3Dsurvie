@@ -37,7 +37,7 @@ const PLANS := {
 	"ecole": {"nom": "École", "l": [12.0, 12.0], "p": [9.6, 9.6], "etages": [1, 1], "variantes": [
 		{"fond": ["bibliotheque", "tableau_noir", "bureau", "bibliotheque"], "gauche": [["pupitres", "pupitres", "pupitres"], ["pupitres", "pupitres", "pupitres"]], "droite": [["pupitres"], ["pupitres"]]}]},
 	"boulangerie": {"nom": "Boulangerie", "l": [11.0, 11.0], "p": [9.4, 9.4], "etages": [2, 2], "etage": "chambre", "variantes": [
-		{"fond": ["four_pain", "cuisine"], "gauche": [["rayonnage", "sacs"], ["table_longue"]], "droite": [["etagere_haute"], ["comptoir"]]}]},
+		{"fond": ["four_pain", "etabli"], "gauche": [["rayonnage", "sacs"], ["table_longue"]], "droite": [["etagere_haute"], ["comptoir"]]}]},
 	"chapelle": {"nom": "Chapelle", "l": [12.5, 12.5], "p": [9.4, 9.4], "etages": [1, 1], "haut": 4.6, "variantes": [
 		{"fond": ["bibliotheque", "autel", "bibliotheque"], "gauche": [["banc_eglise", "banc_eglise"], ["banc_eglise", "banc_eglise"]], "droite": [["banc_eglise"], ["banc_eglise"]]}]},
 	"grange": {"nom": "Grange", "l": [11.5, 11.5], "p": [9.4, 9.4], "etages": [1, 1], "large": 2.6, "haut": 3.8, "variantes": [

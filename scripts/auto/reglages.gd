@@ -10,12 +10,14 @@ var volume := 0.8
 var pseudo := "Survivant"
 var identifiant := ""
 var derniere_ip := "127.0.0.1"
+var apparence := {}       # dernier survivant créé, vide si jamais choisi
 
 signal change
+signal touches_changees
 
 
 func _ready() -> void:
-	Commandes.installer()
+	var touches: Variant = {}
 	var cfg := ConfigFile.new()
 	if cfg.load(CHEMIN) == OK:
 		sensibilite = cfg.get_value("jeu", "sensibilite", sensibilite)
@@ -25,6 +27,11 @@ func _ready() -> void:
 		pseudo = cfg.get_value("profil", "pseudo", pseudo)
 		identifiant = cfg.get_value("profil", "identifiant", "")
 		derniere_ip = cfg.get_value("profil", "derniere_ip", derniere_ip)
+		var a: Variant = cfg.get_value("profil", "apparence", {})
+		if a is Dictionary and not a.is_empty():
+			apparence = Apparence.nettoyer(a)
+		touches = cfg.get_value("jeu", "touches", {})
+	Commandes.installer(touches if touches is Dictionary else {})
 	if identifiant == "":
 		randomize()
 		identifiant = "%08x%08x" % [randi(), randi()]
@@ -41,7 +48,22 @@ func enregistrer() -> void:
 	cfg.set_value("profil", "pseudo", pseudo)
 	cfg.set_value("profil", "identifiant", identifiant)
 	cfg.set_value("profil", "derniere_ip", derniere_ip)
+	cfg.set_value("profil", "apparence", apparence)
+	cfg.set_value("jeu", "touches", Commandes.choix())
 	cfg.save(CHEMIN)
+
+
+func changer_touche(action: String, touche: String) -> String:
+	var autre := Commandes.changer(action, touche)
+	enregistrer()
+	touches_changees.emit()
+	return autre
+
+
+func touches_par_defaut() -> void:
+	Commandes.installer()
+	enregistrer()
+	touches_changees.emit()
 
 
 func appliquer() -> void:

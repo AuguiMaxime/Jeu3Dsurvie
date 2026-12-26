@@ -8,6 +8,7 @@ const DZ := 61.0            # demi-largeur (nord-sud)
 const COIN := 18.0          # coins coupés
 const RAYON := 90.0         # terrain aplani
 const PORTE := 7.0          # ouverture des portes de la ville
+const ENCLOS := Vector2(13.4, 7.6)      # blobs à vendre, au bord de la place
 const PAS := 0.5            # finesse du masque de sol
 
 const ENDUITS := [Color(0.80, 0.70, 0.52), Color(0.84, 0.78, 0.66), Color(0.72, 0.60, 0.46), Color(0.70, 0.67, 0.60), Color(0.78, 0.58, 0.45), Color(0.62, 0.64, 0.55), Color(0.60, 0.65, 0.68), Color(0.85, 0.74, 0.60)]
@@ -179,7 +180,7 @@ func _placer_decor() -> void:
 		_objet("mobilier/banc", 4.0 + cos(a) * 5.6, sin(a) * 5.6, atan2(-cos(a), -sin(a)), 1.25)
 	for q in [Vector2(9.5, -12.2), Vector2(-9.5, -12.2), Vector2(17.4, 5.0), Vector2(17.4, -6.0)]:
 		_objet("mobilier/bac_fleurs", q.x, q.y, 0.0 if absf(q.x) < 12 else PI / 2, 1.4)
-	for q in [Vector2(12.5, 9.5), Vector2(12.8, -8.5)]:
+	for q in [Vector2(7.5, 11.5), Vector2(12.8, -8.5)]:
 		_objet("mobilier/table_terrasse", q.x, q.y, 0.4, 1.0)
 	# Épaves et réserves oubliées le long des remparts
 	_objet("props/sedan", 63.5, 40.0, 0.5, 1.0)

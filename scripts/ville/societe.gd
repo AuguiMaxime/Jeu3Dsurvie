@@ -16,6 +16,11 @@ const PRENOMS_F := ["Alma", "Inès", "Jeanne", "Lucie", "Salomé", "Maya", "Odil
 const PRENOMS_H := ["Adam", "Basile", "Cédric", "Denis", "Émile", "Farid", "Gaspard", "Hugo", "Isaac", "Jules", "Karim", "Léon", "Marcel", "Noé", "Oscar", "Paul", "Quentin", "Rémi", "Samuel", "Théo", "Ulysse", "Victor", "Walid", "Yann", "Zacharie", "Armand", "Bastien", "Côme", "Félix", "Gabin"]
 const NOMS := ["Arnaud", "Besson", "Caron", "Delmas", "Estève", "Faure", "Garnier", "Hamdi", "Imbert", "Joly", "Kessler", "Lambert", "Marchal", "Naudin", "Ollivier", "Perrin", "Quentel", "Roussel", "Savary", "Tessier", "Urbain", "Vasseur", "Weber", "Benali", "Charpin", "Diallo", "Fontaine", "Guérin", "Leclerc", "Moreau", "Nguyen", "Pasquier", "Renard", "Simon", "Traoré", "Vidal"]
 const COFFRE := 24
+# Ce que la forge fabrique : [combien en garder, ce que ça coûte]
+const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
+	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
+# Ce que les marchands ramènent de leurs tournées : [combien en garder, combien par voyage]
+const IMPORTS := {"cartouche": [30, 6], "arc": [2, 1], "manteau": [2, 1], "filet": [4, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
 const COUT_MAISON := {"bois": 40, "pierre": 25}
 const COUT_RENOVATION := {"bois": 15}
 const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
@@ -26,7 +31,7 @@ var faction := "libres"     # pour les alliances et les guerres à venir
 var gens := {}              # id -> fiche d'habitant
 var enfants: Array = []     # âge en jours ; ils restent à l'abri et on ne les voit pas dehors
 var lots: Array = []        # un par terrain : {etat, avance, vide}
-var coffres: Array = []     # réserves : trois coffres de vivres, deux de matériaux
+var coffres: Array = []     # réserves : trois coffres de vivres, deux de matériaux, deux pour l'arrière-boutique du marché
 var journal: Array = []     # [jour, texte]
 var histoire: Array = []    # [jour, habitants, jours de vivres]
 var tombes: Array = []      # noms des morts
@@ -59,10 +64,14 @@ func preparer(plan: PlanVille) -> void:
 func fonder(graine: int, jour: int, heure: float) -> void:
 	seed(graine)
 	fait = jour * 24.0 + heure
-	for i in 5:
+	for i in 7:
 		coffres.append(Inventaire.vide(COFFRE))
 	for o: Array in [["legumes", 380], ["pain", 40], ["baies", 40], ["bois", 110], ["pierre", 70], ["ferraille", 45], ["planche", 30], ["tissu", 20], ["bandage", 6]]:
 		deposer(o[0], o[1])
+	for o: String in ATELIER:
+		deposer(o, ATELIER[o][0])
+	for o: String in IMPORTS:
+		deposer(o, IMPORTS[o][0])
 	# Une partie des maisons attend encore des habitants
 	var maisons := []
 	for i in _types.size():
@@ -110,7 +119,7 @@ func stock(objet: String) -> int:
 
 ## Range des objets dans les réserves. Renvoie ce qui n'a pas trouvé de place.
 func deposer(objet: String, n: int) -> int:
-	var ordre := [0, 1, 2, 3, 4] if RATIONS.has(objet) else [3, 4, 2, 1, 0]
+	var ordre := [0, 1, 2, 3, 4, 5, 6] if RATIONS.has(objet) else ([5, 6, 4, 3] if ATELIER.has(objet) or IMPORTS.has(objet) else [3, 4, 5, 6, 2])
 	for i: int in ordre:
 		if n > 0:
 			n = Inventaire.ajouter(coffres[i], objet, n)
@@ -162,10 +171,24 @@ func _naturaliser(age: int, depuis: int) -> int:
 		if not complet in tombes and not gens.values().any(func(g): return g["nom"] == complet):
 			break
 	gens[id] = {"id": id, "nom": complet, "femme": femme, "age": age, "metier": "", "logis": -1, "lit": -1, "depuis": depuis,
-		"modele": ("personnages/hooded_adventurer" if randf() < 0.8 else "personnages/adventurer") if femme else ["personnages/adventurer", "personnages/adventurer", "personnages/hooded_adventurer"].pick_random(),
-		"taille": randf_range(1.60, 1.74) if femme else randf_range(1.70, 1.87), "teinte": randi(), "pv": 60.0}
+		"apparence": _apparence(femme, age),
+		"taille": randf_range(1.60, 1.74) if femme else randf_range(1.70, 1.87), "pv": 60.0}
 	arrives.append(id)
 	return id
+
+
+## Un visage à soi, gardé toute la vie.
+func _apparence(femme: bool, age: int) -> Dictionary:
+	var a := Apparence.hasard()
+	a["visage"] = 1 if femme else (2 if age > 42 else 0)
+	a["barbe"] = 0 if femme or randf() < 0.4 else randi_range(1, 4)
+	a["coiffure"] = [1, 2, 3, 3, 4, 4, 5, 5, 7].pick_random() if femme else [0, 1, 1, 2, 2, 7].pick_random()
+	a["cheveux"] = [7, 8].pick_random() if age > 55 else randi() % 7
+	a["haut"] = [0, 1, 1].pick_random()
+	a["sac"] = 0
+	a["gants"] = 0
+	a["taille"] = 1.0
+	return a
 
 
 func _lits_pris(i: int) -> Array:
@@ -297,6 +320,23 @@ func _heure(h: int, jour: int) -> void:
 		_nouveau_jour(jour)
 
 
+## La forge travaille la ferraille, les marchands rentrent de tournée.
+func _garnir_etals() -> void:
+	for k in effectif("forgeron") * 3:
+		var manque := ATELIER.keys().filter(func(o): return stock(o) < ATELIER[o][0])
+		if manque.is_empty():
+			break
+		var o: String = manque.pick_random()
+		if _payer(ATELIER[o][1]):
+			deposer(o, {"fleche": 10, "planche": 6}.get(o, 1))
+	for k in effectif("marchand") * 2:
+		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
+		if manque.is_empty() or peur > 0.6:
+			break
+		var o: String = manque.pick_random()
+		deposer(o, IMPORTS[o][1])
+
+
 func _repas(besoin: float) -> void:
 	_reste["faim"] = _reste.get("faim", 0.0) + besoin
 	for o: String in RATIONS:
@@ -326,6 +366,7 @@ func _nouveau_jour(jour: int) -> void:
 		faim = 0
 		_grandir(jour)
 	_batir(jour)
+	_garnir_etals()
 	_loger()
 	_embaucher()
 	histoire.append([jour, population(), jours_de_vivres()])

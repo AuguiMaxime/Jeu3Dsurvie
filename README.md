@@ -15,10 +15,12 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 | E | Utiliser, ramasser, parler, ouvrir |
 | Tab | Sac et fabrication |
 | B / M | Construction / carte |
-| F | Changer l'ordre de l'animal le plus proche |
+| F | Changer l'ordre de l'animal ou du blob le plus proche |
 | 1 à 8, molette | Choisir un objet |
 | G | Jeter l'objet en main |
 | Échap | Pause et réglages |
+
+Toutes ces touches se changent dans Réglages > Changer les raccourcis (menu principal ou Échap en jeu).
 
 ## Coop
 
@@ -35,8 +37,12 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/monde/histoire.gd` : dialogues.
 - `scripts/monde/` : génération de l'île, règles, sauvegarde. L'hôte décide de tout, les invités demandent.
 - `scripts/entites/` : joueur, zombies, animaux, habitants.
+- `scripts/entites/apparence.gd` : visages, coiffures, tenues et couleurs du survivant.
+- `scripts/auto/commandes.gd` : actions et touches. Dans un texte, `{interagir}` affiche la touche du joueur.
+- `scripts/monde/commerce.gd` : marchés, prix, achat et vente. Valeurs de base dans `db.gd` (`VALEURS`).
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
+- `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).
