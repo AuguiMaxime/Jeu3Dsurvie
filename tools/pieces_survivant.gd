@@ -72,6 +72,8 @@ func _corps(nom: String, modele: String, maillage: String) -> void:
 						poids[zone] += tab[Mesh.ARRAY_WEIGHTS][j]
 				var ou: String = poids.keys().reduce(func(x, y): return x if poids[x] >= poids[y] else y)
 				parts[ou].append_array(ix.slice(i, i + 3))
+		if maillage == "Medieval_Body" and mat.resource_name == "Black":
+			parts["Black"] = _sans_col(tab, mi.skin, sq, pas)
 		for p: String in parts:
 			if parts[p].is_empty():
 				continue
@@ -84,6 +86,26 @@ func _corps(nom: String, modele: String, maillage: String) -> void:
 		print(nom, " ", parts.keys())
 	ResourceSaver.save(m, SORTIE + nom + ".res", ResourceSaver.FLAG_COMPRESS)
 	ResourceSaver.save(mi.skin, SORTIE + nom + "_peau.res", ResourceSaver.FLAG_COMPRESS)
+
+
+## Le col de la tunique était caché par la capuche ; sans elle, il traverse le cou.
+func _sans_col(tab: Array, peau: Skin, sq: Skeleton3D, pas: int) -> PackedInt32Array:
+	var ix: PackedInt32Array = tab[Mesh.ARRAY_INDEX]
+	var r := PackedInt32Array()
+	for i in range(0, ix.size(), 3):
+		var cou := 0.0
+		for k in 3:
+			for w in pas:
+				var j: int = ix[i + k] * pas + w
+				var b: int = tab[Mesh.ARRAY_BONES][j]
+				var os := String(peau.get_bind_name(b))
+				if os == "":
+					os = sq.get_bone_name(peau.get_bind_bone(b))
+				if os in ["Neck", "Head"]:
+					cou += tab[Mesh.ARRAY_WEIGHTS][j] / 3.0
+		if cou < 0.4:
+			r.append_array(ix.slice(i, i + 3))
+	return r
 
 
 func _tete(nom: String) -> Dictionary:
