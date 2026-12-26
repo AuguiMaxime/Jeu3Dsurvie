@@ -25,9 +25,39 @@ const COUT_MAISON := {"bois": 40, "pierre": 25}
 const COUT_RENOVATION := {"bois": 15}
 const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
 
+# --- Gouvernement ---
+# Impôt : [nom, éclats par adulte et par jour, effet sur l'humeur]
+const IMPOTS := [["Aucun", 0, 0.12], ["Léger", 2, 0.05], ["Normal", 4, 0.0], ["Lourd", 7, -0.32]]
+# Rations : [nom, part d'un repas normal, effet sur l'humeur]
+const PORTIONS := [["Réduites", 0.7, -0.22], ["Normales", 1.0, 0.0], ["Généreuses", 1.3, 0.12]]
+const SOLDE := 6           # éclats par garde et par jour
+const TRESOR_LIBRE := 3000 # une ville sans propriétaire n'entasse pas au-delà
+const HUMEUR := 0.7
+const REVOLTE := 0.18      # sous ce niveau trois jours de suite, la ville chasse son propriétaire
+const REGLABLES := ["garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
+const MAX_POSTES := 24
+# Structures défensives : un niveau par porte de la ville
+const DEFENSES := {
+	"archers": {"nom": "Postes d'archers", "max": 3, "cout": {"bois": 40, "ferraille": 10}, "prix": 180, "desc": "Des archers en haut des tours tirent sur les zombies et les ennemis. Une porte par niveau."},
+	"pieux": {"nom": "Pieux devant les portes", "max": 3, "cout": {"bois": 35}, "prix": 60, "desc": "Des rangées de pieux blessent les assaillants. Une porte par niveau."},
+	"cloche": {"nom": "Cloche d'alarme", "max": 1, "cout": {"ferraille": 25, "bois": 15}, "prix": 120, "desc": "Dès qu'une attaque arrive, tous les gardes accourent et les habitants s'enferment."},
+}
+
 var nom := "Hauteroche"
 var proprietaire := ""      # identifiant du joueur qui possède la ville ; vide = elle se gouverne seule
-var faction := "libres"     # pour les alliances et les guerres à venir
+var faction := "libres"     # sa faction d'origine ; elle la retrouve quand son propriétaire s'en va
+var tresor := 400           # éclats de la ville : impôts, solde des gardes, travaux
+var impot := 2
+var portion := 1
+var humeur := HUMEUR        # ce que les habitants pensent de leur propriétaire
+var colere := 0             # jours d'humeur noire d'affilée
+var voulus := {}            # postes fixés par le propriétaire : métier -> nombre ; les autres se règlent seuls
+var commande := ""          # ce que la forge fabrique en priorité
+var defenses := {}          # structure -> niveau
+var travaux := {}           # structure en construction : {quoi, avance}
+var partage := true         # les compagnons du propriétaire se servent aussi dans les réserves
+var bilan := {}             # recettes et dépenses de la veille
+var nb_portes := 3
 var gens := {}              # id -> fiche d'habitant
 var enfants: Array = []     # âge en jours ; ils restent à l'abri et on ne les voit pas dehors
 var lots: Array = []        # un par terrain : {etat, avance, vide}
@@ -52,6 +82,7 @@ var _logement: Array = []
 
 
 func preparer(plan: PlanVille) -> void:
+	nb_portes = plan.portes.size()
 	for t in plan.terrains:
 		var n := 0
 		for p in Batiment.creer(t).places:
@@ -143,7 +174,7 @@ func rations() -> float:
 
 
 func besoin_par_jour() -> float:
-	return maxf(gens.size() + enfants.size() * 0.5, 0.5)
+	return maxf(gens.size() + enfants.size() * 0.5, 0.5) * PORTIONS[portion][1]
 
 
 func jours_de_vivres() -> float:
@@ -245,8 +276,15 @@ func effectif(metier: String) -> int:
 ## Combien de bras par métier pour cette population. Les champs prennent tous les autres.
 func _postes() -> Dictionary:
 	var n := gens.size()
-	return {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
+	var r := {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
 		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": clampi(n / 15, 0, 4), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
+	# Ce que le propriétaire a fixé passe avant, tant qu'il reste des bras
+	var libres := n - 1
+	for m: String in REGLABLES:
+		if voulus.has(m):
+			r[m] = clampi(voulus[m], 0, maxi(libres, 0))
+		libres -= r[m]
+	return r
 
 
 ## Répartit le travail en changeant le moins de monde possible.
@@ -255,10 +293,11 @@ func _embaucher() -> void:
 	var disette := jours_de_vivres() < 3.0
 	for m: String in postes:
 		var ouverts: int = postes[m]
-		if disette and not m in ["maire", "garde", "boulanger", "soignant"]:
+		if disette and not voulus.has(m) and not m in ["maire", "garde", "boulanger", "soignant"]:
 			ouverts = mini(ouverts, 1)       # tout le monde aux champs
 		var la := gens.values().filter(func(g): return g["metier"] == m)
-		while la.size() > ouverts:
+		la.sort_custom(func(a, b): return a.get("mission", false) and not b.get("mission", false))
+		while la.size() > ouverts and not la[-1].get("mission", false):
 			la.pop_back()["metier"] = ""
 		if la.size() < ouverts:
 			for g in gens.values():
@@ -278,7 +317,8 @@ func deces(id: int, jour: int, cause: String) -> void:
 	gens.erase(id)
 	tombes.append(g["nom"])
 	peur = minf(peur + (0.12 if cause != "faim" else 0.03), 1.0)
-	noter(jour, {"faim": "%s est mort%s de faim.", "zombie": "%s a été tué%s par les zombies.", "meurtre": "%s a été assassiné%s."}.get(cause, "%s est mort%s.") % [g["nom"], "e" if g["femme"] else ""])
+	humeur = maxf(humeur - 0.03, 0.0)
+	noter(jour, {"faim": "%s est mort%s de faim.", "zombie": "%s a été tué%s par les zombies.", "meurtre": "%s a été assassiné%s.", "guerre": "%s est tombé%s au combat."}.get(cause, "%s est mort%s.") % [g["nom"], "e" if g["femme"] else ""])
 
 
 # ============================================================ Le temps qui passe
@@ -304,6 +344,9 @@ func _produire(objet: String, n: float) -> void:
 func _heure(h: int, jour: int) -> void:
 	if h >= 7 and h < 18:                 # onze heures de travail
 		var ardeur := (1.0 - peur * 0.4) / 11.0
+		if proprietaire != "":        # une ville heureuse travaille mieux
+			ardeur *= 0.65 + humeur * 0.5
+		_travailler_aux_defenses(jour)
 		_produire("legumes", mini(effectif("fermier"), 44) * 2.35 * ardeur)
 		_produire("bois", effectif("bucheron") * 5.0 * ardeur)
 		_produire("pierre", effectif("macon") * 4.0 * ardeur)
@@ -321,9 +364,145 @@ func _heure(h: int, jour: int) -> void:
 		_nouveau_jour(jour)
 
 
+## Les maçons avancent la structure défensive en cours.
+func _travailler_aux_defenses(jour: int) -> void:
+	if travaux.is_empty():
+		return
+	travaux["avance"] += 0.035 * effectif("macon")
+	if travaux["avance"] >= 1.0:
+		var quoi: String = travaux["quoi"]
+		defenses[quoi] = defenses.get(quoi, 0) + 1
+		travaux = {}
+		noter(jour, "%s : c'est prêt." % DEFENSES[quoi]["nom"])
+
+
+func niveau_max(quoi: String) -> int:
+	return mini(DEFENSES[quoi]["max"], nb_portes)
+
+
+## Lance une structure défensive. Renvoie ce qui l'empêche, ou "".
+func batir_defense(quoi: String) -> String:
+	if not DEFENSES.has(quoi):
+		return "?"
+	var d: Dictionary = DEFENSES[quoi]
+	if not travaux.is_empty():
+		return "Les maçons ont déjà un chantier de défense."
+	if defenses.get(quoi, 0) >= niveau_max(quoi):
+		return "Tout est déjà construit."
+	if tresor < d["prix"]:
+		return "Il manque %d %s dans le trésor de la ville." % [d["prix"] - tresor, "éclats"]
+	if not _payer(d["cout"]):
+		return "Il manque des matériaux dans les réserves de la ville."
+	tresor -= d["prix"]
+	travaux = {"quoi": quoi, "avance": 0.0}
+	return ""
+
+
+## Impôts le matin, puis solde des gardes. Une fois par jour.
+func _finances(jour: int) -> void:
+	var recettes: int = gens.size() * IMPOTS[impot][1]
+	var solde := effectif("garde") * SOLDE
+	tresor += recettes
+	bilan = {"impots": recettes, "solde": mini(solde, tresor)}
+	if tresor >= solde:
+		tresor -= solde
+	else:
+		tresor = 0
+		if proprietaire != "":
+			humeur = maxf(humeur - 0.08, 0.0)
+			var payes := maxi(effectif("garde") - 2, 0)
+			voulus["garde"] = payes
+			noter(jour, "Le trésor est vide : des gardes quittent leur poste.")
+	if proprietaire == "":
+		tresor = mini(tresor, TRESOR_LIBRE)
+
+
+func humeur_visee() -> float:
+	var h: float = HUMEUR + IMPOTS[impot][2] + PORTIONS[portion][2] - peur * 0.5
+	if faim > 0:
+		h -= 0.35
+	elif jours_de_vivres() > 6.0:
+		h += 0.08
+	if gens.values().any(func(g): return g["logis"] < 0):
+		h -= 0.06
+	return clampf(h, 0.0, 1.0)
+
+
+## L'humeur suit doucement la façon dont la ville est tenue.
+func _juger(jour: int) -> void:
+	humeur = lerpf(humeur, humeur_visee(), 0.3)
+	if proprietaire == "":
+		colere = 0
+		return
+	colere = colere + 1 if humeur < REVOLTE else 0
+	if colere == 1:
+		noter(jour, "La colère gronde : sans changement, la ville chassera son propriétaire.")
+
+
+func revoltee() -> bool:
+	return proprietaire != "" and colere >= 3
+
+
+## La ville change de mains. Vide = elle se gouverne de nouveau seule.
+func changer_de_mains(ident: String, jour: int, texte: String) -> void:
+	proprietaire = ident
+	colere = 0
+	voulus = {}
+	commande = ""
+	impot = 2
+	portion = 1
+	noter(jour, texte)
+	_embaucher()
+
+
+# ============================================================ Attaques lointaines
+
+## Gardes en ville, sans ceux partis en expédition.
+func gardes_presents() -> Array:
+	return gens.keys().filter(func(id): return gens[id]["metier"] == "garde" and not gens[id].get("mission", false))
+
+
+func force_de_defense() -> float:
+	return gardes_presents().size() * (1.0 + 0.15 * defenses.get("cloche", 0)) + 2.0 * defenses.get("archers", 0) + 1.2 * defenses.get("pieux", 0)
+
+
+## Assaut que personne ne voit : le calcul remplace le combat. Renvoie les morts et si la ville a tenu.
+func subir(force: float, jour: int, cause: String) -> Dictionary:
+	var defense := force_de_defense() * randf_range(0.8, 1.2)
+	var tenu := defense >= force
+	var n := 0
+	if tenu:
+		n = int(randf() < force / maxf(defense, 1.0) * 0.6)
+	else:
+		n = clampi(ceili((force - defense) * randf_range(0.35, 0.6)), 1, maxi(gens.size() / 6, 1))
+	n = mini(n, maxi(gens.size() - 4, 0))
+	var ids := gens.keys().filter(func(id): return not gens[id].get("mission", false))
+	ids.shuffle()
+	n = mini(n, ids.size())
+	# Les gardes sont en première ligne
+	ids.sort_custom(func(a, b): return gens[a]["metier"] == "garde" and gens[b]["metier"] != "garde")
+	var premiers := ids.slice(0, ceili(n * 0.6))
+	var autres := ids.slice(premiers.size())
+	autres.shuffle()
+	var morts := []
+	for id: int in premiers + autres.slice(0, n - premiers.size()):
+		morts.append(gens[id]["nom"])
+		deces(id, jour, cause)
+		partants.append([id, cause])
+	var pille := 0
+	if not tenu:
+		pille = tresor / 4 if cause == "guerre" else 0
+		tresor -= pille
+	return {"tenu": tenu, "morts": morts, "pille": pille}
+
+
 ## La forge travaille la ferraille, les marchands rentrent de tournée.
 func _garnir_etals() -> void:
 	for k in effectif("forgeron") * 3:
+		# La commande du propriétaire d'abord, jusqu'à six fois la réserve habituelle
+		if ATELIER.has(commande) and stock(commande) < ATELIER[commande][0] * 6 and _payer(ATELIER[commande][1]):
+			deposer(commande, {"fleche": 10, "planche": 6}.get(commande, 1))
+			continue
 		var manque := ATELIER.keys().filter(func(o): return stock(o) < ATELIER[o][0])
 		if manque.is_empty():
 			break
@@ -366,6 +545,8 @@ func _nouveau_jour(jour: int) -> void:
 	else:
 		faim = 0
 		_grandir(jour)
+	_finances(jour)
+	_juger(jour)
 	_batir(jour)
 	_garnir_etals()
 	_loger()
@@ -400,7 +581,7 @@ func _grandir(jour: int) -> void:
 	var libres := lits_libres()
 	if vivres < 3.5 or libres <= 0:
 		return
-	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur)
+	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur) * (0.4 + humeur * 0.857 if proprietaire != "" else 1.0)
 	if randf() < peur * 1.2:
 		return
 	var n := mini(int(elan * (0.8 + gens.size() * 0.02) + randf()), mini(libres, 4))
@@ -448,7 +629,8 @@ func _batir(jour: int) -> void:
 
 # ============================================================ Sauvegarde
 
-const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste"]
+const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
+	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan"]
 
 func exporter() -> Dictionary:
 	var r := {}
@@ -478,3 +660,14 @@ func resume() -> Dictionary:
 			compte[lots[i]["etat"]] = compte.get(lots[i]["etat"], 0) + 1
 	return {"nom": nom, "habitants": population(), "enfants": enfants.size(), "vivres": jours_de_vivres(), "rations": int(rations()), "peur": peur, "faim": faim, "metiers": metiers, "maisons": compte,
 		"lits": lits_libres(), "morts": tombes.size(), "journal": journal.slice(-9), "histoire": histoire.slice(-30), "stock": {"bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille")}, "proprietaire": proprietaire}
+
+
+## Tout ce qu'il faut pour gouverner : le registre, plus les réglages.
+func dossier() -> Dictionary:
+	var r := resume()
+	r.merge({"tresor": tresor, "impot": impot, "portion": portion, "humeur": humeur, "humeur_visee": humeur_visee(), "colere": colere, "voulus": voulus.duplicate(), "commande": commande,
+		"defenses": defenses.duplicate(), "travaux": travaux.duplicate(), "partage": partage, "bilan": bilan.duplicate(), "force": force_de_defense(), "faction": faction, "gardes": gardes_presents().size(), "niveaux": DEFENSES.keys().reduce(func(d, q):
+			d[q] = niveau_max(q)
+			return d, {}), "adultes": gens.size(),
+		"produits": {"vivres": rations(), "bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille"), "planche": stock("planche")}})
+	return r

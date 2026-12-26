@@ -18,6 +18,7 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var elevage: Elevage
+var factions: Factions
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -55,6 +56,7 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	elevage = _enfant(Elevage.new(), "Elevage")
+	factions = _enfant(Factions.new(), "Factions")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -308,6 +310,8 @@ func _habitants() -> void:
 		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
 		if h.has("soigneur"):
 			d["soigneur"] = h["soigneur"]
+		if h.get("diplomate", false):
+			d["diplomate"] = true
 		if h.has("rayon"):
 			d.merge({"rayon": h["rayon"], "marche": "village"})
 		entites.creer("pnj", d, p, h["rot"])
@@ -539,6 +543,7 @@ func _battement() -> void:
 			_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
+	factions.battement()
 	_peupler_camps()
 
 
@@ -835,7 +840,7 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter"), "carte": 2 if grand else 1}
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "carte": 2 if grand else 1}
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
@@ -873,5 +878,6 @@ func _restaurer(s: Dictionary) -> void:
 			b["maitre"] = "#hauteroche"
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
+	factions.importer(s.get("factions", {}))
 	_peupler_blobs()
 	_ouvrir_marches()

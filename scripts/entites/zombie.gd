@@ -41,6 +41,7 @@ func initialiser() -> void:
 		modele.scale.z *= def["largeur"]
 	_teindre(modele)
 	capsule(0.35 * def.get("largeur", 1.0), def["hauteur"])
+	menager(1.2, taille)
 	_flanc = randf_range(-1.0, 1.0)
 	if def.has("boss") and not monde.headless:
 		_parer()

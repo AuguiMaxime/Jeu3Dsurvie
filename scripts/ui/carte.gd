@@ -169,6 +169,10 @@ func _draw() -> void:
 		var l: Dictionary = monde.gen.lieux[i]
 		var p := _vers(l["pos"])
 		var col: Color = COULEURS[l["type"]]
+		# Une ville hostile est en rouge, une ville alliée en vert
+		if monde.local and l.get("faction", "") != "" and l["type"] in ["ville", "village"]:
+			var lien := Factions.relation_de(monde.local.fiche, l["faction"])
+			col = Style.ROUGE if lien <= Factions.HOSTILE else (Style.VERT if lien >= Factions.ALLIE else Style.ACCENT)
 		var gros := 3.0 if l["type"] in ["ville", "metropole"] else (-2.0 if l["type"] == "ruine" else 0.0)
 		draw_circle(p, 8 + gros, Color(0, 0, 0, 0.7))
 		draw_circle(p, 6 + gros, col)

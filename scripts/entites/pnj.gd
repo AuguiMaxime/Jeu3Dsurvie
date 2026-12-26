@@ -21,6 +21,7 @@ func initialiser() -> void:
 	l.visibility_range_end = 18.0
 	l.modulate = Color(1.0, 0.9, 0.6)
 	add_child(l)
+	menager(1.0, 1.75)
 
 
 var _phase := 0.0

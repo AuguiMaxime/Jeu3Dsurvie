@@ -1,5 +1,5 @@
 class_name Citoyen
-extends Entite
+extends Humain
 ## Habitant d'une ville : il a un nom, un métier, un logis, et une seule vie.
 ## L'hôte décide où il va (voir Ville) ; ici, il marche, travaille, dort, fuit ou se bat.
 
@@ -24,21 +24,10 @@ var _ennemi: Entite
 var _coup := 0.0
 var _piste := 0.0
 var _t_geste := 0.0            # avant le prochain geste de travail
-var _geste := ""
-var _geste_t := 0.0
-var _objet := ""              # arme ou outil
 var _assise: Assise
 var _echelle := Vector3.ONE
 var _ecart := Vector3.ZERO     # il s'écarte pour laisser passer un joueur
-var _arme: Node3D
 var _etiquette: Label3D
-var _pieces: Array[MeshInstance3D] = []
-var _squelette: Skeleton3D
-var _ecran: VisibleOnScreenNotifier3D
-var _ombre := true
-var _fige := false             # personne ne le voit : son corps n'est plus animé
-var _cadence := 0.0            # temps entre deux poses ; 0 = à chaque image
-var _retard := 0.0
 
 
 func initialiser() -> void:
@@ -67,13 +56,6 @@ func initialiser() -> void:
 	_assise = Assise.new()
 	sq.add_child(_assise)
 	posture = _assise
-	_squelette = sq
-	if not monde.headless:       # sans image, l'animation reste celle du moteur
-		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		sq.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
-		_ecran = VisibleOnScreenNotifier3D.new()
-		_ecran.aabb = AABB(Vector3(-1.2, -0.3, -1.2), Vector3(2.4, taille + 0.8, 2.4))
-		add_child(_ecran)
 	if metier == "garde":
 		_tenir(sq, "lance" if id % 2 == 0 else "machette")
 	elif OUTILS.has(metier):
@@ -89,49 +71,7 @@ func initialiser() -> void:
 	_etiquette.modulate = Color(0.95, 0.92, 0.82)
 	_etiquette.text = "%s\n%s" % [nom, donnees["titre"]]
 	add_child(_etiquette)
-	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
-		_pieces.append(mi)
-
-
-## Règle la finesse de l'animation et du dessin selon la distance de la caméra (voir Ville).
-func detailler(d: float, cache: bool) -> void:
-	modele.visible = not cache
-	_fige = cache or d > PORTEE or not _ecran.is_on_screen()
-	_cadence = 0.0 if d < 22.0 else (0.05 if d < 50.0 else 0.12)
-	var o := d < 45.0
-	if o != _ombre:
-		_ombre = o
-		for mi in _pieces:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if o else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-func _process(delta: float) -> void:
-	if _ecran == null or _fige:
-		return
-	_retard += delta
-	if _retard < _cadence:
-		return
-	anim.advance(_retard)
-	_squelette.advance(_retard)
-	_retard = 0.0
-
-
-func _tenir(sq: Skeleton3D, objet: String) -> void:
-	_objet = objet
-	var attache := BoneAttachment3D.new()
-	sq.add_child(attache)
-	attache.bone_name = "Wrist.R"
-	_arme = Node3D.new()
-	attache.add_child(_arme)
-	var mi := Modeles.objet(objet)
-	var pose := Basis(Vector3.BACK, 2.15)
-	posture.objet_axe = pose * Vector3.UP
-	posture.objet_arete = pose * Vector3.RIGHT
-	mi.basis = pose.scaled(mi.scale)
-	mi.position = Vector3(0, 0.09, 0.02)
-	mi.layers = 3
-	_arme.add_child(mi)
-	_arme.scale = Vector3.ONE / maxf(sq.global_basis.get_scale().x, 0.0001)
+	menager(1.2, taille)
 
 
 func _physics_process(delta: float) -> void:
@@ -177,36 +117,6 @@ func _montrer(delta: float) -> void:
 	_animer_geste(delta)
 
 
-func _lancer(nom_: String) -> void:
-	_geste = nom_
-	_geste_t = 0.0
-
-
-func geste(cle: String, vitesse := 1.0) -> void:
-	if cle == "attaque":
-		_lancer(Gestes.COUPS.get(_objet, "revers"))
-	else:
-		super(cle, vitesse)
-
-
-func _animer_geste(delta: float) -> void:
-	posture.droite = {}
-	posture.torsion = 0.0
-	posture.buste = 0.0
-	posture.gauche_sur_objet = 0.0
-	if _geste == "" or mort:
-		return
-	_geste_t += delta
-	if _geste_t >= Gestes.duree(_geste):
-		_geste = ""
-		return
-	var p := Gestes.pose(_geste, _geste_t)
-	posture.droite = p
-	posture.torsion = p["torsion"]
-	posture.buste = p["penche"]
-	posture.gauche_sur_objet = Gestes.TOUS[_geste].get("deux_mains", 0.0)
-
-
 ## Il suit des yeux le joueur qui passe.
 func _regarder(delta: float) -> void:
 	var regard := Vector2.ZERO
@@ -244,6 +154,9 @@ func placer_au_but(vers: Dictionary) -> void:
 
 
 func _arriver() -> void:
+	if not but.has("pos"):       # on a changé ses plans en chemin
+		attente = 0.0
+		return
 	placer(but["pos"], but["rot"])
 	lieu = but["lieu"]
 	etat = but["etat"]

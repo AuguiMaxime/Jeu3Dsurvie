@@ -8,6 +8,7 @@ const HABITANTS := [
 	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6, "soigneur": "village"},
 	{"role": "basile", "nom": "Basile", "modele": "personnages/worker", "pos": Vector2(1.0, -12.9), "rot": 0.0, "rayon": "Ressources"},
 	{"role": "zora", "nom": "Zora", "modele": "personnages/hooded_adventurer", "pos": Vector2(4.7, -9.6), "rot": 0.3, "rayon": "Blobs"},
+	{"role": "sacha", "nom": "Sacha", "modele": "personnages/adventurer", "pos": Vector2(-4.6, 2.4), "rot": 1.2, "diplomate": true},
 ]
 
 

@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -59,6 +59,7 @@ func _vue(de: Vector3, vers: Vector3, haut: float, nom: String, heure := 10.0) -
 	m.ciel.heure = heure
 	aller(de, vers)
 	m.local.en_cage = true
+	m.local.visible = false
 	de.y = maxf(m.gen.hauteur(de.x, de.z), 0.0) + haut
 	var c := _cam(de, vers)
 	c.far = 1600.0
@@ -128,7 +129,7 @@ func _grand_grotte() -> void:
 func _grand_boss() -> void:
 	for id in ["grotte_foret", "grotte_neige"]:
 		var g: PlanGrotte = m.lieu_par_id(id)["plan"]
-		var de := g.monde(g.antre_local() + Vector2(1, 7))
+		var de := g.monde(g.antre_local() + Vector2(-2.5, 8))
 		aller(de, g.antre())
 		await get_tree().create_timer(4.0).timeout
 		for e: Entite in m.entites.liste.values():
@@ -136,7 +137,7 @@ func _grand_boss() -> void:
 				e.set_physics_process(false)
 				e.global_position = g.antre()
 				e.rotation.y = atan2(de.x - g.antre().x, de.z - g.antre().z) + 0.35
-		await _vue(de, g.antre() + Vector3.UP * 1.7, 1.9, "boss_" + id.trim_prefix("grotte_"), 10.0)
+		await _vue(g.monde(g.antre_local() + Vector2(-2.5, 8)), g.antre() + Vector3.UP * 1.7, 1.9, "boss_" + id.trim_prefix("grotte_"), 10.0)
 
 
 func _grand_carte() -> void:
@@ -765,3 +766,70 @@ func _commerce() -> void:
 	m.commerce.ouvrir(m.local, "village", "Blobs")
 	await photo("commerce_blobs", 5)
 	m.interface.commerce.fermer()
+
+
+## Les pages de l'onglet Royaume.
+func _royaume() -> void:
+	m.ciel.heure = 10.0
+	var f := m.local.fiche
+	f["argent"] = 6400
+	f["relations"] = {"libres": 58, "givre": 24, "sables": -12, "vase": -55}
+	f["dettes"] = {"vase": 390}
+	donner({"bandage": 6, "planche": 20, "ferraille": 14})
+	var sacha: Entite = m.entites.de_genre("pnj").filter(func(e): return e.donnees.get("diplomate", false))[0]
+	aller(sacha.global_position + sacha.global_basis.z * 2.2, sacha.global_position)
+	await get_tree().create_timer(1.0).timeout
+	await photo("r_sacha", 9)
+	m.factions.envoyer(m.local, "factions")
+	await photo("r_factions", 9)
+	var p := m.interface.page_royaume
+	p._faction = "vase"
+	p._hash = 0
+	await photo("r_dette", 9)
+	m.interface.fermer_menu()
+	m.actions.teleporter(m.local, m.ville.registre + Vector3(0, 0.2, 0))
+	await get_tree().create_timer(1.0).timeout
+	m.factions.envoyer(m.local, "hauteroche")
+	await photo("r_acheter", 9)
+	m.ville.mairie.acheter()
+	m.ville.societe.defenses = {"archers": 1}
+	m.ville.societe.batir_defense("pieux")
+	m.ville.societe.travaux["avance"] = 0.45
+	m.ville.societe._finances(1)
+	m.factions.declarer_guerre("vase")
+	for r: String in PageRoyaume.RAYONS:
+		p._vue = "hauteroche"
+		p._rayon = r
+		m.factions.envoyer(m.local)
+		p._hash = 0
+		await photo("r_ville_%d" % PageRoyaume.RAYONS.find(r), 9)
+	p._vue = "factions"
+	p._hash = 0
+	await photo("r_guerre", 9)
+	m.interface.fermer_menu()
+
+
+## Une porte de la ville fortifiée, et des soldats qui attaquent.
+func _siege() -> void:
+	m.ville.mairie.prendre(m.local.ident, "Essai.")
+	m.ville.societe.defenses = {"archers": 3, "pieux": 3, "cloche": 1}
+	m.ville.mairie.maj()
+	await _entrer_en_ville(10.0)
+	var g := m.ville.mairie
+	var k := 0
+	var centre := m.gen.ville.centre
+	await _vue_ville("mairie_drapeau", 10.0, m.ville.registre - centre + Vector3(9, 3.0, 26), m.ville.registre - centre + Vector3(0, 3, 0))
+	await _vue_ville("porte_fortifiee", 10.0, g.devant(k, 24.0) - centre + Vector3(4, 3, 0), g.devant(k, 0.0) - centre + Vector3.UP * 3.5)
+	var d := (g.devant(k, 10.0) - g.devant(k, 0.0)).normalized()
+	var c := d.cross(Vector3.UP)
+	var i := 0
+	for f: String in Factions.FACTIONS:
+		for n in 2:
+			var s := m.factions.recruter(f, g.devant(k, 13.0) + c * (i * 1.5 - 5.0), {"ville": "hauteroche"})
+			s.set_physics_process(false)
+			s.rotation.y = atan2(d.x, d.z)
+			i += 1
+	await get_tree().create_timer(0.5).timeout
+	await _vue_ville("soldats", 10.0, g.devant(k, 20.0) - centre + Vector3.UP * 1.9, g.devant(k, 0.0) - centre + Vector3.UP * 1.6)
+	for s in m.entites.de_genre("soldat"):
+		m.entites.retirer(s.eid)

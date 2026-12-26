@@ -12,6 +12,7 @@ const OUTILS := {"bois": "hache_pierre", "mine": "pioche_pierre", "atelier": "ma
 
 static var _maille_corps: ArrayMesh
 static var _peaux := {}
+static var _formes := {}         # les mêmes formes servent à tous les blobs : la carte graphique les dessine d'un coup
 
 var couleur := Color.WHITE
 var yeux := 1
@@ -110,7 +111,11 @@ func _piece(parent: Node3D, m: Mesh, p: Vector3, dessin := false, mat: Material 
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.position = p
-	mi.visibility_range_end = 140.0
+	# Doigts, reflets et maillons ne se voient que de près : inutile de les dessiner au loin
+	var grand := m.get_aabb().get_longest_axis_size()
+	mi.visibility_range_end = 20.0 if grand < 0.07 else (45.0 if grand < 0.12 else 140.0)
+	if grand < 0.12:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if mat == null:
 		mi.material_override = _peau(dessin)
 		mi.set_instance_shader_parameter("couleur", couleur)
@@ -130,30 +135,42 @@ static func _peau(dessin: bool) -> ShaderMaterial:
 
 
 static func _boule(r: float) -> SphereMesh:
+	var cle := "boule %.4f" % r
+	if _formes.has(cle):
+		return _formes[cle]
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0
 	s.radial_segments = 18
 	s.rings = 10
+	_formes[cle] = s
 	return s
 
 
 static func _rond(haut: float, bas: float, h: float) -> CylinderMesh:
+	var cle := "rond %.4f %.4f %.4f" % [haut, bas, h]
+	if _formes.has(cle):
+		return _formes[cle]
 	var c := CylinderMesh.new()
 	c.top_radius = haut
 	c.bottom_radius = bas
 	c.height = h
 	c.radial_segments = 24
 	c.rings = 1
+	_formes[cle] = c
 	return c
 
 
 static func _capsule(r: float, h: float) -> CapsuleMesh:
+	var cle := "capsule %.4f %.4f" % [r, h]
+	if _formes.has(cle):
+		return _formes[cle]
 	var c := CapsuleMesh.new()
 	c.radius = r
 	c.height = h
 	c.radial_segments = 12
 	c.rings = 4
+	_formes[cle] = c
 	return c
 
 

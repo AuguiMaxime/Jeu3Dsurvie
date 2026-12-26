@@ -20,3 +20,4 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | blob_frappe, blob_capture | Blob qui prend un coup, blob capturé ou acheté |
 | vente, achat | Marché |
 | clic, objectif | Interface |
+| soldat_mort, cloche | Guerre : soldat abattu, cloche d'alarme d'une ville |

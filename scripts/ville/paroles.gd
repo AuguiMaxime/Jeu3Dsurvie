@@ -3,7 +3,7 @@ extends RefCounted
 ## Ce que disent les habitants des villes. À enrichir librement.
 
 const METIER := {
-	"maire": ["Hauteroche n'appartient à personne. On vote, on se dispute, et le lendemain on se remet au travail.", "Tout est écrit dans le registre, à côté : les naissances, les départs, les morts. Surtout les morts."],
+	"maire": ["Notre ville n'appartient à personne. On vote, on se dispute, et le lendemain on se remet au travail.", "Tout est écrit dans le registre, à côté : les naissances, les départs, les morts. Surtout les morts."],
 	"garde": ["Range ton arme en ville et tout ira bien.", "La nuit, on les entend gratter contre le mur. On s'y habitue. Presque.", "Touche à un habitant et tu auras toute la caserne sur le dos."],
 	"fermier": ["La terre est fatiguée, mais elle nourrit encore son monde.", "Tant qu'il y a des bras aux champs, il y a de la soupe le soir.", "Si tu as des vivres en trop, le grenier est au bout de la grand-rue."],
 	"boulanger": ["Du vrai pain ! Tu te rends compte ? Avant, on trouvait ça normal.", "Le four n'a pas refroidi depuis le premier hiver."],
@@ -22,10 +22,13 @@ const NUIT := ["Il est tard. Rentre te mettre à l'abri.", "Chut... On dort, ici
 const FAIM := ["On n'a plus rien à manger. Mes voisins font leurs sacs.", "Les réserves sont vides. Si ça continue, je pars aussi."]
 const PEUR := ["Je ne sors plus sans regarder derrière moi.", "Trop de sang dans ces rues, ces jours-ci."]
 const PROSPERE := ["Le grenier est plein. Ça faisait longtemps qu'on n'avait pas dormi tranquilles.", "De nouvelles têtes chaque semaine ! La ville revit."]
+const MAITRE := ["Les greniers, les gardes, les impôts : tout passe par toi, maintenant.", "On t'a vu passer au registre. Ici, on parle déjà de toi."]
+const CONTENT := ["Depuis que la ville est à toi, on respire. Continue comme ça.", "Ma famille mange à sa faim. Merci."]
+const MECONTENT := ["Les impôts nous étranglent. Tu devrais écouter les gens, avant qu'ils crient.", "On ne travaille pas pour ton coffre. On en a chassé d'autres avant toi."]
 const HOSTILE := ["Au secours ! C'est lui !", "Ne m'approche pas !"]
 
 
-static func dire(g: Dictionary, s: Societe, nuit: bool, hostile: bool, jour: int) -> Array:
+static func dire(g: Dictionary, s: Societe, nuit: bool, hostile: bool, jour: int, maitre := false) -> Array:
 	if hostile:
 		return [HOSTILE.pick_random()]
 	if nuit and g["metier"] != "garde":
@@ -34,6 +37,9 @@ static func dire(g: Dictionary, s: Societe, nuit: bool, hostile: bool, jour: int
 	var ici: int = maxi(jour - g["depuis"], 0)
 	r.append("%s. %s, %s." % [g["nom"], s.metier_de(g).capitalize().replace(" De La Chapelle", " de la chapelle"), "ici depuis aujourd'hui" if ici == 0 else "ici depuis %d jour%s" % [ici, "s" if ici > 1 else ""]])
 	r.append(METIER[g["metier"]].pick_random())
+	if maitre:
+		r.append((MECONTENT if s.humeur < 0.4 else (CONTENT if s.humeur > 0.72 else MAITRE)).pick_random())
+		return r
 	# Le dernier mort est dans toutes les conversations
 	if not s.tombes.is_empty() and randf() < 0.6:
 		r.append(["Tu as su, pour %s ? On vient de poser sa pierre derrière la chapelle.", "%s nous manque. Personne ne prendra sa place."].pick_random() % s.tombes[-1])
