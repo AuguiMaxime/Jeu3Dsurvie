@@ -85,10 +85,12 @@ func _etat(ids: PackedInt32Array, pos: PackedVector3Array, rot: PackedFloat32Arr
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func envoyer_joueur(p: Vector3, rot: float, e: int) -> void:
+func envoyer_joueur(p: Vector3, rot: float, e: int, saut: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var j := joueur_de(Reseau.expediteur())
+	if j and saut != j.sauts:       # position d'avant un déplacement décidé ici : elle le ramènerait en arrière
+		return
 	if j and p.is_finite() and e >= 0 and e < 64 and (e & 15) < Entite.ETATS.size():
 		j.recevoir(p, rot, e)
 

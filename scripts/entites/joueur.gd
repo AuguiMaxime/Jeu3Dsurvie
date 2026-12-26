@@ -730,9 +730,10 @@ func _physics_process(delta: float) -> void:
 	if _envoi <= 0.0:
 		_envoi = 0.05
 		if not simule():
-			monde.entites.envoyer_joueur.rpc_id(1, position, rotation.y, code_etat())
+			monde.entites.envoyer_joueur.rpc_id(1, position, rotation.y, code_etat(), sauts)
 
 
+var sauts := 0             # nombre de fois où l'hôte a déplacé ce joueur d'un coup
 func recevoir(p: Vector3, rot: float, e: int) -> void:
 	if not local and vehicule == null:
 		super(p, rot, e)

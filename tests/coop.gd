@@ -85,6 +85,8 @@ func _hote() -> void:
 	ok(await jusqua(func(): return m.structures.plus_proche(inv.global_position, 10.0, "etabli") > 0, 15), "il construit un établi")
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, inv.global_position + Vector3(4, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return inv.fiche["pv"] < 99.0, 15), "un zombie l'attaque")
+	if inv.fiche["pv"] >= 99.0 and is_instance_valid(z):
+		print("    zombie %s (pv %.0f, sol %.2f) à %.1f m, état %s, cible %s, bloqué %.1f s, éveillé %s ; invité en %s, visibilité %.2f" % [z.position, z.pv, m.gen.hauteur(z.position.x, z.position.z), z.position.distance_to(inv.position), z.etat, z._cible, z.bloque, z.is_physics_processing(), inv.position, inv.visibilite()])
 	ok(await jusqua(func(): return not is_instance_valid(z) or z.pv < z.pv_max, 15), "il se défend")
 	if is_instance_valid(z):
 		m.entites.retirer(z.eid)

@@ -317,15 +317,16 @@ func _capture_locale() -> void:
 
 func teleporter(j: Joueur, p: Vector3) -> void:
 	monde.garage.liberer(j)
-	_teleporter.rpc(j.eid, p)
+	_teleporter.rpc(j.eid, p, j.sauts + 1)
 
 
 @rpc("authority", "call_local", "reliable")
-func _teleporter(eid: int, p: Vector3) -> void:
+func _teleporter(eid: int, p: Vector3, saut: int) -> void:
 	if monde.entites.liste.has(eid):
 		var j: Joueur = monde.entites.liste[eid]
 		if j.local or multiplayer.is_server():
 			monde.preparer(p)
+		j.sauts = saut
 		j.placer(p, j.rotation.y)
 		j.velocity = Vector3.ZERO
 		j.mort = false
