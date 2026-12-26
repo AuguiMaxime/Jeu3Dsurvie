@@ -90,6 +90,56 @@ func finir() -> ArrayMesh:
 	return m
 
 
+## Le même volume en une seule surface, pour les ombres : bien moins cher que matière par matière.
+func finir_ombre() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var ordre := PackedInt32Array()
+	for mat: Array in _s:
+		if mat[0] == "vitre":
+			continue
+		var base := points.size()
+		points.append_array(_s[mat][0])
+		for i: int in _s[mat][5]:
+			ordre.append(base + i)
+	var m := ArrayMesh.new()
+	if points.is_empty():
+		return m
+	var t := []
+	t.resize(Mesh.ARRAY_MAX)
+	t[Mesh.ARRAY_VERTEX] = points
+	t[Mesh.ARRAY_INDEX] = ordre
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+	return m
+
+
+## Le même volume vu de loin : une seule surface, une couleur unie par matière.
+func finir_loin() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var couleurs := PackedColorArray()
+	var ordre := PackedInt32Array()
+	for mat: Array in _s:
+		var base := points.size()
+		points.append_array(_s[mat][0])
+		normales.append_array(_s[mat][1])
+		var c := PackedColorArray()
+		c.resize(_s[mat][0].size())
+		c.fill(Matieres.couleur_loin(mat))
+		couleurs.append_array(c)
+		for i: int in _s[mat][5]:
+			ordre.append(base + i)
+	var m := ArrayMesh.new()
+	var t := []
+	t.resize(Mesh.ARRAY_MAX)
+	t[Mesh.ARRAY_VERTEX] = points
+	t[Mesh.ARRAY_NORMAL] = normales
+	t[Mesh.ARRAY_COLOR] = couleurs
+	t[Mesh.ARRAY_INDEX] = ordre
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+	m.surface_set_material(0, Matieres.loin())
+	return m
+
+
 ## Ajoute les collisions rassemblées à un corps.
 func solidifier(corps: Node3D) -> void:
 	for b in boites:

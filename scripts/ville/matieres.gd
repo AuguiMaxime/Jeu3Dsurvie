@@ -78,3 +78,41 @@ static func obtenir(cle: Array) -> Material:
 				m.set_shader_parameter("dessous_relief", load(DOSSIER + "brique_n.webp"))
 	_cache[cle] = m
 	return m
+
+
+static var _loin: StandardMaterial3D
+static var _moyennes := {}
+
+
+## Matière unique des bâtiments vus de loin : la couleur est portée par les sommets.
+static func loin() -> Material:
+	if _loin == null:
+		_loin = StandardMaterial3D.new()
+		_loin.vertex_color_use_as_albedo = true
+		_loin.vertex_color_is_srgb = false
+		_loin.roughness = 0.9
+		_loin.metallic_specular = 0.3
+	return _loin
+
+
+## Couleur moyenne d'une matière, en linéaire.
+static func couleur_loin(cle: Array) -> Color:
+	var nom: String = cle[0]
+	if nom == "vitre":
+		return Color(0.02, 0.025, 0.03)
+	var t: Color = (cle[1] as Color).srgb_to_linear()
+	if nom == "tuiles":
+		return t * 0.8
+	if not BASE.has(nom):
+		return t
+	if not _moyennes.has(nom):
+		var im: Image = load(DOSSIER + BASE[nom][0] + "_c.webp").get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGB8)
+		im.srgb_to_linear()
+		im.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		_moyennes[nom] = im.get_pixel(0, 0)
+	var c: Color = _moyennes[nom]
+	var g := (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) * 1.6
+	return c.lerp(Color(g, g, g), BASE[nom][2]) * t * 0.8

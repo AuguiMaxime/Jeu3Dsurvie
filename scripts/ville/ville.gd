@@ -5,6 +5,8 @@ extends Node3D
 
 const VUE := 150.0           # au-delà, les habitants ne sont plus simulés un par un
 const TRAJETS := 2           # trajets calculés au plus par image
+const DEDANS := 50.0         # distance où l'on cesse de dessiner l'intérieur des maisons
+const LOIN := 170.0          # au-delà, un bâtiment n'est plus qu'un volume aux couleurs unies
 const SOL_PORTE := 0.04
 
 var monde: Monde
@@ -27,6 +29,8 @@ var _places := {}            # "terrain:place" -> habitant
 var _corps := {}             # habitant -> Citoyen
 var _eveillee := false
 var _budget := 0
+var _tour := 0
+var _chez := -1              # bâtiment où se trouve la caméra
 var _t := 0.0
 var _t_porte := 0.0
 var _tombes: Array[Node3D] = []
@@ -87,7 +91,7 @@ func _sol() -> void:
 	mi.position = plan.centre + Vector3.UP * 0.025
 
 
-func _ajouter(m: Maillage, parent: Node3D, couches := 1, portee := 0.0) -> void:
+func _ajouter(m: Maillage, parent: Node3D, couches := 1, portee := 0.0, des := 0.0, ombre := true) -> void:
 	if not m.boites.is_empty():
 		var corps := StaticBody3D.new()
 		corps.collision_layer = 1
@@ -99,11 +103,27 @@ func _ajouter(m: Maillage, parent: Node3D, couches := 1, portee := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m.finir()
 	mi.layers = couches
+	mi.visibility_range_begin = des
 	mi.visibility_range_end = portee
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	if portee == 0.0:
+		mi.visibility_range_end = LOIN
+		if ombre:
+			var loin := MeshInstance3D.new()
+			loin.mesh = m.finir_loin()
+			loin.visibility_range_begin = LOIN
+			loin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(loin)
+	if ombre:
+		var o := MeshInstance3D.new()
+		o.mesh = m.finir_ombre()
+		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		o.visibility_range_end = 220.0
+		parent.add_child(o)
 
 
-func _modele(parent: Node3D, nom: String, t: Transform3D, couches := 1, portee := 60.0, dimension := 0.0) -> void:
+func _modele(parent: Node3D, nom: String, t: Transform3D, couches := 1, portee := 60.0, dimension := 0.0, ombre := true) -> void:
 	if monde.headless:
 		return
 	var mi := MeshInstance3D.new()
@@ -117,6 +137,8 @@ func _modele(parent: Node3D, nom: String, t: Transform3D, couches := 1, portee :
 		mi.material_overlay = monde._patine(nom)
 	mi.layers = couches
 	mi.visibility_range_end = portee
+	if not ombre:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
 
@@ -138,9 +160,11 @@ func _poser(i: int) -> void:
 	var b := _plans[i]
 	var r := b.batir(etat, etats[i][1])
 	_ajouter(r["dehors"], racine)
-	_ajouter(r["dedans"], racine, 3, 110.0)
+	# L'intérieur ne se dessine que de près ; plus loin, un fond sombre derrière les vitres suffit
+	_ajouter(r["dedans"], racine, 3, DEDANS, 0.0, false)
+	_ajouter(r["fonds"], racine, 1, 0.0, DEDANS, false)
 	for o: Array in r["objets"]:
-		_modele(racine, o[0], o[1], 3, 42.0, o[2] if o.size() > 2 else 0.0)
+		_modele(racine, o[0], o[1], 3, 28.0, o[2] if o.size() > 2 else 0.0, false)
 	if etat != "chantier":
 		_porte(i, b, racine, etat)
 	if etat == "habitee" and not monde.headless:
@@ -153,12 +177,12 @@ func _poser(i: int) -> void:
 				l.light_specular = 0.3
 				l.light_cull_mask = 2
 				l.distance_fade_enabled = true
-				l.distance_fade_begin = 45.0
+				l.distance_fade_begin = DEDANS - 14.0
 				l.distance_fade_length = 12.0
 				l.position = Vector3(x, b.y_etage(e) + b.haut - 0.7, 0.4)
 				racine.add_child(l)
 				_lampes.append([l, i])
-				_modele(racine, "mobilier/lampe", Transform3D(Basis().scaled(Vector3.ONE * 0.6), l.position + Vector3(0, -0.35, 0)), 3, 40.0)
+				_modele(racine, "mobilier/lampe", Transform3D(Basis().scaled(Vector3.ONE * 0.6), l.position + Vector3(0, -0.35, 0)), 3, 28.0, 0.0, false)
 	if not t["logement"] and not monde.headless:
 		var n := Label3D.new()
 		n.text = t["nom"]
@@ -221,6 +245,8 @@ func _porte(i: int, b: Batiment, racine: Node3D, etat: String) -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = m.finir()
 			mi.layers = 3
+			mi.visibility_range_end = 160.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			corps.add_child(mi)
 		corps.position = Vector3(b.porte.x - sens * b.large / 2, SOL_PORTE, b.p / 2 - Batiment.EP / 2)
 		racine.add_child(corps)
@@ -1257,11 +1283,34 @@ func _monter_la_garde() -> void:
 				break
 
 
-# ============================================================ Lumières
+# ============================================================ Fluidité et lumières
+
+## Chaque habitant n'est animé et dessiné qu'autant qu'on peut le voir. Un sur huit est revu à chaque image.
+func _alleger() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	_tour = (_tour + 1) % 8
+	var oeil := cam.global_position
+	if _tour == 0:
+		_chez = batiment_a(oeil)
+	for eid: int in monde.entites.liste:
+		if eid % 8 != _tour:
+			continue
+		var c := monde.entites.liste[eid] as Citoyen
+		if c:
+			var d := oeil.distance_to(c.global_position)
+			var cache := false
+			if d > 26.0 and d < Citoyen.PORTEE:
+				var ou := batiment_a(c.global_position)
+				cache = ou >= 0 and ou != _chez
+			c.detailler(d, cache)
+
 
 func _process(_delta: float) -> void:
 	if plan == null or monde.headless:
 		return
+	_alleger()
 	var nuit := 1.0 - monde.ciel.clarte()
 	var h := monde.ciel.heure
 	for l: Array in _lampes:

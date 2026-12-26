@@ -40,10 +40,19 @@ func _mesurer(duree: float) -> String:
 	var temps: Array[float] = []
 	var t0 := Time.get_ticks_usec()
 	var avant := t0
+	var vue := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vue, true)
+	var sommes := [0.0, 0.0, 0.0, 0.0]
 	while Time.get_ticks_usec() - t0 < duree * 1e6:
 		await get_tree().process_frame
 		var ici := Time.get_ticks_usec()
 		temps.append((ici - avant) / 1000.0)
 		avant = ici
+		sommes[0] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		sommes[1] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		sommes[2] += RenderingServer.viewport_get_measured_render_time_cpu(vue)
+		sommes[3] += RenderingServer.viewport_get_measured_render_time_gpu(vue)
+	var n := float(temps.size())
 	temps.sort()
-	return "%d i/s en moyenne, %d i/s pour le 1 %% le plus lent, pire image %.1f ms" % [roundi(temps.size() / duree), roundi(1000.0 / temps[int(temps.size() * 0.99)]), temps[-1]]
+	return "%d i/s en moyenne, %d i/s pour le 1 %% le plus lent, pire image %.1f ms (scripts %.1f, physique %.1f, rendu processeur %.1f, carte graphique %.1f ms, %d objets, %d appels)" % [roundi(temps.size() / duree), roundi(1000.0 / temps[int(temps.size() * 0.99)]), temps[-1],
+		sommes[0] / n, sommes[1] / n, sommes[2] / n, sommes[3] / n, Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]

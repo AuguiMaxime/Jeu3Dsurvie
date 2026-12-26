@@ -443,6 +443,7 @@ func _entrer_en_ville(heure: float) -> void:
 func _ville() -> void:
 	await _entrer_en_ville(9.5)
 	await _vue_ville("haut", 9.5, Vector3(95, 62, 105), Vector3(0, 0, 5))
+	await _vue_ville("loin", 9.5, Vector3(125, 95, 150), Vector3(0, 0, 5))
 	await _vue_ville("place", 9.6, Vector3(16, 1.8, 13), Vector3(-6, 3.0, -8))
 	await _vue_ville("gens", 9.8, Vector3(-4, 1.7, -14.5), Vector3(-10, 1.0, -7))
 	await _vue_ville("rue", 9.7, Vector3(66, 1.8, 1.5), Vector3(20, 3.0, -1))

@@ -57,6 +57,7 @@ var haut := H                 # hauteur d'un étage de ce bâtiment
 var large := 1.1              # largeur de la porte
 var style := {}
 var alea := RandomNumberGenerator.new()
+var fonds: Maillage         # derrière les vitres, ce qu'on voit de loin quand l'intérieur n'est pas dessiné
 
 var murs: Array[Dictionary] = []      # {a, b, y, h, ep, ouv, ext}
 var meubles: Array[Dictionary] = []   # {nom, t}
@@ -316,6 +317,7 @@ func batir(etat: String, avancement := 1.0) -> Dictionary:
 	alea.seed = hash([type, l, p, style["graine"]])
 	var ext := Maillage.new()
 	var inte := Maillage.new()
+	fonds = Maillage.new()
 	var objets := []
 	ext.dehors = 1.0
 	var limite := INF
@@ -341,7 +343,7 @@ func batir(etat: String, avancement := 1.0) -> Dictionary:
 			_tapis(inte)
 		else:
 			_gravats(inte, objets)
-	return {"dehors": ext, "dedans": inte, "objets": objets}
+	return {"dehors": ext, "dedans": inte, "objets": objets, "fonds": fonds}
 
 
 func _batir_mur(ext: Maillage, inte: Maillage, m: Dictionary, h: float, m_ext: Array, m_int: Array, etat: String) -> void:
@@ -437,6 +439,8 @@ func _encadrer(ext: Maillage, inte: Maillage, w: Dictionary, o: Vector3, u: Vect
 	for s in [-1, 1]:
 		ext.boite(pierre, Vector3(0.14, hh + 0.06, 0.07), Vector3(s * (larg / 2 + 0.06), y0 + hh / 2, ep / 2 + 0.015), Vector3.ZERO, false, b)
 	ext.boite(pierre, Vector3(larg + 0.36, 0.18, 0.1), Vector3(0, y1 + 0.08, ep / 2 + 0.02), Vector3.ZERO, false, b)
+	if ext != inte:
+		fonds.face(["uni", Color(0.045, 0.05, 0.055)], b * Vector3(-larg / 2, y0, -0.06), u * larg, Vector3.UP * hh)
 	if w["genre"] == "porte":
 		return
 	ext.boite(pierre, Vector3(larg + 0.34, 0.08, 0.2), Vector3(0, y0 - 0.03, ep / 2 + 0.05), Vector3.ZERO, false, b)
