@@ -8,6 +8,7 @@ const H := Pieces.H
 var monde: Monde
 var pieces := {}      # sid -> {type, t, pv, noeud, contenu?, ouverte?}
 var _suivant := 1
+var _feux := []       # feux de camp du décor : villages, camps
 
 
 # --- Recherche ---
@@ -21,9 +22,53 @@ func proche(p: Vector3, rayon: float) -> bool:
 
 func station_proche(p: Vector3, station: String, rayon := 12.0) -> bool:
 	for s in pieces.values():
-		if DB.CONSTRUCTIONS[s["type"]].get("station", "") == station and s["t"].origin.distance_to(p) < rayon:
+		if DB.CONSTRUCTIONS[s["type"]].get("station", "") == station and allume(s) and s["t"].origin.distance_to(p) < rayon:
 			return true
-	return false
+	return station == "feu" and feu_public(p, rayon) != Vector3.INF
+
+
+## Un feu ou une torchère éteints ne servent plus à rien, jusqu'à ce qu'on les rallume.
+static func allume(s: Dictionary) -> bool:
+	return not s.get("eteint", false)
+
+
+## Le feu de village ou de camp le plus proche, ou Vector3.INF.
+func feu_public(p: Vector3, rayon: float) -> Vector3:
+	if _feux.is_empty():
+		for d in monde.gen.decors:
+			if d["modele"] == "nature/campfire-stones":
+				_feux.append(d["pos"])
+	var r := Vector3.INF
+	for q: Vector3 in _feux:
+		if q.distance_to(p) < minf(rayon, r.distance_to(p)):
+			r = q
+	for v: Ville in monde.villes.values():
+		if v.plan == null or v.plan.centre.distance_to(p) > 40.0:
+			continue
+		for d in v.plan.decor:
+			if d["modele"] == "nature/campfire-stones" and not d.get("retire", false):
+				var q := v.plan.monde(Vector2(d["x"], d["z"]))
+				if q.distance_to(p) < minf(rayon, r.distance_to(p)):
+					r = q
+	return r
+
+
+## La construction utile devant le joueur : il suffit de s'approcher, sans viser juste.
+func a_portee(p: Vector3, dir: Vector3, portee: float) -> int:
+	var r := -1
+	for sid: int in pieces:
+		var s: Dictionary = pieces[sid]
+		# Une barrière ne répond que si on la regarde : sinon elle gênerait tout le long de l'enclos
+		if DB.CONSTRUCTIONS[s["type"]]["cat"] == "Structure" or s["type"] in ["palissade", "pieux", "cloture"]:
+			continue
+		var v: Vector3 = s["t"].origin - p
+		if absf(v.y) > 1.6:
+			continue
+		v.y = 0.0
+		if v.length() < portee and (v.length() < 0.8 or dir.angle_to(v) < 0.8):
+			portee = v.length()
+			r = sid
+	return r
 
 
 func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
@@ -52,7 +97,7 @@ func plus_proche(p: Vector3, rayon: float, type := "") -> int:
 func chaleur(p: Vector3) -> float:
 	var c := 0.0
 	for s in pieces.values():
-		if s["type"] in ["feu", "four", "torchere"]:
+		if s["type"] in ["feu", "four", "torchere"] and allume(s):
 			var portee := 7.0 if s["type"] != "torchere" else 2.5
 			c = maxf(c, 1.0 - s["t"].origin.distance_to(p) / portee)
 	return clampf(c * 2.0, 0.0, 1.0)
@@ -205,6 +250,25 @@ func reparer(sid: int, n: float) -> bool:
 	return pieces[sid]["pv"] < plein
 
 
+## Ce que coûte la remise à neuf : la moitié du prix, selon les dégâts.
+func cout_reparation(sid: int) -> Dictionary:
+	var def: Dictionary = DB.CONSTRUCTIONS[pieces[sid]["type"]]
+	var part: float = 1.0 - pieces[sid]["pv"] / def["pv"]
+	var r := {}
+	for o: String in def["cout"]:
+		var n := roundi(def["cout"][o] * part * 0.5)
+		if n > 0:
+			r[o] = n
+	if r.is_empty() and part > 0.01:
+		r[def["cout"].keys()[0]] = 1
+	return r
+
+
+func basculer_flamme(sid: int) -> void:
+	if pieces.has(sid) and pieces[sid]["type"] in ["feu", "torchere"]:
+		_flamme.rpc(sid, not allume(pieces[sid]))
+
+
 func detruire(sid: int) -> void:
 	if not pieces.has(sid):
 		return
@@ -274,11 +338,13 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 		corps.add_child(porte)
 	match type:
 		"feu":
-			corps.add_child(Effets.flamme(1.0))
-			corps.get_child(-1).position.y = 0.3
+			s["flamme"] = Effets.flamme(1.0)
+			s["flamme"].position.y = 0.3
+			corps.add_child(s["flamme"])
 		"torchere":
-			corps.add_child(Effets.flamme(0.8))
-			corps.get_child(-1).position.y = 2.2
+			s["flamme"] = Effets.flamme(0.8)
+			s["flamme"].position.y = 2.2
+			corps.add_child(s["flamme"])
 		"four":
 			var l := OmniLight3D.new()
 			l.light_color = Color(1, 0.5, 0.2)
@@ -358,6 +424,13 @@ func _porte(sid: int, ouverte: bool) -> void:
 	create_tween().tween_property(porte, "rotation:y", -1.7 if ouverte else 0.0, 0.3)
 
 
+@rpc("authority", "call_local", "reliable")
+func _flamme(sid: int, allumee: bool) -> void:
+	if pieces.has(sid) and pieces[sid].has("flamme"):
+		pieces[sid]["eteint"] = not allumee
+		pieces[sid]["flamme"].visible = allumee
+
+
 # --- Sauvegarde et arrivée d'un joueur ---
 
 func exporter(avec_contenu: bool) -> Array:
@@ -367,6 +440,8 @@ func exporter(avec_contenu: bool) -> Array:
 		var e := {"sid": sid, "type": s["type"], "t": s["t"], "pv": s["pv"]}
 		if s.has("ouverte"):
 			e["ouverte"] = s["ouverte"]
+		if not allume(s):
+			e["eteint"] = true
 		if avec_contenu and s.has("contenu"):
 			e["contenu"] = s["contenu"]
 		r.append(e)
@@ -380,3 +455,5 @@ func importer(liste: Array) -> void:
 			pieces[e["sid"]]["contenu"] = e["contenu"]
 		if e.get("ouverte", false):
 			_porte(e["sid"], true)
+		if e.get("eteint", false):
+			_flamme(e["sid"], false)

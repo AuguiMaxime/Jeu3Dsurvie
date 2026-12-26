@@ -22,6 +22,7 @@ var elevage: Elevage
 var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
+var ramassage: Ramassage
 var garage: Garage
 var combat: Combat
 var ciel: Ciel
@@ -64,6 +65,7 @@ func _ready() -> void:
 	factions = _enfant(Factions.new(), "Factions")
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
+	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	garage = _enfant(Garage.new(), "Garage")
 	combat = _enfant(Combat.new(), "Combat")
 	interface = _enfant(Interface.new(), "Interface")

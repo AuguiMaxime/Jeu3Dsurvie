@@ -59,6 +59,11 @@ var _dialogue_txt: Label
 var _dialogue_suite: Array = []
 var _pause: PanelContainer
 var _registre: Registre
+var panneau: PanneauConstruction
+var tas: RamassageUI
+var _boite_actions: HBoxContainer
+var _boite_etat: EtatConstruction
+var _fige := 0               # la touche qui ferme une fenêtre ne doit pas en rouvrir une
 var _t := 0.0
 
 
@@ -77,6 +82,10 @@ func _ready() -> void:
 	_creer_pause()
 	_registre = Registre.new()
 	_racine.add_child(_registre)
+	panneau = PanneauConstruction.new(monde)
+	_racine.add_child(panneau)
+	tas = RamassageUI.new(monde)
+	_racine.add_child(tas)
 	_noir = ColorRect.new()
 	_noir.color = Color.BLACK
 	_noir.modulate.a = 0.0
@@ -500,6 +509,8 @@ func fiche_changee() -> void:
 		_objectif_n.text = ""
 	if _onglet != "":
 		_maj_page()
+	if panneau.visible:
+		panneau.maj()
 
 
 func message(texte: String) -> void:
@@ -556,6 +567,8 @@ func blessure(degats: float) -> void:
 
 func ecran_capture() -> void:
 	fermer_menu()
+	panneau.fermer()
+	tas.fermer()
 	_noir_txt.text = ""
 	var tw := create_tween()
 	tw.tween_property(_noir, "modulate:a", 1.0, 1.8)
@@ -622,7 +635,7 @@ func cacher() -> void:
 
 
 func occupe() -> bool:
-	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
+	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 
 
 func conteneur_ouvert() -> String:
@@ -688,6 +701,17 @@ func _creer_sac(p: Container) -> void:
 	_boite_grille = GridContainer.new()
 	_boite_grille.columns = 6
 	_boite.add_child(_boite_grille)
+	_boite_actions = HBoxContainer.new()
+	_boite_actions.add_theme_constant_override("separation", 8)
+	var b1 := Style.bouton("Tout déposer", func(): monde.actions.ranger.rpc_id(1, _cle, true))
+	b1.tooltip_text = "Vide le sac, sauf ta barre rapide."
+	var b2 := Style.bouton("Compléter", func(): monde.actions.ranger.rpc_id(1, _cle, false))
+	b2.tooltip_text = "Dépose seulement ce que le coffre contient déjà."
+	_boite_actions.add_child(b1)
+	_boite_actions.add_child(b2)
+	_boite.add_child(_boite_actions)
+	_boite_etat = EtatConstruction.new(monde)
+	_boite.add_child(_boite_etat)
 	p.add_child(_boite)
 	var sac := VBoxContainer.new()
 	sac.add_theme_constant_override("separation", 10)
@@ -733,6 +757,8 @@ func _montrer_objet(id: String) -> void:
 			if k[0] == "degats" and o[k[0]] == 0:
 				continue
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
+	if o.has("gorgees"):
+		infos.append("%d gorgées par gourde (effets d'une gorgée ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
 		infos.append("Coups par seconde : %s" % str(snappedf(1.0 / o["cadence"], 0.1)).replace(".", ","))
 	if o.has("explosion"):
@@ -948,6 +974,8 @@ func _maj_competences() -> void:
 func ouvrir_menu(o: String) -> void:
 	if monde.local == null or monde.local.fiche.is_empty() or monde.local.mort:
 		return
+	panneau.fermer()
+	tas.fermer()
 	monde.local.construction.arreter()
 	if o != "Sac" and _cle != "":
 		_fermer_boite()
@@ -1012,6 +1040,8 @@ func montrer_conteneur(cle: String, titre: String, cases: Array) -> void:
 			_cases_boite.append(c)
 			_boite_grille.add_child(c)
 	_boite_titre.text = titre
+	_boite_actions.visible = cle.left(2) in ["s:", "v:", "b:"] or (cle.begins_with("e:") and monde.entites.liste.get(int(cle.substr(2))) is Vehicule)
+	_boite_etat.montrer(int(cle.substr(2)) if cle.begins_with("s:") else -1)
 	for i in cases.size():
 		_cases_boite[i].maj(cases[i])
 	if _onglet != "Sac":
@@ -1059,6 +1089,18 @@ func _dialogue_suivant() -> void:
 	_dialogue_txt.text = Commandes.texte(_dialogue_suite.pop_front())
 
 
+## Panneau d'une construction : son numéro, ou la place d'un feu de village.
+func montrer_panneau(id: Variant) -> void:
+	fermer_menu()
+	invite({})
+	panneau.montrer(id)
+
+
+func montrer_tas(liste: Array) -> void:
+	invite({})
+	tas.montrer(liste)
+
+
 func montrer_registre(d: Dictionary) -> void:
 	_registre.montrer(d, func(id: String): monde.factions.demander.rpc_id(1, id))
 
@@ -1100,6 +1142,10 @@ func _suivre_touches(c: Control, modele: String) -> Control:
 	return c
 
 
+func _figer() -> void:
+	_fige = Engine.get_physics_frames() + 2
+
+
 func _input(ev: InputEvent) -> void:
 	if monde.edition:
 		return
@@ -1115,6 +1161,10 @@ func _input(ev: InputEvent) -> void:
 			_dialogue.visible = false
 		elif _registre.visible:
 			_registre.visible = false
+		elif panneau.visible:
+			panneau.fermer()
+		elif tas.visible:
+			tas.fermer()
 		elif commerce.visible:
 			commerce.fermer()
 		elif _onglet != "":
@@ -1131,6 +1181,20 @@ func _input(ev: InputEvent) -> void:
 	elif _registre.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
 			_registre.visible = false
+			_figer()
+			get_viewport().set_input_as_handled()
+	elif panneau.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			panneau.fermer()
+			_figer()
+			get_viewport().set_input_as_handled()
+	elif tas.visible:
+		if ev.is_action_pressed("interagir"):
+			tas.tout()
+			_figer()
+			get_viewport().set_input_as_handled()
+		elif ev.is_action_pressed("menu"):
+			tas.fermer()
 			get_viewport().set_input_as_handled()
 	elif _pause.visible:
 		return
@@ -1148,6 +1212,7 @@ func _input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("interagir") and _onglet != "":
 		fermer_menu()
+		_figer()
 		get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("construire"):
 		if _onglet == "Construction":

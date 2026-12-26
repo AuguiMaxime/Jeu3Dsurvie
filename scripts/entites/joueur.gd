@@ -867,7 +867,7 @@ func _actions(delta: float) -> void:
 			_attaquer(type)
 	if Input.is_action_just_released("frapper"):
 		monde.interface.jauge(-1.0)
-	cible = monde.actions.trouver_cible(self)
+	cible = monde.ramassage.grouper(self, monde.actions.trouver_cible(self))
 	monde.interface.invite(cible)
 	if cible.has("maintenir"):
 		if Input.is_action_pressed("interagir"):
