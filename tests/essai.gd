@@ -14,6 +14,7 @@ const GROUPES := {
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde"],
+	"ordres": ["_compagnon", "_collier", "_a_la_base", "_panneau", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
@@ -695,6 +696,225 @@ func _elevage_sauvegarde() -> void:
 	# Partie d'avant les soins : un animal n'a que ses anciens champs
 	var v := m.entites.creer("animal", {"type": "loup", "nom": "Loup", "niveau": 3, "xp": 1.0, "maitre": j().ident, "ordre": "travailler", "poste": base, "pv": 50.0, "pos": base}, base + Vector3(0, 0.3, 6)) as Animal
 	ok(v.adulte() and v.soin == "" and v.pv == 50.0 and v.sexe in ["m", "f"], "un animal d'une ancienne partie se charge")
+
+
+# ============================================================ Compagnon, collier et ordres
+
+var rex: Animal
+func _appuyer(a: String, duree: float) -> void:
+	Input.action_press(a)
+	await attendre(duree)
+	Input.action_release(a)
+	await attendre(0.15)
+
+
+func regarder(e: Entite) -> void:
+	var v := e.global_position - j().global_position
+	j().lacet = atan2(-v.x, -v.z)
+	j().tangage = -0.25
+	await attendre(0.3)
+
+
+func _collier() -> void:
+	print("Collier : E, puis quatre secondes")
+	vider_sac()
+	donner("collier", 3)
+	en_main("collier")
+	aller(base)
+	await attendre(0.4)
+	var cerf := m.entites.creer("animal", {"type": "cerf"}, base + Vector3(3, 0.3, 0)) as Animal
+	await attendre(1.5)
+	ok(cerf.global_position.distance_to(j().global_position) < 5.0, "collier en main, le cerf ne fuit pas")
+	await regarder(cerf)
+	ok(m.actions.trouver_cible(j()).get("genre", "") == "dresser", "on propose : %s" % m.actions.trouver_cible(j()).get("texte", "rien"))
+	await _appuyer("interagir", 0.1)
+	await attendre(2.0)
+	ok(cerf.sauvage() and m.interface._jauge.visible, "à mi-chemin, la jauge avance (%.2f)" % m.interface._jauge.value)
+	ok(await jusqua(func(): return not cerf.sauvage(), 3.0), "un seul appui et quatre secondes : apprivoisé")
+	ok(not m.interface._jauge.visible and Inventaire.compter(j().fiche["inv"], "collier") == 2, "un collier utilisé, la jauge disparaît")
+	ok(not cerf.compagnon and cerf.ordre == "base" and rex.compagnon, "%s m'accompagne déjà : le cerf va à la base" % rex.nom)
+	var loup2 := m.entites.creer("animal", {"type": "loup"}, base + Vector3(-3, 0.3, 0)) as Animal
+	m.actions.dresser(loup2.eid)
+	await attendre(1.0)
+	aller(base + Vector3(30, 0, 0))
+	await attendre(0.5)
+	ok(loup2.sauvage() and loup2._canal <= 0.0 and not m.interface._jauge.visible, "si on s'éloigne, c'est interrompu")
+	m.entites.retirer(loup2.eid)
+	m.entites.retirer(cerf.eid)
+
+
+func _compagnon() -> void:
+	print("Un seul compagnon")
+	sans_zombies()
+	sans_fauves()
+	base = plat()
+	aller(base)
+	await attendre(0.3)
+	rex = animal("chien", base + Vector3(2, 0, 0), {"nom": "Rex"})
+	var autre := animal("loup", base + Vector3(-2, 0, 0), {"nom": "Croc"})
+	m.actions.ordonner(rex.eid, "suivre")
+	ok(rex.compagnon and m.entites.compagnon(j().ident) == rex, "Rex m'accompagne")
+	m.actions.ordonner(autre.eid, "suivre")
+	ok(autre.compagnon and not rex.compagnon and rex.ordre == "base", "Croc prend sa place, Rex part à la base")
+	m.actions.ordonner(rex.eid, "suivre")
+	ok(rex.compagnon and not autre.compagnon, "et l'inverse")
+	await attendre(0.4)
+	ok(m.interface.cadre.visible and m.interface.cadre._nom.text.begins_with("Rex"), "sa vie s'affiche au-dessus de la mienne")
+	# Défense
+	vider_sac()
+	m.actions.choisir(0)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, base + Vector3(14, 0.3, 0)) as Zombie
+	rex.global_position = base + Vector3(-3, 0.3, 0)
+	z._cible = j()
+	ok(await jusqua(func(): return rex._cible == z, 3), "un zombie me vise : il s'en charge avant qu'il me touche")
+	sans_zombies()
+	m.actions.changer_attitude(rex.eid, "passif")
+	z = m.entites.creer("zombie", {"type": "rodeur"}, rex.global_position + Vector3(6, 0.3, 0)) as Zombie
+	await attendre(0.8)
+	ok(rex._cible == null, "passif, il ne bouge pas")
+	m.actions.attaquer_proche()
+	ok(rex._cible == z, "sauf si je lui dis d'attaquer")
+	sans_zombies()
+	m.actions.changer_attitude(rex.eid, "defendre")
+	rex.aider(j())
+	ok(not is_instance_valid(rex._cible) or rex._cible != j(), "il ne mord jamais son maître")
+	m.entites.retirer(autre.eid)
+	# Il rejoint son maître même de très loin
+	aller(base + Vector3(150, 0, 0))
+	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 8.0, 5), "il me rejoint même parti très loin")
+
+
+func _a_la_base() -> void:
+	print("Les autres à la base")
+	sans_fauves()
+	aller(base)
+	await attendre(0.3)
+	var b := animal("biche", base + Vector3(2, 0, 0))
+	for sid: int in m.structures.pieces.keys():
+		m.structures.detruire(sid)
+	m.actions.ordonner(b.eid, "base")
+	ok(b.ordre == "base" and b.poste.distance_to(b.global_position) < 1.0, "sans base, elle attend sur place")
+	var camp := base + Vector3(0, 0, 200)
+	camp.y = m.gen.hauteur(camp.x, camp.z)
+	m.structures.poser("coffre", Transform3D(Basis(), camp))
+	m.elevage.battement()
+	ok(b.poste.distance_to(camp) < 13.0, "un coffre posé : sa base est là-bas")
+	ok(b.global_position.distance_to(camp) > 100.0, "elle ne disparaît pas sous mes yeux")
+	aller(base + Vector3(120, 0, 0))
+	await attendre(0.2)
+	m.elevage.battement()
+	ok(b.global_position.distance_to(camp) < 16.0, "hors de vue, elle y arrive")
+	aller(base)
+	await attendre(0.2)
+	m.elevage.fixer_base()
+	ok(b.poste.distance_to(base) < 2.0, "« ma base est ici » la fait venir")
+	j().fiche.erase("base")
+	m.entites.retirer(b.eid)
+
+
+func _panneau() -> void:
+	print("Panneau d'ordres")
+	vider_sac()
+	donner("bandage", 2)
+	en_main("bandage")
+	rex.global_position = j().global_position + Vector3(2, 0.3, 0)
+	rex.pv = rex.pv_max * 0.4
+	await regarder(rex)
+	var p := m.interface.ordres
+	await _appuyer("ordre", 0.6)
+	ok(p.visible and p.qui == rex and not m.jeu_actif(), "touche maintenue : le panneau de Rex s'ouvre")
+	var boutons := p.find_children("*", "Button", true, false).map(func(b): return b.text)
+	ok(boutons.has("Me suivre") and boutons.any(func(t): return t.begins_with("Soigner")), "ordres et soins : %s" % ", ".join(boutons))
+	for b: Button in p.find_children("*", "Button", true, false):
+		if b.text.begins_with("Soigner"):
+			b.pressed.emit()
+			break
+	ok(rex.pv > rex.pv_max * 0.85, "le bouton le soigne")
+	p.fermer()
+	await attendre(0.1)
+	await _appuyer("ordre", 0.1)
+	ok(not p.visible and rex.ordre == "rester" and rex.compagnon, "appui bref : il attend, toujours mon compagnon")
+	await _appuyer("ordre", 0.1)
+	ok(rex.ordre == "suivre", "encore : il suit")
+	# Personne en vue : c'est lui par défaut
+	j().tangage = 1.0
+	await attendre(0.2)
+	await _appuyer("ordre", 0.6)
+	ok(p.qui == rex, "sans viser personne, c'est mon compagnon")
+	p.fermer()
+	var bl := creer_blob(j().global_position + Vector3(-2, 0, 0), {"maitre": j().ident, "ordre": "rester"})
+	await regarder(bl)
+	await _appuyer("ordre", 0.6)
+	ok(p.qui == bl, "sur un blob, le panneau du blob")
+	p.fermer()
+	m.entites.retirer(bl.eid)
+	var s := m.recrues.apparaitre(j().global_position + Vector3(0, 0.2, 2.5), "")
+	s.maitre = j().ident
+	await regarder(s)
+	await _appuyer("ordre", 0.6)
+	ok(p.qui == s, "sur une recrue, le sien")
+	m.recrues.ordonner(s.eid, "rester")
+	ok(s.ordre == "rester", "elle attend")
+	m.recrues.ordonner(s.eid, "ville")
+	ok(m.entites.liste.has(s.eid), "sans ville, elle reste là")
+	p.fermer()
+	m.entites.retirer(s.eid)
+	# Un habitant de ma ville
+	m.ville.societe.proprietaire = j().ident
+	aller(m.ville.plan.centre + Vector3(0, 0, 3))
+	ok(await jusqua(func(): return not m.ville._corps.is_empty(), 20), "la ville est habitée")
+	var c: Citoyen = m.ville._corps.values()[0]
+	m.actions.aborder_habitant(c.eid)
+	ok(p.visible and p.qui == c, "un habitant de ma ville : %s" % ", ".join(p.find_children("*", "Button", true, false).map(func(b): return b.text)))
+	p.fermer()
+	m.ville.societe.proprietaire = ""
+	m.actions.aborder_habitant(c.eid)
+	ok(not p.visible, "ailleurs, il ne m'obéit pas")
+	aller(base)
+	await attendre(0.3)
+	# La souris se libère pour cliquer le bouton du cadre
+	Input.action_press("curseur")
+	await attendre(0.2)
+	ok(not m.jeu_actif(), "la souris est libre tant qu'on tient la touche")
+	Input.action_release("curseur")
+	await attendre(0.2)
+	ok(m.jeu_actif(), "puis le jeu reprend")
+
+
+func _aguerri() -> void:
+	print("Il s'endurcit")
+	var avant := [rex.niveau, rex.pv_max, rex.degats(), rex.allure()]
+	var v := rex.victoires
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, rex.global_position + Vector3(2, 0.3, 0)) as Zombie
+	z.blesser(9999.0, rex)
+	ok(rex.victoires == v + 1 and rex.xp > 0.0, "une victoire de plus (expérience %.0f)" % rex.xp)
+	rex.gagner_xp(400.0)
+	ok(rex.niveau > avant[0] + 2 and rex.pv_max > avant[1] and rex.degats() > avant[2] and rex.allure() > avant[3], "niveau %d : vie %d, morsure %d" % [rex.niveau, rex.pv_max, rex.degats()])
+	var pv := rex.pv
+	rex.blesser(20.0, null)
+	ok(pv - rex.pv < 20.0, "sa peau s'est durcie (%.1f au lieu de 20)" % (pv - rex.pv))
+	sans_zombies()
+
+
+func _ordres_sauvegarde() -> void:
+	print("Ordres : sauvegarde")
+	m.actions.changer_attitude(rex.eid, "agressif")
+	var avant := [rex.nom, rex.niveau, rex.victoires, snappedf(rex.xp, 0.01), rex.ordre, rex.attitude, rex.compagnon]
+	# Une partie d'avant : deux autres suivaient aussi, sans rien savoir du compagnon
+	animal("loup", base + Vector3(3, 0, 0), {"ordre": "suivre", "nom": "Vieux"})
+	animal("cerf", base + Vector3(3, 0, 3), {"ordre": "suivre", "nom": "Ancien"})
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	rex = m.entites.compagnon(j().ident)
+	ok(rex != null and [rex.nom, rex.niveau, rex.victoires, snappedf(rex.xp, 0.01), rex.ordre, rex.attitude, rex.compagnon] == avant, "mon compagnon est retrouvé tel quel : %s" % [avant])
+	var autres := m.entites.de_genre("animal").filter(func(a): return a.nom in ["Vieux", "Ancien"])
+	ok(autres.size() == 2 and autres.all(func(a): return a.ordre == "base" and not a.compagnon), "les autres suiveurs d'une ancienne partie vont à la base")
 
 
 func creer_blob(p: Vector3, d := {}) -> Blob:

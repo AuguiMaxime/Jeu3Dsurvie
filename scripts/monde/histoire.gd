@@ -47,7 +47,7 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 				["Ton animal est à terre ? Il n'est pas forcément perdu. Prends-le sur tes épaules et amène-le-moi : un peu de paille, un peu de temps, et il remarchera.", "Mais ne traîne pas. Deux jours sans soins, et même moi je n'y peux rien."],
 				["Il y a des chiens errants autour des vieilles maisons. Ils avaient des maîtres, avant. Approche doucement, collier en main : ils n'attendent que ça."],
 				["Une mangeoire pleine, un mâle, une femelle, et de la patience. C'est comme ça que le monde d'avant a commencé."],
-				["Les loups ne sont pas nos ennemis. Affaiblis-en un, garde ton calme, et passe-lui un collier. Il te suivra jusqu'au bout."],
+				["Les loups ne sont pas nos ennemis. Garde ton calme, ne cours pas, et passe-lui un collier. Il te suivra jusqu'au bout."],
 				["Un cerf apprivoisé t'apportera des baies et de la fibre, si tu lui laisses un coffre à portée."],
 				["Fais bouillir ton eau. Et cuis ta viande. J'ai enterré trop de gens pressés."],
 				["Blober ? Personne ne sait ce que ça veut dire. Mais dis-leur « va blober du bois », et tu auras du bois."],

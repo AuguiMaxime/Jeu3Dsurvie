@@ -6,15 +6,19 @@ extends Entite
 ## Vitesses au sol (m/s) auxquelles la marche et le galop de chaque modèle sont animés
 const FOULEES := {"loup": [1.3, 3.2], "cerf": [1.6, 5.0], "biche": [1.6, 4.8], "chien": [1.3, 3.2]}
 const JEUNE := 0.45           # taille à la naissance
+const DRESSAGE := 4.0         # secondes pour passer le collier
+const NIVEAU_MAX := 50
 
 var def := {}
 var type := ""
 var maitre := ""           # identifiant du joueur propriétaire ("" = sauvage)
-var ordre := "suivre"      # suivre, rester, travailler, elevage
+var ordre := "suivre"      # suivre, rester, base, travailler, elevage
+var compagnon := false     # celui qui accompagne le joueur : un seul à la fois
+var attitude := "defendre" # voir DB.ATTITUDES
+var victoires := 0
 var poste := Vector3.ZERO
 var niveau := 1
 var xp := 0.0
-var capture := 0.0         # progression de l'apprivoisement (0 à 1)
 var dompteur: Joueur
 var sac := {}              # récolte transportée
 # Toutes les dates sont en heures de jeu depuis le début du monde (Elevage.heure)
@@ -35,7 +39,10 @@ var _t := 0.0
 var _penser := 0.0
 var _attaque := 0.0
 var _peur := 0.0
-var _canal := 0.0
+var _canal := 0.0          # secondes de dressage restantes
+var _t_jauge := 0.0
+var _expres := false       # la cible a été désignée par le joueur
+var _xp_envoye := 0.0
 var _tache := -1
 var _temps_tache := 0.0
 var _etiquette: Label3D
@@ -55,6 +62,9 @@ func initialiser() -> void:
 	xp = donnees.get("xp", 0.0)
 	maitre = donnees.get("maitre", "")
 	ordre = donnees.get("ordre", "suivre")
+	compagnon = donnees.get("compagnon", false)
+	attitude = donnees.get("attitude", "defendre")
+	victoires = donnees.get("victoires", 0)
 	poste = donnees.get("poste", position)
 	sexe = def.get("sexe", donnees.get("sexe", "m" if eid % 2 else "f"))
 	var modeles: Array = def.get("modeles", [def.get("modele", "")])
@@ -103,6 +113,27 @@ func _calculer_pv() -> void:
 	pv_max = def["pv"] * (1.0 + 0.12 * (niveau - 1)) * (1.0 if adulte() else 0.5)
 
 
+# Ce que l'expérience lui apporte, en plus de la vie
+func degats() -> float:
+	return def["degats"] * (1.0 + 0.12 * (niveau - 1))
+
+
+func cadence() -> float:
+	return def["cadence"] * maxf(1.0 - 0.015 * (niveau - 1), 0.7)
+
+
+func armure() -> float:
+	return minf(0.01 * (niveau - 1), 0.35)
+
+
+func allure() -> float:
+	return def["course"] * (1.0 + minf(0.01 * (niveau - 1), 0.15))
+
+
+func xp_requis() -> float:
+	return 25.0 * pow(niveau, 1.3)
+
+
 func adulte() -> bool:
 	return monde.elevage.heure() - naissance >= Elevage.CROISSANCE
 
@@ -138,7 +169,7 @@ func maj_etiquette() -> void:
 ## Ce que tout le monde doit savoir de l'animal.
 func infos() -> Dictionary:
 	return {"nom": nom, "niveau": niveau, "maitre": maitre, "ordre": ordre, "pv": pv, "pv_max": pv_max, "gestation": gestation, "repu": repu,
-		"soin": soin, "debut_soin": debut_soin, "echeance": echeance}
+		"soin": soin, "debut_soin": debut_soin, "echeance": echeance, "compagnon": compagnon, "attitude": attitude, "victoires": victoires, "xp": xp}
 
 
 func recevoir_infos(d: Dictionary) -> void:
@@ -181,9 +212,21 @@ func sauvage() -> bool:
 	return maitre == ""
 
 
+## Le joueur commence à lui passer le collier.
 func canaliser(j: Joueur) -> void:
+	if _canal > 0.0:
+		return
 	dompteur = j
-	_canal = 0.5
+	_canal = DRESSAGE
+	_t_jauge = 0.0
+	monde.entites.montrer_action(j, "utiliser")
+
+
+func _arreter_dressage() -> void:
+	_canal = 0.0
+	if is_instance_valid(dompteur):
+		monde.actions.progres(dompteur, -1.0)
+	dompteur = null
 
 
 func _physics_process(delta: float) -> void:
@@ -227,30 +270,34 @@ func _physics_process(delta: float) -> void:
 		_suivre(delta)
 	elif not sauvage() and ordre == "elevage":
 		_paitre(delta)
+	elif not sauvage() and ordre == "base":
+		_garder(delta)
 	else:
 		_errer(delta)
 
 
-## Renvoie vrai si l'animal est figé par l'apprivoisement.
+## Renvoie vrai tant que l'animal se laisse passer le collier.
 func _maj_capture(delta: float) -> bool:
-	if _canal > 0.0 and is_instance_valid(dompteur) and sauvage():
-		_canal -= delta
-		var niv: int = dompteur.fiche["niv"].get("dressage", 0)
-		var blessure := 1.0 - pv / pv_max
-		var rythme: float = def["difficulte"] * 0.5 + blessure * 0.9 + niv * 0.025
-		capture += delta * rythme / 4.0
-		if capture >= 1.0:
-			monde.entites.apprivoiser(self, dompteur)
-			return true
-		if def["caractere"] != "agressif":
-			etat = "repos"
-			tourner_vers(dompteur.global_position - global_position, delta, 4.0)
-			avancer(global_position, 0.0, delta)
-			return true
-		_cible = dompteur
-	else:
-		capture = maxf(capture - delta * 0.15, 0.0)
-	return false
+	if _canal <= 0.0:
+		return false
+	if not is_instance_valid(dompteur) or dompteur.mort or dompteur.objet_main != "collier" or global_position.distance_to(dompteur.global_position) > 8.0:
+		_arreter_dressage()
+		return false
+	_canal -= delta
+	_cible = null
+	if _canal <= 0.0:
+		var j := dompteur
+		_arreter_dressage()
+		monde.entites.apprivoiser(self, j)
+		return true
+	_t_jauge -= delta
+	if _t_jauge <= 0.0:
+		_t_jauge = 0.1
+		monde.actions.progres(dompteur, 1.0 - _canal / DRESSAGE)
+	etat = "repos"
+	tourner_vers(dompteur.global_position - global_position, delta, 4.0)
+	avancer(global_position, 0.0, delta)
+	return true
 
 
 func _reflechir_sauvage() -> void:
@@ -263,6 +310,12 @@ func _reflechir_sauvage() -> void:
 		if j.mort or j.en_cage:
 			continue
 		var d := global_position.distance_to(j.global_position)
+		# Collier en main et sans courir, on approche même les plus craintifs
+		if j.objet_main == "collier" and j.etat != "course" and def["caractere"] != "familier":
+			if d < 8.0:
+				_but = Vector3.INF
+				_t = 2.0
+			continue
 		if d < def["vue"] * j.visibilite():
 			if def["caractere"] == "agressif":
 				_cible = j
@@ -316,16 +369,44 @@ func _reflechir_dompte() -> void:
 	if affaibli():
 		_cible = null
 		return
-	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Animal and not _cible.sauvage())):
+	var j := monde.entites.joueur_par_id(maitre)
+	var avec := compagnon and ordre == "suivre" and j != null
+	if _cible and (not is_instance_valid(_cible) or _cible.mort or not hostile(_cible)):
 		_cible = null
-	if _cible and global_position.distance_to(_cible.global_position) > 30.0:
+	if _cible and (global_position.distance_to(_cible.global_position) > (50.0 if _expres else 30.0) or (avec and not _expres and _cible.global_position.distance_to(j.global_position) > 35.0)):
 		_cible = null
-	if _cible == null:
-		# Défend ce qui l'entoure
-		for z: Entite in monde.entites.de_genre("zombie"):
-			if not z.mort and global_position.distance_to(z.global_position) < 9.0:
-				_cible = z
-				return
+	if _cible or attitude == "passif":
+		return
+	# Celui qui s'en prend au maître d'abord, puis ce qui s'approche trop
+	var note := INF
+	for z: Entite in monde.entites.liste.values():
+		if z.mort or not (z is Zombie or z is Soldat or (z is Animal and z.sauvage())):
+			continue
+		var d := global_position.distance_to(z.global_position)
+		var menace: bool = j != null and _proie_de(z) == j and d < 25.0
+		if not menace:
+			if attitude == "agressif":
+				if d > 18.0 or not (z is Zombie or (z is Animal and z.def["caractere"] == "agressif")):
+					continue
+			elif not z is Zombie or d > 9.0:
+				continue
+			elif avec and j.accroupi and _proie_de(z) == null:
+				continue                  # le maître se cache : il ne va pas donner l'alerte
+		if d - (100.0 if menace else 0.0) < note:
+			note = d - (100.0 if menace else 0.0)
+			_cible = z
+			_expres = false
+
+
+## À qui en veut cette créature.
+static func _proie_de(e: Entite) -> Entite:
+	var p = e._ennemi if e is Soldat else e.get("_cible")
+	return p if is_instance_valid(p) else null
+
+
+## Ce qu'il accepte de mordre : jamais un joueur, ni une bête, un blob ou une recrue.
+static func hostile(e: Entite) -> bool:
+	return e is Zombie or e is Soldat or e is Citoyen or (e is Animal and e.sauvage())
 
 
 ## Le chien prévient quand des zombies approchent.
@@ -340,9 +421,12 @@ func _flairer() -> void:
 			return
 
 
-func aider(e: Entite) -> void:
-	if ordre in ["suivre", "rester"] and not mort and e != self and not affaibli():
-		_cible = e
+## Appelé quand son maître frappe ou reçoit un coup ; « exprès » si le joueur lui désigne l'ennemi.
+func aider(e: Entite, expres := false) -> void:
+	if mort or not is_instance_valid(e) or not hostile(e) or affaibli() or (not expres and (attitude == "passif" or (_expres and _cible))):
+		return
+	_cible = e
+	_expres = expres
 
 
 func _combattre(delta: float) -> void:
@@ -352,13 +436,13 @@ func _combattre(delta: float) -> void:
 		avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
 		if _attaque <= 0.0:
-			_attaque = def["cadence"]
+			_attaque = cadence()
 			monde.entites.montrer_action(self, "attaque")
 			recul = avant() * 3.0          # il se jette en avant
 			_mordre(_cible)
 	else:
 		etat = "course"
-		avancer(_cible.global_position, def["course"], delta)
+		avancer(_cible.global_position, allure(), delta)
 
 
 ## La morsure porte un instant après le début du bond, si la proie est toujours là.
@@ -367,10 +451,18 @@ func _mordre(proie: Entite) -> void:
 	await get_tree().create_timer(0.22).timeout
 	if not is_instance_valid(self) or not is_inside_tree() or mort or not is_instance_valid(proie) or proie.mort or global_position.distance_to(proie.global_position) > 2.8:
 		return
-	var degats: float = def["degats"] * (1.0 + 0.12 * (niveau - 1))
-	proie.blesser(degats, self, {})
+	proie.blesser(degats(), self, {})
 	if not sauvage():
-		gagner_xp(degats * 0.25)
+		gagner_xp(degats() * 0.25)
+
+
+## À la base : il monte la garde autour de son poste. Loin de tout regard, Elevage lui épargne le trajet.
+func _garder(delta: float) -> void:
+	if global_position.distance_to(poste) > 14.0:
+		etat = "course"
+		avancer(poste, def["course"] * 0.8, delta)
+		return
+	_paitre(delta)
 
 
 ## Dans l'enclos : il flâne et mange autour de la mangeoire.
@@ -395,17 +487,32 @@ func _suivre(delta: float) -> void:
 		_errer(delta)
 		return
 	var d := global_position.distance_to(j.global_position)
-	if d > 60.0 and not j.en_cage:
-		global_position = j.global_position + Vector3(2, 0.5, 2)
+	if d > 60.0:
+		if j.en_cage or j.mort or (j.vehicule and j.vehicule.vol):
+			etat = "repos"                # il attend de pouvoir le rejoindre
+			avancer(global_position, 0.0, delta)
+			return
+		global_position = _pres_de(j)
+		velocity = Vector3.ZERO
 	if d > 9.0:
 		etat = "course"
-		avancer(j.global_position, def["course"], delta)
+		avancer(j.global_position, allure(), delta)
 	elif d > 3.5:
 		etat = "marche"
 		avancer(j.global_position, def["vitesse"] * 1.4, delta)
 	else:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
+
+
+## Une place libre à côté de son maître, jamais derrière un mur.
+func _pres_de(j: Joueur) -> Vector3:
+	var de := j.global_position + Vector3.UP
+	for k in 8:
+		var vers := de + (-j.avant()).rotated(Vector3.UP, ceilf(k / 2.0) * (1 if k % 2 else -1) * TAU / 8) * 2.6
+		if monde.actions._rayon(de, vers, j).is_empty():
+			return Vector3(vers.x, maxf(j.global_position.y, monde.gen.hauteur(vers.x, vers.z)) + 0.3, vers.z)
+	return j.global_position + Vector3.UP * 0.3
 
 
 func _errer(delta: float) -> void:
@@ -503,43 +610,56 @@ func _attendre_poste(delta: float) -> void:
 
 
 func gagner_xp(n: float) -> void:
+	if niveau >= NIVEAU_MAX:
+		return
 	xp += n
-	var besoin := 25.0 * pow(niveau, 1.3)
-	if xp >= besoin:
-		xp -= besoin
+	var avant_ := niveau
+	while xp >= xp_requis() and niveau < NIVEAU_MAX:
+		xp -= xp_requis()
 		niveau += 1
-		_calculer_pv()
-		pv = pv_max
-		monde.entites.synchro_animal(self)
+	if niveau == avant_:
+		return
+	_calculer_pv()
+	pv = pv_max
+	monde.entites.synchro_animal(self)
+	if compagnon:
+		monde.entites.prevenir(maitre, "%s passe au niveau %d : plus de vie, de force et de vitesse." % [nom, niveau])
 
 
-func blesser(degats: float, source: Entite, _infos := {}) -> void:
+func blesser(coup: float, source: Entite, _infos := {}) -> void:
 	if mort:
 		return
-	pv = maxf(pv - degats, 0.0)
+	if not sauvage():
+		coup *= 1.0 - armure()
+	pv = maxf(pv - coup, 0.0)
 	_calme = 0.0
-	monde.entites.montrer_coup(self, degats, source)
+	monde.entites.montrer_coup(self, coup, source)
 	if source:
 		if sauvage() and def["caractere"] != "agressif":
 			if _canal <= 0.0:
 				_fuir(source.global_position)
-		elif not (source is Joueur and not sauvage()) and not affaibli():
+		elif sauvage():
 			_cible = source
+		elif pv > 0.0:
+			aider(source)
+			gagner_xp(coup * 0.15)       # encaisser aussi endurcit
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"
 		collision_layer = 0
 		_cible = null
+		if _canal > 0.0:
+			_arreter_dressage()
 		if sauvage():
 			monde.entites.mort_animal(self, source)
 		else:
 			monde.elevage.tomber(self)
-	elif not sauvage() and pv < pv_max * 0.25 and pv + degats >= pv_max * 0.25:
-		monde.entites.prevenir(maitre, "%s est gravement blessé et se replie. Soigne-le avec un bandage." % nom)
+	elif not sauvage() and pv < pv_max * 0.25 and pv + coup >= pv_max * 0.25:
+		monde.entites.prevenir(maitre, "%s est gravement blessé et se replie. Maintiens {ordre} pour le soigner." % nom)
 
 
 ## Pour la sauvegarde et les nouveaux venus.
 func exporter() -> Dictionary:
 	var d := infos()
-	d.merge({"type": type, "race": race, "sexe": sexe, "naissance": naissance, "xp": xp, "poste": poste, "production": production, "pos": global_position})
+	d.merge({"type": type, "race": race, "sexe": sexe, "naissance": naissance, "poste": poste, "production": production, "pos": global_position})
 	return d

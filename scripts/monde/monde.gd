@@ -902,6 +902,7 @@ func _restaurer(s: Dictionary) -> void:
 	_peupler_faune()
 	for a: Dictionary in s["animaux"]:
 		entites.creer("animal", a, a["pos"] + Vector3.UP * 0.3)
+	elevage.normaliser()
 	for b: Dictionary in s["sacs"]:
 		entites.creer_sac(b["pos"], b["contenu"], b["nom"], b["joueur"])
 	for b: Dictionary in s.get("blobs", []):

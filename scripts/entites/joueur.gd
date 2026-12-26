@@ -840,6 +840,8 @@ func _bouger(delta: float) -> void:
 		Sons.jouer("pas", global_position)
 	if libre and _roule <= 0.0:
 		_actions(delta)
+	else:
+		_appui_ordre = -1.0
 
 
 func _actions(delta: float) -> void:
@@ -860,7 +862,8 @@ func _actions(delta: float) -> void:
 			monde.interface.message("Tu as les mains prises : pose-le d'abord ({interagir}).")
 	elif Input.is_action_pressed("frapper") or _clic > 0.0:
 		if objet_main == "collier":
-			_dresser(delta)
+			if Input.is_action_just_pressed("frapper"):
+				_dresser()
 		elif type == "conso" and Input.is_action_just_pressed("frapper"):
 			monde.actions.utiliser.rpc_id(1, fiche["main"])
 		elif _cadence <= 0.0 and souffle > 5.0 and type != "conso":
@@ -880,12 +883,79 @@ func _actions(delta: float) -> void:
 		elif maintien > 0.0:
 			maintien = 0.0
 			monde.interface.jauge(-1.0)
+	elif Input.is_action_just_pressed("interagir") and cible.get("genre", "") == "ordres":
+		monde.interface.ordres.ouvrir(monde.entites.liste[cible["id"]])
 	elif Input.is_action_just_pressed("interagir") and not cible.is_empty():
 		monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
-	if Input.is_action_just_pressed("ordre"):
-		monde.actions.ordre_rapide.rpc_id(1, _ennemi_vise())
+	_commander(delta)
 	if Input.is_action_just_pressed("jeter"):
 		monde.actions.jeter.rpc_id(1, "inv", fiche["main"])
+
+
+const APPUI_LONG := 0.35
+var _appui_ordre := -1.0     # secondes depuis l'appui, -1 = touche relâchée
+var _vise := 0
+var _ennemi := 0
+
+## Appui bref : ordre rapide ou attaque. Appui long : panneau d'ordres.
+func _commander(delta: float) -> void:
+	if Input.is_action_just_pressed("ordre"):
+		_appui_ordre = 0.0
+		_vise = _subalterne_vise()
+		_ennemi = _ennemi_vise()
+	if _appui_ordre < 0.0:
+		return
+	_appui_ordre += delta
+	if not Input.is_action_pressed("ordre"):
+		_appui_ordre = -1.0
+		if monde.entites.liste.get(_vise) is Citoyen:
+			monde.actions.aborder_habitant.rpc_id(1, _vise)
+		else:
+			monde.actions.ordre_rapide.rpc_id(1, _ennemi, _vise)
+	elif _appui_ordre >= APPUI_LONG:
+		_appui_ordre = -1.0
+		_ouvrir_ordres()
+
+
+## Celui qu'on regarde, sinon l'animal qui nous accompagne, sinon le plus proche des nôtres.
+func _ouvrir_ordres() -> void:
+	var e = monde.entites.liste.get(_vise)
+	if e is Citoyen:
+		monde.actions.aborder_habitant.rpc_id(1, _vise)
+		return
+	if e == null:
+		e = monde.entites.compagnon(ident)
+	if e == null:
+		var note := 25.0
+		for x: Entite in monde.entites.liste.values():
+			if _a_moi(x) and x.global_position.distance_to(global_position) < note:
+				note = x.global_position.distance_to(global_position)
+				e = x
+	if e:
+		monde.interface.ordres.ouvrir(e)
+	else:
+		monde.interface.message("Personne à qui donner un ordre. Apprivoise un animal avec un collier, ou capture un blob au filet.")
+
+
+func _a_moi(e: Entite) -> bool:
+	return (e is Animal or e is Blob or (e is Survivant and not e.a_terre() and not e.mort)) and e.maitre == ident
+
+
+## Animal, blob, recrue ou habitant au centre de l'écran. 0 = personne.
+func _subalterne_vise() -> int:
+	var de := camera.global_position
+	var axe := -camera.global_basis.z
+	var meilleur := 0
+	var note := INF
+	for e: Entite in monde.entites.liste.values():
+		if not (_a_moi(e) or (e is Citoyen and not e.mort)) or e.global_position.distance_to(global_position) > (6.0 if e is Citoyen else 20.0):
+			continue
+		var v := e.global_position + Vector3.UP * (1.2 if e is Humain else 0.6) - de
+		var ecart := axe.angle_to(v)
+		if ecart < 0.05 + 0.8 / v.length() and ecart < note and (e.mort or voit(e)):
+			note = ecart
+			meilleur = e.eid
+	return meilleur
 
 
 ## La créature hostile au centre de l'écran, pour y envoyer ses animaux. 0 = aucune.
@@ -996,18 +1066,13 @@ func _montrer_trajet() -> void:
 	im.surface_end()
 
 
-var _ping := 0.0
-func _dresser(delta: float) -> void:
+func _dresser() -> void:
 	_face = 0.3
-	_ping -= delta
-	if _ping <= 0.0:
-		_ping = 0.2
-		var a := monde.entites.animal_vise(self, avant_camera())
-		if a:
-			monde.actions.dresser.rpc_id(1, a.eid)
-		else:
-			monde.interface.message("Approche-toi d'un animal sauvage et regarde-le.")
-			_ping = 1.5
+	var a := monde.entites.animal_vise(self, avant_camera())
+	if a:
+		monde.actions.interagir.rpc_id(1, "dresser", a.eid)
+	else:
+		monde.interface.message("Approche-toi d'un animal sauvage et regarde-le.")
 
 
 # --- Caméra ---

@@ -16,7 +16,9 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 | E | Utiliser, ramasser, parler, ouvrir |
 | Tab | Sac et fabrication |
 | B / M | Construction / carte |
-| F | Changer l'ordre de l'animal ou du blob le plus proche ; en visant un ennemi, tes animaux l'attaquent |
+| F maintenu | Panneau d'ordres de l'animal, du blob, de la recrue ou de l'habitant regardé ; sinon celui de ton compagnon |
+| F | En visant un ennemi, ton compagnon l'attaque ; sinon il attend ou te suit |
+| Alt | Montrer la souris, pour cliquer les boutons près de la vie de ton animal |
 | 1 à 8, molette | Choisir un objet |
 | G | Jeter l'objet en main |
 | Échap | Pause et réglages |
@@ -61,7 +63,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/entites/apparence.gd` : visages, coiffures, tenues et couleurs du survivant.
 - `scripts/auto/commandes.gd` : actions et touches. Dans un texte, `{interagir}` affiche la touche du joueur.
 - `scripts/monde/commerce.gd` : marchés, prix, achat et vente. Valeurs de base dans `db.gd` (`VALEURS`).
-- `scripts/monde/elevage.gd` : blessures, soins, repas, production et naissances des animaux. Les durées sont en haut du fichier.
+- `scripts/monde/elevage.gd` : blessures, soins, repas, production et naissances des animaux, compagnon unique et retour à la base. Les durées sont en haut du fichier.
 - `scripts/ville/` : la grande ville. `plan_ville.gd` (rues et terrains), `batiment.gd` et `meubles.gd` (murs et intérieurs), `societe.gd` (population et ressources, sans affichage), `ville.gd` (les relie au monde), `paroles.gd` (ce que disent les habitants).
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.

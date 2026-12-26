@@ -48,7 +48,7 @@ func _endormir() -> void:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
 					pres = true
 					break
-			if e is Animal and not e.sauvage() and e.ordre == "travailler":
+			if e is Animal and not e.sauvage() and (e.ordre == "travailler" or (e.compagnon and e.ordre == "suivre" and joueur_par_id(e.maitre) != null)):
 				pres = true
 			if e is Blob and e.travaille():
 				pres = true
@@ -218,7 +218,15 @@ func proies() -> Array[Entite]:
 	return _proies
 
 
-func animal_vise(j: Joueur, dir: Vector3) -> Animal:
+## L'animal qui accompagne ce joueur, ou null.
+func compagnon(ident: String) -> Animal:
+	for e in liste.values():
+		if e is Animal and e.compagnon and e.maitre == ident:
+			return e
+	return null
+
+
+func animal_vise(j: Joueur, dir: Vector3, portee := 4.5) -> Animal:
 	var meilleur: Animal = null
 	var note := INF
 	for e in liste.values():
@@ -226,7 +234,7 @@ func animal_vise(j: Joueur, dir: Vector3) -> Animal:
 			var v: Vector3 = e.global_position - j.global_position
 			var d := v.length()
 			v.y = 0
-			if d < 9.0 and (d < 2.5 or dir.angle_to(v) < 0.6) and d < note:
+			if d < portee and (d < 1.2 or dir.angle_to(v) < 0.8) and d < note:
 				note = d
 				meilleur = e
 	return meilleur
@@ -400,6 +408,18 @@ func _butin(e: Entite, table: Dictionary) -> void:
 		creer_sac(e.global_position, cases, "Butin : " + e.nom)
 
 
+## Une victoire endurcit l'animal ; la moitié quand il se battait aux côtés de son maître.
+func _aguerrir(source: Entite, vaincu: Entite) -> void:
+	var n := 10.0 + vaincu.pv_max * 0.05
+	if source is Animal and not source.sauvage():
+		source.victoires += 1
+		source.gagner_xp(n)
+	elif source is Joueur:
+		var a := compagnon(source.ident)
+		if a and a._cible == vaincu:
+			a.gagner_xp(n * 0.5)
+
+
 func mort_zombie(z: Zombie, source: Entite) -> void:
 	_mourir.rpc(z.eid)
 	_butin(z, z.def["butin"])
@@ -408,8 +428,7 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 		monde.actions.evenement(j, "tuer", z.type, 1)
 	if z.def.has("boss"):
 		monde.actions.annoncer("%s est vaincu ! Le coffre au fond de la grotte est ouvert." % z.nom)
-	if source is Animal:
-		source.gagner_xp(10.0)
+	_aguerrir(source, z)
 	if z.camp != Vector3.INF:
 		monde.mort_resident(z)
 	_enlever_plus_tard(z.eid, 12.0)
@@ -422,6 +441,7 @@ func mort_soldat(s: Soldat, source: Entite) -> void:
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", "soldat", 1)
+	_aguerrir(source, s)
 	_enlever_plus_tard(s.eid, 20.0)
 
 
@@ -431,6 +451,7 @@ func mort_animal(a: Animal, source: Entite) -> void:
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", a.type, 1)
+	_aguerrir(source, a)
 	_enlever_plus_tard(a.eid, 10.0)
 
 
@@ -462,19 +483,25 @@ func apprivoiser(a: Animal, j: Joueur) -> void:
 	a.maitre = j.ident
 	if a.nom == a.def["nom"]:
 		a.nom = DB.NOMS_ANIMAUX.pick_random()
-	a.capture = 0.0
-	a.ordre = "suivre"
 	a._cible = null
 	a.mort = false
 	a.pv = a.pv_max
 	a.niveau = 1 + j.niveau("dressage") / 5
 	a._calculer_pv()
 	a.pv = a.pv_max
+	var ancien := compagnon(j.ident)
+	if ancien and ancien.soin == "":
+		monde.elevage.envoyer_a_la_base(a)
+	else:
+		monde.elevage.prendre_avec(a)
 	synchro_animal(a)
 	_feter.rpc(a.global_position)
 	monde.actions.gagner(j, "dressage", 25.0)
 	monde.actions.maj_main(j)
-	monde.actions.prevenir(j, "%s apprivoisé ! Son nom : %s. {ordre} : lui donner un ordre, ou attaquer l'ennemi que tu vises." % [a.def["nom"], a.nom])
+	if a.compagnon:
+		monde.actions.prevenir(j, "%s apprivoisé ! %s te suit. Maintiens {ordre} pour ses ordres, ou appuie une fois en visant un ennemi pour l'attaquer." % [a.def["nom"], a.nom])
+	else:
+		monde.actions.prevenir(j, "%s apprivoisé ! %s t'accompagne déjà, alors %s %s" % [a.def["nom"], ancien.nom, a.nom, "part pour ta base." if monde.elevage.a_une_base(a) else "t'attend ici jusqu'à ce que tu aies une base."])
 	monde.actions.evenement(j, "apprivoiser", a.type, 1)
 
 

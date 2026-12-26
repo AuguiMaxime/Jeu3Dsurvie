@@ -159,6 +159,29 @@ func ville_de(ident: String, p := Vector3.INF) -> Ville:
 	return r
 
 
+## Ordre donné depuis le panneau : suivre, rester, ou rejoindre la ville de son maître.
+@rpc("any_peer", "call_local", "reliable")
+func ordonner(eid: int, ordre: String) -> void:
+	var j := monde.entites.joueur_de(Reseau.expediteur())
+	var s = monde.entites.liste.get(eid)
+	if j and not j.mort and s is Survivant and s.maitre == j.ident:
+		diriger(j, s, ordre)
+
+
+func diriger(j: Joueur, s: Survivant, ordre: String) -> void:
+	if s.mort or s.a_terre() or s.porteur != 0:
+		return
+	if ordre == "ville":
+		if ville_de(j.ident) == null:
+			monde.actions.prevenir(j, "Tu n'as pas encore de ville où l'envoyer.")
+		else:
+			_installer(j, s)
+	elif ordre in ["suivre", "rester"]:
+		s.ordre = ordre
+		synchro(s)
+		monde.actions.prevenir(j, "%s %s" % [s.nom, "t'attend ici." if ordre == "rester" else "te suit."])
+
+
 func _installer(j: Joueur, s: Survivant) -> void:
 	var a := monde.actions
 	var v := ville_de(j.ident, j.global_position)

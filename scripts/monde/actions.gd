@@ -249,9 +249,9 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 		_coup_recu(degats)
 	else:
 		_coup_recu.rpc_id(j.pair, degats)
-	if source:
-		for a in monde.entites.de_genre("animal"):
-			if a.maitre == j.ident:
+	if source:                 # tous ceux qui sont là volent à son secours
+		for a: Animal in monde.entites.de_genre("animal"):
+			if a.maitre == j.ident and a.global_position.distance_to(j.global_position) < 30.0:
 				a.aider(source)
 	salir(j)
 	if f["pv"] <= 0.0:
@@ -463,9 +463,9 @@ func _conseil(j: Joueur, texte: String) -> void:
 func _soutien(j: Joueur, e: Entite) -> void:
 	if e is Blob:
 		return
-	for a in monde.entites.de_genre("animal"):
-		if a.maitre == j.ident:
-			a.aider(e)
+	var a := monde.entites.compagnon(j.ident)
+	if a and a.ordre == "suivre":
+		a.aider(e)
 
 
 func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
@@ -491,6 +491,10 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
 		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
+	if j.objet_main == "collier":
+		var a := monde.entites.animal_vise(j, dir)
+		if a:
+			return {"genre": "dresser", "id": a.eid, "texte": "Apprivoiser : " + a.nom}
 	# Ce qu'on regarde directement : constructions
 	var q := PhysicsRayQueryParameters3D.create(j.camera.global_position, j.camera.global_position - j.camera.global_basis.z * 8.0, 1 | 2, [j.get_rid()])
 	var r := j.get_world_3d().direct_space_state.intersect_ray(q)
@@ -537,13 +541,15 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
 				var texte := "Dire bonjour au blob"
+				var genre_blob := "blob"
 				if e.a_vendre():
 					texte = "Voir les blobs à vendre"
 				elif e.maitre == j.ident:
 					texte = "Donner un ordre à " + e.nom
+					genre_blob = "ordres"
 				elif not e.sauvage():
 					texte = "Dire bonjour à " + e.nom
-				meilleur = {"genre": "blob", "id": e.eid, "texte": texte}
+				meilleur = {"genre": genre_blob, "id": e.eid, "texte": texte}
 			elif e is Animal and e.soin == "inconscient":
 				meilleur = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
 			elif e is Animal and e.soin == "convalescence":
@@ -553,8 +559,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				if usage != "":
 					meilleur = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
 				else:
-					var suite: String = {"suivre": "me suivre", "rester": "rester ici", "travailler": "récolter ici", "elevage": "vivre dans l'enclos"}[_ordre_suivant(j, e)]
-					meilleur = {"genre": "animal", "id": e.eid, "texte": "%s : %s" % [e.nom, suite]}
+					meilleur = {"genre": "ordres", "id": e.eid, "texte": "Donner un ordre à " + e.nom}
 	var engin := _vehicule_proche(p, dir, minf(note, Garage.PORTEE))
 	if engin:
 		note = engin.distance(p)
@@ -700,9 +705,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"blob":
 			if id is int and monde.entites.liste.get(id) is Blob and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
 				_aborder_blob(j, monde.entites.liste[id])
-		"animal":
-			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].maitre == j.ident:
-				_ordre(j, monde.entites.liste[id])
+		"dresser":
+			if id is int:
+				_dresser(j, id)
 		"porter":
 			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
 				monde.elevage.porter(j, monde.entites.liste[id])
@@ -788,42 +793,34 @@ func _reveil() -> void:
 @rpc("any_peer", "call_local", "reliable")
 func dresser(eid: int) -> void:
 	var j := _joueur()
-	if j == null or j.objet_main != "collier" or not monde.entites.liste.get(eid) is Animal:
-		return
-	var a: Animal = monde.entites.liste[eid]
-	if a.mort or not a.sauvage() or a.global_position.distance_to(j.global_position) > 10.0:
+	if j:
+		_dresser(j, eid)
+
+
+func _dresser(j: Joueur, eid: int) -> void:
+	var a = monde.entites.liste.get(eid)
+	if j.mort or j.en_cage or j.porte != 0 or j.objet_main != "collier" or not a is Animal or a.mort or not a.sauvage() or a.global_position.distance_to(j.global_position) > 7.0:
 		return
 	a.canaliser(j)
+
+
+## Avancement du dressage à l'écran de ce joueur ; négatif = fini ou interrompu.
+func progres(j: Joueur, v: float) -> void:
 	if j.local:
-		_progres(a.capture)
-	else:
-		_progres.rpc_id(j.pair, a.capture)
+		_progres(v)
+	elif j.pair in multiplayer.get_peers():
+		_progres.rpc_id(j.pair, v)
 
 
-@rpc("authority", "call_remote", "unreliable")
+@rpc("authority", "call_remote", "reliable")
 func _progres(v: float) -> void:
-	monde.interface.jauge(clampf(v, 0.02, 1.0), "Apprivoisement")
+	monde.interface.jauge(v, "Apprivoisement, reste près de lui")
 
 
-## Ordre obtenu en appuyant une fois de plus. L'enclos n'est proposé que près d'une mangeoire.
-func _ordre_suivant(j: Joueur, a: Animal) -> String:
-	var enclos := monde.structures.plus_proche(j.global_position, Elevage.RAYON, "mangeoire") > 0
-	match a.ordre:
-		"suivre":
-			return "rester"
-		"rester":
-			return "travailler" if a.adulte() else ("elevage" if enclos else "suivre")
-		"travailler":
-			return "elevage" if enclos else "suivre"
-	return "suivre"
-
-
-func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
+func _ordre(j: Joueur, a: Animal, ordre: String) -> void:
 	if a.mort:
 		prevenir(j, "%s n'est pas en état de t'écouter." % a.nom)
 		return
-	if ordre == "":
-		ordre = _ordre_suivant(j, a)
 	if ordre == "travailler" and not a.adulte():
 		prevenir(j, "%s est encore trop petit pour récolter." % a.nom)
 		return
@@ -834,7 +831,16 @@ func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
 			prevenir(j, "Il faut une mangeoire à moins de %d m. Elle se construit dans Élevage." % Elevage.RAYON)
 			return
 		poste = monde.structures.pieces[sid]["t"].origin
-	a.ordre = ordre
+	var ancien: Animal = null
+	match ordre:
+		"suivre":
+			ancien = monde.elevage.prendre_avec(a)
+		"base":
+			monde.elevage.envoyer_a_la_base(a)
+			poste = a.poste
+		_:
+			a.compagnon = a.compagnon and ordre == "rester"
+			a.ordre = ordre
 	a.poste = poste
 	a._cible = null
 	a._but = Vector3.INF
@@ -843,8 +849,12 @@ func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
 	monde.entites.synchro_animal(a)
 	if ordre == "travailler" and monde.structures.coffres_autour(a.poste, 40.0).is_empty():
 		prevenir(j, "%s va récolter, mais il lui faut un coffre à moins de 40 m." % a.nom)
+	elif ordre == "base" and not monde.elevage.a_une_base(a):
+		prevenir(j, "Tu n'as pas encore de base : %s attend ici et la rejoindra dès que tu auras construit." % a.nom)
+	elif ancien:
+		prevenir(j, "%s te suit. %s rejoint la base." % [a.nom, ancien.nom])
 	else:
-		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "travailler": "récolte et remplit le coffre", "elevage": "vit maintenant dans l'enclos"}[ordre]])
+		prevenir(j, "%s : %s" % [a.nom, {"suivre": "te suit", "rester": "reste ici", "base": "part garder la base", "travailler": "récolte et remplit le coffre", "elevage": "vit maintenant dans l'enclos"}[ordre]])
 
 
 # --- Blobs ---
@@ -852,8 +862,6 @@ func _ordre(j: Joueur, a: Animal, ordre := "") -> void:
 func _aborder_blob(j: Joueur, b: Blob) -> void:
 	if b.a_vendre():
 		monde.commerce.ouvrir(j, b.maitre.substr(1), "Blobs")
-	elif b.maitre == j.ident:
-		_ouvrir_menu(j, "Blobs")
 	else:
 		b.saluer(j)
 
@@ -879,7 +887,7 @@ func capturer_blob(j: Joueur, b: Blob) -> void:
 	b.crier("triste")
 	gagner(j, "dressage", 20.0)
 	maj_main(j)
-	prevenir(j, "%s est à toi ! Appuie sur {interagir} devant lui pour lui donner un métier." % b.nom)
+	prevenir(j, "%s est à toi ! Maintiens {ordre} devant lui pour lui donner un métier." % b.nom)
 	evenement(j, "capturer", "", 1)
 	salir(j)
 
@@ -922,47 +930,106 @@ func baluchon(eid: int) -> void:
 		_ouvrir(j, "b:%d" % eid)
 
 
+## Appui bref : attaquer l'ennemi visé, sinon faire attendre ou suivre celui qu'on regarde, ou son compagnon.
 @rpc("any_peer", "call_local", "reliable")
-func ordre_rapide(ennemi := 0) -> void:
+func ordre_rapide(ennemi := 0, vise := 0) -> void:
 	var j := _joueur()
-	if j == null:
+	if j == null or j.mort or j.en_cage:
 		return
-	if _lacher_sur(j, ennemi):
+	var e = monde.entites.liste.get(vise)
+	if e == null and ennemi != 0:
+		_lacher_sur(j, ennemi)
 		return
-	var proche: Animal = null
-	for a in monde.entites.de_genre("animal"):
-		if a.maitre == j.ident and not a.mort and a.global_position.distance_to(j.global_position) < 25.0:
-			if proche == null or a.global_position.distance_to(j.global_position) < proche.global_position.distance_to(j.global_position):
-				proche = a
-	var blob: Blob = null
-	for b: Blob in monde.entites.blobs_de(j.ident):
-		var d := b.global_position.distance_to(j.global_position)
-		if d < 25.0 and (blob == null or d < blob.global_position.distance_to(j.global_position)):
-			blob = b
-	if blob and (proche == null or blob.global_position.distance_to(j.global_position) < proche.global_position.distance_to(j.global_position)):
-		ordonner_blob(blob.eid, "rester" if blob.ordre == "suivre" else "suivre")
-	elif proche:
-		_ordre(j, proche)
-	else:
+	if e == null:
+		e = monde.entites.compagnon(j.ident)
+	if e == null:
+		for b: Blob in monde.entites.blobs_de(j.ident):
+			var d := b.global_position.distance_to(j.global_position)
+			if d < 25.0 and (e == null or d < e.global_position.distance_to(j.global_position)):
+				e = b
+	if e == null:
 		prevenir(j, "Aucun animal ni blob à toi n'est à portée de voix.")
+	elif e.get("maitre") == j.ident:
+		var suite := "rester" if e.ordre == "suivre" else "suivre"
+		if e is Blob:
+			ordonner_blob(e.eid, suite)
+		elif e is Animal:
+			_ordre(j, e, suite)
+		elif e is Survivant:
+			monde.recrues.diriger(j, e, suite)
 
 
-## « Attaque ! » : tous les animaux qui accompagnent le joueur foncent sur ce qu'il vise.
-func _lacher_sur(j: Joueur, ennemi: int) -> bool:
+## « Attaque ! » : le compagnon fonce sur ce que le joueur vise.
+func _lacher_sur(j: Joueur, ennemi: int) -> void:
 	var e = monde.entites.liste.get(ennemi)
-	if not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())) or e.mort or e.global_position.distance_to(j.global_position) > 45.0:
-		return false
-	var noms := []
-	for a: Animal in monde.entites.de_genre("animal"):
-		if a.maitre == j.ident and a.global_position.distance_to(j.global_position) < 25.0:
-			a.aider(e)
-			if a._cible == e:
-				noms.append(a.nom)
-	if noms.is_empty():
-		return false
+	var a := monde.entites.compagnon(j.ident)
+	if not is_instance_valid(e) or e.mort or not Animal.hostile(e) or e.global_position.distance_to(j.global_position) > 45.0:
+		return
+	if a == null or a.mort or a.global_position.distance_to(j.global_position) > 40.0:
+		prevenir(j, "Aucun animal ne t'accompagne pour attaquer.")
+		return
+	if a.affaibli():
+		prevenir(j, "%s est %s pour se battre." % [a.nom, "trop blessé" if a.adulte() else "encore trop petit"])
+		return
+	a.aider(e, true)
 	monde.entites.montrer_action(j, "utiliser")
-	prevenir(j, "%s, attaque !" % ", ".join(noms))
-	return true
+	prevenir(j, "%s, attaque !" % a.nom)
+
+
+## Depuis le panneau d'ordres, sans viser : le compagnon part sur l'ennemi le plus proche du joueur.
+@rpc("any_peer", "call_local", "reliable")
+func attaquer_proche() -> void:
+	var j := _joueur()
+	if j == null or j.mort or j.en_cage:
+		return
+	var proche: Entite = null
+	var note := 35.0
+	for e: Entite in monde.entites.liste.values():
+		var d := e.global_position.distance_to(j.global_position)
+		if d < note and not e.mort and (e is Zombie or (e is Soldat and Animal._proie_de(e) == j) or (e is Animal and e.sauvage() and e.def["caractere"] == "agressif")):
+			note = d
+			proche = e
+	if proche:
+		_lacher_sur(j, proche.eid)
+	else:
+		prevenir(j, "Aucun ennemi dans les parages.")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func changer_attitude(eid: int, attitude: String) -> void:
+	var j := _joueur()
+	var a = monde.entites.liste.get(eid)
+	if j == null or not a is Animal or a.maitre != j.ident or not DB.ATTITUDES.has(attitude):
+		return
+	a.attitude = attitude
+	if attitude == "passif":
+		a._cible = null
+	monde.entites.synchro_animal(a)
+
+
+## Un habitant ne reçoit d'ordres que du maître de sa ville ; lui seul connaît sa fiche.
+@rpc("any_peer", "call_local", "reliable")
+func aborder_habitant(eid: int) -> void:
+	var j := _joueur()
+	var c = monde.entites.liste.get(eid)
+	if j == null or not c is Citoyen or c.mort:
+		return
+	var s: Societe = c.ville.societe
+	if s.proprietaire != j.ident or not s.gens.has(c.id):
+		prevenir(j, "%s ne reçoit pas d'ordres de toi." % c.nom)
+		return
+	var g: Dictionary = s.gens[c.id]
+	var infos := {"ville": c.ville.plan.id, "id": c.id, "titre": s.metier_de(g), "tache": g.get("tache", ""), "aime": Societe.aime(g), "deteste": Societe.deteste(g), "possibles": Societe.GOUTS.filter(s.praticable)}
+	if j.local:
+		_panneau_habitant(eid, infos)
+	else:
+		_panneau_habitant.rpc_id(j.pair, eid, infos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _panneau_habitant(eid: int, infos: Dictionary) -> void:
+	if monde.entites.liste.has(eid) and not monde.interface.occupe():
+		monde.interface.ordres.ouvrir(monde.entites.liste[eid], infos)
 
 
 @rpc("any_peer", "call_local", "reliable")

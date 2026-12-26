@@ -50,6 +50,9 @@ var commerce: CommerceUI
 var _page_blobs: PageBlobs
 var page_royaume: PageRoyaume
 var _page_animaux: PageAnimaux
+var ordres: PanneauOrdres
+var cadre: CadreAnimal
+var _curseur := false        # le joueur maintient la touche qui libère la souris
 
 var _cat := {"Fabrication": "Outils", "Construction": "Structure"}
 var _choix := {"Fabrication": "", "Construction": ""}
@@ -74,6 +77,8 @@ func _ready() -> void:
 	_creer_dialogue()
 	commerce = CommerceUI.new(monde)
 	_racine.add_child(commerce)
+	ordres = PanneauOrdres.new(monde)
+	_racine.add_child(ordres)
 	_creer_pause()
 	_registre = Registre.new()
 	_racine.add_child(_registre)
@@ -145,6 +150,8 @@ func _creer_hud() -> void:
 	var bas := VBoxContainer.new()
 	bas.add_theme_constant_override("separation", 5)
 	_hud.add_child(bas)
+	cadre = CadreAnimal.new(monde)
+	bas.add_child(cadre)
 	for d in [["pv", "Vie", Style.ROUGE, 260, 16], ["souffle", "Souffle", Color(0.80, 0.78, 0.55), 260, 9]]:
 		bas.add_child(_barre(d[0], d[1], d[2], d[3], d[4]))
 	var g := GridContainer.new()
@@ -336,6 +343,7 @@ func _process(delta: float) -> void:
 		_ecart = ecart
 		_viseur.queue_redraw()
 	_maj_bord()
+	_curseur = Input.is_action_pressed("curseur") and j.vehicule == null and not j.mort
 	var capture := monde.jeu_actif()
 	var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
@@ -556,6 +564,7 @@ func blessure(degats: float) -> void:
 
 func ecran_capture() -> void:
 	fermer_menu()
+	ordres.fermer()
 	_noir_txt.text = ""
 	var tw := create_tween()
 	tw.tween_property(_noir, "modulate:a", 1.0, 1.8)
@@ -600,7 +609,7 @@ func _creer_attente() -> void:
 	_attente_barre.show_percentage = false
 	_attente_barre.custom_minimum_size = Vector2(420, 8)
 	v.add_child(_attente_barre)
-	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Un animal blessé s'apprivoise plus facilement.", "Un animal inconscient se porte sur les épaules : Nour saura le soigner.", "Un chien qui grogne a senti des zombies avant toi.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
+	var astuce := Style.label(["Les zombies entendent mieux qu'ils ne voient.", "Près de ta base, le craft pioche directement dans tes coffres.", "Un manteau de cuir change tout la nuit.", "Collier en main et sans courir, même un cerf se laisse approcher.", "Plus ton animal se bat, plus il devient fort.", "Un animal inconscient se porte sur les épaules : Nour saura le soigner.", "Un chien qui grogne a senti des zombies avant toi.", "Un blob qui te suit porte aussi tes marchandises au marché.", "Un blob endormi au travail se réveille dès que tu approches."].pick_random(), 18, Style.DOUX)
 	astuce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(astuce)
 
@@ -622,7 +631,7 @@ func cacher() -> void:
 
 
 func occupe() -> bool:
-	return _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
+	return _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible
 
 
 func conteneur_ouvert() -> String:
@@ -949,6 +958,7 @@ func ouvrir_menu(o: String) -> void:
 	if monde.local == null or monde.local.fiche.is_empty() or monde.local.mort:
 		return
 	monde.local.construction.arreter()
+	ordres.fermer()
 	if o != "Sac" and _cle != "":
 		_fermer_boite()
 	_onglet = o
@@ -1046,6 +1056,7 @@ func _creer_dialogue() -> void:
 
 func dialogue(nom: String, textes: Array) -> void:
 	fermer_menu()
+	ordres.fermer()
 	_dialogue_nom.text = nom
 	_dialogue_suite = textes.duplicate()
 	_dialogue.visible = true
@@ -1117,6 +1128,8 @@ func _input(ev: InputEvent) -> void:
 			_registre.visible = false
 		elif commerce.visible:
 			commerce.fermer()
+		elif ordres.visible:
+			ordres.fermer()
 		elif _onglet != "":
 			fermer_menu()
 		elif monde.local.construction.active():
@@ -1139,6 +1152,10 @@ func _input(ev: InputEvent) -> void:
 	elif commerce.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
 			commerce.fermer()
+			get_viewport().set_input_as_handled()
+	elif ordres.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu") or ev.is_action_pressed("ordre"):
+			ordres.fermer()
 			get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("menu"):
 		if _onglet == "":

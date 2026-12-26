@@ -19,6 +19,10 @@ func _ready() -> void:
 	_titre = Style.label("", 17, Style.DOUX)
 	_titre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_titre)
+	var base := Style.bouton("Ma base est ici", func(): monde.elevage.fixer_base.rpc_id(1), 16)
+	base.tooltip_text = "Les animaux qui ne t'accompagnent pas vivront là où tu te tiens.\nSans ce choix, ils vont là où tu as le plus construit."
+	base.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_child(base)
 	var d := ScrollContainer.new()
 	d.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	d.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -44,15 +48,15 @@ func maj() -> void:
 		return
 	var moi := monde.local.global_position
 	var miens := monde.entites.de_genre("animal").filter(func(a): return a.maitre == monde.local.ident)
-	var h := hash(miens.map(func(a): return [a.eid, a.nom, a.ordre, a.niveau, roundi(a.pv), _etat(a), a.global_position.distance_to(moi) < 7.0]) + [_soins()])
+	var h := hash(miens.map(func(a): return [a.eid, a.nom, a.ordre, a.compagnon, a.niveau, roundi(a.pv), _etat(a), a.global_position.distance_to(moi) < 7.0]) + [_soins()])
 	if h == _hash:
 		return
 	_hash = h
 	Style.vider(_liste)
 	if miens.is_empty():
-		_titre.text = Commandes.texte("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement (Fabrication, Outils), prends-le en main, regarde un animal et maintiens « {frapper} ». Les chiens errants se laissent faire ; un loup cède plus vite s'il est blessé.")
+		_titre.text = Commandes.texte("Aucun animal pour l'instant.\nFabrique un collier d'apprivoisement (Fabrication, Outils), prends-le en main, approche un animal sans courir et appuie sur {interagir}. Reste près de lui 4 secondes et il te suit.")
 		return
-	_titre.text = Commandes.texte("{ordre} en visant un ennemi : tes animaux l'attaquent. À zéro vie, l'animal est inconscient : porte-le à Nour, au village, ou à l'infirmerie de la ville.")
+	_titre.text = Commandes.texte("Un seul animal t'accompagne, les autres vivent à la base. {ordre} en visant un ennemi : il l'attaque. À zéro vie, l'animal est inconscient : porte-le à Nour, au village, ou à l'infirmerie de la ville.")
 	# Ceux qui ont besoin de toi d'abord, puis les plus proches
 	miens.sort_custom(func(a, b):
 		var ua: bool = a.soin == "inconscient"
@@ -89,7 +93,7 @@ func _etat(a: Animal) -> String:
 
 func _ligne(a: Animal, moi: Vector3) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Style.boite(Style.FOND2, 6, 8, Style.ROUGE if a.soin == "inconscient" else Color.TRANSPARENT))
+	p.add_theme_stylebox_override("panel", Style.boite(Style.FOND2, 6, 8, Style.ROUGE if a.soin == "inconscient" else (Style.VERT if a.compagnon else Color.TRANSPARENT)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	p.add_child(h)

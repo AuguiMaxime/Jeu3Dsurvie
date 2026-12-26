@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -304,6 +304,44 @@ func _chien() -> void:
 	await photo("combat_chien", 2)
 	c.queue_free()
 	m.entites.retirer(z.eid)
+
+
+## Le cadre de l'animal au-dessus de la vie du joueur, l'invite du collier et le panneau d'ordres.
+func _ordres() -> void:
+	m.ciel.heure = 10.0
+	var p := _clairiere()
+	aller(p, p + Vector3(0, 0, 6), -0.15)
+	var f := Vector3(0, 0, 1)
+	donner({"bandage": 3, "viande_cuite": 2, "collier": 1})
+	var a := _bete("chien", p + f * 3.2 + Vector3(1.0, 0, 0), PI + 0.7, {"race": 0, "nom": "Rex", "niveau": 6, "xp": 120.0, "victoires": 14})
+	m.actions.ordonner(a.eid, "suivre")
+	a.pv = a.pv_max * 0.6
+	await get_tree().create_timer(1.0).timeout
+	await photo("ordres_cadre", 6)
+	m.interface.ordres.ouvrir(a)
+	await get_tree().create_timer(0.6).timeout
+	await photo("ordres_panneau", 6)
+	var b := m.entites.creer("blob", Blob.neuf().merged({"maitre": m.local.ident}), p + f * 3.0, PI) as Blob
+	m.interface.ordres.ouvrir(b)
+	await get_tree().create_timer(0.6).timeout
+	await photo("ordres_blob", 6)
+	m.interface.ordres.fermer()
+	m.entites.retirer(b.eid)
+	for i in m.local.fiche["inv"].size():
+		if m.local.fiche["inv"][i] != null and m.local.fiche["inv"][i]["id"] == "collier":
+			Inventaire.deplacer(m.local.fiche["inv"], i, m.local.fiche["inv"], 0)
+	m.actions.choisir(0)
+	var c := m.entites.creer("animal", {"type": "cerf"}, p + f * 3.4 + Vector3(-0.6, 0.1, 0), PI / 2) as Animal
+	await get_tree().create_timer(0.5).timeout
+	m.actions.dresser(c.eid)
+	await get_tree().create_timer(2.0).timeout
+	await photo("ordres_collier", 6)
+	m.entites.retirer(c.eid)
+	m.interface.ouvrir_menu("Animaux")
+	await get_tree().create_timer(0.4).timeout
+	await photo("ordres_page", 6)
+	m.interface.fermer_menu()
+	m.entites.retirer(a.eid)
 
 
 ## Porter un chien inconscient, puis le confier à Nour.

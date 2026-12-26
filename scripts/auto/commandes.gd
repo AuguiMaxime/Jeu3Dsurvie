@@ -8,7 +8,7 @@ extends RefCounted
 const TOUCHES := {
 	"avant": KEY_W, "arriere": KEY_S, "gauche": KEY_A, "droite": KEY_D, "sauter": KEY_SPACE, "courir": KEY_SHIFT,
 	"accroupi": KEY_CTRL, "esquive": KEY_C, "interagir": KEY_E, "menu": KEY_TAB, "construire": KEY_B, "tourner": KEY_R, "jeter": KEY_G,
-	"ordre": KEY_F, "echap": KEY_ESCAPE,
+	"ordre": KEY_F, "curseur": KEY_ALT, "echap": KEY_ESCAPE,
 	"case_1": KEY_1, "case_2": KEY_2, "case_3": KEY_3, "case_4": KEY_4, "case_5": KEY_5, "case_6": KEY_6, "case_7": KEY_7, "case_8": KEY_8,
 }
 # M n'est pas à la même place sur AZERTY : on suit la lettre écrite sur la touche.
@@ -18,8 +18,8 @@ const FIXES := ["echap"]
 
 const GROUPES := {
 	"Se déplacer": {"avant": "Avancer", "arriere": "Reculer", "gauche": "Aller à gauche", "droite": "Aller à droite", "courir": "Courir", "sauter": "Sauter", "accroupi": "S'accroupir", "esquive": "Roulade"},
-	"Agir": {"frapper": "Frapper, poser", "viser": "Viser, annuler", "interagir": "Utiliser, parler", "jeter": "Jeter l'objet", "ordre": "Ordre à l'animal ou au blob, attaque", "tourner": "Recharger, tourner la pièce"},
-	"Menus": {"menu": "Sac, fabrication", "construire": "Construction", "carte": "Carte"},
+	"Agir": {"frapper": "Frapper, poser", "viser": "Viser, annuler", "interagir": "Utiliser, parler", "jeter": "Jeter l'objet", "ordre": "Ordres (maintenir), attaque", "tourner": "Recharger, tourner la pièce"},
+	"Menus": {"menu": "Sac, fabrication", "construire": "Construction", "carte": "Carte", "curseur": "Montrer la souris"},
 	"Barre rapide": {"case_1": "Objet 1", "case_2": "Objet 2", "case_3": "Objet 3", "case_4": "Objet 4", "case_5": "Objet 5", "case_6": "Objet 6", "case_7": "Objet 7", "case_8": "Objet 8"},
 }
 const NOMS_TOUCHES := {KEY_SPACE: "Espace", KEY_SHIFT: "Maj", KEY_CTRL: "Ctrl", KEY_ALT: "Alt", KEY_META: "Windows", KEY_TAB: "Tab", KEY_ENTER: "Entrée",
@@ -167,4 +167,4 @@ static func texte(t: String) -> String:
 static func resume() -> String:
 	return texte("{avant} {gauche} {arriere} {droite} : bouger      {courir} : courir      {sauter} : sauter      {accroupi} : s'accroupir      {esquive} : roulade
 {frapper} : frapper      {viser} : viser      {tourner} : recharger      {interagir} : utiliser      {jeter} : jeter
-{menu} : sac et fabrication      {construire} : construction      {carte} : carte      {ordre} : ordre à l'animal")
+{menu} : sac et fabrication      {construire} : construction      {carte} : carte      {ordre} : attaque de l'animal      maintenir {ordre} : ordres      {curseur} : souris")

@@ -126,7 +126,7 @@ const OBJETS := {
 	# --- Spécial ---
 	"essence": {"nom": "Jerrican d'essence", "type": "special", "pile": 5, "modele": "ressources/fuel-a-jerrycan", "taille": 0.42, "desc": "Dix litres. Prends-le en main devant un véhicule et fais « {interagir} ». On en trouve dans les caisses et dans les épaves."},
 	"trousse_outils": {"nom": "Trousse à outils", "type": "special", "pile": 5, "modele": "ressources/parts-cog", "taille": 0.34, "desc": "Prends-la en main devant un véhicule abîmé et maintiens « {interagir} » : elle remet près de la moitié de son état."},
-	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens « {frapper} ». Plus il est blessé, plus c'est facile."},
+	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal sans courir et appuie sur {interagir}. Reste près de lui 4 secondes et il est à toi."},
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
@@ -289,13 +289,14 @@ const ZOMBIES := {
 # regime : ce qu'il mange (REGIMES) ; espece : avec qui il se reproduit ; petits : taille d'une portée
 # produit : ce qu'il donne chaque jour dans un enclos s'il est nourri
 const ANIMAUX := {
-	"chien": {"nom": "Chien", "modeles": ["animaux/husky", "animaux/shiba"], "longueurs": [1.35, 1.1], "pv": 80, "degats": 13, "vitesse": 2.0, "course": 6.9, "cadence": 0.95, "caractere": "familier", "vue": 18.0, "difficulte": 0.9, "travail": ["branche", "caillou"], "butin": {}, "regime": "viande", "espece": "chien", "petits": [1, 3], "produit": {"viande_crue": [1, 2]}, "nombre": 6},
-	"loup": {"nom": "Loup", "modele": "animaux/wolf", "longueur": 1.7, "pv": 70, "degats": 12, "vitesse": 2.0, "course": 6.4, "cadence": 1.1, "caractere": "agressif", "vue": 13.0, "difficulte": 0.45, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [1, 2]}, "regime": "viande", "espece": "loup", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [0, 1]}, "nombre": 12},
-	"cerf": {"nom": "Cerf", "modele": "animaux/stag", "longueur": 2.1, "pv": 80, "degats": 9, "vitesse": 1.6, "course": 7.0, "cadence": 1.4, "caractere": "craintif", "vue": 14.0, "difficulte": 0.6, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 3]}, "regime": "plantes", "espece": "cerf", "sexe": "m", "petits": [1, 1], "produit": {"ramure": [1, 1]}, "nombre": 12},
-	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "difficulte": 0.75, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "regime": "plantes", "espece": "cerf", "sexe": "f", "petits": [1, 1], "produit": {"lait": [1, 3]}, "nombre": 12},
+	"chien": {"nom": "Chien", "modeles": ["animaux/husky", "animaux/shiba"], "longueurs": [1.35, 1.1], "pv": 80, "degats": 13, "vitesse": 2.0, "course": 6.9, "cadence": 0.95, "caractere": "familier", "vue": 18.0, "travail": ["branche", "caillou"], "butin": {}, "regime": "viande", "espece": "chien", "petits": [1, 3], "produit": {"viande_crue": [1, 2]}, "nombre": 6},
+	"loup": {"nom": "Loup", "modele": "animaux/wolf", "longueur": 1.7, "pv": 70, "degats": 12, "vitesse": 2.0, "course": 6.4, "cadence": 1.1, "caractere": "agressif", "vue": 13.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [1, 2]}, "regime": "viande", "espece": "loup", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [0, 1]}, "nombre": 12},
+	"cerf": {"nom": "Cerf", "modele": "animaux/stag", "longueur": 2.1, "pv": 80, "degats": 9, "vitesse": 1.6, "course": 7.0, "cadence": 1.4, "caractere": "craintif", "vue": 14.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 3]}, "regime": "plantes", "espece": "cerf", "sexe": "m", "petits": [1, 1], "produit": {"ramure": [1, 1]}, "nombre": 12},
+	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "regime": "plantes", "espece": "cerf", "sexe": "f", "petits": [1, 1], "produit": {"lait": [1, 3]}, "nombre": 12},
 }
 const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur"]}
-const ORDRES_ANIMAL := {"suivre": "Suivre", "rester": "Rester", "travailler": "Récolter", "elevage": "Enclos"}
+const ORDRES_ANIMAL := {"suivre": "Suivre", "rester": "Rester", "base": "Base", "travailler": "Récolter", "elevage": "Enclos"}
+const ATTITUDES := {"defendre": ["Défensif", "Il te défend et mord ce qui s'approche"], "agressif": ["Agressif", "Il attaque tout ennemi en vue"], "passif": ["Passif", "Il n'attaque que si tu le lui demandes"]}
 const NOMS_ANIMAUX := ["Rex", "Nova", "Cendre", "Brume", "Oslo", "Pixel", "Vega", "Rouille", "Tonnerre", "Mousse", "Fjord", "Écho", "Sirius", "Noisette", "Orage", "Luna", "Bandit", "Givre", "Ronce", "Kaya", "Tempête", "Biscuit", "Ombre", "Azur", "Fauve", "Plume", "Titan", "Miette"]
 
 # Corvées que l'on confie à un blob. sources : ressources naturelles qu'il récolte
@@ -359,7 +360,7 @@ const COMPETENCES := {
 	"resistance": {"nom": "Résistance", "desc": "Monte en encaissant. Moins de dégâts reçus et plus de vie."},
 	"recolte": {"nom": "Récolte", "desc": "Monte en coupant et minant. Plus rapide."},
 	"artisanat": {"nom": "Artisanat", "desc": "Monte en fabriquant et construisant. Chances d'économiser des matériaux."},
-	"dressage": {"nom": "Dressage", "desc": "Monte en apprivoisant. Capture plus rapide, animaux plus forts."},
+	"dressage": {"nom": "Dressage", "desc": "Monte en apprivoisant. Les prochains animaux sont plus forts dès le départ."},
 	"discretion": {"nom": "Discrétion", "desc": "Monte en marchant accroupi près des ennemis. Moins repérable."},
 }
 const NIVEAU_MAX := 50

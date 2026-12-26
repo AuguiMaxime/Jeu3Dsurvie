@@ -62,6 +62,10 @@ func battement() -> void:
 					_guerir(a)
 			_:
 				_vivre(a, h, dt)
+				_rapatrier(a)
+				if a.xp != a._xp_envoye:
+					a._xp_envoye = a.xp
+					monde.entites.synchro_animal(a)
 
 
 func _vivre(a: Animal, h: float, dt: float) -> void:
@@ -142,12 +146,127 @@ func _mettre_bas(mere: Animal, h: float) -> void:
 		var p := mere.global_position + Vector3(randf_range(-1.2, 1.2), 0.3, randf_range(-1.2, 1.2))
 		p.y = maxf(p.y, monde.gen.hauteur(p.x, p.z) + 0.2)
 		monde.entites.creer("animal", {"type": types.pick_random(), "maitre": mere.maitre, "nom": DB.NOMS_ANIMAUX.pick_random(), "naissance": h, "race": mere.race if randf() < 0.5 else randi() % 8,
-			"sexe": ["m", "f"].pick_random(), "niveau": maxi(mere.niveau / 2, 1), "ordre": "elevage" if mere.ordre == "elevage" else "suivre", "poste": mere.poste, "repu": h + REPAS}, p, randf() * TAU)
+			"sexe": ["m", "f"].pick_random(), "niveau": maxi(mere.niveau / 2, 1), "ordre": "elevage" if mere.ordre == "elevage" else "base", "poste": mere.poste, "repu": h + REPAS}, p, randf() * TAU)
 	monde.entites.prevenir(mere.maitre, "%s a eu %s !" % [mere.nom, "un petit" if n == 1 else "%d petits" % n])
 	var j := monde.entites.joueur_par_id(mere.maitre)
 	if j:
 		monde.actions.evenement(j, "naissance", "", 1)
 		monde.actions.gagner(j, "dressage", 15.0)
+
+
+# ============================================================ Un seul compagnon, les autres à la base
+
+## Il accompagne son maître. Celui qui le faisait jusque-là, renvoyé à la base, est rendu.
+func prendre_avec(a: Animal) -> Animal:
+	var ancien: Animal = null
+	for x: Animal in monde.entites.de_genre("animal"):
+		if x != a and x.compagnon and x.maitre == a.maitre:
+			x.compagnon = false
+			if x.soin == "":
+				envoyer_a_la_base(x)
+				ancien = x
+			monde.entites.synchro_animal(x)
+	a.compagnon = true
+	a.ordre = "suivre"
+	return ancien
+
+
+func envoyer_a_la_base(a: Animal) -> void:
+	a.compagnon = false
+	a.ordre = "base"
+	var p := base_de(a.maitre, a.global_position)
+	a.poste = p if p != Vector3.INF else a.global_position
+
+
+func a_une_base(a: Animal) -> bool:
+	return monde.fiches.get(a.maitre, {}).has("base") or monde.structures.proche(a.poste, 40.0) or monde.recrues.ville_de(a.maitre) != null
+
+
+## Un endroit dégagé de la base de ce joueur : celle qu'il a choisie, sinon là où il a le plus construit,
+## sinon sa ville. INF s'il n'a rien de tout ça.
+func base_de(ident: String, de: Vector3) -> Vector3:
+	var f: Dictionary = monde.fiches.get(ident, {})
+	if f.has("base"):
+		return f["base"]
+	var centre := Vector3.INF
+	var note := 0.0
+	var tout := monde.structures.pieces.values()
+	for s: Dictionary in tout:
+		if not s["type"] in ["coffre", "lit", "etabli", "four", "feu", "mangeoire"]:
+			continue
+		var p: Vector3 = s["t"].origin
+		var n := 0
+		for x: Dictionary in tout:
+			n += int(x["t"].origin.distance_squared_to(p) < 400.0)
+		var v := n / (1.0 + p.distance_to(de) / 400.0)
+		if v > note:
+			note = v
+			centre = p
+	if centre != Vector3.INF:
+		return _dehors(centre)
+	var v := monde.recrues.ville_de(ident, de)
+	return v.devant_infirmerie() if v else Vector3.INF
+
+
+## Près de ce point, mais à ciel ouvert.
+func _dehors(c: Vector3) -> Vector3:
+	var espace := monde.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = SphereShape3D.new()
+	q.shape.radius = 0.9
+	q.collision_mask = 1 | 2
+	for r: float in [4.0, 6.0, 8.0, 11.0]:
+		for k in 12:
+			var p := c + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12) * r
+			p.y = monde.gen.hauteur(p.x, p.z)
+			q.transform = Transform3D(Basis(), p + Vector3.UP * 1.25)
+			if p.y > 0.3 and absf(p.y - c.y) < 3.0 and espace.intersect_shape(q, 1).is_empty() and espace.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.2, p + Vector3.UP * 12.0, 2)).is_empty():
+				return p
+	return c + Vector3(2.0, 0.3, 2.0)
+
+
+## Ceux qui vivent à la base la rejoignent, à pied tant qu'on les voit. Si elle a disparu, ils vont à la nouvelle.
+func _rapatrier(a: Animal) -> void:
+	if a.ordre == "base" and not monde.fiches.get(a.maitre, {}).has("base") and not monde.structures.proche(a.poste, 40.0):
+		var p := base_de(a.maitre, a.global_position)
+		if p != Vector3.INF and p.distance_to(a.poste) > 5.0:
+			a.poste = p
+	if not a.ordre in ["base", "travailler", "elevage"] or a.global_position.distance_to(a.poste) < (60.0 if a.ordre == "travailler" else 25.0):
+		return
+	for j in monde.entites.joueurs():
+		if j.global_position.distance_to(a.global_position) < 45.0:
+			return
+	a.velocity = Vector3.ZERO
+	a.placer(Vector3(a.poste.x, maxf(a.poste.y, monde.gen.hauteur(a.poste.x, a.poste.z)) + 0.3, a.poste.z) + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)))
+
+
+## « Ma base est ici » : les animaux qui la gardent y viennent.
+@rpc("any_peer", "call_local", "reliable")
+func fixer_base() -> void:
+	var j := monde.entites.joueur_de(Reseau.expediteur())
+	if j == null or j.mort or j.en_cage or j.vehicule:
+		return
+	j.fiche["base"] = j.global_position
+	for a: Animal in monde.entites.de_genre("animal"):
+		if a.maitre == j.ident and a.ordre == "base":
+			a.poste = j.global_position
+	monde.actions.prevenir(j, "Ta base est ici. Les animaux qui ne t'accompagnent pas y vivront.")
+
+
+## Parties d'avant : plusieurs animaux suivaient. Le plus fort reste, les autres rejoignent la base.
+func normaliser() -> void:
+	var meneurs := {}
+	var suiveurs := monde.entites.de_genre("animal").filter(func(a): return not a.sauvage() and (a.compagnon or a.ordre == "suivre"))
+	suiveurs.sort_custom(func(a, b): return a.compagnon if a.compagnon != b.compagnon else a.niveau > b.niveau)
+	for a: Animal in suiveurs:
+		if not meneurs.has(a.maitre):
+			meneurs[a.maitre] = true
+			a.compagnon = true
+		else:
+			a.compagnon = false
+			if a.ordre == "suivre":
+				a.ordre = "base"
+				a.poste = a.global_position      # au premier battement, _rapatrier trouve la base
 
 
 # ============================================================ Inconscient, porté, soigné
