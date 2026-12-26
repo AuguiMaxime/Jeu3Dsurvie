@@ -118,8 +118,12 @@ func _avancer() -> void:
 			var sortie := [null]
 			var tache := WorkerThreadPool.add_task(func(): sortie[0] = calcul.call())
 			while not WorkerThreadPool.is_task_completed(tache):
+				if not is_inside_tree():          # on quitte la partie
+					break
 				await get_tree().process_frame
 			WorkerThreadPool.wait_for_task_completion(tache)
+			if not is_inside_tree():
+				return
 			_ranger_moule(c, sortie[0])
 			await get_tree().process_frame
 			debut = Time.get_ticks_usec()
