@@ -20,7 +20,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	m = get_tree().current_scene
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond"]:
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole"]:
 		if voulues.is_empty() or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -258,3 +258,14 @@ func _fond() -> void:
 	c.fov = 62
 	await photo("fond", 12)
 	c.queue_free()
+
+
+## Le camp et le village dans la même direction : leurs noms ne doivent pas se superposer.
+func _boussole() -> void:
+	m.ciel.heure = 10.0
+	for i in m.gen.lieux.size():
+		m.interface.carte.decouverts[i] = true
+	var v: Vector3 = m.lieu("village")["pos"]
+	var c: Vector3 = m.lieu("camp")["pos"]
+	aller(v + (v - c).normalized() * 60.0, v, -0.1)
+	await photo("boussole", 9)

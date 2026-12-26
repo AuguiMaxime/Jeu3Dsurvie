@@ -165,7 +165,7 @@ func _creer_hud() -> void:
 	_ancrer(obj, Control.PRESET_TOP_LEFT)
 	# Boussole et heure
 	_boussole = Control.new()
-	_boussole.custom_minimum_size = Vector2(420, 34)
+	_boussole.custom_minimum_size = Vector2(420, 70)
 	_boussole.clip_contents = true
 	_boussole.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boussole.draw.connect(_dessiner_boussole)
@@ -258,21 +258,29 @@ func _dessiner_boussole() -> void:
 	_boussole.draw_rect(Rect2(l / 2 - 1, 26, 2, 7), Style.ACCENT)
 	var reperes := []
 	for k in 8:
-		reperes.append([-k * PI / 4, ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][k], Style.TEXTE if k % 2 == 0 else Style.DOUX, 22 if k % 2 == 0 else 15])
+		reperes.append([-k * PI / 4, ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][k], Style.TEXTE if k % 2 == 0 else Style.DOUX, 22 if k % 2 == 0 else 15, false])
 	for i: int in carte.decouverts:
 		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
 		var t: String = monde.gen.lieux[i]["type"]
 		if t != "ruine" and Vector2(d.x, d.z).length() > 45.0:
-			reperes.append([atan2(-d.x, -d.z), "Village" if t == "village" else "Camp", Style.VERT if t == "village" else Style.ROUGE, 15])
+			reperes.append([atan2(-d.x, -d.z), "Village" if t == "village" else "Camp", Style.VERT if t == "village" else Style.ROUGE, 15, true])
+	# Points cardinaux sur la première ligne, lieux en dessous ; un nom qui en toucherait un autre descend d'une ligne.
+	var pris: Array[Rect2] = []
 	for r in reperes:
 		var a := angle_difference(cap, r[0])
 		if absf(a) < 1.3:
 			var x: float = l / 2 - a / 1.3 * l / 2
 			var larg := f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3]).x
+			var place := Rect2(x - larg / 2 - 4, 48 if r[4] else 21, larg + 8, 15)
+			if r[4]:
+				while pris.any(func(p: Rect2) -> bool: return p.intersects(place)):
+					place.position.y += 17
+				pris.append(place)
 			var c: Color = r[2]
 			c.a = 1.0 - pow(absf(a) / 1.3, 3)
-			_boussole.draw_string_outline(f, Vector2(x - larg / 2, 21), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], 5, Color(0, 0, 0, 0.6 * c.a))
-			_boussole.draw_string(f, Vector2(x - larg / 2, 21), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], c)
+			var ou := Vector2(x - larg / 2, place.position.y)
+			_boussole.draw_string_outline(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], 5, Color(0, 0, 0, 0.6 * c.a))
+			_boussole.draw_string(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], c)
 
 
 func _process(delta: float) -> void:
