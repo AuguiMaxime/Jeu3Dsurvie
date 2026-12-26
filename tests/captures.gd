@@ -169,7 +169,7 @@ func _vue_lieu(id: String, dist: float, haut: float, nom: String, heure := 10.0)
 	var l := m.lieu_par_id(id)
 	var de: Vector3 = l["pos"] + Vector3(sin(l.get("rot", 0.0) + 0.5), 0, cos(l.get("rot", 0.0) + 0.5)) * dist
 	aller(de, l["pos"])
-	await get_tree().create_timer(3.0).timeout
+	await _laisser(3.0)
 	await _vue(de, l["pos"] + Vector3.UP * 1.5, haut, nom, heure)
 
 
@@ -181,7 +181,7 @@ func _vie_infeste() -> void:
 func _vie_nid() -> void:
 	var g: PlanGrotte = m.lieu_par_id("nid_0")["plan"]
 	aller(g.monde(Vector2(0, 60)), g.monde(Vector2.ZERO))
-	await get_tree().create_timer(3.0).timeout
+	await _laisser(3.0)
 	await _vue(g.monde(Vector2(8, 84)), g.monde(Vector2(0, 40), 7.0), 3.0, "vie_nid", 10.0)
 	await _vue(g.monde(g.salles[0][0] + Vector2(0, 6)), g.monde(g.salles[0][0] + Vector2(0, -20), 1.0), 2.2, "vie_nid_dedans", 10.0)
 
@@ -214,7 +214,7 @@ func _vie_piege() -> void:
 		p.y = m.gen.hauteur(p.x, p.z)
 		if p.y > 2.0 and p.y < 40.0 and m.gen._libre(p.x, p.z, 110.0) and not m.zone_sure(p):
 			aller(p, p + Vector3.FORWARD)
-			await get_tree().create_timer(0.5).timeout
+			await _laisser(0.5)
 			if m.annexes.rencontrer(m.local, "piege"):
 				break
 	var r: Dictionary = m.annexes._rencontres[0]
@@ -223,10 +223,10 @@ func _vie_piege() -> void:
 	m.local.fiche["pv_max"] = 9999.0
 	m.local.fiche["pv"] = 9999.0
 	aller(c + (m.local.global_position - c).normalized() * 11.0, c)
-	await get_tree().create_timer(3.0).timeout
+	await _laisser(3.0)
 	await photo("vie_appel", 9)
 	aller(c + (m.local.global_position - c).normalized() * 5.0, c)
-	await get_tree().create_timer(3.2).timeout
+	await _laisser(3.2)
 	await photo("vie_piege", 5)
 
 
@@ -234,16 +234,16 @@ func _vie_service() -> void:
 	m.ciel.heure = 9.0
 	var l := m.lieu_par_id("bivouac_0")
 	aller(l["pos"] + Vector3(3, 0, 3), l["pos"])
-	await get_tree().create_timer(3.0).timeout
+	await _laisser(3.0)
 	var p: Pnj = m.entites.liste[m.annexes._presents["bivouac_0"][0]]
 	aller(p.global_position + p.avant() * 2.4, p.global_position, -0.08)
-	await get_tree().create_timer(1.0).timeout
+	await _laisser(1.0)
 	m.actions._parler(m.local, p)
 	while not m.interface._dialogue_choix.visible:
-		m.interface._suite_dialogue()
+		m.interface._dialogue_suivant()
 	await photo("vie_service", 9)
 	m.interface._repondre(0)
-	await get_tree().create_timer(2.5).timeout
+	await _laisser(2.5)
 	await photo("vie_service_pris", 5)
 
 

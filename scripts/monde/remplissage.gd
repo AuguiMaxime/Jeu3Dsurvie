@@ -71,11 +71,16 @@ const GENRES := {
 const RUES := {"foret": ["maison", "petite_maison", "maison", "grange", "taverne", "petite_maison", "chapelle"], "neige": ["petite_maison", "maison", "petite_maison", "chapelle", "entrepot"], "desert": ["petite_maison", "petite_maison", "maison", "entrepot", "taverne"],
 	"marais": ["petite_maison", "grange", "petite_maison", "maison", "chapelle"], "ruine": ["immeuble", "maison", "immeuble", "boulangerie", "ecole", "infirmerie"]}
 
+const PAISIBLES := ["ville", "village", "bivouac"]
+const HOSTILES := ["camp", "grotte", "nid", "infeste", "repaire"]
+const VOISINS := 55.0                      # mètres au moins entre les uns et les autres
+
 var g: GenerateurMonde
 var _al: RandomNumberGenerator
 var _interdits: Array[Vector3] = []        # x, z, rayon : ce que les joueurs ont bâti ou posé
 var _routes := {}                          # case de 64 m -> points de route
 var _neufs: Array = []                     # [centre, rayon dégagé, rayon nivelé]
+var _a_l_ecart: Array = []                 # genres de lieux dont celui qu'on place s'éloigne
 var _sentiers := PackedVector2Array()
 
 
@@ -127,7 +132,7 @@ func _degage(x: float, z: float, r: float) -> bool:
 	for l in g.lieux:
 		for cle: String in ["pos", "origine"]:
 			var p: Vector3 = l.get(cle, l["pos"])
-			var d: float = r + l["rayon"] + 6.0
+			var d: float = r + l["rayon"] + (VOISINS if l["type"] in _a_l_ecart else 6.0)
 			if (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < d * d:
 				return false
 	for i in _interdits:
@@ -189,11 +194,15 @@ func _site(autour: Vector2, portee: float, r: float, bord: float, k: int, pres_r
 
 ## Trouve un terrain, l'aplanit et inscrit le lieu. Vide si la région est pleine.
 func _lieu(type: String, id: String, nom: String, milieu: String, portee: float, r: float, bord: float, pres_route := false, pres := {}) -> Dictionary:
+	_a_l_ecart = PAISIBLES if type in HOSTILES else (HOSTILES if type in PAISIBLES else [])
 	var k := GenerateurMonde.MILIEUX.find(milieu)
 	var autour: Vector2 = GenerateurMonde.ANCRES[k]
 	if not pres.is_empty():
 		autour = Vector2(pres["origine"].x, pres["origine"].z)
 	var c := _site(autour, portee, r, bord, k, pres_route)
+	if c == Vector3.INF and not _a_l_ecart.is_empty():       # région trop pleine : tant pis pour l'écart
+		_a_l_ecart = []
+		c = _site(autour, portee, r, bord, k, pres_route)
 	if c == Vector3.INF:
 		return {}
 	var origine := c
