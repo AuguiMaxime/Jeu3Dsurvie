@@ -249,7 +249,9 @@ func _vie_service() -> void:
 
 
 func _vie_carte() -> void:
+	get_viewport().disable_3d = true       # seule la carte compte
 	await _grand_carte()
+	get_viewport().disable_3d = false
 
 
 func _village() -> void:
