@@ -85,7 +85,7 @@ func _demarrer_hote() -> void:
 		_peupler()
 	else:
 		_restaurer(s)
-	_accueillir(1, Reglages.identifiant, Reglages.pseudo)
+	_accueillir(1, Reglages.identifiant, Reglages.pseudo, Reglages.apparence)
 	interface.chargement(-1.0)
 
 
@@ -442,13 +442,15 @@ func contenu_caisse(i: int) -> Array:
 
 # ============================================================ Arrivée et départ des joueurs
 
-func _accueillir(pair: int, id: String, pseudo: String) -> void:
+func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void:
 	while entites.joueur_par_id(id) != null:
 		id += "b"      # deux fenêtres sur le même PC
 	if not fiches.has(id):
 		fiches[id] = Actions.fiche_neuve(id, pseudo)
-		fiches[id]["modele"] = ["personnages/adventurer", "personnages/hooded_adventurer"][(fiches.size() - 1) % 2]
 	var f: Dictionary = fiches[id]
+	# L'apparence se choisit une fois par monde ; les anciennes sauvegardes la prennent à la première occasion
+	if not f.has("apparence") and not apparence.is_empty():
+		f["apparence"] = Apparence.nettoyer(apparence)
 	f["nom"] = pseudo
 	f["prison"] = -1
 	if f["pv"] <= 0.0:
@@ -456,7 +458,7 @@ func _accueillir(pair: int, id: String, pseudo: String) -> void:
 	var p: Vector3 = f["pos"] if f["pos"] is Vector3 else gen.depart + Vector3(entites.joueurs().size() * 1.2, 0, 0)
 	p.y = maxf(p.y, gen.hauteur(p.x, p.z)) + 0.3
 	var c = f["inv"][f["main"]]
-	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "modele": f["modele"], "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
+	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
 	j.pv = f["pv"]
 	actions.salir(j)
@@ -486,7 +488,7 @@ func _demander_monde(delta: float) -> void:
 		return
 	_t_demande = 1.5
 	if _genere:
-		_demande_etat.rpc_id(1, Reglages.identifiant, Reglages.pseudo)
+		_demande_etat.rpc_id(1, Reglages.identifiant, Reglages.pseudo, Reglages.apparence)
 		_t_demande = 10.0
 	elif gen.graine == 0:
 		interface.chargement(0.02, "Connexion à la partie...")
@@ -509,13 +511,13 @@ func _graine(g: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _demande_etat(id: String, pseudo: String) -> void:
+func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	var pair := Reseau.expediteur()
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
 		"entites": entites.exporter(), "cages": cages_fermees})
-	_accueillir(pair, id.left(32), pseudo.left(20))
+	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -17,7 +17,7 @@ var _dormeurs := {}
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
 		"corps": "", "armure": "", "pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
-		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "modele": "personnages/adventurer"}
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null}
 	for c in DB.COMPETENCES:
 		f["niv"][c] = 0
 		f["xp"][c] = 0.0
@@ -579,7 +579,7 @@ func interagir(genre: String, id: Variant) -> void:
 		"cage":
 			if id is int and id == j.fiche["prison"]:
 				monde.ouvrir_cage(id)
-				prevenir(j, "La cage est ouverte. Accroupis-toi (Ctrl) pour rester discret.")
+				prevenir(j, "La cage est ouverte. Accroupis-toi ({accroupi}) pour rester discret.")
 
 
 func _structure_proche(sid: Variant, p: Vector3) -> bool:

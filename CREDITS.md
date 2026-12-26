@@ -12,3 +12,5 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Les modèles sont en CC0 
 | Moteur Godot | Godot Engine contributors | MIT |
 
 Les modèles ont été récupérés dans les paquets npm `@nice2dev/assets-3d-games` 1.1.0 et `@netforge/asset-library-files` 0.2.0, qui redistribuent ces packs en indiquant leur licence CC0, puis convertis en GLB standard pour Godot.
+
+Les visages, coiffures, barbes et hauts de `personnages/pieces` sont découpés dans ces mêmes personnages de Quaternius (`tools/pieces_survivant.tscn`) ; la crête, le chignon et la queue de cheval sont faits maison.

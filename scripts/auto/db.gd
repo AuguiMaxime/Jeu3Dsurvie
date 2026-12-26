@@ -29,7 +29,7 @@ const OBJETS := {
 	"viande_crue": {"nom": "Viande crue", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.8, 0.25, 0.25), "faim": 12, "infection": 15, "desc": "Risque d'infection ! Mieux vaut la cuire."},
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
-	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau (E)."},
+	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau ({interagir})."},
 	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 5, "modele": "armes/potion-medium-green", "soif": 40, "infection": 12, "rend": "gourde_vide", "desc": "À faire bouillir sur un feu de camp."},
 	"eau_propre": {"nom": "Gourde d'eau potable", "type": "conso", "pile": 5, "modele": "armes/potion-medium-blue", "soif": 60, "rend": "gourde_vide", "desc": "Fraîche et sans danger."},
 	"bandage": {"nom": "Bandage", "type": "conso", "pile": 10, "modele": "ressources/textiles-stack-small", "pv": 35, "desc": "Rend 35 points de vie."},
@@ -52,7 +52,7 @@ const OBJETS := {
 	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
 	# --- Spécial ---
-	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens le clic gauche. Plus il est blessé, plus c'est facile."},
+	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal et maintiens « {frapper} ». Plus il est blessé, plus c'est facile."},
 }
 
 const CATEGORIES_CRAFT := ["Outils", "Armes", "Survie", "Matériaux", "Équipement"]
@@ -102,7 +102,7 @@ const CONSTRUCTIONS := {
 	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
 	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
-	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin (E)."},
+	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
 }
 
 # Ressources naturelles du monde. outil : bois / roche / main
@@ -146,12 +146,12 @@ const NIVEAU_MAX := 50
 # Petites quêtes de départ, dans l'ordre. evt = type d'évènement, cible = objet visé
 const QUETES := [
 	{"titre": "Parler à Mado, l'ancienne du village", "evt": "parler", "cible": "mado", "nb": 1},
-	{"titre": "Ramasser des branches au sol (E)", "evt": "obtenir", "cible": "branche", "nb": 6},
-	{"titre": "Ramasser des pierres au sol (E)", "evt": "obtenir", "cible": "pierre", "nb": 6},
-	{"titre": "Ramasser de la fibre dans les hautes herbes (E)", "evt": "obtenir", "cible": "fibre", "nb": 6},
-	{"titre": "Fabriquer une hache en pierre (Tab, Fabrication)", "evt": "fabriquer", "cible": "hache_pierre", "nb": 1},
-	{"titre": "Couper des arbres (clic gauche)", "evt": "obtenir", "cible": "bois", "nb": 20},
-	{"titre": "Construire un feu de camp (Tab, Construction)", "evt": "construire", "cible": "feu", "nb": 1},
+	{"titre": "Ramasser des branches au sol ({interagir})", "evt": "obtenir", "cible": "branche", "nb": 6},
+	{"titre": "Ramasser des pierres au sol ({interagir})", "evt": "obtenir", "cible": "pierre", "nb": 6},
+	{"titre": "Ramasser de la fibre dans les hautes herbes ({interagir})", "evt": "obtenir", "cible": "fibre", "nb": 6},
+	{"titre": "Fabriquer une hache en pierre ({menu}, Fabrication)", "evt": "fabriquer", "cible": "hache_pierre", "nb": 1},
+	{"titre": "Couper des arbres ({frapper})", "evt": "obtenir", "cible": "bois", "nb": 20},
+	{"titre": "Construire un feu de camp ({menu}, Construction)", "evt": "construire", "cible": "feu", "nb": 1},
 	{"titre": "Poser une fondation pour ta base", "evt": "construire", "cible": "fondation", "nb": 1},
 	{"titre": "Construire un coffre", "evt": "construire", "cible": "coffre", "nb": 1},
 	{"titre": "Construire un établi", "evt": "construire", "cible": "etabli", "nb": 1},

@@ -11,6 +11,7 @@ func _ready() -> void:
 	reparent(get_tree().root)
 	get_tree().current_scene = null
 	var hote := "hote" in OS.get_cmdline_user_args()
+	Reglages.apparence = Apparence.DEFAUT.duplicate() if hote else Apparence.FEMME.duplicate()
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
 		DirAccess.remove_absolute(Monde.chemin("coop_auto"))
@@ -58,6 +59,7 @@ func _hote() -> void:
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
 	ok(inv.nom == "Invite", "son pseudo est connu")
+	ok(inv.donnees["apparence"] == Apparence.FEMME, "son apparence est connue")
 	# Une clairière dégagée, loin des tentes du village
 	var clairiere := inv.global_position
 	for k in 3000:
@@ -93,6 +95,7 @@ func _invite() -> void:
 	ok(m.structures.pieces.size() >= 1, "constructions de l'hôte visibles")
 	ok(m.nature.vides.has(3), "arbre déjà coupé absent")
 	ok(m.entites.joueurs().size() == 2, "l'autre joueur est là")
+	ok(m.entites.joueurs().all(func(x): return x.donnees["apparence"] == (Apparence.FEMME if x.local else Apparence.DEFAUT)), "chacun a son apparence")
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
 	Input.action_press("avant")

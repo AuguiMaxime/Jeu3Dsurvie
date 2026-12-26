@@ -19,7 +19,7 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 					"Ils portaient un virus. Au début, quelques malades. Puis des villes entières. Aujourd'hui, huit humains sur dix sont devenus des zombies.",
 					"Méfie-toi de la nuit : c'est là qu'ils chassent. Et du bruit, qui les attire de loin.",
 					"Si tu tombes, ils ne te tueront pas tout de suite. Ils te ramèneront à leur camp... pour te garder au frais.",
-					"Commence par ramasser des branches, des pierres et de la fibre autour du village. Tab ouvre ton sac et tout ce que tu peux fabriquer.",
+					"Commence par ramasser des branches, des pierres et de la fibre autour du village. {menu} ouvre ton sac et tout ce que tu peux fabriquer.",
 				]
 			if f["quete"] == DB.QUETES.size() - 1:
 				return [

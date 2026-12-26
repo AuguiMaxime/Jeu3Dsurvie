@@ -27,6 +27,14 @@ static func creer() -> Control:
 		p.text = "Plein écran : " + ("oui" if Reglages.plein_ecran else "non")
 		_garder())
 	v.add_child(p)
+	var r := Style.bouton("Changer les raccourcis", func(): pass)
+	r.pressed.connect(func():
+		# Posé tout en haut de l'écran, par-dessus le menu ou la pause
+		var haut: Node = r
+		while haut.get_parent() is Control:
+			haut = haut.get_parent()
+		haut.add_child(Raccourcis.new()))
+	v.add_child(r)
 	return v
 
 

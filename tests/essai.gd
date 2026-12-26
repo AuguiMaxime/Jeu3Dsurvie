@@ -10,6 +10,7 @@ const GROUPES := {
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
+	"survivant": ["_survivant", "_raccourcis"],
 }
 var echecs := 0
 var m: Monde
@@ -27,6 +28,8 @@ func _ready() -> void:
 		DirAccess.remove_absolute(Monde.chemin(NOM))
 	if "generation" in choix:
 		await _generation()
+	if "survivant" in choix:
+		Reglages.apparence = Apparence.FEMME.duplicate()      # comme après l'écran de création
 	if choix != PackedStringArray(["generation"]):
 		await _lancer()
 		if m == null or m.local == null:
@@ -453,6 +456,87 @@ func _sauvegarde() -> void:
 	ok(Inventaire.compter(j().fiche["inv"], "machette") == 1, "inventaire retrouvé")
 	ok(j().global_position.distance_to(pos) < 2.0, "position retrouvée")
 	ok(m.entites.de_genre("animal").any(func(a): return a.maitre == j().ident), "l'animal est toujours là")
+
+
+func _survivant() -> void:
+	print("Survivant")
+	var sale := Apparence.nettoyer({"visage": 99, "coiffure": -1, "peau": "bleu", "taille": 50.0, "carrure": NAN, "haut": 2, "inconnu": 3})
+	ok(sale["visage"] == Apparence.DEFAUT["visage"] and sale["coiffure"] == Apparence.DEFAUT["coiffure"] and sale["peau"] == Apparence.DEFAUT["peau"]
+		and sale["taille"] == Apparence.TAILLE_MAX and sale["carrure"] == 1.0 and sale["haut"] == 2 and not sale.has("inconnu"), "une apparence invalide est corrigée")
+	ok(j().fiche["apparence"] == Apparence.FEMME, "l'apparence choisie est dans la fiche")
+	var peaux := func() -> Array: return j().modele.find_children("*", "MeshInstance3D", true, false).filter(func(x): return x.mesh.resource_path.contains("visage_"))
+	ok(peaux.call().size() == 1 and peaux.call()[0].mesh.resource_path.contains("visage_2"), "le bon visage est affiché, un seul")
+	var bons := true
+	for k in 60:
+		Apparence.habiller(j().modele, Apparence.hasard())
+		await get_tree().process_frame
+		bons = bons and peaux.call().size() == 1 and j().modele.find_children("*", "MeshInstance3D", true, false).size() < 15
+	ok(bons, "60 apparences au hasard, sans pièce en double")
+	ok(j()._mi_main != null, "l'objet en main reste en place")
+	# Après sauvegarde, le monde garde l'apparence même si le profil a changé
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reglages.apparence = Apparence.DEFAUT.duplicate()
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	ok(j().fiche["apparence"] == Apparence.FEMME, "apparence retrouvée après sauvegarde")
+
+
+func _touche(code: int, presse := true) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code as Key
+	e.keycode = code as Key
+	e.pressed = presse
+	Input.parse_input_event(e)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _raccourcis() -> void:
+	print("Raccourcis")
+	var avant := Commandes.choix()
+	Commandes.installer()
+	m.interface._pause.visible = true
+	var bouton: Button = m.interface._pause.find_children("*", "Button", true, false).filter(func(b): return b.text == "Changer les raccourcis")[0]
+	bouton.pressed.emit()
+	await get_tree().process_frame
+	var r: Raccourcis = null
+	for c in m.interface._racine.get_children():
+		if c is Raccourcis:
+			r = c
+	ok(r != null, "le menu des raccourcis s'ouvre depuis la pause")
+	r._attendre("interagir")
+	await _touche(KEY_F)
+	await _touche(KEY_F, false)
+	ok(Commandes.touche("interagir") == "p:%d" % KEY_F and Commandes.touche("ordre") == "p:%d" % KEY_E, "deux actions échangent leurs touches")
+	ok(Commandes.texte("({interagir}) {inconnu}") == "(F) {inconnu}", "les textes suivent")
+	r._attendre("sauter")
+	await _touche(KEY_ESCAPE)
+	ok(is_instance_valid(r) and Commandes.touche("sauter") == Commandes.defaut("sauter"), "Échap annule le changement")
+	await _touche(KEY_ESCAPE, false)
+	await _touche(KEY_ESCAPE)
+	await _touche(KEY_ESCAPE, false)
+	ok(not is_instance_valid(r) and m.interface._pause.visible, "Échap ferme les raccourcis, pas la pause")
+	m.interface._pause.visible = false
+	Commandes.changer("menu", "p:%d" % KEY_I)
+	await _touche(KEY_TAB)
+	await _touche(KEY_TAB, false)
+	ok(m.interface._onglet == "", "l'ancienne touche ne fait plus rien")
+	await _touche(KEY_I)
+	await _touche(KEY_I, false)
+	ok(m.interface._onglet == "Sac", "la nouvelle touche ouvre le sac")
+	m.interface.fermer_menu()
+	var garde := Commandes.choix()
+	Commandes.installer()
+	Commandes.installer(garde)
+	ok(Commandes.touche("menu") == "p:%d" % KEY_I, "les raccourcis enregistrés sont repris")
+	Commandes.installer({"menu": "n'importe quoi", "echap": "p:65", "zzz": "p:65"})
+	ok(Commandes.touche("menu") == Commandes.defaut("menu") and Commandes.touche("echap") == Commandes.defaut("echap"), "un réglage abîmé est ignoré")
+	Commandes.installer(avant)
+	Reglages.enregistrer()
 
 
 func appuyer(a: String, duree := 0.1) -> void:

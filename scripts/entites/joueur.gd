@@ -58,7 +58,8 @@ func initialiser() -> void:
 	collision_mask = 1 | 2 | 8
 	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk",
 		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
-	charger_modele(donnees.get("modele", "personnages/adventurer"), 1.8)
+	charger_modele(Apparence.MODELE, 1.8)
+	Apparence.habiller(modele, donnees.get("apparence", {}))
 	capsule(0.34, DEBOUT)
 	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
