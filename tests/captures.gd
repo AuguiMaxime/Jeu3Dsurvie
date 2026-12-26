@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege",
-			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
+			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -100,6 +100,14 @@ func _grand_tour() -> void:
 func _grand_village() -> void:
 	var p: Vector3 = m.lieu_par_id("libres_1")["pos"]
 	await _vue(p + Vector3(16, 0, 14), p + Vector3(0, 2, -6), 5.0, "grand_village", 10.0)
+
+
+func _grand_porte() -> void:
+	var v: Ville = m.villes["libres_1"]
+	await v.dresser(func(_x: float): pass)
+	v.societe.defenses = {"archers": 1, "pieux": 1}
+	v.mairie.maj()
+	await _vue(v.mairie.devant(0, 15.0) + v.plan.centre.direction_to(v.mairie.devant(0)).cross(Vector3.UP) * 5.0, v.mairie.devant(0, 0.0) + Vector3.UP * 2.0, 2.4, "grand_porte", 10.0)
 
 
 func _grand_refuge() -> void:

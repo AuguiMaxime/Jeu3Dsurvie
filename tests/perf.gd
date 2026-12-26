@@ -1,18 +1,25 @@
 extends Node
 ## Images par seconde pendant une horde, en vraie partie. À lancer avec une fenêtre :
 ##   godot --path . --disable-vsync res://tests/perf.tscn
+## Ajouter « -- ile » pour l'ancienne île, « -- monde » pour faire le tour des milieux de la grande carte.
 
 func _ready() -> void:
 	await get_tree().process_frame
 	reparent(get_tree().root)
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(Monde.chemin("perf_auto"))
+	Reseau.petite_ile = "ile" in OS.get_cmdline_user_args()
 	Reseau.jouer_solo("perf_auto", 42)
 	while not (get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null):
 		await get_tree().process_frame
 	var m: Monde = get_tree().current_scene
 	await get_tree().create_timer(3.0).timeout
 	print("village, midi : ", await _mesurer(6.0))
+	if "monde" in OS.get_cmdline_user_args():
+		await _tour_du_monde(m)
+		DirAccess.remove_absolute(Monde.chemin("perf_auto"))
+		get_tree().quit()
+		return
 	# Au milieu de la grande ville, tous les habitants dehors
 	m.actions.teleporter(m.local, m.gen.ville.centre + Vector3(16, 0.3, 13))
 	m.local.lacet = 0.85
@@ -49,6 +56,20 @@ func _ready() -> void:
 	print("nuit, 30 zombies : ", await _mesurer(8.0))
 	DirAccess.remove_absolute(Monde.chemin("perf_auto"))
 	get_tree().quit()
+
+
+func _tour_du_monde(m: Monde) -> void:
+	m.ciel.heure = 11.0
+	var antre: PlanGrotte = m.lieu_par_id("grotte_neige")["plan"]
+	for q: Array in [["forêt", m.gen.depart + Vector3(260, 0, 180)], ["Clairbois", m.villes["libres_1"].plan.centre + Vector3(9, 0, 9)], ["Blanchecombe (neige)", m.villes["blanchecombe"].plan.centre + Vector3(16, 0, 13)],
+			["Ocreval (désert)", m.villes["ocreval"].plan.centre + Vector3(16, 0, 13)], ["Noirétang (marais)", m.villes["noiretang"].plan.centre + Vector3(16, 0, 13)], ["Valmorte (ville en ruine)", m.lieu_par_id("valmorte")["pos"] + Vector3(2, 0, 60)], ["grotte", antre.monde(Vector2(0, 30), 0.4)]]:
+		var p: Vector3 = q[1]
+		p.y = maxf(p.y, m.gen.hauteur(p.x, p.z)) + 0.4
+		m.actions.teleporter(m.local, p)
+		m.local.fiche["pv"] = 100.0
+		m.local.lacet = 0.6
+		await get_tree().create_timer(6.0).timeout
+		print("%s : " % q[0], await _mesurer(5.0))
 
 
 func _mesurer(duree: float) -> String:

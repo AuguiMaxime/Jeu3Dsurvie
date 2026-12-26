@@ -22,6 +22,12 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 
 Toutes ces touches se changent dans Réglages > Changer les raccourcis (menu principal ou Échap en jeu).
 
+## La grande carte et son éditeur
+
+- Tout nouveau monde se joue sur la grande carte (4 × 4 km, cinq milieux, quatre factions), au hasard ou retouchée : « Carte : » dans l'écran « Jouer seul ». Une partie commencée sur la première île la garde.
+- « Éditeur de carte », dans le menu principal, ouvre la carte vue d'en haut : relief, sol, routes, nature, maisons, objets et lieux. On enregistre, puis « Jouer pour essayer » lance une partie dessus.
+- Une carte retouchée est un petit fichier `.carte` dans le dossier `cartes` à côté des sauvegardes. Dans une partie déjà commencée, la carte ne change plus : les retouches suivantes servent aux nouvelles parties.
+
 ## Coop
 
 L'hôte choisit « Héberger une partie » ; les autres « Rejoindre un ami » avec son adresse IP.
@@ -46,6 +52,10 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
+- `scripts/monde/generateur_monde.gd` : la grande carte (relief, milieux, routes, emplacement des lieux). `retouches.gd` : ce que l'éditeur y change. `editeur.gd` : l'éditeur.
+- `scripts/monde/terrain.gd`, `nature.gd`, `paysage.gd` : affichent le sol, la végétation, puis les maisons, tours et grottes, morceau par morceau autour des joueurs. `plan_grotte.gd` et `tour.gd` fabriquent grottes et immeubles éventrés.
+- Les monstres des grottes sont dans `DB.ZOMBIES` (`"boss": true`), leur comportement à la fin de `scripts/entites/zombie.gd`.
+- `tests/perf.tscn` : images par seconde ; `-- monde` fait le tour des milieux.
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).
