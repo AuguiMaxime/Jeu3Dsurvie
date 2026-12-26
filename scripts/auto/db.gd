@@ -200,7 +200,7 @@ const LITRES_JERRICAN := 10.0
 const VEHICULES := {
 	"velo": {"nom": "Vélo", "genre": "deux_roues", "vitesse": 6.5, "sprint": 9.5, "accel": 3.2, "frein": 9.0, "hors_route": 0.75, "adherence": 7.0, "braque": 0.65, "reservoir": 0.0, "conso": 0.0, "pv": 120.0, "masse": 0.15, "bruit": 0.0, "coffre": 4, "coffre_devant": true, "camera": 4.0,
 		"boite": Vector3(0.4, 0.75, 1.5), "garde": 0.4, "essieux": [0.51, -0.51], "voie": 0.0, "rayon": 0.35, "couleurs": [Color(0.10, 0.22, 0.38), Color(0.36, 0.08, 0.06), Color(0.10, 0.26, 0.16)],
-		"places": [{"bassin": Vector3(0, 0.99, -0.40), "dos": 0.62, "mains": Vector3(0.26, 0.88, 0.46), "pieds": Vector3(0.12, 0.40, -0.05)}]},
+		"places": [{"bassin": Vector3(0, 0.97, -0.33), "dos": 0.85, "mains": Vector3(0.26, 0.88, 0.46), "pieds": Vector3(0.12, 0.40, -0.05)}]},
 	"scooter": {"nom": "Scooter", "genre": "deux_roues", "vitesse": 14.0, "accel": 4.5, "frein": 11.0, "hors_route": 0.55, "adherence": 7.0, "braque": 0.6, "reservoir": 5.0, "conso": 1.2, "pv": 160.0, "masse": 0.4, "bruit": 38.0, "coffre": 6, "camera": 4.4,
 		"boite": Vector3(0.55, 0.75, 1.6), "garde": 0.4, "essieux": [0.68, -0.63], "voie": 0.0, "rayon": 0.235, "phares": [Vector3(0, 1.04, 0.78)], "couleurs": [Color(0.22, 0.44, 0.42), Color(0.50, 0.42, 0.28), Color(0.42, 0.10, 0.08)],
 		"places": [{"bassin": Vector3(0, 0.78, -0.22), "dos": 0.16, "mains": Vector3(0.28, 1.05, 0.48), "pieds": Vector3(0.12, 0.50, 0.20)}, {"bassin": Vector3(0, 0.80, -0.60), "dos": 0.10, "mains": Vector3(0.19, 1.05, -0.24), "pieds": Vector3(0.24, 0.42, -0.24)}]},

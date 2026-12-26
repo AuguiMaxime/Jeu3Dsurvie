@@ -532,7 +532,7 @@ func _vehicules() -> void:
 	m.ciel.heure = 11.0
 	m.interface._hud.visible = false
 	var p := _terrain_plat()
-	for type: String in DB.VEHICULES if not "deux_roues" in voulues else ["velo", "scooter", "moto"]:
+	for type: String in DB.VEHICULES if not "deux_roues" in voulues else (["velo"] if "velo" in voulues else ["velo", "scooter", "moto"]):
 		p.y = m.gen.hauteur(p.x, p.z)
 		var v := m.garage.creer(type, p + Vector3.UP * 0.05, 0.0, {"couleur": 0, "carburant": 5.0})
 		m.actions.teleporter(m.local, p + Vector3(v.def["boite"].x / 2.0 + 0.7, 0.2, 0))
