@@ -171,6 +171,76 @@ func action(clip: String, vitesse := 1.0) -> void:
 		_anim_action = anim.get_animation(clip).length / vitesse
 
 
+# --- Finesse selon la distance ---
+
+const PORTEE_CORPS := 170.0       # plus loin, le brouillard et la taille le rendent invisible
+const PORTEE_OMBRE := 40.0
+
+var _ecran: VisibleOnScreenNotifier3D
+var _os: Skeleton3D
+var _pieces: Array[GeometryInstance3D] = []
+var _ombre := true
+var _ombre_corps: MeshInstance3D  # une seule ombre pour tous les morceaux du corps
+var _fige := false                # personne ne le voit : son corps n'est plus animé
+var _espace_pose := 0.0               # secondes entre deux poses, 0 = à chaque image
+var _retard := 0.0
+
+
+## À partir d'ici, c'est le jeu et non le moteur qui fait avancer l'animation : au loin elle coûte moins.
+func menager(largeur: float, hauteur: float) -> void:
+	if monde.headless:            # sans image, l'animation reste celle du moteur
+		return
+	if anim:
+		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_os = modele.find_child("Skeleton3D", true, false) if modele else null
+	if _os:
+		_os.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+	_ecran = VisibleOnScreenNotifier3D.new()
+	_ecran.aabb = AABB(Vector3(-largeur, -0.5, -largeur), Vector3(largeur * 2.0, hauteur + 1.0, largeur * 2.0))
+	add_child(_ecran)
+	if _os:
+		_ombre_corps = OmbreCorps.poser(_os)
+	for mi: GeometryInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			_pieces.append(mi)
+		if mi.visibility_range_end == 0.0:
+			mi.visibility_range_end = PORTEE_CORPS
+
+
+## Règle la finesse de l'animation et des ombres selon la distance de la caméra (voir Entites).
+func detailler(d: float, cache := false) -> void:
+	if _ecran == null:
+		return
+	if modele:
+		modele.visible = not cache
+	# Un corps à terre finit toujours sa chute : on s'y fie pour le ramasser
+	_fige = not mort and (cache or d > PORTEE_CORPS or not _ecran.is_on_screen())
+	_espace_pose = 0.0 if d < 25.0 else (0.04 if d < 60.0 else 0.1)
+	var o := d < PORTEE_OMBRE
+	if o != _ombre:
+		_ombre = o
+		if _ombre_corps:
+			_ombre_corps.visible = o
+		for mi in _pieces:
+			if is_instance_valid(mi):
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if o else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Vrai quand il est temps de recalculer la pose ; `_retard` dit alors combien de temps rattraper.
+func _pose_due(delta: float) -> bool:
+	_retard = minf(_retard + delta, 0.5)
+	return not _fige and _retard >= _espace_pose
+
+
+func _process(delta: float) -> void:
+	if _ecran == null or anim == null or not _pose_due(delta):
+		return
+	anim.advance(_retard)
+	if _os:
+		_os.advance(_retard)
+	_retard = 0.0
+
+
 # --- Côté hôte ---
 
 func blesser(_degats: float, _source: Entite, _infos := {}) -> void:

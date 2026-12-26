@@ -69,6 +69,7 @@ func initialiser() -> void:
 	corps.construire(donnees.get("teinte", "violet"), donnees.get("yeux", 1), donnees.get("antennes", 1))
 	corps.scale = Vector3.ONE * taille
 	capsule(0.27, 0.95)
+	menager(0.8, 1.2)
 	_etiquette = _texte(1.32 * taille, 38, 12.0)
 	_bulle = _texte(1.62 * taille, 58, 32.0)
 	_bulle.visible = false
@@ -150,10 +151,11 @@ func animer(delta: float) -> void:
 	mesurer_vitesse(delta)
 	if monde.headless:
 		return
-	var cam := get_viewport().get_camera_3d()
-	if cam and cam.global_position.distance_squared_to(global_position) > 90.0 * 90.0:
-		return
 	corps.mettre_filet(etat == "filet")
+	if not _pose_due(delta):
+		return
+	delta = minf(_retard, 0.12)
+	_retard = 0.0
 	corps.animer(delta, etat, Vector2(_vitesse.x, _vitesse.z).length(), charge)
 	# Il suit des yeux le joueur tout proche
 	corps.regard = Vector2.ZERO
