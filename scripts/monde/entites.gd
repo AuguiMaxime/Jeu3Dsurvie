@@ -142,6 +142,7 @@ func _nouvelle(genre: String) -> Entite:
 		"pnj": return Pnj.new()
 		"citoyen": return Citoyen.new()
 		"soldat": return Soldat.new()
+		"bandit": return Bandit.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
 		"vehicule": return Vehicule.new()
@@ -438,11 +439,31 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 	if j:
 		monde.actions.evenement(j, "tuer", z.type, 1)
 	if z.def.has("boss"):
-		monde.actions.annoncer("%s est vaincu ! Le coffre au fond de la grotte est ouvert." % z.nom)
+		monde.actions.annoncer("%s est vaincu !" % z.nom + (" Le coffre au fond de la grotte est ouvert." if not monde.lieu_par_id(z.donnees.get("lieu", "")).is_empty() else ""))
 	_aguerrir(source, z)
 	if z.camp != Vector3.INF:
 		monde.mort_resident(z)
+	monde.annexes.mort(z, j)
 	_enlever_plus_tard(z.eid, 12.0)
+
+
+func mort_bandit(b: Bandit, source: Entite) -> void:
+	_mourir.rpc(b.eid)
+	var butin := {"viande_cuite": [0, 1], "bandage": [0, 1], b._objet: [0, 1], "ferraille": [0, 3], "balle_pistolet": [0, 8], "cartouche": [0, 3], "molotov": [0, 1]}
+	if b.chef:
+		butin = {"antidote": [1, 2], "bandage": [1, 3], b._objet: [1, 1], "mecanisme": [1, 3], "balle_fusil": [6, 16], "cartouche": [4, 10], "grenade": [0, 2]}
+	_butin(b, butin)
+	monde.mort_resident(b)
+	var j := _tueur(source)
+	if j:
+		monde.actions.evenement(j, "tuer", "bandit", 1)
+		var prime := randi_range(60, 110) if b.chef else randi_range(8, 24)
+		j.fiche["argent"] += prime
+		monde.actions.salir(j)
+		monde.actions.prevenir(j, "Dans ses poches : %d %s." % [prime, DB.MONNAIE])
+	monde.annexes.mort(b, j)
+	_aguerrir(source, b)
+	_enlever_plus_tard(b.eid, 20.0)
 
 
 func mort_soldat(s: Soldat, source: Entite) -> void:

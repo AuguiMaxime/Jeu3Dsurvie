@@ -32,6 +32,7 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | vente, achat | Marché |
 | clic, objectif | Interface |
 | soldat_mort, cloche | Guerre : soldat abattu, cloche d'alarme d'une ville |
+| bandit_mort, appel, embuscade | Pillards : l'un d'eux abattu, quelqu'un crie « À l'aide ! », le piège se referme |
 | moteur_scooter, moteur_moto, moteur_voiture, moteur_pickup, moteur_avion, moteur_helico | Moteur, joué en boucle (prévois un son régulier de quelques secondes ; le jeu le rend plus aigu quand on accélère) |
 | moteur_velo | Roue libre et chaîne du vélo, en boucle |
 | portiere, enfourcher | Monter ou descendre d'un véhicule |

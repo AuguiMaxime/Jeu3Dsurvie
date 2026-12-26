@@ -503,6 +503,12 @@ func creer(type: String, p: Vector3, rot: float, etat := {}) -> Vehicule:
 	return monde.entites.creer("vehicule", d, p, rot) as Vehicule
 
 
+## Véhicule posé dans l'éditeur : « bon », « use » ou « panne » (à remplir et à réparer).
+static func etat_pose(type: String, etat: String) -> Dictionary:
+	var c: Array = {"bon": [1.0, 0.9], "use": [0.55, 0.3], "panne": [0.0, 0.0]}.get(etat, [1.0, 0.9])
+	return {"pv": DB.VEHICULES[type]["pv"] * c[0], "carburant": DB.VEHICULES[type]["reservoir"] * c[1]}
+
+
 func _etat(a: RandomNumberGenerator, type: String, pv: Vector2, essence: Vector2) -> Dictionary:
 	var def: Dictionary = DB.VEHICULES[type]
 	return {"couleur": a.randi() % 8, "pv": def["pv"] * a.randf_range(pv.x, pv.y), "carburant": def["reservoir"] * a.randf_range(essence.x, essence.y)}
@@ -512,6 +518,9 @@ func peupler() -> void:
 	var a := RandomNumberGenerator.new()
 	a.seed = hash([monde.gen.graine, "garage"])
 	var village: Vector3 = monde.lieu("village")["pos"]
+	for d in monde.gen.vehicules_poses:        # d'abord ceux de l'éditeur : les autres se garent ailleurs
+		if DB.VEHICULES.has(d["type"]):
+			creer(d["type"], d["pos"] + Vector3.UP * 0.05, d["rot"], etat_pose(d["type"], d["etat"]))
 	_garer(a, "velo", village, 9.0, 24.0, Vector2(0.8, 1.0), Vector2.ZERO)
 	_garer(a, "scooter", village, 30.0, 62.0, Vector2(0.35, 0.5), Vector2(0.35, 0.5))
 	if not monde.grand:

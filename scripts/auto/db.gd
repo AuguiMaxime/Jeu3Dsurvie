@@ -133,6 +133,8 @@ const OBJETS := {
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
 	# --- Spécial ---
 	"essence": {"nom": "Jerrican d'essence", "type": "special", "pile": 5, "modele": "ressources/fuel-a-jerrycan", "taille": 0.42, "desc": "Dix litres. Prends-le en main devant un véhicule et fais « {interagir} ». On en trouve dans les caisses et dans les épaves."},
+	"colis": {"nom": "Colis à livrer", "type": "special", "pile": 5, "modele": "ressources/containers-box-small", "desc": "Confié par un voyageur. Porte-le au village indiqué sur ta carte."},
+	"souvenir": {"nom": "Souvenir de famille", "type": "special", "pile": 5, "modele": "mobilier/cadre_a", "desc": "Quelqu'un t'a demandé de le lui rapporter. Son bivouac est sur ta carte."},
 	"trousse_outils": {"nom": "Trousse à outils", "type": "special", "pile": 5, "modele": "ressources/parts-cog", "taille": 0.34, "desc": "Prends-la en main devant un véhicule abîmé et maintiens « {interagir} » : elle remet près de la moitié de son état."},
 	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal sans courir et appuie sur {interagir}. Reste près de lui 4 secondes et il est à toi."},
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
@@ -468,6 +470,9 @@ const BUTIN_CAISSES := {
 		["balle_pistolet", 8, 20, 5], ["balle_fusil", 6, 16, 4], ["mecanisme", 1, 3, 4], ["pistolet", 1, 1, 2], ["revolver", 1, 1, 1], ["mitraillette", 1, 1, 1], ["carabine", 1, 1, 1], ["katana", 1, 1, 1], ["matraque_electrique", 1, 1, 1], ["grenade", 1, 3, 2], ["fumigene", 1, 2, 2], ["obus", 1, 3, 1]],
 	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2],
 		["masse", 1, 1, 1], ["tronconneuse", 1, 1, 1], ["mecanisme", 1, 2, 2], ["roquette", 1, 1, 1], ["lance_flammes", 1, 1, 1]],
+	# Beaux coffres : au fond des nids, chez le chef des pillards, dans les villages de zombies
+	"nid": [["lingot_fer", 3, 7, 5], ["mecanisme", 2, 4, 5], ["antidote", 1, 3, 4], ["cartouche", 6, 14, 4], ["balle_fusil", 12, 30, 4], ["balle_pistolet", 15, 40, 4], ["grenade", 1, 3, 3], ["obus", 1, 3, 2], ["armure", 1, 1, 2], ["manteau", 1, 1, 1], ["trousse_outils", 1, 2, 2],
+		["fusil", 1, 1, 2], ["fusil_double", 1, 1, 2], ["revolver", 1, 1, 2], ["mitraillette", 1, 1, 2], ["carabine", 1, 1, 2], ["katana", 1, 1, 2], ["hache_guerre", 1, 1, 1], ["pistolet_silencieux", 1, 1, 1], ["fusil_assaut", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }
 

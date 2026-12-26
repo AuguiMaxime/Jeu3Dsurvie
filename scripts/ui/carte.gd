@@ -2,9 +2,11 @@ class_name Carte
 extends Control
 ## Carte de l'île avec les lieux connus, la base, les animaux et les joueurs.
 
-const IMPORTANCE := ["ville", "metropole", "village", "aerodrome", "grotte", "camp", "ruine"]
-const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95), "aerodrome": Color(0.55, 0.80, 0.90)}
-const CONNUS := ["refuge", "camp", "hauteroche"]        # lieux dont on a entendu parler dès le début
+const IMPORTANCE := ["ville", "metropole", "village", "aerodrome", "grotte", "camp", "nid", "infeste", "repaire", "bivouac", "ruine", "isole"]
+const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95), "aerodrome": Color(0.55, 0.80, 0.90),
+	"nid": Color(0.70, 0.42, 0.72), "infeste": Color(0.80, 0.42, 0.26), "repaire": Color(0.90, 0.24, 0.42), "bivouac": Color(0.98, 0.86, 0.50), "isole": Color(0.60, 0.57, 0.50)}
+const PETITS := ["ruine", "isole"]
+const CONNUS := ["refuge", "camp", "hauteroche", "bivouac_0"]        # lieux dont on a entendu parler dès le début
 const FICHIER := "user://decouvertes.cfg"
 
 var monde: Monde
@@ -60,8 +62,14 @@ func reperer() -> void:
 		_lu = true
 		var cfg := ConfigFile.new()
 		cfg.load(FICHIER)
+		# Autrefois notés par numéro : ceux d'après le remplissage de la carte ont pu changer
+		var stables: int = monde.gen.nb_avant.get("lieux", 0) if monde.grand else monde.gen.lieux.size()
 		for i: int in cfg.get_value("lieux", _cle(), []):
-			if i < monde.gen.lieux.size():
+			if i < stables:
+				decouverts[i] = true
+		var noms: Array = cfg.get_value("noms", _cle(), [])
+		for i in monde.gen.lieux.size():
+			if monde.gen.lieux[i].get("id", "") in noms:
 				decouverts[i] = true
 	var avant := decouverts.size()
 	var ici := monde.local.global_position
@@ -70,9 +78,9 @@ func reperer() -> void:
 			continue
 		var l: Dictionary = monde.gen.lieux[i]
 		if monde.grand:
-			if l["id"] in CONNUS:
+			if l["id"] in CONNUS or l["id"] in monde.local.fiche.get("reperes", []):
 				decouverts[i] = true
-			elif l["pos"].distance_to(ici) < l["rayon"] + (60.0 if l["type"] in ["ruine", "grotte", "camp"] else 160.0):
+			elif l["pos"].distance_to(ici) < l["rayon"] + (60.0 if not l["type"] in ["ville", "village", "metropole", "aerodrome"] else 160.0):
 				decouverts[i] = true
 				monde.interface.message("Lieu découvert : " + l["nom"])
 		elif l["type"] != "ruine" or l["pos"].distance_to(ici) < 70.0:
@@ -80,7 +88,7 @@ func reperer() -> void:
 	if decouverts.size() != avant and Reseau.sauvegarde != "":
 		var cfg := ConfigFile.new()
 		cfg.load(FICHIER)
-		cfg.set_value("lieux", _cle(), decouverts.keys())
+		cfg.set_value("noms" if monde.grand else "lieux", _cle(), decouverts.keys().map(func(i): return monde.gen.lieux[i]["id"]) if monde.grand else decouverts.keys())
 		cfg.save(FICHIER)
 
 
@@ -173,22 +181,28 @@ func _draw() -> void:
 		if monde.local and l.get("faction", "") != "" and l["type"] in ["ville", "village"]:
 			var lien := Factions.relation_de(monde.local.fiche, l["faction"])
 			col = Style.ROUGE if lien <= Factions.HOSTILE else (Style.VERT if lien >= Factions.ALLIE else Style.ACCENT)
-		var gros := 3.0 if l["type"] in ["ville", "metropole"] else (-2.0 if l["type"] == "ruine" else 0.0)
+		var gros := 3.0 if l["type"] in ["ville", "metropole"] else (-2.0 if l["type"] in PETITS else 0.0)
 		draw_circle(p, 8 + gros, Color(0, 0, 0, 0.7))
 		draw_circle(p, 6 + gros, col)
-		if l["type"] in ["camp", "grotte"]:
+		if l["type"] in Monde.REPAIRES:
 			draw_line(p - Vector2(3, 3), p + Vector2(3, 3), Color.BLACK, 2)
 			draw_line(p - Vector2(3, -3), p + Vector2(3, -3), Color.BLACK, 2)
 		if not _noms.has(i):
 			_noms[i] = Style.ombre(Style.label(l["nom"], 16, col.lightened(0.35)))
 			add_child.call_deferred(_noms[i])
 		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34 + gros)
-		_noms[i].visible = (l["type"] != "ruine" or zoom > 2.0 or not monde.grand) and Rect2(Vector2.ZERO, size).has_point(p)
+		_noms[i].visible = (not l["type"] in PETITS or zoom > (2.0 if l["type"] == "ruine" else 3.5) or not monde.grand) and Rect2(Vector2.ZERO, size).has_point(p)
 		var r := Rect2(_noms[i].position + Vector2(0, 3), _noms[i].size - Vector2(0, 6))
 		if _noms[i].visible and pris.any(func(q: Rect2): return q.intersects(r)):
 			_noms[i].visible = false
 		if _noms[i].visible:
 			pris.append(r)
+	if monde.local:
+		for q: Dictionary in monde.local.fiche.get("annexes", []):
+			var ou := _vers(q["ou"])
+			var losange := func(r: float) -> PackedVector2Array: return PackedVector2Array([ou + Vector2(0, -r), ou + Vector2(r, 0), ou + Vector2(0, r), ou + Vector2(-r, 0)])
+			draw_colored_polygon(losange.call(13.0), Color(0, 0, 0, 0.8))
+			draw_colored_polygon(losange.call(10.0), Style.ACCENT)
 	for e: Entite in monde.entites.liste.values():
 		if e is Animal and monde.local and e.maitre == monde.local.ident:
 			var ou := _vers(e.global_position)

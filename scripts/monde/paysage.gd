@@ -3,7 +3,7 @@ extends Node3D
 ## Ce que le monde d'avant a laissé : maisons isolées, tours, grottes, épaves et caisses.
 ## Rien n'existe loin des joueurs : tout se construit quand on approche et se retire quand on part.
 
-const PORTEES := {"maison": 850.0, "tour": 1150.0, "grotte": 760.0, "decor": 330.0, "caisse": 120.0}
+const PORTEES := {"maison": 850.0, "tour": 1150.0, "grotte": 760.0, "decor": 330.0, "caisse": 120.0, "vehicule": 330.0, "presence": 220.0}
 const CHOC := 160.0          # l'hôte n'a besoin des murs que près des autres joueurs
 
 var monde: Monde
@@ -34,6 +34,11 @@ func construire(m: Monde) -> void:
 			_ranger("tour", gen.tours[i], i)
 	for i in gen.grottes.size():
 		_ranger("grotte", gen.grottes[i], i)
+	if monde.edition:            # en jeu, le garage et les présences en font de vrais véhicules et de vraies créatures
+		for d in gen.vehicules_poses:
+			_ranger("vehicule", d, -1)
+		for d in gen.presences:
+			_ranger("presence", d, -1)
 
 
 func _ranger(genre: String, d: Dictionary, i: int) -> void:
@@ -108,6 +113,7 @@ func _retirer(k: int) -> void:
 func _avancer() -> void:
 	_occupe = true
 	var debut := Time.get_ticks_usec()
+	var arbre := get_tree()      # on peut quitter la partie pendant le calcul
 	while not _file.is_empty() and Time.get_ticks_usec() - debut < 1500:
 		var k: int = _file.pop_front()[1]
 		if _noeuds.has(k) or _choses[k].is_empty():
@@ -118,10 +124,12 @@ func _avancer() -> void:
 			var sortie := [null]
 			var tache := WorkerThreadPool.add_task(func(): sortie[0] = calcul.call())
 			while not WorkerThreadPool.is_task_completed(tache):
-				await get_tree().process_frame
+				await arbre.process_frame
 			WorkerThreadPool.wait_for_task_completion(tache)
 			_ranger_moule(c, sortie[0])
-			await get_tree().process_frame
+			await arbre.process_frame
+			if not is_inside_tree():
+				return
 			debut = Time.get_ticks_usec()
 		if not _noeuds.has(k) and not _choses[k].is_empty():
 			_creer(k)
@@ -260,6 +268,7 @@ func _creer(k: int) -> void:
 		"grotte": _creer_grotte(n, c)
 		"decor": _creer_decor(n, d)
 		"caisse": _creer_caisse(n, d)
+		"vehicule", "presence": figurer(n, c["genre"], d)
 
 
 func _creer_murs(k: int, n: Node3D, c: Dictionary) -> void:
@@ -367,7 +376,7 @@ static func traces(d: Dictionary) -> Array:
 	var antre := plan.antre()
 	var r := []
 	for i in 14:
-		var q := plan.monde((plan.salles[a.randi() % 4][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
+		var q := plan.monde((plan.salles[a.randi() % plan.salles.size()][0] as Vector2) + Vector2.from_angle(a.randf() * TAU) * a.randf_range(2.5, 5.5), 0.3)
 		var nom: String = ["ressources/stone-chunks-small", "decor/barrel-large", "decor/crates-stacked"][a.randi() % 3]
 		var t := Transform3D(Basis(Vector3.UP, a.randf() * TAU).scaled(Vector3.ONE * a.randf_range(0.6, 0.9)), q - d["pos"])
 		if q.distance_to(antre) < 13.0:
@@ -400,10 +409,58 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 func _creer_caisse(n: Node3D, d: Dictionary) -> void:
 	if monde.headless:
 		return
-	var nom: String = "props/chest" if d["table"] in ["chef", "boss"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
+	var nom: String = "props/chest" if d["table"] in ["chef", "boss", "nid"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
 	var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 	var b := mi.mesh.get_aabb()
 	mi.scale = Vector3.ONE * (0.95 if d["table"] != "boss" else 1.4) / maxf(b.size.x, b.size.z)
+
+
+## Éditeur : montre un véhicule ou des créatures tels qu'ils seront en jeu, immobiles et sous leur nom.
+func figurer(n: Node3D, genre: String, d: Dictionary) -> void:
+	if monde.headless:
+		return
+	var corps: Array[Entite] = []
+	if genre == "vehicule":
+		if DB.VEHICULES.has(d["type"]):
+			corps.append(_statue("vehicule", Garage.etat_pose(d["type"], d["etat"]).merged({"type": d["type"], "couleur": 0, "salete": 0.2})))
+	else:
+		for i in mini(d["nombre"], 6):
+			var f := Presences.fiche(monde, d["type"], d["pos"], "")
+			if f.is_empty():
+				return
+			corps.append(_statue(f[0], f[1]))
+			corps[-1].position = Presences.ecart(i, false)
+	var haut := 0.0
+	for e in corps:
+		n.add_child(e)
+		e.initialiser()
+		if e.anim and e.clips.has("repos") and e.anim.has_animation(e.clips["repos"]):
+			e.anim.play(e.clips["repos"])
+			e.anim.advance(0.3)
+		haut = maxf(haut, e.taille)
+	if corps.is_empty():
+		return
+	var l := Label3D.new()
+	l.text = corps[0].nom if genre == "vehicule" else Presences.nom_de(d["type"]) + (" × %d" % d["nombre"] if d["nombre"] > 1 else "")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 26
+	l.outline_size = 9
+	l.position.y = haut + 0.7
+	l.visibility_range_end = 160.0
+	l.modulate = {"zombie": Color(1.0, 0.55, 0.45), "humain": Color(1.0, 0.85, 0.5), "animal": Color(0.7, 1.0, 0.65), "blob": Color(0.7, 1.0, 0.65)}.get(d["type"].get_slice("/", 0), Color(0.7, 0.88, 1.0))
+	n.add_child(l)
+
+
+func _statue(genre: String, donnees: Dictionary) -> Entite:
+	var e := monde.entites._nouvelle(genre)
+	e.monde = monde
+	e.genre = genre
+	e.donnees = donnees
+	e.process_mode = Node.PROCESS_MODE_DISABLED
+	return e
 
 
 # --- Portes : elles s'ouvrent devant tout ce qui passe ---
@@ -473,7 +530,11 @@ func plus_proche(p: Vector3) -> int:
 	for k in _choses.size():
 		if _choses[k].is_empty() or _choses[k]["genre"] == "grotte":
 			continue
-		var d: float = Vector2(_choses[k]["pos"].x - p.x, _choses[k]["pos"].z - p.z).length() / {"maison": 8.0, "tour": 11.0, "decor": 4.0, "caisse": 2.5}[_choses[k]["genre"]]
+		var genre: String = _choses[k]["genre"]
+		var v: Vector3 = _choses[k]["pos"] - p
+		if genre in ["maison", "tour"] or absf(v.y) < 1.5:       # deux étages d'une maison ne se confondent pas
+			v.y = 0.0
+		var d: float = v.length() / {"maison": 8.0, "tour": 11.0, "decor": 4.0, "caisse": 2.5, "vehicule": 4.0, "presence": 3.5}[genre]
 		if d < mieux:
 			mieux = d
 			r = k

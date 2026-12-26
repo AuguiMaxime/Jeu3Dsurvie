@@ -7,6 +7,7 @@ const BESOINS := {
 	"faim": {"etat": "affamé", "geste": "Donner à manger à %s", "demande": ["Je n'ai rien avalé depuis des jours...", "Tu aurais quelque chose à manger ? N'importe quoi."], "manque": "Il te faut de quoi manger dans ton sac."},
 	"blessure": {"etat": "blessé", "geste": "Soigner %s (bandage)", "demande": ["Ma jambe... je ne peux plus marcher.", "Avec un bandage, je pourrais me relever."], "manque": "Il te faut un bandage."},
 	"infection": {"etat": "infecté", "geste": "Soigner %s (antidote)", "demande": ["Ne t'approche pas trop. J'ai été mordu.", "On dit qu'un antidote suffit, si on le prend à temps."], "manque": "Il te faut un antidote."},
+	"aide": {"etat": "", "geste": "Aider %s", "demande": [], "manque": ""},       # il appelle au secours, voir Annexes
 	"lien": {"etat": "ligoté", "geste": "Détacher %s", "demande": [], "manque": ""},
 }
 const MERCI := ["Merci. Je croyais que plus personne ne s'arrêtait.", "Je te suis. Je n'ai nulle part où aller.", "Tu m'as sauvé la vie. Dis-moi où je peux être utile."]
@@ -29,7 +30,7 @@ func battement() -> void:
 	var h := _heure()
 	for j in monde.entites.joueurs():
 		for l: Dictionary in monde.gen.lieux:
-			if not l["type"] in ["ruine", "camp", "metropole"] or l["pos"].distance_to(j.global_position) > PRES + l["rayon"]:
+			if not l["type"] in ["ruine", "camp", "metropole", "infeste", "repaire"] or l["pos"].distance_to(j.global_position) > PRES + l["rayon"]:
 				continue
 			var cle: String = l.get("id", l["nom"])
 			if h < _prochain.get(cle, -1.0) or monde.entites.de_genre("survivant").any(func(s): return s.donnees.get("lieu", "") == cle and s.maitre == ""):
@@ -39,7 +40,7 @@ func battement() -> void:
 			if premier or randf() < 0.6:
 				var p := _coin(l)
 				if p != Vector3.INF:
-					apparaitre(p, "lien" if l["type"] == "camp" else ["faim", "faim", "blessure", "infection"].pick_random(), cle)
+					apparaitre(p, "lien" if l["type"] in ["camp", "repaire"] else ["faim", "faim", "blessure", "infection"].pick_random(), cle)
 	for id: int in _abandon.keys():
 		var s = monde.entites.liste.get(id)
 		if not s is Survivant or s.porteur != 0 or not s.captif:
@@ -100,6 +101,8 @@ func usage(j: Joueur, s: Survivant) -> Dictionary:
 
 func aborder(j: Joueur, s: Survivant) -> void:
 	if s.mort or s.captif or s.porteur != 0 or s.global_position.distance_to(j.global_position) > 5.0:
+		return
+	if monde.annexes.aborder(j, s):
 		return
 	if s.besoin != "":
 		_aider(j, s)
@@ -171,7 +174,9 @@ func ordonner(eid: int, ordre: String) -> void:
 func diriger(j: Joueur, s: Survivant, ordre: String) -> void:
 	if s.mort or s.a_terre() or s.porteur != 0:
 		return
-	if ordre == "ville":
+	if ordre == "ville" and s.donnees.has("escorte"):
+		monde.actions.montrer_dialogue(j, s.nom, ["Tu m'as promis de m'emmener ailleurs. On y va ?"])
+	elif ordre == "ville":
 		if ville_de(j.ident) == null:
 			monde.actions.prevenir(j, "Tu n'as pas encore de ville où l'envoyer.")
 		else:
@@ -221,6 +226,7 @@ func _loger(v: Ville, fiche: Dictionary, captif: bool, p: Vector3, rot: float) -
 
 
 func mort(s: Survivant) -> void:
+	monde.annexes.perdu(s)
 	monde.entites._mourir.rpc(s.eid)
 	monde.entites.prevenir(s.maitre, "%s est mort%s. Personne ne prendra sa place." % [s.nom, "e" if s.fiche["femme"] else ""])
 	monde.entites._enlever_plus_tard(s.eid, 60.0)
@@ -293,7 +299,7 @@ func depose(j: Joueur, s: Survivant) -> void:
 func exporter() -> Dictionary:
 	var l := []
 	for s: Survivant in monde.entites.de_genre("survivant"):
-		if not s.mort:
+		if not s.mort and not (s.donnees.has("rencontre") and s.maitre == ""):
 			l.append(s.exporter())
 	return {"prochain": _prochain.duplicate(), "gens": l}
 
