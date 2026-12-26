@@ -2,7 +2,7 @@ class_name CommerceUI
 extends PanelContainer
 ## Fenêtre du marché : une ligne par marchandise, vendre à gauche, acheter à droite.
 
-const RAYONS := {"Ressources": ["ressource"], "Nourriture et soins": ["conso", "special"], "Outils et armes": ["outil", "arme", "tir", "munition"], "Équipement": ["equip"], "Blobs": []}
+const RAYONS := {"Ressources": ["ressource"], "Nourriture et soins": ["conso", "special"], "Outils et armes": ["outil", "arme", "tir", "jet", "munition"], "Équipement": ["equip"], "Blobs": []}
 const TRES_VERT := Color(0.62, 0.86, 0.45)
 
 var monde: Monde

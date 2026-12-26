@@ -361,12 +361,25 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 	var arme: Dictionary = DB.OBJETS.get(j.objet_main, {})
 	var cadence: float = arme.get("cadence", 0.6)
 	_recharge[j.pair] = t + cadence * 0.85
+	var objet := j.objet_main
 	if arme.get("type", "") == "tir":
-		_tirer(j, arme, dir.normalized())
+		monde.combat.tirer(j, objet, dir.normalized())
+		return
+	if arme.has("moteur"):
+		if monde.combat.recharge_en_cours(j) or Combat.prets(j.fiche, objet) <= 0:
+			return
+		Combat.user(j.fiche, objet)
+		salir(j)
+		monde.bruit(j.global_position, arme["bruit"])
+		monde.entites.montrer_action(j, "moteur")
+		_frapper(j, arme, regard)
 		return
 	monde.entites.montrer_action(j, "poing" if arme.is_empty() else "attaque", 1.25 / maxf(cadence, 0.4) * 0.75)
-	await get_tree().create_timer(0.28).timeout
-	if not is_instance_valid(j) or j.mort:
+	await get_tree().create_timer(Gestes.PORTE / arme.get("rythme", 1.0)).timeout
+	if not is_instance_valid(j) or j.mort or j.objet_main != objet:
+		return
+	if arme.get("type", "") == "jet":
+		monde.combat.lancer(j, objet, dir.normalized())
 		return
 	_frapper(j, arme, regard)
 
@@ -394,12 +407,18 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	cibles.sort_custom(func(a, b): return a[0] < b[0])
 	if not cibles.is_empty():
 		var degats: float = arme.get("degats", 7.0) * (1.0 + j.niveau("force") * 0.02)
-		for k in mini(2, cibles.size()):
+		var effort: float = clampf(arme.get("cadence", 0.6) / 0.6, 0.15, 1.3)
+		for k in mini(arme.get("cibles", 2), cibles.size()):
 			var e: Entite = cibles[k][1]
-			e.blesser(degats * (1.0 if k == 0 else 0.5), j)
+			var n := degats * (1.0 if k == 0 else (0.75 if arme.has("cibles") else 0.5))
+			if arme.has("surprise") and e is Zombie and e._cible == null and e.avant().dot(e.global_position - j.global_position) > 0.0:
+				n *= arme["surprise"]
+				monde.effets.chiffre.rpc(e.global_position + Vector3.UP * (e.taille + 0.35), "Par surprise !", Color(1.0, 0.45, 0.2))
+			e.blesser(n, j)
+			monde.combat.infliger(e, arme, j)
 			_soutien(j, e)
-		gagner(j, "force", 2.0 if not cibles[0][1] is Blob else 0.3)
-		_touche_porte(j, 1.0)
+		gagner(j, "force", (2.0 if not cibles[0][1] is Blob else 0.3) * effort)
+		_touche_porte(j, 0.2 if arme.has("moteur") else clampf(arme.get("degats", 7.0) / 34.0, 0.6, 1.5))
 		monde.bruit(j.global_position, 10.0)
 		return
 	var i := monde.nature.visee(j.global_position, regard, portee + 0.3, false)
@@ -412,8 +431,8 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	if arme.get(def["outil"], 0.0) < 10.0:
 		_conseil(j, "Il te faut une hache." if def["outil"] == "bois" else "Il te faut une pioche.")
 	var butin := monde.nature.frapper(i, puissance, j.global_position)
-	gagner(j, "recolte", 1.2)
-	_touche_porte(j, 0.6)
+	gagner(j, "recolte", 0.3 if arme.has("moteur") else 1.2)
+	_touche_porte(j, 0.1 if arme.has("moteur") else 0.6)
 	for o: String in butin:
 		donner(j, o, butin[o])
 
@@ -448,59 +467,9 @@ func _soutien(j: Joueur, e: Entite) -> void:
 			a.aider(e)
 
 
-func _tirer(j: Joueur, arme: Dictionary, dir: Vector3) -> void:
-	if Inventaire.compter(j.fiche["inv"], arme["munition"]) <= 0:
-		return
-	Inventaire.retirer(j.fiche["inv"], arme["munition"], 1)
-	salir(j)
-	monde.entites.montrer_action(j, "tir", 1.0)
-	monde.bruit(j.global_position, arme["bruit"])
-	var de := j.global_position + Vector3.UP * 1.42 + dir * 0.5
-	var degats: float = arme["degats"] * (1.0 + j.niveau("tir") * 0.02)
-	if arme["vitesse"] > 0.0:
-		_fleche.rpc(de, dir * arme["vitesse"], j.eid, degats)
-		return
-	# Fusil : six plombs dispersés
-	var fin := de + dir * 40.0
-	var touches := {}
-	for k in 6:
-		var d := (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.045).normalized()
-		var r := _rayon(de, de + d * 40.0, j)
-		if not r.is_empty():
-			fin = r["position"]
-			if r["collider"] is Entite:
-				var recul := clampf(1.3 - de.distance_to(r["position"]) / 40.0, 0.3, 1.0)
-				touches[r["collider"]] = touches.get(r["collider"], 0.0) + degats / 6.0 * recul
-	monde.effets.tracer.rpc(de, fin)
-	for e in touches:
-		_impact(j, e, touches[e])
-
-
 func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(de, a, 1 | 2 | 8 | Blob.COUCHE, [j.get_rid()] if is_instance_valid(j) else [])
 	return j.get_world_3d().direct_space_state.intersect_ray(q)
-
-
-func _impact(j: Joueur, e: Entite, degats: float) -> void:
-	if e is Pnj or e is Survivant or e is Vehicule or e.mort or (e is Animal and not e.sauvage()):
-		return
-	e.blesser(degats, j)
-	gagner(j, "tir", 3.0 if not e is Blob else 0.4)
-	_soutien(j, e)
-
-
-@rpc("authority", "call_local", "reliable")
-func _fleche(de: Vector3, vitesse: Vector3, tireur: int, degats: float) -> void:
-	if not monde.charge:
-		return
-	Sons.jouer("arc", de)
-	var f := Fleche.new()
-	f.monde = monde
-	f.vitesse = vitesse
-	f.tireur = tireur
-	f.degats = degats
-	monde.effets.add_child(f)
-	f.global_position = de
 
 
 # ============================================================ Interactions

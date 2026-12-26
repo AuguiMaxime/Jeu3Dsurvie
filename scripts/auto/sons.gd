@@ -32,6 +32,11 @@ func boucle(nom: String) -> AudioStream:
 	return s
 
 
+## Joue le son propre à cette arme, ou à défaut un son plus général.
+func varier(precis: String, sinon: String, pos = null, portee := 40.0) -> void:
+	jouer(precis if not _trouver(precis).is_empty() else sinon, pos, portee)
+
+
 func jouer(nom: String, pos = null, portee := 40.0) -> void:
 	var liste := _trouver(nom)
 	if liste.is_empty():

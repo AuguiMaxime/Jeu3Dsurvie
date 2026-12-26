@@ -32,6 +32,7 @@ var taille := 1.8
 var foulees := [PAS_MARCHE, PAS_COURSE]
 var posture: Posture
 var recul := Vector3.ZERO         # poussée reçue, côté hôte
+var sonne := 0.0                  # secondes à rester étourdi, côté hôte
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -245,6 +246,16 @@ func _process(delta: float) -> void:
 
 func blesser(_degats: float, _source: Entite, _infos := {}) -> void:
 	pass
+
+
+## Étourdi : il titube sur place. Vrai tant que ça dure.
+func etourdi(delta: float) -> bool:
+	if sonne <= 0.0:
+		return false
+	sonne -= delta
+	etat = "repos"
+	avancer(global_position, 0.0, delta)
+	return true
 
 
 func tourner_vers(dir: Vector3, delta: float, vitesse := 8.0) -> void:

@@ -57,7 +57,7 @@ func initialiser() -> void:
 	sq.add_child(_assise)
 	posture = _assise
 	if metier == "garde":
-		_tenir(sq, "lance" if id % 2 == 0 else "machette")
+		_tenir(sq, ["lance", "machette", "epee", "sabre"][id % 4])
 	elif OUTILS.has(metier):
 		_tenir(sq, OUTILS[metier][0])
 	_etiquette = Label3D.new()

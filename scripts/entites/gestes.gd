@@ -41,6 +41,34 @@ const TOUS := {
 		[0.28, 1.0, Vector3(0.12, 1.26, 0.46), Vector3(-0.04, 0.02, 1.0), Vector3.RIGHT, 0.45, 0.3],
 		[0.36, 1.0, Vector3(0.12, 1.26, 0.44), Vector3(-0.04, 0.02, 1.0), Vector3.RIGHT, 0.45, 0.3],
 		[0.64, 0.0, Vector3(0.3, 1.15, 0.0), Vector3(-0.1, 0.2, 1.0), Vector3.RIGHT, 0.0, 0.0]]},
+	# Fauchage à deux mains : batte, pelle, hache de guerre
+	"balayage": {"deux_mains": 0.17, "cles": [
+		[0.0, 0.0, Vector3(0.3, 1.2, 0.2), Vector3(0.3, 0.8, 0.2), Vector3(-0.8, 0.2, 0.4), 0.0, 0.0],
+		[0.17, 1.0, Vector3(0.34, 1.36, -0.02), Vector3(0.62, 0.62, -0.5), Vector3(-0.6, 0.3, 0.7), -0.95, 0.0],
+		[0.28, 1.0, Vector3(0.04, 1.2, 0.48), Vector3(0.1, 0.05, 1.0), Vector3(-1.0, -0.05, 0.1), 0.3, 0.2],
+		[0.38, 1.0, Vector3(-0.28, 1.24, 0.3), Vector3(-0.95, 0.15, 0.2), Vector3(-0.2, 0.0, -1.0), 0.95, 0.12],
+		[0.7, 0.0, Vector3(0.1, 1.1, 0.35), Vector3(-0.2, 0.7, 0.6), Vector3(-0.9, 0.0, -0.3), 0.0, 0.0]]},
+	# Le même, qui repart de la gauche
+	"balayage_retour": {"deux_mains": 0.17, "cles": [
+		[0.0, 0.0, Vector3(0.0, 1.2, 0.35), Vector3(-0.3, 0.7, 0.4), Vector3(0.9, 0.0, 0.3), 0.0, 0.0],
+		[0.17, 1.0, Vector3(-0.22, 1.34, 0.22), Vector3(-0.8, 0.5, -0.35), Vector3(0.4, 0.2, 0.9), 0.9, 0.0],
+		[0.28, 1.0, Vector3(0.08, 1.18, 0.5), Vector3(0.05, 0.05, 1.0), Vector3(1.0, -0.05, -0.05), -0.05, 0.2],
+		[0.38, 1.0, Vector3(0.36, 1.2, 0.3), Vector3(0.9, 0.1, 0.35), Vector3(0.35, 0.0, -0.95), -0.7, 0.12],
+		[0.7, 0.0, Vector3(0.3, 1.1, 0.3), Vector3(0.3, 0.7, 0.6), Vector3(0.8, 0.0, -0.5), 0.0, 0.0]]},
+	# Coup de pointe rapide, d'une seule main
+	"pique": {"cles": [
+		[0.0, 0.0, Vector3(0.3, 1.1, 0.15), Vector3(-0.1, 0.3, 0.95), Vector3.DOWN, 0.0, 0.0],
+		[0.17, 1.0, Vector3(0.32, 1.22, -0.08), Vector3(-0.1, 0.1, 1.0), Vector3.DOWN, -0.6, 0.0],
+		[0.28, 1.0, Vector3(0.06, 1.28, 0.62), Vector3(-0.03, 0.02, 1.0), Vector3.DOWN, 0.6, 0.25],
+		[0.35, 1.0, Vector3(0.06, 1.27, 0.6), Vector3(-0.03, 0.02, 1.0), Vector3.DOWN, 0.6, 0.25],
+		[0.58, 0.0, Vector3(0.3, 1.1, 0.2), Vector3(-0.1, 0.2, 1.0), Vector3.DOWN, 0.0, 0.0]]},
+	# Le bras part de derrière l'épaule et l'objet quitte la main à l'impact
+	"lancer": {"cles": [
+		[0.0, 0.0, Vector3(0.35, 1.2, 0.2), Vector3(0.1, 0.9, 0.2), Vector3(-0.3, 0.2, 0.9), 0.0, 0.0],
+		[0.17, 1.0, Vector3(0.38, 1.68, -0.22), Vector3(0.1, 0.6, -0.8), Vector3(-0.1, 0.8, 0.6), -0.85, -0.18],
+		[0.28, 1.0, Vector3(0.12, 1.62, 0.5), Vector3(0.0, 0.5, 0.85), Vector3(0.0, -0.85, 0.5), 0.45, 0.25],
+		[0.4, 1.0, Vector3(-0.12, 1.1, 0.5), Vector3(-0.1, -0.4, 0.9), Vector3(0.0, -0.9, -0.4), 0.7, 0.4],
+		[0.72, 0.0, Vector3(0.2, 1.0, 0.3), Vector3(0.0, 0.4, 0.8), Vector3(0.0, -0.8, 0.4), 0.0, 0.0]]},
 	"avaler": {"doux": true, "cles": [
 		[0.0, 0.0, Vector3(0.2, 1.2, 0.35), Vector3.UP, Vector3.RIGHT, 0.0, 0.0],
 		[0.3, 1.0, Vector3(0.08, 1.46, 0.25), Vector3(0.0, 0.85, -0.5), Vector3.RIGHT, 0.0, -0.05],
@@ -75,12 +103,27 @@ const TOUS := {
 		[0.8, 0.0, Vector3(0.1, 1.1, 0.4), Vector3.BACK, Vector3.UP, 0.0, 0.0]]},
 }
 
-## Façon de frapper selon l'objet tenu.
+## Façon de frapper selon l'objet tenu. Plusieurs gestes : ils se suivent.
 const COUPS := {
 	"hache_pierre": "hache", "hache_fer": "hache", "pioche_pierre": "pioche", "pioche_fer": "pioche",
-	"massue": "pioche", "lance": "estoc", "epieu": "estoc", "machette": "tranche", "torche": "tranche", "filet": "hache",
-	"faux": "hache", "hallebarde": "estoc", "hache_ecorcheur": "pioche", "lame_noyee": "tranche", "masse_chantier": "pioche",
+	"massue": "pioche", "lance": "estoc", "epieu": "estoc", "torche": ["tranche", "revers"], "filet": "hache",
+	"faux": "hache", "hallebarde": "estoc", "hache_ecorcheur": "pioche", "lame_noyee": ["tranche", "revers"], "masse_chantier": "pioche",
+	"couteau": ["pique", "tranche", "pique", "revers"], "rapiere": ["pique", "pique", "revers"], "fourche": "estoc", "matraque_electrique": ["pique", "tranche"],
+	"batte": ["balayage", "balayage_retour"], "batte_barbelee": ["balayage", "balayage_retour"], "pelle": ["balayage", "pioche"],
+	"pied_de_biche": ["hache", "revers"], "masse": ["pioche", "balayage"], "hache_guerre": ["hache", "balayage_retour"],
+	"espadon": ["balayage", "balayage_retour", "pioche"], "katana": ["hache", "balayage_retour", "tranche"],
 }
+
+## Gestes qui laissent un voile dans l'air.
+const TRANCHANTS := ["hache", "pioche", "tranche", "revers", "estoc", "balayage", "balayage_retour", "pique"]
+
+
+## Le n-ième coup donné avec cet objet.
+static func coup(objet: String, n: int) -> String:
+	if DB.OBJETS.get(objet, {}).get("type", "") == "jet":
+		return "lancer"
+	var g = COUPS.get(objet, ["tranche", "revers"])
+	return g if g is String else g[posmod(n, g.size())]
 
 
 static func duree(nom: String) -> float:

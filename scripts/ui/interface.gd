@@ -27,6 +27,8 @@ var _rouge: ColorRect
 var _noir: ColorRect
 var _noir_txt: Label
 var _viseur: Control
+var _ecart := -1.0          # ouverture du viseur, -1 = un simple point
+var _lunette: Control
 var _attente: Control
 var _attente_barre: ProgressBar
 var _attente_txt: Label
@@ -126,7 +128,18 @@ func _creer_hud() -> void:
 	_viseur.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_viseur.draw.connect(func():
 		_viseur.draw_circle(Vector2.ZERO, 3.2, Color(0, 0, 0, 0.5))
-		_viseur.draw_circle(Vector2.ZERO, 2.0, Color(1, 1, 1, 0.85)))
+		_viseur.draw_circle(Vector2.ZERO, 2.0, Color(1, 1, 1, 0.85))
+		if _ecart >= 0.0:
+			for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+				var de := d * (7.0 + _ecart * 38.0)
+				_viseur.draw_line(de - d, de + d * 10.0, Color(0, 0, 0, 0.5), 4.0)
+				_viseur.draw_line(de, de + d * 9.0, Color(1, 1, 1, 0.85), 2.0))
+	_lunette = Control.new()
+	_lunette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lunette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lunette.visible = false
+	_lunette.draw.connect(_dessiner_lunette)
+	_hud.add_child(_lunette)
 	_hud.add_child(_viseur)
 	# Jauges de survie
 	var bas := VBoxContainer.new()
@@ -314,12 +327,36 @@ func _process(delta: float) -> void:
 		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
 		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_maj_boss()
-	_viseur.visible = _onglet == "" and j.vehicule == null
+	var lunette := j.dans_lunette() and _onglet == "" and j.vehicule == null
+	if _lunette.visible != lunette:
+		_lunette.visible = lunette
+	_viseur.visible = _onglet == "" and j.vehicule == null and not lunette
+	var ecart := j.imprecision()
+	if absf(ecart - _ecart) > 0.004:
+		_ecart = ecart
+		_viseur.queue_redraw()
 	_maj_bord()
 	var capture := monde.jeu_actif()
 	var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode
+
+
+## Vue dans la lunette : un rond, une croix, tout le reste est noir.
+func _dessiner_lunette() -> void:
+	var t := _lunette.size
+	var c := t / 2.0
+	var r := t.y * 0.45
+	var bord := t.length()
+	_lunette.draw_arc(c, (r + bord) / 2.0, 0.0, TAU, 96, Color.BLACK, bord - r)
+	for k in 6:
+		_lunette.draw_arc(c, r - k * 3.0, 0.0, TAU, 96, Color(0, 0, 0, 0.5 - k * 0.08), 3.5)
+	for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		_lunette.draw_line(c + d * 6.0, c + d * r, Color(0, 0, 0, 0.85), 1.5)
+		_lunette.draw_line(c + d * r * 0.45, c + d * r, Color(0, 0, 0, 0.9), 5.0)
+	for k in range(1, 4):
+		_lunette.draw_line(c + Vector2(-7, k * r * 0.1), c + Vector2(7, k * r * 0.1), Color(0, 0, 0, 0.85), 1.5)
+	_lunette.draw_circle(c, 2.0, Color(0.9, 0.15, 0.1))
 
 
 # --- Tableau de bord ---
@@ -445,7 +482,15 @@ func fiche_changee() -> void:
 	_nom_objet.text = DB.nom_objet(c["id"]) if c != null else ""
 	_munitions.text = ""
 	if c != null and DB.OBJETS[c["id"]].has("munition"):
-		_munitions.text = "%d" % Inventaire.compter(f["inv"], DB.OBJETS[c["id"]]["munition"])
+		var arme: Dictionary = DB.OBJETS[c["id"]]
+		var m := Combat.munition(f, c["id"])
+		_munitions.text = "%d" % Inventaire.compter(f["inv"], m)
+		if arme.has("chargeur"):
+			_munitions.text = "%d / %s" % [Combat.dans_chargeur(f, c["id"]), _munitions.text]
+		elif arme.has("munitions"):
+			_munitions.text = "%s  %s" % [DB.nom_objet(m), _munitions.text]
+	elif c != null and DB.OBJETS[c["id"]]["type"] == "jet":
+		_munitions.text = "%d" % c["n"]
 	if f["quete"] < DB.QUETES.size():
 		var q: Dictionary = DB.QUETES[f["quete"]]
 		_objectif.text = Commandes.texte(q["titre"])
@@ -685,7 +730,19 @@ func _montrer_objet(id: String) -> void:
 	var infos := []
 	for k in [["degats", "Dégâts"], ["bois", "Coupe du bois"], ["roche", "Minage"], ["faim", "Faim"], ["soif", "Soif"], ["pv", "Vie"], ["chaleur", "Chaleur"], ["infection", "Infection"]]:
 		if o.has(k[0]):
+			if k[0] == "degats" and o[k[0]] == 0:
+				continue
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
+	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
+		infos.append("Coups par seconde : %s" % str(snappedf(1.0 / o["cadence"], 0.1)).replace(".", ","))
+	if o.has("explosion"):
+		infos.append("Explosion : %d dégâts sur %s m" % [o["explosion"][1], str(o["explosion"][0]).replace(".", ",")])
+	if o.has("munition"):
+		infos.append("Munition : %s" % DB.nom_objet(o["munition"]))
+	if o.has("chargeur"):
+		infos.append("Chargeur : %d" % o["chargeur"])
+	if o.has("bruit") and o["type"] in ["arme", "tir"]:
+		infos.append("Entendu à %d m" % o["bruit"])
 	if not infos.is_empty():
 		_detail.add_child(_paragraphe("\n".join(infos), Style.TEXTE))
 

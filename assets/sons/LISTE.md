@@ -11,6 +11,15 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | arbre_tombe, roche_cassee | Fin de la récolte |
 | ramasser | Ramassage au sol |
 | arc, fleche_plantee, fusil | Tir |
+| tir_pistolet, tir_revolver, tir_mitraillette, tir_fusil_assaut, tir_carabine, tir_fusil_precision, tir_mitrailleuse, tir_fusil (à pompe), tir_fusil_double, tir_canon_scie | Le son propre à chaque arme à feu. S'il manque, le jeu joue `fusil` |
+| tir_arc, tir_arc_long, tir_arbalete, tir_arbalete_poing, tir_fronde | Pareil pour les armes à corde. Sinon, `arc` |
+| tir_lance_grenades, tir_lance_roquettes, tir_lance_flammes | Lanceurs. Sinon, `arc`, `explosion` et `feu` |
+| silencieux | Pistolet à silencieux |
+| recharger, vide | Rechargement (ou `recharger_pistolet`, `recharger_revolver`...), détente quand il n'y a plus rien |
+| lancer, rebond | Objet lancé, grenade qui rebondit |
+| explosion, brasier, feu | Explosion, cocktail Molotov qui s'enflamme, flammes |
+| leurre | Sonnerie du réveil piégé |
+| tronconneuse | Tronçonneuse qui coupe |
 | construction, destruction, porte, coffre, cage | Base et camp |
 | fabriquer, manger, boire, eau | Craft et survie |
 | joueur_blesse, joueur_mort | Joueur |

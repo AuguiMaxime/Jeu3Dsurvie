@@ -11,6 +11,7 @@ Double-clique sur `JOUER.bat`. Le premier lancement prépare les modèles pendan
 | Z Q S D | Bouger |
 | Maj / Espace / Ctrl | Courir / sauter / s'accroupir |
 | Clic gauche / clic droit | Frapper / viser |
+| R | Recharger ; avec un arc, changer de flèches |
 | C | Roulade (esquive les coups) |
 | E | Utiliser, ramasser, parler, ouvrir |
 | Tab | Sac et fabrication |
@@ -27,6 +28,14 @@ Toutes ces touches se changent dans Réglages > Changer les raccourcis (menu pri
 - Tout nouveau monde se joue sur la grande carte (4 × 4 km, cinq milieux, quatre factions), au hasard ou retouchée : « Carte : » dans l'écran « Jouer seul ». Une partie commencée sur la première île la garde.
 - « Éditeur de carte », dans le menu principal, ouvre la carte vue d'en haut : relief, sol, routes, nature, maisons, objets et lieux. On enregistre, puis « Jouer pour essayer » lance une partie dessus.
 - Une carte retouchée est un petit fichier `.carte` dans le dossier `cartes` à côté des sauvegardes. Dans une partie déjà commencée, la carte ne change plus : les retouches suivantes servent aux nouvelles parties.
+
+## Armes
+
+Une soixantaine, à fabriquer (Tab), à trouver dans les caisses et sur les morts, ou à acheter au marché. Chaque fiche dit ce que l'arme a de particulier.
+- Corps à corps : couteau (triple dégâts dans le dos d'un zombie qui ne t'a pas vu), battes, haches, épées, masse qui assomme, tronçonneuse qui marche à l'essence...
+- Tir : arcs et arbalètes silencieux ; pistolets, fusils, automatiques et lunette, avec chargeur. Une balle dans la tête fait double. Plus l'arme est bruyante, plus les zombies viennent de loin.
+- À lancer : couteaux, haches et javelots se récupèrent en passant dessus ; grenades, cocktails Molotov, fumigènes, réveil qui attire les zombies, mines. Clic droit montre où ça tombera.
+Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/projectile.gd`, `scripts/auto/armurerie.gd` (modèles faits par le code). Les réglages de chaque arme sont dans `DB.OBJETS`, avec leur légende.
 
 ## Véhicules
 

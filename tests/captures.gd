@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -620,6 +620,101 @@ func _avancer(e: Entite, duree: float) -> void:
 	RenderingServer.render_loop_enabled = false     # à lancer avec --fixed-fps 60
 	for k in roundi(duree * 60.0):
 		e.animer(1.0 / 60.0)
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+
+
+## Chaque arme en main, au repos, en joue, au tir et en rechargement.
+func _armes() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	var p := j.global_position
+	j.set_physics_process(false)
+	j.rotation.y = PI / 2
+	j.lacet = j.rotation.y - PI
+	var c := _cam(p + Vector3(1.6, 1.35, 2.5), p + Vector3(0.25, 1.1, 0))
+	var ids := DB.OBJETS.keys().filter(func(x): return DB.OBJETS[x]["type"] in ["tir", "jet", "arme"])
+	var lot := OS.get_environment("LOT").split("/")       # LOT=0/3 : un tiers des armes, pour lancer trois copies à la fois
+	for i in ids.size():
+		if lot.size() == 2 and i % lot[1].to_int() != lot[0].to_int():
+			continue
+		var id: String = ids[i]
+		var o: Dictionary = DB.OBJETS[id]
+		if OS.has_environment("GENRE") and not o["type"] in OS.get_environment("GENRE").split(","):
+			continue
+		j.tenir(id)
+		await _avancer(j, 0.6)
+		await photo("a_%s_repos" % id, 1)
+		if o["type"] == "arme" and not o.has("moteur"):
+			j.geste("attaque")
+			await _avancer(j, 0.17 / o.get("rythme", 1.0))
+			await photo("a_%s_arme" % id, 1)
+			await _avancer(j, 0.11 / o.get("rythme", 1.0))
+			await photo("a_%s_coup" % id, 1)
+			await _avancer(j, 0.6)
+			continue
+		j.viser = true
+		await _avancer(j, 0.35)
+		await photo("a_%s_joue" % id, 1)
+		if o["type"] == "tir":
+			if o.has("vitesse") and o["vitesse"] == 0.0 and not o.has("jet_feu"):
+				m.combat._coup_de_feu(j.eid, id, PackedVector3Array([j.global_position + j.avant() * 30.0 + Vector3.UP]), PackedByteArray([2]))
+			else:
+				j.geste("tir")
+			await _avancer(j, 0.03 if not o.has("jet_feu") else 0.2)
+			await photo("a_%s_tir" % id, 1)
+			j.viser = false
+			if o.has("chargeur"):
+				j.geste("recharger", 1.0)
+				await _avancer(j, 0.5)
+				await photo("a_%s_recharge" % id, 1)
+				await _avancer(j, 0.6)
+		elif o.has("moteur"):
+			j.geste("moteur")
+			await _avancer(j, 0.12)
+			await photo("a_%s_moteur" % id, 1)
+		j.viser = false
+	c.queue_free()
+	j.set_physics_process(true)
+	m.interface._hud.visible = true
+
+
+## Explosion, flammes, fumée, viseur et lunette, vus par le joueur.
+func _feu() -> void:
+	m.ciel.heure = 11.0
+	var j := m.local
+	var p := j.global_position + j.avant_camera().rotated(Vector3.UP, 0.25) * 11.0
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.effets.explosion(p, 6.5)
+	for k in 4:
+		await _laisser([0.05, 0.15, 0.4, 0.8][k])
+		await photo("f_explosion_%d" % k, 2)
+	m.effets.brasier(p, 3.6, 3.0)
+	await _laisser(1.2)
+	await photo("f_molotov", 2)
+	m.effets.fumee(p + j.avant_camera().cross(Vector3.UP) * 6.0, 6.0, 6.0)
+	await _laisser(2.0)
+	await photo("f_fumee", 2)
+	donner({"grenade": 3, "fusil_precision": 1, "balle_fusil": 20, "fusil_assaut": 1})
+	for id: String in ["grenade", "fusil_assaut", "fusil_precision"]:
+		for k in DB.TAILLE_INVENTAIRE:
+			if j.fiche["inv"][k] != null and j.fiche["inv"][k]["id"] == id:
+				var tmp = j.fiche["inv"][0]
+				j.fiche["inv"][0] = j.fiche["inv"][k]
+				j.fiche["inv"][k] = tmp
+		m.actions.choisir(0)
+		Input.action_press("viser")
+		await _laisser(1.5)
+		await photo("f_vise_" + id, 2)
+		Input.action_release("viser")
+		await _laisser(0.5)
+
+
+## Laisse le jeu tourner sans dessiner (à lancer avec --fixed-fps 60).
+func _laisser(duree: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	for k in roundi(duree * 60.0):
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 

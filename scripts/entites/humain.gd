@@ -23,6 +23,7 @@ func _tenir(sq: Skeleton3D, objet: String) -> void:
 	mi.position = Vector3(0, 0.09, 0.02)
 	mi.layers = 3
 	_arme.add_child(mi)
+	posture.serre_droite = true
 	_arme.scale = Vector3.ONE / maxf(sq.global_basis.get_scale().x, 0.0001)
 
 
@@ -33,7 +34,7 @@ func _lancer(nom_: String) -> void:
 
 func geste(cle: String, vitesse := 1.0) -> void:
 	if cle == "attaque":
-		_lancer(Gestes.COUPS.get(_objet, "revers"))
+		_lancer(Gestes.coup(_objet, randi()))
 	else:
 		super(cle, vitesse)
 

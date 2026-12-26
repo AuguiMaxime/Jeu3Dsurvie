@@ -7,8 +7,14 @@ const TAILLE_BARRE := 8
 const TAILLE_COFFRE := 24
 const RAYON_BASE := 30.0
 
-# type : ressource, conso (se consomme), outil, arme, tir, munition, equip, special
-# taille : longueur en mètres quand l'objet est tenu en main
+# type : ressource, conso (se consomme), outil, arme, tir, jet (se lance), munition, equip, special
+# taille : longueur en mètres quand l'objet est tenu en main (inutile pour les modèles « armurerie/ »)
+# Corps à corps. rythme : vitesse du geste ; cibles : combien d'ennemis par coup ; recule : force de la poussée ;
+#   saigne, sonne : secondes ; feu : secondes de flammes ; moteur : frappe en continu et consomme le chargeur
+# Tir. prise : façon de tenir (arc, epaule, poing, hanche, roquette) ; appui : main gauche, en mètres devant la droite ;
+#   chargeur et recharge (s) ; auto : tire tant qu'on appuie ; plombs ; ecart : dispersion en radians ; vitesse 0 = balle instantanée ;
+#   porte : mètres ; recul : secousse ; zoom : champ de vision en visant ; bruit : distance où les zombies l'entendent
+# explosion : [rayon, dégâts] ; reprise : chances de récupérer le projectile ; meche : secondes avant l'effet, 0 = au choc
 const OBJETS := {
 	# --- Ressources ---
 	"bois": {"nom": "Bois", "type": "ressource", "pile": 50, "modele": "ressources/wood-log-a", "desc": "Une bûche. La base de toute construction."},
@@ -23,6 +29,8 @@ const OBJETS := {
 	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
 	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},
 	"ramure": {"nom": "Ramure", "type": "ressource", "pile": 20, "modele": "decor/ramure", "desc": "Bois tombés d'un cerf bien nourri. Pour l'épieu, ou à vendre."},
+	"poudre": {"nom": "Poudre", "type": "ressource", "pile": 50, "modele": "armurerie/poudre", "desc": "Charbon et salpêtre broyés. Pour les munitions et les explosifs."},
+	"mecanisme": {"nom": "Pièces d'arme", "type": "ressource", "pile": 20, "modele": "armurerie/mecanisme", "desc": "Ressort, culasse, percuteur. Se trouve dans les camps et les villes, ou se forge."},
 	# --- Nourriture et soins ---
 	"baies": {"nom": "Baies", "type": "conso", "pile": 20, "modele": "ressources/food-berry-blue", "faim": 8, "soif": 5, "desc": "Un peu de faim, un peu de soif."},
 	"champignon": {"nom": "Champignon", "type": "conso", "pile": 20, "modele": "nature/mushroom-tan", "faim": 6, "infection": 3, "desc": "Comestible... à peu près. Sert aux antidotes."},
@@ -54,10 +62,64 @@ const OBJETS := {
 	"hache_ecorcheur": {"nom": "Hache de l'Écorcheur", "type": "arme", "pile": 1, "modele": "armes/axe-2handed", "taille": 1.4, "degats": 74, "bois": 55, "roche": 6, "cadence": 1.1, "portee": 3.0, "desc": "Lente et terrible. Abat aussi les arbres en deux coups."},
 	"lame_noyee": {"nom": "Lame du Noyeur", "type": "arme", "pile": 1, "modele": "armes/sword-e", "teinte": Color(0.45, 0.80, 0.45), "taille": 1.1, "degats": 42, "bois": 8, "roche": 2, "cadence": 0.45, "portee": 2.9, "desc": "Couverte de vase, plus vive que toutes les autres."},
 	"masse_chantier": {"nom": "Masse du Contremaître", "type": "arme", "pile": 1, "modele": "armes/hammer-d", "taille": 1.2, "degats": 66, "bois": 5, "roche": 60, "cadence": 1.0, "portee": 2.8, "desc": "Écrase les crânes et les rochers."},
-	"arc": {"nom": "Arc", "type": "tir", "pile": 1, "modele": "armes/bow-with-string", "taille": 1.1, "degats": 32, "cadence": 0.9, "munition": "fleche", "vitesse": 42.0, "bruit": 8, "desc": "Silencieux. Clic droit pour viser."},
-	"fusil": {"nom": "Fusil à pompe", "type": "tir", "pile": 1, "modele": "armes/shotgun", "taille": 0.78, "degats": 90, "cadence": 1.1, "munition": "cartouche", "vitesse": 0.0, "bruit": 90, "desc": "Dévastateur, mais attire tous les zombies du coin."},
-	"fleche": {"nom": "Flèche", "type": "munition", "pile": 50, "modele": "armes/arrow-bow", "desc": "Munition pour l'arc."},
-	"cartouche": {"nom": "Cartouche", "type": "munition", "pile": 30, "modele": "armes/potion-small-red", "desc": "Munition pour le fusil à pompe."},
+	"poing_americain": {"nom": "Poing américain", "type": "arme", "pile": 1, "modele": "armurerie/poing_americain", "degats": 17, "bois": 1, "roche": 1, "cadence": 0.42, "portee": 2.1, "rythme": 1.35, "recule": 1.5, "desc": "Des coups de poing qui comptent. Le plus rapide de tous."},
+	"couteau": {"nom": "Couteau de chasse", "type": "arme", "pile": 1, "modele": "armurerie/couteau", "degats": 19, "bois": 3, "roche": 1, "cadence": 0.42, "portee": 2.2, "rythme": 1.4, "saigne": 5.0, "surprise": 3.0, "desc": "Court et rapide. La victime saigne. Triple dégâts dans le dos d'un ennemi qui ne t'a pas vu."},
+	"poele": {"nom": "Poêle en fonte", "type": "arme", "pile": 1, "modele": "armurerie/poele", "degats": 21, "bois": 1, "roche": 2, "cadence": 0.7, "portee": 2.4, "sonne": 1.2, "recule": 1.4, "desc": "Bong. Sonne l'ennemi une bonne seconde."},
+	"tuyau": {"nom": "Tuyau de plomb", "type": "arme", "pile": 1, "modele": "armurerie/tuyau", "degats": 22, "bois": 3, "roche": 5, "cadence": 0.68, "portee": 2.6, "recule": 1.3, "desc": "Ramassé dans les ruines. Simple et solide."},
+	"batte": {"nom": "Batte de baseball", "type": "arme", "pile": 1, "modele": "armurerie/batte", "degats": 25, "bois": 3, "roche": 2, "cadence": 0.75, "portee": 2.7, "cibles": 3, "recule": 2.4, "desc": "Un grand coup de côté qui repousse tout le monde."},
+	"batte_barbelee": {"nom": "Batte barbelée", "type": "arme", "pile": 1, "modele": "armurerie/batte_barbelee", "degats": 36, "bois": 3, "roche": 2, "cadence": 0.78, "portee": 2.7, "cibles": 3, "recule": 2.2, "saigne": 6.0, "desc": "Du barbelé autour, des regrets en face. Repousse et fait saigner."},
+	"pied_de_biche": {"nom": "Pied-de-biche", "type": "arme", "pile": 1, "modele": "armurerie/pied_de_biche", "degats": 30, "bois": 8, "roche": 10, "cadence": 0.65, "portee": 2.6, "recule": 1.2, "desc": "Fend les crânes et défonce les gravats."},
+	"pelle": {"nom": "Pelle de tranchée", "type": "arme", "pile": 1, "modele": "armurerie/pelle", "degats": 27, "bois": 4, "roche": 12, "cadence": 0.78, "portee": 3.0, "sonne": 0.6, "recule": 1.6, "desc": "Longue, tranchante sur les bords, et utile pour creuser."},
+	"fourche": {"nom": "Fourche", "type": "arme", "pile": 1, "modele": "armurerie/fourche", "degats": 29, "bois": 2, "roche": 1, "cadence": 0.75, "portee": 3.6, "saigne": 4.0, "desc": "Quatre dents pour garder les zombies à distance."},
+	"matraque_electrique": {"nom": "Matraque électrique", "type": "arme", "pile": 1, "modele": "armurerie/matraque_electrique", "degats": 16, "bois": 1, "roche": 1, "cadence": 0.8, "portee": 2.5, "sonne": 3.0, "desc": "Peu de dégâts, mais l'ennemi reste paralysé trois secondes. Marche aussi sur les bêtes à apprivoiser."},
+	"sabre": {"nom": "Sabre", "type": "arme", "pile": 1, "modele": "armes/sword-c", "taille": 1.05, "degats": 37, "bois": 6, "roche": 2, "cadence": 0.56, "portee": 2.8, "cibles": 2, "saigne": 3.0, "desc": "Lame courbe, coups vifs."},
+	"epee": {"nom": "Épée", "type": "arme", "pile": 1, "modele": "armes/sword-b", "taille": 1.05, "degats": 42, "bois": 6, "roche": 2, "cadence": 0.62, "portee": 2.8, "cibles": 2, "desc": "Forgée dans des lames de ressort. Équilibrée."},
+	"rapiere": {"nom": "Rapière", "type": "arme", "pile": 1, "modele": "armes/sword-d", "taille": 1.1, "degats": 33, "bois": 1, "roche": 1, "cadence": 0.45, "portee": 3.2, "rythme": 1.3, "saigne": 3.0, "desc": "Longue et légère : elle pique avant qu'on te touche."},
+	"katana": {"nom": "Katana", "type": "arme", "pile": 1, "modele": "armurerie/katana", "degats": 48, "bois": 6, "roche": 1, "cadence": 0.52, "portee": 2.9, "rythme": 1.2, "cibles": 3, "saigne": 5.0, "desc": "Une vraie lame. Rapide, longue, sans pitié."},
+	"masse": {"nom": "Masse de chantier", "type": "arme", "pile": 1, "modele": "armurerie/masse", "degats": 52, "bois": 4, "roche": 40, "cadence": 1.1, "portee": 2.8, "rythme": 0.85, "sonne": 1.0, "recule": 2.0, "desc": "Lente. Sonne ce qu'elle ne tue pas, et brise la roche."},
+	"hache_guerre": {"nom": "Hache de guerre", "type": "arme", "pile": 1, "modele": "armes/axe-b", "taille": 1.15, "degats": 58, "bois": 34, "roche": 4, "cadence": 0.98, "portee": 2.9, "rythme": 0.9, "cibles": 3, "saigne": 5.0, "desc": "Double tranchant, à deux mains. Coupe aussi les arbres."},
+	"espadon": {"nom": "Espadon", "type": "arme", "pile": 1, "modele": "armes/sword-b", "teinte": Color(0.34, 0.36, 0.40), "taille": 1.65, "degats": 64, "bois": 8, "roche": 3, "cadence": 1.05, "portee": 3.4, "rythme": 0.85, "cibles": 4, "recule": 1.6, "desc": "Une épée plus haute que toi. Balaie quatre ennemis d'un coup."},
+	"tronconneuse": {"nom": "Tronçonneuse", "type": "arme", "pile": 1, "modele": "armurerie/tronconneuse", "prise": "hanche", "degats": 15, "bois": 14, "roche": 0, "cadence": 0.12, "portee": 2.5, "moteur": true, "cibles": 3, "saigne": 3.0, "munition": "essence", "chargeur": 300, "recharge": 2.4, "bruit": 55, "recul": 0.006, "desc": "Maintiens « {frapper} ». Dévore les zombies et les arbres, l'essence aussi. On t'entend de loin. {tourner} : faire le plein."},
+	# --- Armes de tir ---
+	"fronde": {"nom": "Lance-pierre", "type": "tir", "prise": "arc", "pile": 1, "modele": "armurerie/fronde", "degats": 14, "cadence": 0.7, "munition": "pierre", "vitesse": 34.0, "ecart": 0.012, "bruit": 5, "sonne": 0.5, "desc": "Se charge avec de simples pierres. Presque muet."},
+	"arc": {"nom": "Arc", "type": "tir", "prise": "arc", "pile": 1, "modele": "armes/bow-with-string", "taille": 1.1, "degats": 32, "cadence": 0.9, "munition": "fleche", "munitions": ["fleche", "fleche_feu", "fleche_explosive"], "vitesse": 42.0, "ecart": 0.006, "bruit": 8, "desc": "Silencieux. Clic droit pour viser, {tourner} pour changer de flèches."},
+	"arc_long": {"nom": "Arc long", "type": "tir", "prise": "arc", "pile": 1, "modele": "armes/bow-c-with-string", "taille": 1.45, "degats": 54, "cadence": 1.15, "munition": "fleche", "munitions": ["fleche", "fleche_feu", "fleche_explosive"], "vitesse": 58.0, "ecart": 0.004, "zoom": 42.0, "bruit": 9, "desc": "Plus lent à bander, mais la flèche file droit et loin. {tourner} pour changer de flèches."},
+	"arbalete_poing": {"nom": "Arbalète de poing", "type": "tir", "prise": "poing", "pile": 1, "modele": "armes/crossbow-1handed", "taille": 0.5, "degats": 38, "cadence": 0.4, "munition": "carreau", "chargeur": 1, "recharge": 1.1, "vitesse": 46.0, "ecart": 0.012, "bruit": 7, "desc": "Petite, silencieuse, vite rechargée."},
+	"arbalete": {"nom": "Arbalète", "type": "tir", "prise": "epaule", "appui": 0.26, "pile": 1, "modele": "armes/crossbow-2handed", "taille": 0.85, "degats": 78, "cadence": 0.5, "munition": "carreau", "chargeur": 1, "recharge": 1.9, "vitesse": 66.0, "ecart": 0.004, "zoom": 38.0, "bruit": 9, "desc": "Un seul carreau, mais il fait très mal. Silencieuse."},
+	"pistolet": {"nom": "Pistolet", "type": "tir", "prise": "poing", "pile": 1, "modele": "armurerie/pistolet", "degats": 26, "cadence": 0.2, "munition": "balle_pistolet", "chargeur": 12, "recharge": 1.4, "vitesse": 0.0, "porte": 70, "ecart": 0.012, "recul": 0.018, "bruit": 65, "desc": "Douze coups, vite rechargé."},
+	"pistolet_silencieux": {"nom": "Pistolet à silencieux", "type": "tir", "prise": "poing", "pile": 1, "modele": "armurerie/pistolet_silencieux", "degats": 24, "cadence": 0.24, "munition": "balle_pistolet", "chargeur": 12, "recharge": 1.5, "vitesse": 0.0, "porte": 60, "ecart": 0.010, "recul": 0.013, "bruit": 14, "silence": true, "desc": "On l'entend à peine : vide un camp sans le réveiller."},
+	"revolver": {"nom": "Revolver", "type": "tir", "prise": "poing", "pile": 1, "modele": "armurerie/revolver", "degats": 58, "cadence": 0.48, "munition": "balle_pistolet", "chargeur": 6, "recharge": 2.4, "vitesse": 0.0, "porte": 80, "ecart": 0.009, "recul": 0.045, "bruit": 85, "desc": "Six balles, chacune fait un trou."},
+	"canon_scie": {"nom": "Canon scié", "type": "tir", "prise": "poing", "pile": 1, "modele": "armurerie/canon_scie", "degats": 130, "plombs": 10, "cadence": 0.35, "munition": "cartouche", "chargeur": 2, "recharge": 1.9, "vitesse": 0.0, "porte": 22, "ecart": 0.095, "recul": 0.075, "bruit": 95, "recule": 2.4, "desc": "Deux coups. À bout portant, il ne reste rien."},
+	"fusil_double": {"nom": "Fusil de chasse", "type": "tir", "prise": "epaule", "appui": 0.24, "pile": 1, "modele": "armurerie/fusil_double", "degats": 115, "plombs": 8, "cadence": 0.4, "munition": "cartouche", "chargeur": 2, "recharge": 2.1, "vitesse": 0.0, "porte": 45, "ecart": 0.036, "recul": 0.06, "bruit": 95, "recule": 1.8, "desc": "Deux canons, deux cartouches. Précis pour un fusil à plombs."},
+	"fusil": {"nom": "Fusil à pompe", "type": "tir", "prise": "epaule", "appui": 0.34, "pompe": true, "pile": 1, "modele": "armurerie/fusil_pompe", "degats": 90, "plombs": 8, "cadence": 0.95, "munition": "cartouche", "chargeur": 5, "recharge": 2.6, "vitesse": 0.0, "porte": 40, "ecart": 0.045, "recul": 0.05, "bruit": 90, "recule": 1.8, "desc": "Dévastateur, mais attire tous les zombies du coin."},
+	"mitraillette": {"nom": "Mitraillette", "type": "tir", "prise": "epaule", "appui": 0.22, "pile": 1, "modele": "armurerie/mitraillette", "degats": 17, "cadence": 0.085, "auto": true, "munition": "balle_pistolet", "chargeur": 30, "recharge": 1.8, "vitesse": 0.0, "porte": 55, "ecart": 0.024, "recul": 0.011, "bruit": 75, "desc": "Maintiens « {frapper} » pour vider le chargeur."},
+	"fusil_assaut": {"nom": "Fusil d'assaut", "type": "tir", "prise": "epaule", "appui": 0.28, "pile": 1, "modele": "armurerie/fusil_assaut", "degats": 30, "cadence": 0.105, "auto": true, "munition": "balle_fusil", "chargeur": 30, "recharge": 2.1, "vitesse": 0.0, "porte": 110, "ecart": 0.014, "zoom": 40.0, "recul": 0.016, "bruit": 100, "desc": "Précis et automatique. Mange beaucoup de munitions."},
+	"carabine": {"nom": "Carabine à verrou", "type": "tir", "prise": "epaule", "appui": 0.27, "verrou": true, "pile": 1, "modele": "armurerie/carabine", "degats": 88, "cadence": 1.05, "munition": "balle_fusil", "chargeur": 5, "recharge": 2.3, "vitesse": 0.0, "porte": 180, "ecart": 0.003, "zoom": 32.0, "recul": 0.045, "bruit": 95, "desc": "Une balle, un mort, si tu vises la tête."},
+	"fusil_precision": {"nom": "Fusil de précision", "type": "tir", "prise": "epaule", "appui": 0.30, "verrou": true, "lunette": true, "pile": 1, "modele": "armurerie/fusil_precision", "degats": 165, "cadence": 1.5, "munition": "balle_fusil", "chargeur": 5, "recharge": 2.8, "vitesse": 0.0, "porte": 400, "ecart": 0.0006, "zoom": 11.0, "recul": 0.07, "bruit": 120, "desc": "Clic droit pour regarder dans la lunette. Traverse un crâne à 400 mètres."},
+	"mitrailleuse": {"nom": "Mitrailleuse lourde", "type": "tir", "prise": "hanche", "appui": 0.30, "pile": 1, "modele": "armurerie/mitrailleuse", "degats": 33, "cadence": 0.08, "auto": true, "munition": "balle_fusil", "chargeur": 100, "recharge": 4.2, "vitesse": 0.0, "porte": 120, "ecart": 0.030, "recul": 0.014, "lourd": 0.72, "bruit": 120, "desc": "Cent balles en huit secondes. Lourde : on avance lentement avec."},
+	"lance_flammes": {"nom": "Lance-flammes", "type": "tir", "prise": "hanche", "appui": 0.26, "pile": 1, "modele": "armurerie/lance_flammes", "degats": 5, "cadence": 0.1, "auto": true, "munition": "essence", "chargeur": 100, "recharge": 3.0, "vitesse": 0.0, "jet_feu": true, "porte": 10, "ecart": 0.0, "feu": 6.0, "recul": 0.003, "lourd": 0.8, "bruit": 40, "desc": "Un jerrican donne dix secondes d'enfer. Ce qui brûle continue de brûler."},
+	"lance_grenades": {"nom": "Lance-grenades", "type": "tir", "prise": "epaule", "appui": 0.18, "pile": 1, "modele": "armurerie/lance_grenades", "degats": 0, "cadence": 0.6, "munition": "obus", "chargeur": 1, "recharge": 2.2, "vitesse": 32.0, "chute": 12.0, "ecart": 0.008, "recul": 0.05, "bruit": 60, "desc": "Envoie une grenade à soixante mètres. Vise un peu au-dessus."},
+	"lance_roquettes": {"nom": "Lance-roquettes", "type": "tir", "prise": "roquette", "appui": 0.20, "pile": 1, "modele": "armurerie/lance_roquettes", "degats": 0, "cadence": 0.8, "munition": "roquette", "chargeur": 1, "recharge": 3.4, "vitesse": 48.0, "chute": 0.8, "ecart": 0.004, "zoom": 38.0, "recul": 0.09, "lourd": 0.75, "bruit": 130, "desc": "Pour les boss, les hordes et les gens qui n'aiment pas la subtilité."},
+	# --- À lancer, à poser ---
+	"couteau_lancer": {"nom": "Couteau de lancer", "type": "jet", "pile": 20, "modele": "armurerie/couteau_lancer", "degats": 30, "cadence": 0.45, "rythme": 1.3, "vitesse": 27.0, "chute": 8.0, "reprise": 0.9, "saigne": 4.0, "bruit": 5, "desc": "Silencieux. Repasse dessus pour le récupérer."},
+	"tomahawk": {"nom": "Hache de lancer", "type": "jet", "pile": 10, "modele": "armes/axe-a", "taille": 0.5, "degats": 52, "cadence": 0.75, "vitesse": 22.0, "chute": 9.0, "reprise": 0.9, "saigne": 5.0, "bruit": 6, "desc": "Tourne dans les airs et se plante. Repasse dessus pour la récupérer."},
+	"javelot": {"nom": "Javelot", "type": "jet", "pile": 10, "modele": "armes/spear-a", "taille": 1.6, "degats": 66, "cadence": 0.95, "vitesse": 29.0, "chute": 8.0, "reprise": 0.85, "saigne": 4.0, "bruit": 6, "desc": "Porte loin et frappe fort. Se récupère."},
+	"grenade": {"nom": "Grenade", "type": "jet", "pile": 10, "modele": "armurerie/grenade", "degats": 0, "cadence": 0.9, "vitesse": 17.0, "chute": 14.0, "meche": 2.8, "explosion": [6.5, 170], "bruit": 4, "desc": "Explose après trois secondes. Clic droit pour voir où elle tombera."},
+	"bombe_tuyau": {"nom": "Bombe artisanale", "type": "jet", "pile": 10, "modele": "armurerie/bombe_tuyau", "degats": 0, "cadence": 0.9, "vitesse": 16.0, "chute": 14.0, "meche": 3.2, "explosion": [5.0, 115], "bruit": 4, "desc": "Un tuyau, de la poudre, une mèche. Brise aussi la roche et les filons."},
+	"molotov": {"nom": "Cocktail Molotov", "type": "jet", "pile": 10, "modele": "armurerie/molotov", "degats": 8, "cadence": 0.9, "vitesse": 16.0, "chute": 14.0, "meche": 0.0, "brasier": [3.6, 9.0], "bruit": 12, "desc": "Couvre le sol de flammes pendant neuf secondes. Ne reste pas dedans."},
+	"fumigene": {"nom": "Fumigène", "type": "jet", "pile": 10, "modele": "armurerie/fumigene", "degats": 0, "cadence": 0.9, "vitesse": 16.0, "chute": 14.0, "meche": 1.2, "fumee": [6.0, 14.0], "bruit": 3, "desc": "Personne ne te voit dans la fumée. Parfait pour s'enfuir."},
+	"leurre": {"nom": "Réveil piégé", "type": "jet", "pile": 10, "modele": "armurerie/leurre", "degats": 0, "cadence": 0.9, "vitesse": 16.0, "chute": 14.0, "meche": 1.0, "leurre": [55.0, 14.0], "bruit": 2, "desc": "Sonne quinze secondes. Tous les zombies du coin iront voir."},
+	"mine": {"nom": "Mine", "type": "jet", "pile": 10, "modele": "armurerie/mine", "degats": 0, "cadence": 1.0, "vitesse": 5.0, "chute": 14.0, "meche": 2.0, "piege": 1.7, "explosion": [5.5, 210], "bruit": 3, "desc": "Se pose devant toi et s'arme en deux secondes. Saute au passage d'un ennemi, jamais au tien."},
+	# --- Munitions ---
+	"fleche": {"nom": "Flèche", "type": "munition", "pile": 50, "modele": "armes/arrow-bow", "reprise": 0.7, "desc": "Munition pour les arcs. On en récupère une bonne partie."},
+	"fleche_feu": {"nom": "Flèche enflammée", "type": "munition", "pile": 50, "modele": "armurerie/fleche_feu", "feu": 7.0, "desc": "Met le feu à ce qu'elle touche."},
+	"fleche_explosive": {"nom": "Flèche explosive", "type": "munition", "pile": 30, "modele": "armurerie/fleche_explosive", "explosion": [3.2, 85], "desc": "Une petite charge au bout. Ne tire pas trop près."},
+	"carreau": {"nom": "Carreau", "type": "munition", "pile": 50, "modele": "armes/arrow-crossbow", "reprise": 0.75, "desc": "Munition pour les arbalètes. On en récupère une bonne partie."},
+	"balle_pistolet": {"nom": "Balles de pistolet", "type": "munition", "pile": 90, "modele": "armurerie/balle_pistolet", "desc": "Pour pistolets, revolver et mitraillette."},
+	"balle_fusil": {"nom": "Balles de fusil", "type": "munition", "pile": 90, "modele": "armurerie/balle_fusil", "desc": "Pour carabine, fusils d'assaut et de précision, mitrailleuse."},
+	"cartouche": {"nom": "Cartouche", "type": "munition", "pile": 30, "modele": "armurerie/cartouche", "desc": "Pour les fusils à plombs."},
+	"obus": {"nom": "Grenade de 40", "type": "munition", "pile": 12, "modele": "armurerie/obus", "explosion": [5.5, 150], "desc": "Pour le lance-grenades. Explose au choc."},
+	"roquette": {"nom": "Roquette", "type": "munition", "pile": 5, "modele": "armurerie/roquette", "explosion": [8.0, 420], "desc": "Pour le lance-roquettes."},
 	# --- Équipement ---
 	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
 	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
@@ -68,7 +130,7 @@ const OBJETS := {
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
-const CATEGORIES_CRAFT := ["Outils", "Armes", "Survie", "Matériaux", "Équipement"]
+const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Armes de tir", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
 # station : "" (à la main), "feu", "etabli", "four"
 const RECETTES := {
 	"hache_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 3, "fibre": 2}},
@@ -79,14 +141,65 @@ const RECETTES := {
 	"trousse_outils": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 5, "lingot_fer": 1, "tissu": 1}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
-	"lance": {"cat": "Armes", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
-	"epieu": {"cat": "Armes", "station": "etabli", "cout": {"ramure": 2, "planche": 2, "corde": 2}},
-	"massue": {"cat": "Armes", "station": "etabli", "cout": {"bois": 3, "ferraille": 3}},
-	"machette": {"cat": "Armes", "station": "etabli", "cout": {"lingot_fer": 4, "cuir": 1}},
-	"arc": {"cat": "Armes", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
-	"fleche": {"cat": "Armes", "nb": 5, "cout": {"branche": 2, "pierre": 1, "fibre": 1}},
-	"fusil": {"cat": "Armes", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
-	"cartouche": {"cat": "Armes", "nb": 4, "station": "etabli", "cout": {"ferraille": 2, "minerai_fer": 1}},
+	"lance": {"cat": "Corps à corps", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
+	"epieu": {"cat": "Corps à corps", "station": "etabli", "cout": {"ramure": 2, "planche": 2, "corde": 2}},
+	"couteau": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 1, "branche": 1, "cuir": 1}},
+	"batte": {"cat": "Corps à corps", "station": "etabli", "cout": {"bois": 4, "cuir": 1}},
+	"batte_barbelee": {"cat": "Corps à corps", "station": "etabli", "cout": {"batte": 1, "ferraille": 5}},
+	"tuyau": {"cat": "Corps à corps", "station": "etabli", "cout": {"ferraille": 5}},
+	"pied_de_biche": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 2, "ferraille": 2}},
+	"poing_americain": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 2}},
+	"poele": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 2, "branche": 1}},
+	"massue": {"cat": "Corps à corps", "station": "etabli", "cout": {"bois": 3, "ferraille": 3}},
+	"pelle": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 2, "planche": 2}},
+	"fourche": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 2, "branche": 4}},
+	"machette": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 4, "cuir": 1}},
+	"matraque_electrique": {"cat": "Corps à corps", "station": "etabli", "cout": {"mecanisme": 1, "ferraille": 6, "lingot_fer": 1}},
+	"rapiere": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 5, "cuir": 1}},
+	"sabre": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 5, "cuir": 1, "branche": 1}},
+	"epee": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 6, "cuir": 1}},
+	"masse": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 6, "planche": 3}},
+	"hache_guerre": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 8, "planche": 3, "cuir": 2}},
+	"espadon": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2}},
+	"katana": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2, "tissu": 1}},
+	"tronconneuse": {"cat": "Corps à corps", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 4, "ferraille": 12}},
+	"fronde": {"cat": "Armes de tir", "cout": {"branche": 2, "fibre": 3, "cuir": 1}},
+	"arc": {"cat": "Armes de tir", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
+	"arc_long": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "cuir": 2}},
+	"arbalete_poing": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 3, "corde": 2, "lingot_fer": 2}},
+	"arbalete": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "lingot_fer": 4}},
+	"canon_scie": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "planche": 1}},
+	"pistolet": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "ferraille": 4}},
+	"pistolet_silencieux": {"cat": "Armes de tir", "station": "etabli", "cout": {"pistolet": 1, "ferraille": 6, "tissu": 2}},
+	"revolver": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 6, "planche": 1}},
+	"fusil_double": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 7, "planche": 3}},
+	"fusil": {"cat": "Armes de tir", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
+	"mitraillette": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 7, "ferraille": 10}},
+	"carabine": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 8, "planche": 4}},
+	"fusil_assaut": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 6, "lingot_fer": 12, "planche": 3}},
+	"fusil_precision": {"cat": "Armes de tir", "station": "etabli", "cout": {"carabine": 1, "mecanisme": 5, "lingot_fer": 6}},
+	"lance_flammes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 6, "ferraille": 20, "essence": 1}},
+	"mitrailleuse": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 9, "lingot_fer": 20, "ferraille": 20}},
+	"lance_grenades": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 5, "lingot_fer": 12, "planche": 3}},
+	"lance_roquettes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 8, "lingot_fer": 16, "ferraille": 20}},
+	"fleche": {"cat": "Munitions", "nb": 5, "cout": {"branche": 2, "pierre": 1, "fibre": 1}},
+	"fleche_feu": {"cat": "Munitions", "nb": 5, "cout": {"fleche": 5, "tissu": 1, "bois": 1}},
+	"fleche_explosive": {"cat": "Munitions", "nb": 3, "station": "etabli", "cout": {"fleche": 3, "poudre": 2, "ferraille": 1}},
+	"carreau": {"cat": "Munitions", "nb": 6, "station": "etabli", "cout": {"branche": 2, "ferraille": 1}},
+	"balle_pistolet": {"cat": "Munitions", "nb": 8, "station": "etabli", "cout": {"ferraille": 1, "poudre": 1}},
+	"balle_fusil": {"cat": "Munitions", "nb": 10, "station": "etabli", "cout": {"ferraille": 2, "poudre": 2}},
+	"cartouche": {"cat": "Munitions", "nb": 4, "station": "etabli", "cout": {"ferraille": 2, "minerai_fer": 1}},
+	"obus": {"cat": "Munitions", "nb": 2, "station": "etabli", "cout": {"ferraille": 3, "poudre": 3}},
+	"roquette": {"cat": "Munitions", "station": "etabli", "cout": {"lingot_fer": 2, "ferraille": 4, "poudre": 6}},
+	"couteau_lancer": {"cat": "Explosifs et lancer", "nb": 3, "station": "etabli", "cout": {"lingot_fer": 1}},
+	"tomahawk": {"cat": "Explosifs et lancer", "cout": {"branche": 1, "pierre": 2, "corde": 1}},
+	"javelot": {"cat": "Explosifs et lancer", "cout": {"branche": 3, "pierre": 1, "fibre": 1}},
+	"bombe_tuyau": {"cat": "Explosifs et lancer", "station": "etabli", "cout": {"ferraille": 3, "poudre": 3, "fibre": 1}},
+	"grenade": {"cat": "Explosifs et lancer", "station": "etabli", "cout": {"lingot_fer": 1, "poudre": 4, "ferraille": 1}},
+	"molotov": {"cat": "Explosifs et lancer", "nb": 4, "cout": {"essence": 1, "tissu": 1}},
+	"fumigene": {"cat": "Explosifs et lancer", "nb": 2, "station": "etabli", "cout": {"ferraille": 1, "poudre": 1, "fibre": 4}},
+	"leurre": {"cat": "Explosifs et lancer", "nb": 3, "station": "etabli", "cout": {"ferraille": 3, "mecanisme": 1}},
+	"mine": {"cat": "Explosifs et lancer", "station": "etabli", "cout": {"lingot_fer": 2, "poudre": 5, "ferraille": 2}},
 	"bandage": {"cat": "Survie", "cout": {"tissu": 1, "fleur": 1}},
 	"antidote": {"cat": "Survie", "station": "feu", "cout": {"fleur": 2, "champignon": 1, "eau_propre": 1}, "rend": {"gourde_vide": 1}},
 	"viande_cuite": {"cat": "Survie", "station": "feu", "cout": {"viande_crue": 1}},
@@ -97,6 +210,8 @@ const RECETTES := {
 	"tissu": {"cat": "Matériaux", "cout": {"fibre": 6}},
 	"planche": {"cat": "Matériaux", "nb": 2, "station": "etabli", "cout": {"bois": 1}},
 	"lingot_fer": {"cat": "Matériaux", "station": "four", "cout": {"minerai_fer": 2, "bois": 1}},
+	"poudre": {"cat": "Matériaux", "nb": 4, "station": "four", "cout": {"bois": 2, "pierre": 2}},
+	"mecanisme": {"cat": "Matériaux", "station": "etabli", "cout": {"lingot_fer": 2, "ferraille": 2}},
 	"manteau": {"cat": "Équipement", "cout": {"cuir": 5, "corde": 2}},
 	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
 }
@@ -207,6 +322,7 @@ const VALEURS := {
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
 	"legumes": 4, "pain": 11,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
+	"poing_americain": 60, "couteau": 62, "poele": 62, "tuyau": 62, "batte": 45, "batte_barbelee": 120, "pied_de_biche": 88, "pelle": 70, "fourche": 72, "matraque_electrique": 210, "sabre": 180, "epee": 205, "rapiere": 175, "katana": 350, "masse": 185, "hache_guerre": 290, "espadon": 345, "tronconneuse": 540, "fronde": 36, "arc_long": 110, "arbalete_poing": 100, "arbalete": 185, "pistolet": 350, "pistolet_silencieux": 480, "revolver": 440, "canon_scie": 300, "fusil_double": 390, "mitraillette": 720, "fusil_assaut": 1050, "carabine": 560, "fusil_precision": 1250, "mitrailleuse": 1900, "lance_flammes": 880, "lance_grenades": 980, "lance_roquettes": 1600, "couteau_lancer": 11, "tomahawk": 22, "javelot": 14, "grenade": 62, "bombe_tuyau": 60, "molotov": 20, "fumigene": 20, "leurre": 45, "mine": 105, "fleche_feu": 8, "fleche_explosive": 14, "carreau": 4, "balle_pistolet": 3, "balle_fusil": 4, "obus": 36, "roquette": 170, "poudre": 5, "mecanisme": 78,
 	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,
 }
 
@@ -283,10 +399,14 @@ const QUETES := [
 
 # Table de butin des caisses : [objet, min, max, poids]
 const BUTIN_CAISSES := {
-	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2], ["essence", 1, 1, 3], ["trousse_outils", 1, 1, 1]],
-	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3]],
-	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2]],
-	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2]],
+	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2], ["essence", 1, 1, 3], ["trousse_outils", 1, 1, 1],
+		["couteau", 1, 1, 1], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["poele", 1, 1, 1], ["balle_pistolet", 4, 10, 2], ["mecanisme", 1, 1, 1], ["leurre", 1, 1, 1]],
+	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3],
+		["balle_pistolet", 6, 16, 4], ["balle_fusil", 5, 12, 3], ["mecanisme", 1, 2, 3], ["pied_de_biche", 1, 1, 1], ["batte_barbelee", 1, 1, 1], ["pistolet", 1, 1, 1], ["molotov", 1, 3, 2], ["grenade", 1, 2, 1], ["canon_scie", 1, 1, 1]],
+	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],
+		["balle_pistolet", 8, 20, 5], ["balle_fusil", 6, 16, 4], ["mecanisme", 1, 3, 4], ["pistolet", 1, 1, 2], ["revolver", 1, 1, 1], ["mitraillette", 1, 1, 1], ["carabine", 1, 1, 1], ["katana", 1, 1, 1], ["matraque_electrique", 1, 1, 1], ["grenade", 1, 3, 2], ["fumigene", 1, 2, 2], ["obus", 1, 3, 1]],
+	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2],
+		["masse", 1, 1, 1], ["tronconneuse", 1, 1, 1], ["mecanisme", 1, 2, 2], ["roquette", 1, 1, 1], ["lance_flammes", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }
 

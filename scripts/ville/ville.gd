@@ -1595,7 +1595,7 @@ func mort_habitant(c: Citoyen, source: Entite) -> void:
 	monde.entites._mourir.rpc(c.eid)
 	var poches := {"baies": [0, 3], "tissu": [0, 2], "bandage": [0, 1]}
 	if c.metier == "garde":
-		poches = {"viande_cuite": [0, 2], "machette" if c.id % 2 else "lance": [0, 1], "bandage": [0, 2]}
+		poches = {"viande_cuite": [0, 2], ["lance", "machette", "epee", "sabre"][c.id % 4]: [0, 1], "bandage": [0, 2]}
 	monde.entites._butin(c, poches)
 	monde.entites._enlever_plus_tard(c.eid, 90.0)
 	_enterrer.rpc(societe.tombes)

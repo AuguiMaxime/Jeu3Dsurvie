@@ -45,10 +45,12 @@ func _ready() -> void:
 			mi.material_overlay = Modeles._voile(e[2])
 		var p := Node3D.new()
 		p.add_child(mi)
-		if e[3] in ["outil", "arme"]:
+		if e[0] == "tronconneuse":
+			p.rotation = Vector3(0.45, -1.15, 0.0)
+		elif e[3] in ["outil", "arme"] or e[0] in ["couteau_lancer", "tomahawk", "javelot"]:
 			p.rotation = Vector3(0, 0.5, -0.75)
-		elif e[3] == "tir" or e[0] == "fleche":
-			p.rotation = Vector3(0.6, 0.9, 0.3)
+		elif e[3] == "tir" or e[0].begins_with("fleche") or e[0] in ["carreau", "roquette"]:
+			p.rotation = Vector3(0.45, -1.15, 0.0) if DB.OBJETS[e[0]]["modele"].begins_with("armurerie/") and DB.OBJETS[e[0]].get("prise", "") != "arc" else Vector3(0.6, 0.9, 0.3)
 		vp.add_child(p)
 		var b: AABB = (cam.global_transform.affine_inverse() * p.transform) * e[1].get_aabb()
 		mi.position = -e[1].get_aabb().get_center()

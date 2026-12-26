@@ -415,7 +415,7 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 
 func mort_soldat(s: Soldat, source: Entite) -> void:
 	_mourir.rpc(s.eid)
-	_butin(s, {"viande_cuite": [0, 2], "bandage": [0, 1], "machette" if s.eid % 2 else "lance": [0, 1], "ferraille": [0, 2]})
+	_butin(s, {"viande_cuite": [0, 2], "bandage": [0, 1], s._objet: [0, 1], "ferraille": [0, 2], "balle_pistolet": [0, 6], "mecanisme": [0, 1]})
 	monde.factions.pertes(s.faction, 1)
 	var j := _tueur(source)
 	if j:

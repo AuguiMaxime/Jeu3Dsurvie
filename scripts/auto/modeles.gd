@@ -29,6 +29,9 @@ func maille(nom: String) -> Mesh:
 	if nom.contains("@"):        # « arbre@neige » : le même modèle, adapté à son milieu
 		_mailles[nom] = _variante(maille(nom.get_slice("@", 0)), nom.get_slice("@", 1), nom.begins_with("foret/tree"))
 		return _mailles[nom]
+	if nom.begins_with("armurerie/"):
+		_mailles[nom] = Armurerie.maille(nom.get_slice("/", 1))
+		return _mailles[nom]
 	var m: Mesh = null
 	match nom:
 		"armes/wand-stick":
@@ -375,8 +378,10 @@ func objet(id: String, taille := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = maille(d["modele"])
 	var b := mi.mesh.get_aabb()
-	var t: float = taille if taille > 0.0 else d.get("taille", 0.35)
-	var e := t / maxf(maxf(b.size.x, maxf(b.size.y, b.size.z)), 0.001)
+	var grand := maxf(b.size.x, maxf(b.size.y, b.size.z))
+	# Les armes de l'armurerie sont déjà à leur vraie taille
+	var t: float = taille if taille > 0.0 else d.get("taille", grand if d["modele"].begins_with("armurerie/") else 0.35)
+	var e := t / maxf(grand, 0.001)
 	mi.scale = Vector3.ONE * e
 	if d.has("teinte"):
 		mi.material_overlay = _voile(d["teinte"])

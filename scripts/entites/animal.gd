@@ -204,6 +204,8 @@ func _physics_process(delta: float) -> void:
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
 		return
+	if etourdi(delta):
+		return
 	_calme += delta
 	_alerte -= delta
 	if not sauvage():

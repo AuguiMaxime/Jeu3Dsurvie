@@ -4,6 +4,7 @@ extends Humain
 
 const VITESSE := 4.5
 const PORTEE_VUE := 24.0
+const ARMES := ["lance", "machette", "epee", "massue", "fourche", "hache_guerre", "sabre", "batte_barbelee", "pied_de_biche"]
 
 var faction := ""
 var ville: Ville               # la ville qu'il attaque, ou null
@@ -40,7 +41,7 @@ func initialiser() -> void:
 		mi.layers = 3
 		mi.visibility_range_end = Citoyen.PORTEE
 	creer_posture()
-	_tenir(modele.find_child("Skeleton3D", true, false), "lance" if eid % 2 == 0 else "machette")
+	_tenir(modele.find_child("Skeleton3D", true, false), ARMES[eid % ARMES.size()])
 	var l := Label3D.new()
 	l.text = nom
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -65,6 +66,8 @@ func _physics_process(delta: float) -> void:
 	if mort:
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
+		return
+	if etourdi(delta):
 		return
 	_coup -= delta
 	_piste -= delta

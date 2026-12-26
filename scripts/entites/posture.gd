@@ -28,6 +28,8 @@ var gauche_sur_objet := 0.0        # si > 0, la main gauche tient l'objet à cet
 var objet_axe := Vector3(-0.837, -0.547, 0.0)      # axe et tranchant de l'objet, vus de la main droite
 var objet_arete := Vector3(-0.547, 0.837, 0.0)
 var face_devant := false
+var serre_droite := false          # doigts refermés sur l'objet tenu
+var serre_gauche := false
 var gauche_axe := Vector3.UP
 var gauche_arete := Vector3.RIGHT
 
@@ -95,6 +97,10 @@ func _process_modification_with_delta(delta: float) -> void:
 	_tourner(sq, "Neck", r)
 	_tourner(sq, "Head", r)
 	_bras(sq)
+	if serre_droite:
+		_fermer(sq, "R", 1.0)
+	if serre_gauche or (gauche_sur_objet > 0.0 and droite.get("poids", 0.0) > 0.5):
+		_fermer(sq, "L", -1.0)
 
 
 ## Le bassin sur la selle, les mains au guidon, les pieds sur les pédales ou le plancher.
@@ -130,6 +136,14 @@ func _asseoir(sq: Skeleton3D) -> void:
 			var p2 := sq.get_bone_global_pose(d)
 			p2.basis = Basis(Vector3.RIGHT, 0.85) * p2.basis
 			sq.set_bone_global_pose(d, p2)
+
+
+func _fermer(sq: Skeleton3D, c: String, sens: float) -> void:
+	var axe := sq.get_bone_global_pose(_os["Main" + c]).basis.z.normalized() * sens
+	for d: int in _doigts[c]:
+		var p := sq.get_bone_global_pose(d)
+		p.basis = Basis(axe, 0.95) * p.basis
+		sq.set_bone_global_pose(d, p)
 
 
 func _bras(sq: Skeleton3D) -> void:

@@ -204,6 +204,8 @@ func _physics_process(delta: float) -> void:
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
 		return
+	if etourdi(delta):
+		return
 	_attaque -= delta
 	_penser -= delta
 	if _penser <= 0.0:
@@ -341,11 +343,11 @@ func _frapper(effet: Callable) -> void:
 	_attaque = def["cadence"]
 	monde.entites.montrer_action(self, "attaque")
 	await get_tree().create_timer(0.4).timeout
-	if is_instance_valid(self) and not mort and is_inside_tree():
+	if is_instance_valid(self) and not mort and is_inside_tree() and sonne <= 0.0:
 		effet.call()
 
 
-func blesser(degats: float, source: Entite, _infos := {}) -> void:
+func blesser(degats: float, source: Entite, infos := {}) -> void:
 	if mort:
 		return
 	pv -= degats
@@ -355,7 +357,7 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if source and _attaquable(source):
 		_cible = source
 		_oubli = 0.0
-	if type != "brute" and not def.has("boss"):
+	if type != "brute" and not def.has("boss") and not infos.has("mal"):
 		_attaque = maxf(_attaque, 0.45)
 	if pv <= 0.0:
 		mort = true

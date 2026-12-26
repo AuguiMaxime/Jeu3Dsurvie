@@ -23,6 +23,7 @@ var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
 var garage: Garage
+var combat: Combat
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -64,6 +65,7 @@ func _ready() -> void:
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
 	garage = _enfant(Garage.new(), "Garage")
+	combat = _enfant(Combat.new(), "Combat")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -148,6 +150,7 @@ func _demarrer_hote() -> void:
 		garage.importer(s["garage"])
 	else:
 		garage.peupler()
+	combat.importer(s.get("mines", []))
 	var ici = fiches.get(Reglages.identifiant, {}).get("pos")
 	var pres := ville_en(ici, 30.0) if ici is Vector3 else null
 	if pres:
@@ -674,6 +677,8 @@ func contenu_caisse(i: int) -> Array:
 			if not _contenus.has(i):
 				Inventaire.ajouter(cases, "fusil", 1)
 			Inventaire.ajouter(cases, "cartouche", 10)
+			Inventaire.ajouter(cases, "grenade", 2)
+			Inventaire.ajouter(cases, "mecanisme", 2)
 			Inventaire.ajouter(cases, "lingot_fer", 5)
 			Inventaire.ajouter(cases, "antidote", 2)
 		else:
@@ -699,6 +704,8 @@ func _tresor(l: Dictionary, cases: Array, premier: bool) -> void:
 		Inventaire.ajouter(cases, "armure", 1)
 	Inventaire.ajouter(cases, "lingot_fer", randi_range(8, 14))
 	Inventaire.ajouter(cases, "cartouche", randi_range(12, 20))
+	Inventaire.ajouter(cases, "mecanisme", randi_range(3, 6))
+	Inventaire.ajouter(cases, ["fusil_assaut", "fusil_precision", "lance_grenades", "mitrailleuse", "lance_roquettes"].pick_random() if premier else "poudre", 1)
 	Inventaire.ajouter(cases, "antidote", 3)
 	Inventaire.ajouter(cases, "ferraille", randi_range(10, 18))
 
@@ -795,7 +802,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite")})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite")})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -810,6 +817,7 @@ func _etat(e: Dictionary) -> void:
 		if not villes.has(f["id"]):
 			fondations.appliquer(f)
 	garage.installer(e["garage"])
+	combat.importer(e["mines"])
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
 	_declarer_soigneurs()
@@ -863,7 +871,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter()}
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
 	DirAccess.make_dir_recursive_absolute(DOSSIER)

@@ -19,9 +19,9 @@ const COFFRE := 24
 const COFFRES := 7          # réserves d'une ville ; chaque grenier ajouté en apporte cinq
 # Ce que la forge fabrique : [combien en garder, ce que ça coûte]
 const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
-	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
+	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "epee": [1, {"ferraille": 7}], "carreau": [30, {"bois": 1}], "balle_pistolet": [48, {"ferraille": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
 # Ce que les marchands ramènent de leurs tournées : [combien en garder, combien par voyage]
-const IMPORTS := {"cartouche": [30, 6], "arc": [2, 1], "manteau": [2, 1], "filet": [4, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
+const IMPORTS := {"cartouche": [30, 6], "balle_fusil": [40, 10], "poudre": [12, 4], "mecanisme": [3, 1], "arbalete": [1, 1], "revolver": [1, 1], "carabine": [1, 1], "mitraillette": [1, 1], "fusil_assaut": [1, 1], "grenade": [4, 1], "mine": [2, 1], "katana": [1, 1], "arc": [2, 1], "manteau": [2, 1], "filet": [4, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
 const COUT_MAISON := {"bois": 40, "pierre": 25}
 const COUT_RENOVATION := {"bois": 15}
 const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
@@ -747,14 +747,14 @@ func _garnir_etals() -> void:
 	for k in int(bras("forgeron") * 3.0):
 		# La commande du propriétaire d'abord, jusqu'à six fois la réserve habituelle
 		if ATELIER.has(commande) and stock(commande) < ATELIER[commande][0] * 6 and _payer(ATELIER[commande][1]):
-			deposer(commande, {"fleche": 10, "planche": 6}.get(commande, 1))
+			deposer(commande, {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}.get(commande, 1))
 			continue
 		var manque := ATELIER.keys().filter(func(o): return stock(o) < ATELIER[o][0])
 		if manque.is_empty():
 			break
 		var o: String = manque.pick_random()
 		if _payer(ATELIER[o][1]):
-			deposer(o, {"fleche": 10, "planche": 6}.get(o, 1))
+			deposer(o, {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}.get(o, 1))
 	for k in int(bras("marchand") * 2.0):
 		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
 		if manque.is_empty() or peur > 0.6:

@@ -9,6 +9,8 @@ const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
 	"combat": ["_zombie", "_capture", "_tir"],
+	"armes": ["_armes_toutes"],
+	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde"],
@@ -920,7 +922,9 @@ func _tir() -> void:
 	donner("fusil", 1)
 	donner("cartouche", 5)
 	en_main("fusil")
-	await attendre(1.0)
+	m.combat.recharger()
+	await attendre(3.2)
+	ok(Combat.dans_chargeur(j().fiche, "fusil") == 5 and Inventaire.compter(j().fiche["inv"], "cartouche") == 0, "le fusil se recharge")
 	var pv := z.pv
 	but = z.global_position + Vector3.UP * 1.4 - (j().global_position + Vector3.UP * 1.42)
 	m.actions.attaquer(but.normalized(), but.normalized())
@@ -928,6 +932,137 @@ func _tir() -> void:
 	ok(z.pv < pv - 20.0, "le fusil fait %d dégâts" % (pv - z.pv))
 	sans_zombies()
 
+
+func _viser(e: Node3D, haut := 1.0) -> Vector3:
+	return (e.global_position + Vector3.UP * haut - j().global_position - Vector3.UP * 1.42).normalized()
+
+
+## Chaque arme s'équipe, se recharge et blesse.
+func _armes_toutes() -> void:
+	print("Toutes les armes")
+	var p := plat()
+	var ratees := []
+	for id: String in DB.OBJETS:
+		var o: Dictionary = DB.OBJETS[id]
+		if not o["type"] in ["arme", "tir", "jet"] or (o.get("degats", 0) == 0 and o["type"] == "arme"):
+			continue
+		if o.has("fumee") or o.has("leurre") or o.has("piege"):
+			continue
+		sans_zombies()
+		aller(p)
+		vider_sac()
+		donner(id, 1)
+		if o.has("munition"):
+			donner(o["munition"], 3)
+		en_main(id)
+		j().fiche["charge"] = {id: o["chargeur"]} if o.has("chargeur") else {}
+		await attendre(0.1)
+		var loin := 1.6 if o["type"] == "arme" else (10.0 if o.has("explosion") or o.has("munition") and DB.OBJETS[o["munition"]].has("explosion") else 5.0)
+		var z := m.entites.creer("zombie", {"type": "brute"}, p + Vector3(loin, 0.2, 0)) as Zombie
+		z.sonne = 60.0
+		await attendre(0.1)
+		m.actions._recharge.clear()
+		var d := _viser(z)
+		m.actions.attaquer(d, d)
+		if not await jusqua(func(): return not is_instance_valid(z) or z.pv < z.pv_max, 5):
+			ratees.append(id)
+		await attendre(0.05)
+		j().fiche["pv"] = 100.0
+	ok(ratees.is_empty(), "toutes les armes blessent %s" % [ratees])
+	sans_zombies()
+
+
+func _chargeur() -> void:
+	print("Chargeur et flèches")
+	aller(plat())
+	vider_sac()
+	donner("pistolet", 1)
+	donner("balle_pistolet", 20)
+	en_main("pistolet")
+	j().fiche["charge"] = {}
+	m.actions.attaquer(Vector3.RIGHT, Vector3.RIGHT)
+	await attendre(0.3)
+	ok(Inventaire.compter(j().fiche["inv"], "balle_pistolet") == 20, "vide, il ne tire pas")
+	m.combat.recharger()
+	await attendre(1.7)
+	ok(Combat.dans_chargeur(j().fiche, "pistolet") == 12 and Inventaire.compter(j().fiche["inv"], "balle_pistolet") == 8, "douze balles dans le chargeur")
+	m.actions.attaquer(Vector3.RIGHT, Vector3.RIGHT)
+	ok(Combat.dans_chargeur(j().fiche, "pistolet") == 11, "une balle de moins")
+	donner("arc", 1)
+	donner("fleche", 5)
+	donner("fleche_feu", 5)
+	en_main("arc")
+	ok(Combat.munition(j().fiche, "arc") == "fleche", "flèches normales d'abord")
+	m.combat.recharger()
+	ok(Combat.munition(j().fiche, "arc") == "fleche_feu", "R change de flèches")
+	donner("couteau_lancer", 1)
+	en_main("couteau_lancer")
+	await attendre(1.0)
+	m.actions.attaquer(Vector3(1, -0.3, 0).normalized(), Vector3.RIGHT)
+	await attendre(1.5)
+	var q = m.combat.projectiles.values().filter(func(x): return x.objet == "couteau_lancer")
+	ok(q.size() == 1 and q[0].dort, "le couteau se plante")
+	if q.size() == 1:
+		q[0].reprend = true
+		aller(q[0].global_position)
+		ok(await jusqua(func(): return Inventaire.compter(j().fiche["inv"], "couteau_lancer") == 1, 3), "on le reprend en passant")
+
+
+func _explosifs() -> void:
+	print("Explosifs")
+	var p := plat()
+	aller(p + Vector3(-14, 0, 0))
+	await attendre(0.3)
+	sans_zombies()
+	var zs := []
+	for k in 3:
+		var z := m.entites.creer("zombie", {"type": "brute"}, p + Vector3(k - 1, 0.3, 1)) as Zombie
+		z.sonne = 60.0
+		zs.append(z)
+	await attendre(0.3)
+	m.combat.exploser(p + Vector3.UP * 0.2, 6.5, 170.0, j())
+	ok(zs.all(func(z): return z.pv < z.pv_max), "l'explosion touche tout le groupe")
+	sans_zombies()
+	m.combat._projectile(9001, "mine", "mine", p + Vector3(4, 0.5, 0), Vector3.ZERO, 14.0, j().eid, 0.0, false)
+	await attendre(2.8)
+	ok(m.combat.projectiles.has(9001) and m.combat.projectiles[9001].dort, "la mine attend")
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(4.3, 0.3, 0)) as Zombie
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort, 2), "la mine saute sous un zombie")
+	ok(not m.combat.projectiles.has(9001), "la mine a disparu")
+
+
+func _maux() -> void:
+	print("Feu, saignement, étourdissement")
+	sans_zombies()
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "brute"}, p + Vector3(5, 0.3, 0)) as Zombie
+	m.combat.infliger(z, {"feu": 2.0, "saigne": 2.0, "sonne": 2.0}, j())
+	var avant := z.pv
+	var ou := z.global_position
+	await attendre(1.4)
+	ok(z.pv < avant - 10.0, "il brûle et il saigne (%d)" % (avant - z.pv))
+	var bouge := Vector2(z.global_position.x - ou.x, z.global_position.z - ou.z).length()
+	ok(bouge < 0.5, "sonné, il reste sur place (%.1f m)" % bouge)
+	await attendre(2.0)
+	avant = z.pv
+	await attendre(1.0)
+	ok(z.pv == avant or z.etat != "repos", "le feu s'éteint")
+	m.combat._zones.append({"genre": "fumee", "pos": j().global_position, "rayon": 6.0, "reste": 5.0, "source": 0})
+	ok(j().visibilite() < 0.2, "invisible dans la fumée")
+	sans_zombies()
+
+
+func _armes_sauvegarde() -> void:
+	print("Armes et sauvegarde")
+	for n: int in m.combat.projectiles.keys():
+		m.combat.retirer_projectile(n)
+	await attendre(0.2)
+	m.combat.importer([[50, "mine", plat() + Vector3(9, 0, 0)]])
+	var copie := m.combat.exporter()
+	ok(copie.size() == 1 and copie[0][1] == "mine", "les mines sont sauvegardées")
+	ok(str_to_var(var_to_str(copie)) == copie, "la copie se relit")
 
 func _sauvegarde() -> void:
 	print("Sauvegarde")
