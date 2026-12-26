@@ -389,12 +389,8 @@ func _effectif(l: Dictionary) -> Dictionary:
 		return {"rodeur": 5 + ciel.jour / 4, "coureur": 2 + ciel.jour / 5, l["boss"]: 1}
 	if l["type"] == "repaire":
 		return {"pillard": mini(4 + ciel.jour / 5, 8), "chef_pillard": 1}
-	if l["type"] in ["nid", "infeste"]:       # de tous les styles, une brute au moins
-		var r := {"brute": 1 + ciel.jour / 12}
-		for i in mini((16 if l["type"] == "nid" else 13) + ciel.jour / 3, 22):
-			var t := _type_zombie()
-			r[t] = r.get(t, 0) + 1
-		return r
+	if l["type"] in ["nid", "infeste"]:       # les rôdeurs y prennent tous les styles de la région (voir _peupler_camp)
+		return {"rodeur": mini((12 if l["type"] == "nid" else 10) + ciel.jour / 4, 16), "coureur": mini(4 + ciel.jour / 6, 6), "brute": 1 + ciel.jour / 12}
 	return {"rodeur": mini(4 + ciel.jour / 4, 8), "coureur": mini(1 + ciel.jour / 6, 3), "brute": 1}
 
 
@@ -461,7 +457,9 @@ func _peupler_camp(id := "camp") -> void:
 				while couloir_cages(p):
 					p = c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4, 20)
 				p.y = gen.hauteur(p.x, p.z) + 0.2
-			entites.creer("zombie", {"type": t, "camp": centre, "lieu": id}, p, randf() * TAU)
+			# Parmi les rôdeurs d'un repaire se cachent d'autres styles ; ils comptent toujours comme rôdeurs
+			var style := _type_zombie(p, ["coureur", "brute"]) if t == "rodeur" else t
+			entites.creer("zombie", {"type": style, "compte": t, "camp": centre, "lieu": id}, p, randf() * TAU)
 
 
 ## Un point du sol autour d'un lieu, hors des maisons.
@@ -483,7 +481,7 @@ func couloir_cages(p: Vector3) -> bool:
 func mort_resident(z: Entite) -> void:
 	var c: Dictionary = _camps.get(z.donnees.get("lieu", "camp"), {})
 	if not c.is_empty() and not z.donnees.has("renfort"):
-		var t: String = z.type if z is Zombie else ("chef_pillard" if z.chef else "pillard")
+		var t: String = z.donnees.get("compte", z.type) if z is Zombie else ("chef_pillard" if z.chef else "pillard")
 		c["vivants"][t] = maxi(c["vivants"].get(t, 0) - 1, 0)
 
 
@@ -622,7 +620,7 @@ func _battement() -> void:
 		if autour < voulu and randf() < (0.5 if nuit else 0.12):
 			var p := _point_autour(j.global_position, 42.0, 65.0)
 			if p != Vector3.INF and not zone_sure(p):
-				entites.creer("zombie", {"type": _type_zombie()}, p)
+				entites.creer("zombie", {"type": _type_zombie(p)}, p)
 	# Une horde attaque la base au milieu de la nuit
 	if nuit and ciel.heure > 22.0 and _nuit_raid != ciel.jour:
 		_nuit_raid = ciel.jour
@@ -645,11 +643,27 @@ func _battement() -> void:
 	_peupler_camps()
 
 
-func _type_zombie() -> String:
-	var r := randf()
-	if ciel.jour >= 3 and r < 0.06:
-		return "brute"
-	return "coureur" if r < 0.2 + minf(ciel.jour * 0.02, 0.2) else "rodeur"
+## Tire un zombie au sort selon l'endroit et le jour. `sauf` : types à écarter.
+func _type_zombie(p := Vector3.INF, sauf := []) -> String:
+	var milieu := gen.milieu_en(p.x, p.z) if grand and p != Vector3.INF else "foret"
+	var poids := {}
+	var total := 0.0
+	for t: String in DB.APPARITIONS:
+		var a: Array = DB.APPARITIONS[t]
+		if ciel.jour < a[1] or t in sauf or (a[2] != "" and a[2] != milieu):
+			continue
+		poids[t] = float(a[0])
+		if t == "coureur":
+			poids[t] += minf(ciel.jour, 10.0)
+		elif t == "blinde" and milieu == "ruine":
+			poids[t] *= 3.0
+		total += poids[t]
+	var r := randf() * total
+	for t: String in poids:
+		r -= poids[t]
+		if r < 0.0:
+			return t
+	return "rodeur"
 
 
 func _point_autour(c: Vector3, rmin: float, rmax: float) -> Vector3:
@@ -678,7 +692,7 @@ func _lancer_raid() -> void:
 		for i in mini(3 + ciel.jour * 2, 16):
 			var p := depart + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
 			p.y = gen.hauteur(p.x, p.z) + 0.2
-			entites.creer("zombie", {"type": _type_zombie(), "raid": centre}, p)
+			entites.creer("zombie", {"type": _type_zombie(p), "raid": centre}, p)
 		actions.annoncer("Une horde approche de la base !")
 		entites._son.rpc("horde", depart)
 		return

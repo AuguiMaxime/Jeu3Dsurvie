@@ -431,7 +431,7 @@ func rencontrer(j: Joueur, genre: String) -> bool:
 			for i in mini(3 + monde.ciel.jour / 4, 6):
 				var q := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 9.0)
 				q.y = monde.gen.hauteur(q.x, q.z) + 0.2
-				r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(), "rencontre": true}, q).eid)
+				r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(q), "rencontre": true}, q).eid)
 	_rencontres.append(r)
 	if genre == "voyageur":
 		monde.entites.montrer_action(s, "salut")

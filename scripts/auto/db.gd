@@ -278,7 +278,18 @@ const NATURE := {
 
 const ZOMBIES := {
 	"rodeur": {"nom": "Rôdeur", "modele": "personnages/worker", "hauteur": 1.8, "pv": 60, "degats": 9, "vitesse": 1.5, "course": 2.9, "cadence": 1.4, "infection": 7, "peau": Color(0.42, 0.52, 0.36), "habits": Color(0.30, 0.28, 0.24), "butin": {"tissu": [0, 1], "ferraille": [0, 1]}},
-	"coureur": {"nom": "Coureur", "modele": "personnages/hooded_adventurer", "hauteur": 1.75, "pv": 40, "degats": 7, "vitesse": 2.2, "course": 5.3, "cadence": 0.9, "infection": 6, "peau": Color(0.55, 0.55, 0.45), "habits": Color(0.35, 0.18, 0.16), "butin": {"tissu": [0, 2]}},
+	"coureur": {"nom": "Coureur", "modele": "personnages/adventurer", "hauteur": 1.75, "largeur": 0.9, "pv": 40, "degats": 7, "vitesse": 2.2, "course": 5.3, "cadence": 0.9, "infection": 6, "peau": Color(0.55, 0.55, 0.45), "habits": Color(0.35, 0.18, 0.16), "look": {"sac": 0, "bas": 0}, "butin": {"tissu": [0, 2]}},
+	# rampe : au ras du sol ; hurle : portée du cri qui ameute les autres ; eclate : rayon de l'explosion à sa mort
+	# crache : portée du jet acide ; armure : dégâts absorbés à chaque coup ; froid : chaleur perdue à chaque coup
+	"rampant": {"nom": "Rampant", "modele": "personnages/adventurer", "hauteur": 1.75, "rampe": true, "pv": 35, "degats": 8, "vitesse": 0.8, "course": 1.9, "cadence": 1.3, "infection": 8, "peau": Color(0.50, 0.46, 0.40), "habits": Color(0.24, 0.20, 0.18), "look": {"sac": 0, "bas": 0}, "butin": {"tissu": [0, 1], "branche": [0, 1]}},
+	"hurleur": {"nom": "Hurleuse", "modele": "personnages/adventurer", "hauteur": 1.72, "largeur": 0.88, "hurle": 45.0, "pv": 45, "degats": 6, "vitesse": 1.5, "course": 3.4, "cadence": 1.2, "infection": 6, "peau": Color(0.72, 0.72, 0.68), "habits": Color(0.55, 0.52, 0.48), "look": {"visage": 1, "coiffure": 3, "barbe": 0, "cheveux": 8, "haut": 1, "sac": 0}, "butin": {"tissu": [1, 2]}},
+	"gonfle": {"nom": "Gonflé", "modele": "personnages/worker", "hauteur": 1.8, "largeur": 1.35, "eclate": 3.4, "pv": 110, "degats": 12, "vitesse": 1.0, "course": 2.0, "cadence": 1.7, "infection": 10, "peau": Color(0.56, 0.58, 0.30), "habits": Color(0.34, 0.30, 0.20), "butin": {"tissu": [0, 2], "champignon": [0, 2]}},
+	"cracheur": {"nom": "Cracheur", "modele": "personnages/worker", "hauteur": 1.85, "largeur": 0.92, "crache": 14.0, "pv": 50, "degats": 8, "vitesse": 1.4, "course": 2.4, "cadence": 1.4, "infection": 9, "peau": Color(0.34, 0.50, 0.24), "habits": Color(0.18, 0.22, 0.14), "butin": {"tissu": [0, 1], "fleur": [0, 2]}},
+	"blinde": {"nom": "Cuirassé", "modele": "personnages/adventurer", "hauteur": 1.88, "largeur": 1.12, "armure": 12.0, "pv": 100, "degats": 14, "vitesse": 1.3, "course": 2.6, "cadence": 1.6, "infection": 6, "peau": Color(0.44, 0.48, 0.42), "habits": Color(0.12, 0.13, 0.15), "look": {"haut": 1, "coiffure": 0, "sac": 0}, "butin": {"ferraille": [1, 4], "balle_pistolet": [0, 6]}},
+	# Un par milieu : neige, marais, désert
+	"gele": {"nom": "Gelé", "modele": "personnages/adventurer", "hauteur": 1.82, "froid": 12.0, "pv": 85, "degats": 11, "vitesse": 1.2, "course": 2.3, "cadence": 1.6, "infection": 5, "peau": Color(0.55, 0.72, 0.86), "habits": Color(0.55, 0.64, 0.74), "lueur": Color(0.55, 0.85, 1.0), "look": {"haut": 1, "coiffure": 7}, "butin": {"tissu": [0, 2], "cuir": [0, 1]}},
+	"noye": {"nom": "Noyé", "modele": "personnages/worker", "hauteur": 1.8, "largeur": 1.1, "pv": 75, "degats": 9, "vitesse": 1.3, "course": 2.6, "cadence": 1.4, "infection": 14, "peau": Color(0.36, 0.52, 0.48), "habits": Color(0.12, 0.20, 0.15), "butin": {"fibre": [1, 3], "tissu": [0, 1]}},
+	"desseche": {"nom": "Desséché", "modele": "personnages/adventurer", "hauteur": 1.85, "largeur": 0.78, "pv": 45, "degats": 8, "vitesse": 1.7, "course": 3.9, "cadence": 1.1, "infection": 5, "peau": Color(0.46, 0.32, 0.20), "habits": Color(0.66, 0.54, 0.36), "look": {"haut": 0, "coiffure": 0, "barbe": 0, "sac": 0}, "butin": {"tissu": [1, 3]}},
 	"brute": {"nom": "Brute", "modele": "personnages/worker", "hauteur": 2.6, "largeur": 1.35, "pv": 240, "degats": 26, "vitesse": 1.3, "course": 3.2, "cadence": 2.0, "infection": 12, "peau": Color(0.38, 0.42, 0.44), "habits": Color(0.16, 0.14, 0.18), "butin": {"ferraille": [2, 4], "tissu": [1, 2], "cartouche": [0, 3]}},
 	# Monstres des grottes : tresor = arme unique dans leur coffre, renforts = ceux qu'ils appellent
 	"matriarche": {"nom": "La Matriarche", "boss": true, "modele": "personnages/hooded_adventurer", "hauteur": 3.1, "largeur": 1.25, "pv": 900, "degats": 26, "vitesse": 1.6, "course": 4.3, "cadence": 1.4, "infection": 10, "peau": Color(0.50, 0.42, 0.50), "habits": Color(0.20, 0.07, 0.16), "lueur": Color(0.8, 0.2, 0.9), "tresor": "faux", "renforts": "coureur", "butin": {"cuir": [4, 8], "tissu": [4, 8], "antidote": [1, 3]}},
@@ -286,6 +297,12 @@ const ZOMBIES := {
 	"ecorcheur": {"nom": "L'Écorcheur", "boss": true, "modele": "personnages/worker", "hauteur": 3.2, "largeur": 1.5, "pv": 1050, "degats": 36, "vitesse": 1.5, "course": 4.0, "cadence": 1.8, "infection": 10, "peau": Color(0.62, 0.24, 0.16), "habits": Color(0.30, 0.16, 0.08), "lueur": Color(1.0, 0.45, 0.1), "tresor": "hache_ecorcheur", "renforts": "coureur", "butin": {"cuir": [6, 12], "cartouche": [6, 12], "antidote": [1, 3]}},
 	"noyeur": {"nom": "Le Noyeur", "boss": true, "modele": "personnages/hooded_adventurer", "hauteur": 3.3, "largeur": 1.45, "pv": 950, "degats": 28, "vitesse": 1.4, "course": 3.9, "cadence": 1.5, "infection": 18, "peau": Color(0.28, 0.42, 0.26), "habits": Color(0.10, 0.14, 0.08), "lueur": Color(0.4, 1.0, 0.3), "tresor": "lame_noyee", "renforts": "rodeur", "butin": {"fleur": [4, 8], "champignon": [4, 8], "antidote": [2, 4]}},
 	"contremaitre": {"nom": "Le Contremaître", "boss": true, "modele": "personnages/worker", "hauteur": 3.4, "largeur": 1.6, "pv": 1400, "degats": 38, "vitesse": 1.2, "course": 3.3, "cadence": 2.0, "infection": 10, "peau": Color(0.40, 0.42, 0.44), "habits": Color(0.55, 0.32, 0.05), "lueur": Color(1.0, 0.8, 0.2), "tresor": "masse_chantier", "renforts": "rodeur", "butin": {"ferraille": [10, 20], "lingot_fer": [4, 8], "antidote": [1, 3]}},
+}
+
+# Qui rôde dehors : [poids, premier jour, milieu où il vit ("" = partout)]
+const APPARITIONS := {
+	"rodeur": [42, 1, ""], "coureur": [15, 1, ""], "rampant": [10, 1, ""], "hurleur": [7, 1, ""], "gonfle": [8, 1, ""], "cracheur": [8, 2, ""],
+	"blinde": [5, 2, ""], "brute": [5, 3, ""], "gele": [40, 1, "neige"], "noye": [40, 1, "marais"], "desseche": [40, 1, "desert"],
 }
 
 # regime : ce qu'il mange (REGIMES) ; espece : avec qui il se reproduit ; petits : taille d'une portée
