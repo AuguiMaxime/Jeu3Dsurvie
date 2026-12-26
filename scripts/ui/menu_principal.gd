@@ -78,11 +78,10 @@ func _choix_monde(heberge: bool) -> void:
 	_contenu.add_child(Style.label("Héberger" if heberge else "Jouer seul", 32, Style.TEXTE, true))
 	if heberge:
 		_pseudo()
-	for nom: String in Monde.mondes().slice(0, 5):
-		_bouton("Reprendre : " + nom, func(): _lancer(nom, 0, heberge))
+	_liste_mondes(heberge)
 	_contenu.add_child(Style.label("Nouveau monde", 20, Style.DOUX))
 	var champ := LineEdit.new()
-	champ.text = "Monde %d" % (Monde.mondes().size() + 1)
+	champ.text = _nom_libre()
 	champ.max_length = 24
 	_contenu.add_child(champ)
 	var cartes := OptionButton.new()
@@ -99,6 +98,57 @@ func _choix_monde(heberge: bool) -> void:
 		Reseau.carte = Retouches.lire(Retouches.cartes()[cartes.selected - 1]) if cartes.selected > 0 else null
 		_creer_survivant("Créer ce monde", func(): _lancer(nom, randi_range(1, 2000000000), heberge)))
 	_bouton("Retour", _accueil)
+
+
+## Premier « Monde N » qui n'existe pas encore : après une suppression, compter ne suffit plus.
+func _nom_libre() -> String:
+	var n := 1
+	while "Monde %d" % n in Monde.mondes():
+		n += 1
+	return "Monde %d" % n
+
+
+func _liste_mondes(heberge: bool) -> void:
+	var mondes := Monde.mondes()
+	if mondes.is_empty():
+		return
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.custom_minimum_size.y = minf(mondes.size() * 54.0, 270.0)
+	_contenu.add_child(defile)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	defile.add_child(v)
+	for nom: String in mondes:
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 8)
+		v.add_child(ligne)
+		var b := Style.bouton("Reprendre : " + nom, func(): _lancer(nom, 0, heberge), 21)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		ligne.add_child(b)
+		ligne.add_child(Style.bouton("Supprimer", func(): _confirmer_suppression(nom, heberge), 18))
+
+
+## Rien ne s'efface au premier clic : cet écran demande une vraie confirmation.
+func _confirmer_suppression(nom: String, heberge: bool) -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Supprimer ce monde ?", 32, Style.TEXTE, true))
+	var date := Time.get_datetime_dict_from_unix_time(FileAccess.get_modified_time(Monde.chemin(nom)) + Time.get_time_zone_from_system()["bias"] * 60)
+	var l := Style.label("« %s », joué pour la dernière fois le %02d/%02d/%d à %02d h %02d. Ta base, tes animaux et tes villes de ce monde partent avec lui." % [nom, date["day"], date["month"], date["year"], date["hour"], date["minute"]], 19, Style.DOUX)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_contenu.add_child(l)
+	_bouton("Non, le garder", func(): _choix_monde(heberge))
+	_bouton("Oui, supprimer « %s »" % nom, func():
+		var fait := Monde.supprimer(nom)
+		if Monde.mondes().is_empty() and not heberge:
+			_accueil()
+		else:
+			_choix_monde(heberge)
+		_info.text = {"corbeille": "« %s » est dans la corbeille de l'ordinateur : tu peux encore l'y récupérer.", "efface": "« %s » est supprimé.", "echec": "Impossible de supprimer « %s »."}[fait] % nom)
 
 
 func _editeur() -> void:

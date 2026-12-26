@@ -152,6 +152,40 @@ func menace(pos: Vector3, rayon: float, delai: float, couleur: Color) -> void:
 	tw.tween_callback(d.queue_free)
 
 
+const ACIDE := Color(0.55, 0.85, 0.15)
+
+## Jet acide d'un cracheur : une boule qui retombe là où se tenait sa proie.
+@rpc("authority", "call_local", "reliable")
+func crachat(de: Vector3, a: Vector3, duree: float) -> void:
+	if _muet():
+		return
+	var mi := MeshInstance3D.new()
+	var b := SphereMesh.new()
+	b.radius = 0.16
+	b.height = 0.32
+	b.radial_segments = 10
+	b.rings = 5
+	b.material = Modeles.materiau(ACIDE, 0.8)
+	mi.mesh = b
+	add_child(mi)
+	mi.global_position = de
+	var tw := mi.create_tween()
+	tw.tween_method(func(t: float): mi.global_position = de.lerp(a, t) + Vector3.UP * sin(t * PI) * 1.6, 0.0, 1.0, duree)
+	tw.tween_callback(func():
+		eclaboussure(a, 1.4)
+		mi.queue_free())
+
+
+@rpc("authority", "call_local", "reliable")
+func eclaboussure(pos: Vector3, rayon: float) -> void:
+	if _muet():
+		return
+	Sons.jouer("zombie_acide", pos)
+	tache(pos, Color(0.30, 0.42, 0.08), rayon * 0.9)
+	eclats(pos + Vector3.UP * 0.2, ACIDE.darkened(0.2), int(12 * rayon), Vector3.UP, Vector3.ONE * 0.07)
+	nuage(pos + Vector3.UP * 0.3, Color(0.55, 0.70, 0.25, 0.45), int(5 * rayon), rayon * 0.7, Vector3.UP, 1.2, 1.4)
+
+
 static func flamme(taille := 1.0) -> Node3D:
 	var racine := Node3D.new()
 	var p := CPUParticles3D.new()

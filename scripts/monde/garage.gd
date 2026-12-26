@@ -480,7 +480,13 @@ func fouiller(j: Joueur, i: int) -> void:
 	monde.actions.donner(j, "ferraille", randi_range(1, 3))
 	if randf() < 0.14:
 		monde.actions.donner(j, "trousse_outils", 1)
-	monde.actions.prevenir(j, "Il restait de l'essence au fond du réservoir." if n > 0 else "Réservoir sec. Juste un peu de ferraille.")
+	# Dans l'habitacle et le coffre : selon le véhicule et la région
+	var p: Vector3 = monde.gen.decors[i]["pos"]
+	var lots := Butin.tirer(Butin.epave(monde.gen.decors[i]["modele"]), monde.gen.milieu_en(p.x, p.z))
+	for l: Array in lots:
+		monde.actions.donner(j, l[0], l[1])
+	var suite := "" if lots.is_empty() else " Et dans la voiture : %s." % ", ".join(lots.map(func(l): return DB.nom_objet(l[0]).to_lower()))
+	monde.actions.prevenir(j, ("Il restait de l'essence au fond du réservoir." if n > 0 else "Réservoir sec.") + suite)
 	monde.actions.evenement(j, "siphonner", "", 1)
 
 

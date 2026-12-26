@@ -1489,6 +1489,10 @@ func _valeur_reserves() -> int:
 	return n
 
 
+func batiment(i: int) -> Batiment:
+	return _plans[i]
+
+
 ## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
 func est_chez_lui(j: Joueur) -> bool:
 	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
@@ -1500,13 +1504,19 @@ func reserve_changee(j: Joueur) -> void:
 	var apres := _compter_reserves()
 	if apres > avant:
 		societe.peur = maxf(societe.peur - 0.01, 0.0)
-	elif apres < avant and not est_chez_lui(j):
+	elif apres < avant:
+		vol(j, maxi(_valeur - _valeur_reserves(), 0))
+
+
+## Se servir sans être chez soi : grave seulement si quelqu'un le voit.
+func vol(j: Joueur, valeur: int) -> void:
+	if not est_chez_lui(j):
 		for c: Citoyen in _corps.values():
 			if not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
 				monde.actions.prevenir(j, "%s t'a vu voler la ville !" % c.nom)
 				_declarer_ennemi(j)
 				if societe.proprietaire == "":
-					monde.factions.crime(j, societe.faction, "vol", maxi(_valeur - _valeur_reserves(), 0))
+					monde.factions.crime(j, societe.faction, "vol", valeur)
 				return
 
 

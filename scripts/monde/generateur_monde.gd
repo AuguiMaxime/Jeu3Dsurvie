@@ -500,6 +500,7 @@ func _maison(type: String, p: Vector3, rot: float, etat := "abandonnee", variant
 func _caisse_dedans(b: Dictionary, table: String, etage := 0) -> void:
 	var t: Dictionary = b["t"]
 	var q := Vector3(_alea.randf_range(0.0, t["l"] / 2 - 1.3), Batiment.SOL + etage * Batiment.PLANS[t["type"]].get("haut", Batiment.H) + 0.02, _alea.randf_range(0.6, t["p"] / 2 - 1.4))
+	q = Batiment.connu(t).degager(q, b["etat"])
 	caisses.append({"pos": Transform3D(Basis(Vector3.UP, b["rot"]), b["pos"]) * q, "rot": _alea.randf() * TAU, "table": table})
 
 
