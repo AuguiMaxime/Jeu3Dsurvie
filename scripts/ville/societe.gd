@@ -79,6 +79,8 @@ var tombes: Array = []      # noms des morts
 var peur := 0.0             # massacres et pillages : la ville met du temps à s'en remettre
 var faim := 0               # jours de famine d'affilée
 var fait := 0.0             # heure absolue jusqu'où la vie a été simulée
+var ventes := {}            # visiteurs du jour : {jour, argent, hier, objets, heures} (voir Negoce)
+var en_vente := {}          # objet -> vrai ou faux, quand le propriétaire en a décidé lui-même
 var _suivant := 1
 var _reste := {}            # fractions de production
 
@@ -368,6 +370,55 @@ func _payer(cout: Dictionary) -> bool:
 	for o: String in cout:
 		prelever(o, cout[o])
 	return true
+
+
+# --- Ce que la ville vend aux visiteurs ---
+
+const JOURS_GARDES := 5.0        # vivres qu'on ne vend jamais
+const GARDER := {"bois": 60, "pierre": 40, "ferraille": 25, "planche": 20}
+
+## Vivres et matériaux se vendent d'office ; le reste, seulement si le propriétaire le décide.
+func vend(o: String) -> bool:
+	return en_vente.get(o, RATIONS.has(o) or GARDER.has(o))
+
+
+## Objet -> combien d'exemplaires un visiteur peut emporter.
+func a_vendre() -> Dictionary:
+	var r := {}
+	var trop := rations() - besoin_par_jour() * JOURS_GARDES
+	for x: Array in _inventaire():
+		var o: String = x[0]
+		if not vend(o):
+			continue
+		var n: int = x[1] - GARDER.get(o, 0)
+		if RATIONS.has(o):
+			n = mini(x[1], int(maxf(trop, 0.0) / RATIONS[o]))
+			trop -= n * RATIONS[o]
+		if n > 0:
+			r[o] = n
+	return r
+
+
+## [objet, nombre] de tout ce qui a un prix dans les réserves.
+func _inventaire() -> Array:
+	var n := {}
+	for c: Array in coffres:
+		for x in c:
+			if x != null and DB.VALEURS.has(x["id"]):
+				n[x["id"]] = n.get(x["id"], 0) + x["n"]
+	var r := []
+	for o: String in DB.VALEURS:
+		if n.has(o):
+			r.append([o, n[o]])
+	return r
+
+
+func dossier_commerce() -> Dictionary:
+	var dispo := a_vendre()
+	var etal := {}
+	for x: Array in _inventaire():
+		etal[x[0]] = [x[1], dispo.get(x[0], 0), vend(x[0])]
+	return {"argent": ventes.get("argent", 0), "hier": ventes.get("hier", 0), "etal": etal}
 
 
 # ============================================================ Habitants
@@ -879,7 +930,7 @@ func _batir(jour: int) -> void:
 # ============================================================ Sauvegarde
 
 const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
-	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route"]
+	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente"]
 
 func exporter() -> Dictionary:
 	var r := {}

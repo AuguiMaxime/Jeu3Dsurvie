@@ -29,7 +29,9 @@ const GROUPES := {
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"batir": ["_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
 	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_palissade", "_fonder_sauvegarde"],
-	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
+	"acheteurs": ["_acheteurs"],
+	"rescapes": ["_rescapes"],
+	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
@@ -37,7 +39,7 @@ const GROUPES := {
 	"aerodromes": ["_grand_vehicules"],
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
 	"rencontres": ["_vie_piege", "_vie_appel"],
-	"services": ["_vie_services"],
+	"services": ["_vie_services", "_voisins"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur"]
@@ -3193,6 +3195,45 @@ func _declaration() -> void:
 	ok(m.factions.en_guerre(j().ident, "vase"), "la paix s'achète")
 
 
+func _vengeance() -> void:
+	print("Guerre : ils préviennent, visent, se vengent")
+	var f := m.factions
+	var g: Dictionary = f.guerres.values()[0]
+	g["raid"] = f.heure() + 20.0
+	f.venger(j().ident, "vase")
+	ok(absf(g["raid"] - f.heure() - 16.0) < 0.1, "un des leurs tombe : ils viendront plus tôt")
+	aller(m.ville.plan.centre + Vector3(0, 0, 230))
+	await attendre(1.5)
+	var villes := 0
+	for k in 40:
+		g.erase("cible")
+		g["raid"] = f.heure() + 1.0
+		f._preparer_attaque(g)
+		villes += int(g["cible"] == "hauteroche")
+	ok(villes > 15 and villes < 37, "ils visent la ville (%d sur 40) ou le joueur" % villes)
+	var s := m.ville.societe
+	g["cible"] = "hauteroche"
+	g["raid"] = f.heure()
+	var lignes := s.journal.size()
+	f._preparer_attaque(g)
+	ok(not g.has("cible") and g["raid"] > f.heure() + 20.0 and (s.journal.size() > lignes or not m.ville.mairie._assaut.is_empty()), "la ville est attaquée : " + s.journal[-1][1])
+	m.ville.mairie._assaut = {}
+	for e in m.entites.de_genre("soldat"):
+		m.entites.retirer(e.eid)
+	f._repit[j().ident] = f.heure() + 5.0
+	f._attaquer(j().ident, "vase", "")
+	ok(m.entites.de_genre("soldat").is_empty(), "juste après une mort, personne ne traque")
+	f._repit.clear()
+	f._attaquer(j().ident, "vase", "")
+	ok(m.entites.de_genre("soldat").size() >= 3, "sinon ils viennent se venger")
+	j().mort = true
+	f._ranger()
+	j().mort = false
+	ok(m.entites.de_genre("soldat").is_empty(), "et s'en vont quand le joueur tombe")
+	f.pertes("vase", 0)
+	g["victoires"] = 0
+
+
 func _raid() -> void:
 	print("Guerre : ils attaquent la ville")
 	sans_zombies()
@@ -3499,8 +3540,7 @@ func _vie_piege() -> void:
 		if not complice:
 			aller(s.global_position + Vector3(1.5, 0, 0))
 			m.recrues.aborder(j(), s)
-			m.annexes.repondre(0)
-			ok(s.maitre == j().ident and s.besoin == "", "l'otage libéré nous suit")
+			ok(s.maitre == "" and s.rentre and s.besoin == "", "sans ville à moi, l'otage libéré rentre chez lui")
 			m.entites.retirer(s.eid)
 		aller(m.gen.depart)
 		await attendre(4.5)
@@ -3519,8 +3559,7 @@ func _vie_appel() -> void:
 	vider_sac()
 	m.recrues.aborder(j(), s)
 	ok(not Inventaire.est_vide(j().fiche["inv"]), "il remercie")
-	m.annexes.repondre(1)
-	ok(s.maitre == "", "et part de son côté")
+	ok(s.maitre == "" and s.rentre, "et part de son côté")
 	aller(m.gen.depart)
 	await attendre(4.5)
 	r = await _rencontre("voyageur")
@@ -4516,3 +4555,137 @@ func _fonder_sauvegarde() -> void:
 	_reecrire(d)
 	await _recharger(false)
 	ok(m.local != null and not m.villes.has("fondee_1"), "une partie d'avant se charge")
+
+
+# ============================================================ Acheteurs et rescapés
+
+func _acheteurs() -> void:
+	print("Des visiteurs achètent à la ville")
+	calmer()
+	sans_zombies()
+	var v := m.ville
+	var s := v.societe
+	aller(v.plan.monde(Vector2(0, 9)))
+	m.ciel.heure = 10.0
+	await attendre(1.5)
+	m.negoce.battement()
+	ok(s.ventes.is_empty(), "une ville sans maître ne reçoit pas de visiteurs")
+	v.mairie.prendre(j().ident, "Essai.")
+	s.deposer("legumes", 400)
+	s.deposer("katana", 1)
+	var etal := s.a_vendre()
+	ok(etal.get("legumes", 0) > 0 and not etal.has("katana"), "les légumes en trop se vendent, pas mes armes (%s)" % etal)
+	v.mairie.mettre_en_vente("katana", true)
+	ok(s.a_vendre().has("katana"), "sauf si je le décide")
+	v.mairie.mettre_en_vente("katana", false)
+	var tresor := s.tresor
+	var total := 0
+	for k in 20:
+		total += m.negoce.acheter(v, {"ville": "", "faction": "givre"})["argent"]
+	ok(total > 0 and s.tresor == tresor + total and s.jours_de_vivres() >= 4.9, "vingt achats : +%d, il reste %.1f jours de vivres" % [total, s.jours_de_vivres()])
+	s.deposer("bois", 300)
+	m.negoce.battement()
+	ok(s.ventes.has("heures"), "des visites sont prévues : %s" % [s.ventes["heures"]])
+	var a := m.negoce.envoyer(v, {"ville": "", "faction": "givre"})
+	tresor = s.tresor
+	Engine.time_scale = 3.0
+	ok(await jusqua(func(): return a._etape == "choisir", 110.0), "il arrive à l'étal (%s)" % a.global_position.distance_to(a.donnees["place"]))
+	aller(a.global_position + Vector3(1.2, 0, 0))
+	await attendre(0.1)
+	m.actions.interagir("acheteur", a.eid)
+	ok(m.interface._dialogue.visible, "on lui parle")
+	m.interface._dialogue.visible = false
+	ok(await jusqua(func(): return a._etape == "repartir", 30.0) and s.tresor > tresor, "il achète : +%d" % (s.tresor - tresor))
+	ok(await jusqua(func(): return not is_instance_valid(a), 130.0), "il repart")
+	Engine.time_scale = 1.0
+	m.interface.ouvrir_menu("Royaume")
+	m.interface.page_royaume._vue = "hauteroche"
+	m.interface.page_royaume._rayon = "Commerce"
+	m.factions.envoyer(j())
+	m.interface.page_royaume._hash = 0
+	await attendre(0.3)
+	m.interface.fermer_menu()
+	for f in Factions.FACTIONS:
+		m.factions._ouvrir_guerre(j().ident, f)
+	ok(m.negoce.origine(v).is_empty(), "en guerre avec tous, plus personne ne vient")
+	m.factions.guerres.clear()
+	calmer()
+	a = m.negoce.envoyer(v, {"ville": "", "faction": "givre"})
+	a.blesser(500.0, j())
+	ok(m.factions.dette(j().ident, "givre") > 0, "tuer un visiteur est un crime")
+
+
+func _rescapes() -> void:
+	print("Ceux qu'on sauve")
+	calmer()
+	sans_zombies()
+	aller(m.ville.plan.centre + Vector3(0, 0, 150))
+	var s := m.recrues.apparaitre(j().global_position + Vector3(1.5, 0.2, 0), "blessure")
+	await attendre(0.3)
+	donner("bandage", 1)
+	var avant := m.factions.relation(j().ident, "libres")
+	m.actions.interagir("survivant", s.eid)
+	var nom := s.nom
+	ok(s.maitre == "" and s.rentre, "sans ville, il ne me suit pas")
+	ok(m.factions.relation(j().ident, "libres") == avant + Recrues.GRATITUDE, "sa faction m'apprécie davantage")
+	ok(m.recrues.usage(j(), s).is_empty(), "on ne peut pas le sauver deux fois")
+	var soc := m.ville.societe
+	soc.en_route[0][0] = soc.fait
+	soc.avancer(m.ciel.jour, m.ciel.heure + 1.0)
+	m.entites.retirer(s.eid)
+	await _recharger()
+	soc = m.ville.societe
+	var ids := soc.gens.keys().filter(func(i): return soc.gens[i]["nom"] == nom)
+	ok(ids.size() == 1 and soc.gens[ids[0]]["sauve_par"] == j().ident, "il est rentré à Hauteroche et s'en souvient, sauvegarde comprise")
+	aller(m.ville.plan.monde(Vector2(0, 9)))
+	m.ciel.heure = 10.0
+	ok(await jusqua(func(): return m.ville._corps.has(ids[0]), 10.0), "on le croise en ville")
+	var c: Citoyen = m.ville._corps[ids[0]]
+	c.but = {}
+	c.chemin = PackedVector3Array()
+	c.etat = "repos"
+	c.attente = 60.0
+	c.placer(j().global_position + Vector3(2, 0, 0))
+	m.ville._reconnaitre()
+	ok(soc.gens[ids[0]].get("salue", -1) == m.ciel.jour, "il me salue")
+	var argent: int = j().fiche["argent"]
+	m.ville.parler(j(), c)
+	ok(j().fiche["argent"] > argent and m.interface._dialogue.visible, "il me remercie : " + m.interface._dialogue_txt.text)
+	m.interface._dialogue.visible = false
+	# Avec une ville à moi : Hauteroche m'appartient
+	m.ville.mairie.prendre(j().ident, "Essai.")
+	aller(m.ville.plan.centre + Vector3(0, 0, 150))
+	s = m.recrues.apparaitre(j().global_position + Vector3(1.5, 0.2, 0), "blessure")
+	await attendre(0.3)
+	donner("bandage", 1)
+	m.actions.interagir("survivant", s.eid)
+	ok(s.maitre == j().ident and not s.rentre, "avec une ville, il attend ma réponse")
+	var eid := s.eid
+	var n := soc.en_route.size()
+	m.annexes.repondre(0)
+	ok(not m.entites.liste.has(eid) and soc.en_route.size() == n + 1, "il part travailler dans ma ville")
+	m.interface.fermer_menu()
+
+
+## Grande carte : les visiteurs viennent d'une vraie ville voisine, et un rescapé retrouvé ailleurs me rejoint.
+func _voisins() -> void:
+	print("Villes voisines")
+	calmer()
+	var v := m.ville
+	v.mairie.prendre(j().ident, "Essai.")
+	var o := m.negoce.origine(v)
+	ok(o.get("ville", "") != "" and o["ville"] != v.societe.nom, "un visiteur viendrait de %s" % o.get("ville", ""))
+	var ailleurs: Ville = m.recrues.foyer(m.villes["blanchecombe"].plan.centre, "givre")
+	ok(ailleurs.societe.faction == "givre", "un rescapé des neiges rentre à %s" % ailleurs.societe.nom)
+	var fiche := Societe.fiche_neuve()
+	fiche["sauve_par"] = j().ident
+	var id := ailleurs.societe.accueillir(fiche, m.ciel.jour)
+	aller(ailleurs.plan.monde(Vector2(0, 6)))
+	ok(await jusqua(func(): return ailleurs._corps.has(id), 20.0), "je le retrouve chez lui")
+	if not ailleurs._corps.has(id):
+		return
+	ok(m.recrues.retrouver(j(), ailleurs._corps[id]), "il se souvient de moi")
+	var n := v.societe.en_route.size()
+	m.annexes.repondre(0)
+	ok(not ailleurs.societe.gens.has(id) and v.societe.en_route.size() == n + 1, "il part travailler à %s" % v.societe.nom)
+	m.interface.fermer_menu()

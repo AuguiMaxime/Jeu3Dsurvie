@@ -83,6 +83,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/monde/terrain.gd`, `nature.gd`, `paysage.gd` : affichent le sol, la végétation, puis les maisons, tours et grottes, morceau par morceau autour des joueurs. `plan_grotte.gd` et `tour.gd` fabriquent grottes et immeubles éventrés.
 - Les monstres des grottes sont dans `DB.ZOMBIES` (`"boss": true`), leur comportement à la fin de `scripts/entites/zombie.gd`.
 - `tests/perf.tscn` : images par seconde ; `-- monde` fait le tour des milieux.
+- `scripts/monde/negoce.gd` et `scripts/entites/acheteur.gd` : visiteurs qui achètent aux villes des joueurs (`scripts/ui/rayon_commerce.gd` : ce qu'on met en vente).
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).

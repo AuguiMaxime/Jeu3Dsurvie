@@ -557,6 +557,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
 					meilleur = u
+			elif e is Acheteur:
+				if not e.mort:
+					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
 				if not e.mort and j.objet_main == "corde" and e.metier != "garde":
 					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
@@ -787,6 +790,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"survivant":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.aborder(j, monde.entites.liste[id])
+		"acheteur":
+			if id is int and monde.entites.liste.get(id) is Acheteur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
+				monde.negoce.parler(j, monde.entites.liste[id])
 		"captif":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.porter(j, monde.entites.liste[id])

@@ -42,7 +42,7 @@ func _process(_delta: float) -> void:
 func _endormir() -> void:
 	var js := joueurs()
 	for e: Entite in liste.values():
-		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant:
+		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant or e is Acheteur:
 			var pres := false
 			for j in js:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
@@ -145,6 +145,7 @@ func _nouvelle(genre: String) -> Entite:
 		"bandit": return Bandit.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
+		"acheteur": return Acheteur.new()
 		"vehicule": return Vehicule.new()
 	return Sac.new()
 
@@ -225,7 +226,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 
@@ -473,6 +474,7 @@ func mort_soldat(s: Soldat, source: Entite) -> void:
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", "soldat", 1)
+		monde.factions.venger(j.ident, s.faction)
 	_aguerrir(source, s)
 	_enlever_plus_tard(s.eid, 20.0)
 

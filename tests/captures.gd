@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -1576,3 +1576,28 @@ func _styles() -> void:
 	m.entites.process_mode = Node.PROCESS_MODE_INHERIT
 	sol.queue_free()
 	c.queue_free()
+
+
+## Un visiteur à l'étal, et le rayon Commerce de la ville.
+func _negoce() -> void:
+	m.ciel.heure = 10.0
+	var v := m.ville
+	v.mairie.prendre(m.local.ident, "Essai.")
+	for o: Array in [["legumes", 500], ["bois", 200], ["machette", 3], ["pain", 60]]:
+		v.societe.deposer(o[0], o[1])
+	aller(v.plan.centre + Vector3(0, 0, 9), v.plan.centre)
+	await get_tree().create_timer(1.5).timeout
+	var a := m.negoce.envoyer(v, {"ville": "Blanchecombe", "faction": "givre"})
+	var p: Vector3 = a.donnees["place"]
+	a.placer(p, a.donnees["place_rot"])
+	var dos := Vector3(sin(a.donnees["place_rot"]), 0, cos(a.donnees["place_rot"]))
+	aller(p - dos * 3.4 + dos.cross(Vector3.UP) * 1.6, p, -0.1)
+	await get_tree().create_timer(1.0).timeout
+	await photo("n_etal", 9)
+	m.negoce.acheter(v, a.donnees["origine"])
+	m.factions.envoyer(m.local, "hauteroche")
+	await photo("n_ouvre", 4)
+	m.interface.page_royaume._rayon = "Commerce"
+	m.interface.page_royaume._hash = 0
+	await photo("n_commerce", 9)
+	m.interface.fermer_menu()

@@ -1033,11 +1033,30 @@ func _physics_process(delta: float) -> void:
 			c.set_physics_process(proche)
 	if _eveillee:
 		_monter_la_garde()
+		_reconnaitre()
 	# Quand la faim menace, la ville paie les vivres presque le double
 	var besoins: Dictionary = monde.commerce.marches[plan.id]["besoins"]
 	if societe.jours_de_vivres() < 3.0 and not besoins.has("legumes"):
 		for o in ["legumes", "viande_cuite", "pain", "baies"]:
 			besoins[o] = {"facteur": 1.8, "fin": monde.ciel.jour + 1, "texte": "La ville a faim : les vivres sont payés presque le double."}
+
+
+## Un habitant sauvé par un joueur le salue quand il passe, une fois par jour.
+func _reconnaitre() -> void:
+	for j in monde.entites.joueurs():
+		if not contient(j.global_position) or ennemi_public(j):
+			continue
+		for id: int in _corps:
+			var g: Dictionary = societe.gens.get(id, {})
+			if g.get("sauve_par", "") != j.ident or g.get("salue", -1) == monde.ciel.jour:
+				continue
+			var c: Citoyen = _corps[id]
+			if c.mort or c.sort != "routine" or c.etat in ["dort", "assis"] or c.global_position.distance_to(j.global_position) > 9.0:
+				continue
+			g["salue"] = monde.ciel.jour
+			c.ecouter(j)
+			monde.entites.montrer_action(c, "salut")
+			monde.actions.prevenir(j, "%s te reconnaît et te salue." % c.nom)
 
 
 ## Répercute à l'écran ce que la simulation a changé.
@@ -1538,6 +1557,9 @@ func parler(j: Joueur, c: Citoyen) -> void:
 	if c.mort or not societe.gens.has(c.id):
 		return
 	var hostile := ennemi_public(j)
+	if not hostile and activite(c) != "dort" and monde.recrues.retrouver(j, c):
+		c.ecouter(j)
+		return
 	if not hostile and a_son_etal(c):
 		c.ecouter(j)
 		monde.entites.montrer_action(c, "salut")

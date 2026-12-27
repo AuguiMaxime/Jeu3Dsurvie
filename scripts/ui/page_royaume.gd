@@ -3,7 +3,7 @@ extends HBoxContainer
 ## Onglet « Royaume » : les factions, et les villes que l'on gouverne ou que l'on visite.
 ## Tout vient de l'hôte (voir Factions.page) ; ici, on affiche et on demande.
 
-const RAYONS := ["Vue d'ensemble", "Habitants", "Travail", "Vivres et impôts", "Défense"]
+const RAYONS := ["Vue d'ensemble", "Habitants", "Travail", "Vivres et impôts", "Commerce", "Défense"]
 const STATUTS := {"guerre": ["En guerre", Style.ROUGE], "hostile": ["Hostile", Style.ROUGE], "neutre": ["Neutre", Style.TEXTE], "allié": ["Allié", Style.VERT]}
 const NOMS_POSTES := {"garde": ["Gardes", "défendent la ville"], "bucheron": ["Bûcherons", "bois"], "macon": ["Maçons", "pierre, maisons et défenses"], "ferrailleur": ["Ferrailleurs", "ferraille"],
 	"forgeron": ["Forgerons", "outils et armes"], "marchand": ["Marchands", "étals et tournées"], "boulanger": ["Boulangers", "pain"], "soignant": ["Soignants", "infirmerie"]}
@@ -350,6 +350,7 @@ func _afficher_ville(v: Dictionary) -> void:
 		"Travail": _travail(v)
 		"Vivres et impôts": _vivres(v)
 		"Défense": _defense(v)
+		"Commerce": RayonCommerce.remplir(self, _corps, v)
 		_: _ensemble(v)
 
 
