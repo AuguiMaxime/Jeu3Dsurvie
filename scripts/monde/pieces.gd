@@ -205,6 +205,37 @@ func _construire(type: String) -> void:
 			_boite(Vector3(0.5, 0.04, 0.12), Vector3(0.35, 1.02, 0.1), Color(0.55, 0.56, 0.58), Vector3(0, 0.5, 0))
 			_rondin(0.03, 0.35, Vector3(0.7, 1.03, -0.15), BOIS3, Vector3(PI / 2, 0.7, 0))
 			_solide(Vector3(2.0, 1.0, 1.0), Vector3(0, 0.5, 0))
+		"couture":
+			# Machine à pédale : plateau de bois, pieds de fonte, corps noir et volant
+			var fonte := Color(0.10, 0.10, 0.11)
+			var acier := Color(0.62, 0.63, 0.65)
+			_boite(Vector3(1.5, 0.06, 0.62), Vector3(0, 0.80, 0), BOIS2)
+			_boite(Vector3(1.38, 0.10, 0.5), Vector3(0, 0.73, 0), BOIS3)
+			for x in [-0.55, 0.55]:
+				_boite(Vector3(0.05, 0.05, 0.56), Vector3(x, 0.03, 0), fonte)
+				_boite(Vector3(0.05, 0.05, 0.46), Vector3(x, 0.66, 0), fonte)
+				for c in [-1, 1]:
+					_boite(Vector3(0.045, 0.74, 0.045), Vector3(x, 0.35, 0), fonte, Vector3(c * 0.52, 0, 0))
+			_rondin(0.02, 1.1, Vector3(0, 0.35, 0), fonte, Vector3(0, 0, PI / 2))
+			_boite(Vector3(0.42, 0.03, 0.30), Vector3(0, 0.12, 0.03), fonte, Vector3(0.16, 0, 0))
+			_rondin(0.19, 0.025, Vector3(0.46, 0.34, 0), fonte, Vector3(0, 0, PI / 2))
+			# Le corps de la machine
+			_boite(Vector3(0.52, 0.05, 0.20), Vector3(0.05, 0.855, 0), fonte)
+			_boite(Vector3(0.11, 0.24, 0.12), Vector3(0.24, 0.99, 0), fonte)
+			_boite(Vector3(0.44, 0.10, 0.10), Vector3(0.06, 1.12, 0), fonte)
+			_boite(Vector3(0.09, 0.16, 0.10), Vector3(-0.15, 1.07, 0), fonte)
+			_boite(Vector3(0.30, 0.012, 0.104), Vector3(0.06, 1.11, 0), Color(0.72, 0.56, 0.22))
+			_rondin(0.008, 0.13, Vector3(-0.15, 0.94, 0), acier)
+			_boite(Vector3(0.05, 0.012, 0.06), Vector3(-0.15, 0.885, 0.01), acier)
+			_rondin(0.085, 0.03, Vector3(0.33, 1.10, 0), acier, Vector3(0, 0, PI / 2))
+			_rondin(0.024, 0.07, Vector3(0.10, 1.205, 0), Color(0.62, 0.16, 0.13))
+			# Ouvrage en cours, coupons pliés, bobines
+			_boite(Vector3(0.40, 0.016, 0.44), Vector3(-0.28, 0.845, 0.06), Color(0.30, 0.36, 0.42), Vector3(0, 0.12, 0))
+			for i in 3:
+				_boite(Vector3(0.26, 0.05, 0.22), Vector3(-0.58, 0.86 + i * 0.05, -0.12), [Color(0.42, 0.26, 0.15), Color(0.55, 0.50, 0.38), Color(0.33, 0.38, 0.26)][i], Vector3(0, 0.08 * (i - 1), 0))
+			for i in 3:
+				_rondin(0.022, 0.06, Vector3(0.52 + i * 0.06, 0.86, 0.16 - i * 0.05), [Color(0.80, 0.76, 0.66), Color(0.20, 0.30, 0.42), Color(0.70, 0.52, 0.18)][i])
+			_solide(Vector3(1.5, 1.1, 0.65), Vector3(0, 0.55, 0))
 		"four":
 			_boite(Vector3(1.5, 0.35, 1.4), Vector3(0, 0.17, 0), PIERRE.darkened(0.2))
 			for r in 4:

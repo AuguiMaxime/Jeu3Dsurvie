@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
 			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -572,6 +572,37 @@ func _mer() -> void:
 
 func _remplir() -> void:
 	donner({"bois": 34, "pierre": 21, "fibre": 18, "branche": 12, "hache_pierre": 1, "pioche_pierre": 1, "machette": 1, "arc": 1, "fleche": 30, "fusil": 1, "cartouche": 8, "viande_cuite": 3, "eau_propre": 1, "antidote": 1, "collier": 2, "cuir": 6, "ferraille": 9, "lingot_fer": 4, "manteau": 1, "tissu": 3, "champignon": 5, "fleur": 4, "planche": 10, "corde": 5})
+
+
+## Le vestiaire rempli, la machine à coudre et ses recettes.
+func _tenue() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"machette": 1, "arc": 1, "fleche": 30, "bandage": 4, "cuir": 12, "tissu": 9, "ferraille": 30, "corde": 6, "lingot_fer": 3, "fibre": 20})
+	for id in ["casque_fer", "armure", "gantelets_fer", "jambieres_fer", "bottes_fer", "manteau"]:
+		donner({id: 1})
+		m.actions.equiper("inv", m.local.fiche["inv"].find_custom(func(c): return c != null and c["id"] == id))
+	donner({"casque_cuir": 1, "veste_cuir": 1, "gants_cuir": 1, "jambieres_cuir": 1, "bottes_cuir": 1, "bonnet": 1, "veste_matelassee": 1})
+	var p := _clairiere()
+	p.y = m.gen.hauteur(p.x, p.z)
+	var sid := m.structures.poser("couture", Transform3D(Basis(), p))
+	aller(p + Vector3(0, 0, 2.6), p)
+	m.ciel.heure = 11.0
+	await get_tree().create_timer(0.8).timeout
+	var c := _cam(p + Vector3(2.4, 1.7, 3.6), p + Vector3(0.2, 0.7, 0.8))
+	await photo("tenue_atelier")
+	c.queue_free()
+	m.local.camera.make_current()
+	m.actions.interagir("panneau", sid)
+	await photo("tenue_panneau")
+	m.interface.panneau.fermer()
+	m.interface.ouvrir_menu("Sac")
+	m.interface._montrer_objet("casque_cuir")
+	await photo("tenue_vestiaire", 10)
+	m.interface.fermer_menu()
+	var coffre := m.structures.poser("coffre", Transform3D(Basis(), p + Vector3(2, 0, 1)))
+	m.actions._ouvrir(m.local, "s:%d" % coffre)
+	await photo("tenue_coffre")
+	m.interface.fermer_menu()
 
 
 func _sac() -> void:

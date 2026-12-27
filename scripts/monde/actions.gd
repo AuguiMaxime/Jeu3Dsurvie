@@ -21,8 +21,10 @@ const INFECTION_GRAVE := 85.0
 
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
-		"corps": "", "armure": "", "pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
+		"pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
 		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "argent": DB.ARGENT_DEPART}
+	for e: String in DB.EMPLACEMENTS:
+		f[e] = ""
 	for c in DB.COMPETENCES:
 		f["niv"][c] = 0
 		f["xp"][c] = 0.0
@@ -72,13 +74,13 @@ func _maj_base(j: Joueur) -> void:
 				if c != null:
 					stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
 	var stations := []
-	for s in ["feu", "etabli", "four"]:
+	for s: String in DB.STATIONS:
 		if monde.structures.station_proche(j.global_position, s):
 			stations.append(s)
 	if monde.illimite:
 		for o: String in DB.OBJETS:
 			stock[o] = ILLIMITE
-		stations = ["feu", "etabli", "four"]
+		stations = DB.STATIONS.duplicate()
 	j.fiche["illimite"] = monde.illimite
 	j.fiche["stock"] = stock
 	j.fiche["stations"] = stations
@@ -170,7 +172,7 @@ func _survie(j: Joueur, dt: float) -> void:
 	f["soif"] = maxf(f["soif"] - dt * SOIF * effort, 0.0)
 	# Froid
 	var ressenti: float = monde.ciel.temperature(j.global_position.y, monde.gen.milieux(j.global_position.x, j.global_position.z))
-	for e in ["corps", "armure"]:
+	for e: String in DB.EMPLACEMENTS:
 		if f[e] != "":
 			ressenti += DB.OBJETS[f[e]].get("chaleur", 0)
 	if j.objet_main == "torche":
@@ -244,17 +246,22 @@ func gagner(j: Joueur, comp: String, n: float) -> void:
 	salir(j)
 
 
+## Part des coups arrêtée par la tenue et l'habitude d'encaisser.
+static func protection(f: Dictionary) -> float:
+	var r := minf(f["niv"]["resistance"] * 0.01, 0.4)
+	for e: String in DB.EMPLACEMENTS:
+		if f[e] != "":
+			r += DB.OBJETS[f[e]].get("armure", 0.0)
+	return minf(r, 0.75)
+
+
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
 	if j.mort or j.en_cage or (j.etat == "roulade" and source):
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
 	var f := j.fiche
-	var armure := minf(f["niv"]["resistance"] * 0.01, 0.4)
-	for e in ["corps", "armure"]:
-		if f[e] != "":
-			armure += DB.OBJETS[f[e]].get("armure", 0.0)
-	degats *= 1.0 - minf(armure, 0.75)
+	degats *= 1.0 - protection(f)
 	f["pv"] -= degats
 	f["infection"] = minf(f["infection"] + infos.get("infection", 0.0), 100.0)
 	f["chaleur"] = maxf(f["chaleur"] - infos.get("froid", 0.0), 0.0)
@@ -1303,7 +1310,7 @@ func _apres_mouvement(j: Joueur, cles: Array) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func jeter(cle: String, i: int) -> void:
+func jeter(cle: String, i: int, moitie := false) -> void:
 	var j := _joueur()
 	if j == null:
 		return
@@ -1311,10 +1318,13 @@ func jeter(cle: String, i: int) -> void:
 	if c == null or i < 0 or i >= c.size() or c[i] == null:
 		return
 	var s := Inventaire.vide(8)
-	s[0] = c[i]
-	c[i] = null
-	monde.entites.creer_sac(j.global_position + j.avant() * 1.0, s, DB.nom_objet(s[0]["id"]))
+	Inventaire.deplacer(c, i, s, 0, moitie)
+	_au_sol(j, s)
 	_apres_mouvement(j, [cle])
+
+
+func _au_sol(j: Joueur, s: Array) -> void:
+	monde.entites.creer_sac(j.global_position + j.avant() * 1.0, s, DB.nom_objet(s[0]["id"]))
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1343,9 +1353,7 @@ func utiliser(i: int) -> void:
 			monde.entites.montrer_action(j, "manger")
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":
-			var ancien: String = f[o["emplacement"]]
-			f[o["emplacement"]] = id
-			f["inv"][i] = {"id": ancien, "n": 1} if ancien != "" else null
+			_enfiler(j, f["inv"], i)
 	maj_main(j)
 	salir(j)
 
@@ -1382,13 +1390,69 @@ func vider_gorgee(j: Joueur, i: int) -> void:
 		donner(j, DB.OBJETS[c["id"]]["rend"], 1, false)
 
 
+## Enfile la pièce de cette case. Celle qu'on portait prend sa place.
+func _enfiler(j: Joueur, c: Array, i: int) -> void:
+	var id: String = c[i]["id"]
+	var e: String = DB.OBJETS[id]["emplacement"]
+	var ancien: String = j.fiche[e]
+	j.fiche[e] = id
+	c[i] = {"id": ancien, "n": 1} if ancien != "" else null
+	maj_tenue(j)
+
+
+## Montre à tous la tenue de ce joueur.
+func maj_tenue(j: Joueur) -> void:
+	monde.entites.vetir.rpc(j.eid, Tenue.portee(j.fiche))
+	Sons.jouer("ramasser", j.global_position)
+
+
+## Équipe une pièce prise dans le sac ou dans le conteneur ouvert.
 @rpc("any_peer", "call_local", "reliable")
-func retirer_equipement(emplacement: String) -> void:
+func equiper(cle: String, i: int) -> void:
 	var j := _joueur()
-	if j == null or not emplacement in ["corps", "armure"] or j.fiche[emplacement] == "":
+	if j == null or j.mort:
 		return
-	if Inventaire.ajouter(j.fiche["inv"], j.fiche[emplacement], 1) == 0:
-		j.fiche[emplacement] = ""
+	var c = cases(j, cle)
+	if c == null or i < 0 or i >= c.size() or c[i] == null or DB.OBJETS[c[i]["id"]]["type"] != "equip":
+		return
+	_enfiler(j, c, i)
+	_apres_mouvement(j, [cle])
+
+
+## Enlève une pièce : dans la case choisie si elle est libre, sinon où il y a de la place dans le sac.
+@rpc("any_peer", "call_local", "reliable")
+func retirer_equipement(emplacement: String, cle := "inv", i := -1) -> void:
+	var j := _joueur()
+	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
+		return
+	var id: String = j.fiche[emplacement]
+	var c = cases(j, cle)
+	if c == null:
+		return
+	if i >= 0 and i < c.size() and c[i] == null:
+		c[i] = {"id": id, "n": 1}
+	elif i >= 0 and i < c.size() and DB.OBJETS[c[i]["id"]].get("emplacement", "") == emplacement:
+		_enfiler(j, c, i)          # deux pièces du même emplacement : on échange
+		_apres_mouvement(j, [cle])
+		return
+	elif Inventaire.ajouter(j.fiche["inv"], id, 1) > 0:
+		prevenir(j, "Sac plein !")
+		return
+	j.fiche[emplacement] = ""
+	maj_tenue(j)
+	_apres_mouvement(j, [cle])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func jeter_equipement(emplacement: String) -> void:
+	var j := _joueur()
+	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
+		return
+	var s := Inventaire.vide(8)
+	s[0] = {"id": j.fiche[emplacement], "n": 1}
+	j.fiche[emplacement] = ""
+	_au_sol(j, s)
+	maj_tenue(j)
 	salir(j)
 
 

@@ -15,6 +15,8 @@ const RAYON_BASE := 30.0
 #   chargeur et recharge (s) ; auto : tire tant qu'on appuie ; plombs ; ecart : dispersion en radians ; vitesse 0 = balle instantanée ;
 #   porte : mètres ; recul : secousse ; zoom : champ de vision en visant ; bruit : distance où les zombies l'entendent
 # explosion : [rayon, dégâts] ; reprise : chances de récupérer le projectile ; meche : secondes avant l'effet, 0 = au choc
+# Tenues. emplacement : voir EMPLACEMENTS ; armure : part des dégâts arrêtée ; chaleur : degrés gagnés ; dessin dans tenue.gd
+const EMPLACEMENTS := {"tete": "Tête", "armure": "Torse", "corps": "Manteau", "gants": "Mains", "jambes": "Jambes", "pieds": "Pieds"}
 const OBJETS := {
 	# --- Ressources ---
 	"bois": {"nom": "Bois", "type": "ressource", "pile": 50, "modele": "ressources/wood-log-a", "desc": "Une bûche. La base de toute construction."},
@@ -129,8 +131,22 @@ const OBJETS := {
 	"obus": {"nom": "Grenade de 40", "type": "munition", "pile": 12, "modele": "armurerie/obus", "explosion": [5.5, 150], "desc": "Pour le lance-grenades. Explose au choc."},
 	"roquette": {"nom": "Roquette", "type": "munition", "pile": 5, "modele": "armurerie/roquette", "explosion": [8.0, 420], "desc": "Pour le lance-roquettes."},
 	# --- Équipement ---
-	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
-	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
+	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "tenue/manteau", "chaleur": 14, "armure": 0.08, "desc": "Long et doublé. Protège du froid de la nuit, par-dessus le reste de ta tenue."},
+	"bonnet": {"nom": "Bonnet de laine", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/bonnet", "chaleur": 4, "armure": 0.02, "desc": "Tient chaud aux oreilles. Contre une massue, compte plutôt sur tes jambes."},
+	"veste_matelassee": {"nom": "Veste matelassée", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/veste_matelassee", "chaleur": 9, "armure": 0.06, "desc": "Trois couches de tissu cousues ensemble. La plus chaude des tenues."},
+	"mitaines": {"nom": "Mitaines", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/mitaines", "chaleur": 2, "armure": 0.01, "desc": "Les paumes au chaud, les doigts libres."},
+	"pantalon_matelasse": {"nom": "Pantalon matelassé", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/pantalon_matelasse", "chaleur": 5, "armure": 0.03, "desc": "Épais et rembourré aux genoux."},
+	"bottes_fourrees": {"nom": "Bottes fourrées", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_fourrees", "chaleur": 4, "armure": 0.02, "desc": "Doublées de laine, pour marcher dans la neige."},
+	"casque_cuir": {"nom": "Casque de cuir", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/casque_cuir", "chaleur": 2, "armure": 0.05, "desc": "Un casque d'aviateur, avec ses lunettes et ses oreillettes."},
+	"veste_cuir": {"nom": "Veste de cuir", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/veste_cuir", "chaleur": 4, "armure": 0.14, "desc": "Cuir épais aux épaules renforcées. Les dents glissent dessus."},
+	"gants_cuir": {"nom": "Gants de cuir", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/gants_cuir", "chaleur": 1, "armure": 0.03, "desc": "Longs, serrés au poignet."},
+	"jambieres_cuir": {"nom": "Jambières de cuir", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/jambieres_cuir", "chaleur": 2, "armure": 0.08, "desc": "Du cuir bouilli sur les cuisses, des genouillères dessous."},
+	"bottes_cuir": {"nom": "Bottes de cuir", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_cuir", "chaleur": 2, "armure": 0.04, "desc": "Hautes et solides."},
+	"casque_fer": {"nom": "Casque de ferraille", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/casque_fer", "chaleur": 0, "armure": 0.1, "desc": "Une bonne marmite, des rivets et une visière. Ça résonne, mais ça tient."},
+	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/armure", "chaleur": 2, "armure": 0.25, "desc": "Des plaques de tôle sanglées sur le torse et les épaules."},
+	"gantelets_fer": {"nom": "Gantelets de ferraille", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/gantelets_fer", "chaleur": 0, "armure": 0.05, "desc": "Des plaques sur le dos de la main et l'avant-bras."},
+	"jambieres_fer": {"nom": "Jambières de ferraille", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/jambieres_fer", "chaleur": 0, "armure": 0.13, "desc": "Cuisses, genoux et tibias derrière de la tôle."},
+	"bottes_fer": {"nom": "Bottes ferrées", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_fer", "chaleur": 0, "armure": 0.07, "desc": "Coque d'acier sur les orteils. Les morsures basses n'y peuvent rien."},
 	# --- Spécial ---
 	"essence": {"nom": "Jerrican d'essence", "type": "special", "pile": 5, "modele": "ressources/fuel-a-jerrycan", "taille": 0.42, "desc": "Dix litres. Prends-le en main devant un véhicule et fais « {interagir} ». On en trouve dans les caisses et dans les épaves."},
 	"colis": {"nom": "Colis à livrer", "type": "special", "pile": 5, "modele": "ressources/containers-box-small", "desc": "Confié par un voyageur. Porte-le au village indiqué sur ta carte."},
@@ -141,7 +157,8 @@ const OBJETS := {
 }
 
 const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Armes de tir", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
-# station : "" (à la main), "feu", "etabli", "four"
+const STATIONS := ["feu", "etabli", "four", "couture"]
+# station : "" (à la main) ou l'une de STATIONS
 const RECETTES := {
 	"hache_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 3, "fibre": 2}},
 	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
@@ -224,7 +241,21 @@ const RECETTES := {
 	"poudre": {"cat": "Matériaux", "nb": 4, "station": "four", "cout": {"bois": 2, "pierre": 2}},
 	"mecanisme": {"cat": "Matériaux", "station": "etabli", "cout": {"lingot_fer": 2, "ferraille": 2}},
 	"manteau": {"cat": "Équipement", "cout": {"cuir": 5, "corde": 2}},
-	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
+	"bonnet": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 2}},
+	"veste_matelassee": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 5, "fibre": 6, "corde": 1}},
+	"mitaines": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 1, "fibre": 2}},
+	"pantalon_matelasse": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 4, "fibre": 4}},
+	"bottes_fourrees": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 2, "cuir": 1}},
+	"casque_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 3, "corde": 1}},
+	"veste_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 7, "corde": 2}},
+	"gants_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 2}},
+	"jambieres_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 5, "corde": 1}},
+	"bottes_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 3, "corde": 1}},
+	"casque_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 6, "lingot_fer": 1, "cuir": 1}},
+	"armure": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
+	"gantelets_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 4, "cuir": 2}},
+	"jambieres_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 8, "cuir": 2, "corde": 1}},
+	"bottes_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 4, "cuir": 3}},
 }
 
 const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Cultures", "Élevage", "Défense", "Confort", "Ville"]
@@ -239,6 +270,7 @@ const CONSTRUCTIONS := {
 	"escalier": {"nom": "Escalier", "cat": "Structure", "accroche": "escalier", "pv": 200, "cout": {"bois": 5}, "desc": "Pour monter à l'étage."},
 	"feu": {"nom": "Feu de camp", "cat": "Production", "accroche": "libre", "pv": 80, "station": "feu", "cout": {"branche": 5, "pierre": 4}, "desc": "Cuit, fait bouillir, réchauffe et éclaire. {interagir} devant lui : eau, nourriture et remèdes."},
 	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
+	"couture": {"nom": "Machine à coudre", "cat": "Production", "accroche": "libre", "pv": 150, "station": "couture", "cout": {"planche": 4, "ferraille": 6, "corde": 2}, "desc": "Casques, vestes, gants, jambières et bottes, en tissu, en cuir ou en ferraille."},
 	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
 	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
 	"potager": {"nom": "Potager", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 4, "fibre": 4}, "desc": "Sème des graines, garde la terre humide, récolte. {interagir} devant lui. S'accroche aux autres potagers. La pluie l'arrose."},
@@ -389,6 +421,9 @@ const VALEURS := {
 	"graines_legumes": 6, "graines_ble": 6, "graines_mais": 8, "graines_citrouille": 10,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"poing_americain": 60, "couteau": 62, "poele": 62, "tuyau": 62, "batte": 45, "batte_barbelee": 120, "pied_de_biche": 88, "pelle": 70, "fourche": 72, "matraque_electrique": 210, "sabre": 180, "epee": 205, "rapiere": 175, "katana": 350, "masse": 185, "hache_guerre": 290, "espadon": 345, "tronconneuse": 540, "fronde": 36, "arc_long": 110, "arbalete_poing": 100, "arbalete": 185, "pistolet": 350, "pistolet_silencieux": 480, "revolver": 440, "canon_scie": 300, "fusil_double": 390, "mitraillette": 720, "fusil_assaut": 1050, "carabine": 560, "fusil_precision": 1250, "mitrailleuse": 1900, "lance_flammes": 880, "lance_grenades": 980, "lance_roquettes": 1600, "couteau_lancer": 11, "tomahawk": 22, "javelot": 14, "grenade": 62, "bombe_tuyau": 60, "molotov": 20, "fumigene": 20, "leurre": 45, "mine": 105, "fleche_feu": 8, "fleche_explosive": 14, "carreau": 4, "balle_pistolet": 3, "balle_fusil": 4, "obus": 36, "roquette": 170, "poudre": 5, "mecanisme": 78,
+	"bonnet": 44, "veste_matelassee": 145, "mitaines": 28, "pantalon_matelasse": 100, "bottes_fourrees": 68,
+	"casque_cuir": 85, "veste_cuir": 190, "gants_cuir": 48, "jambieres_cuir": 132, "bottes_cuir": 85,
+	"casque_fer": 145, "gantelets_fer": 108, "jambieres_fer": 180, "bottes_fer": 132,
 	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,
 }
 
@@ -469,12 +504,12 @@ const BUTIN_CAISSES := {
 		["couteau", 1, 1, 1], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["poele", 1, 1, 1], ["balle_pistolet", 4, 10, 2], ["mecanisme", 1, 1, 1], ["leurre", 1, 1, 1]],
 	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3],
 		["balle_pistolet", 6, 16, 4], ["balle_fusil", 5, 12, 3], ["mecanisme", 1, 2, 3], ["pied_de_biche", 1, 1, 1], ["batte_barbelee", 1, 1, 1], ["pistolet", 1, 1, 1], ["molotov", 1, 3, 2], ["grenade", 1, 2, 1], ["canon_scie", 1, 1, 1]],
-	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],
+	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["casque_fer", 1, 1, 1], ["bottes_cuir", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],
 		["balle_pistolet", 8, 20, 5], ["balle_fusil", 6, 16, 4], ["mecanisme", 1, 3, 4], ["pistolet", 1, 1, 2], ["revolver", 1, 1, 1], ["mitraillette", 1, 1, 1], ["carabine", 1, 1, 1], ["katana", 1, 1, 1], ["matraque_electrique", 1, 1, 1], ["grenade", 1, 3, 2], ["fumigene", 1, 2, 2], ["obus", 1, 3, 1]],
 	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2],
 		["masse", 1, 1, 1], ["tronconneuse", 1, 1, 1], ["mecanisme", 1, 2, 2], ["roquette", 1, 1, 1], ["lance_flammes", 1, 1, 1]],
 	# Beaux coffres : au fond des nids, chez le chef des pillards, dans les villages de zombies
-	"nid": [["lingot_fer", 3, 7, 5], ["mecanisme", 2, 4, 5], ["antidote", 1, 3, 4], ["cartouche", 6, 14, 4], ["balle_fusil", 12, 30, 4], ["balle_pistolet", 15, 40, 4], ["grenade", 1, 3, 3], ["obus", 1, 3, 2], ["armure", 1, 1, 2], ["manteau", 1, 1, 1], ["trousse_outils", 1, 2, 2],
+	"nid": [["lingot_fer", 3, 7, 5], ["mecanisme", 2, 4, 5], ["antidote", 1, 3, 4], ["cartouche", 6, 14, 4], ["balle_fusil", 12, 30, 4], ["balle_pistolet", 15, 40, 4], ["grenade", 1, 3, 3], ["obus", 1, 3, 2], ["armure", 1, 1, 2], ["manteau", 1, 1, 1], ["casque_fer", 1, 1, 2], ["jambieres_fer", 1, 1, 2], ["trousse_outils", 1, 2, 2],
 		["fusil", 1, 1, 2], ["fusil_double", 1, 1, 2], ["revolver", 1, 1, 2], ["mitraillette", 1, 1, 2], ["carabine", 1, 1, 2], ["katana", 1, 1, 2], ["hache_guerre", 1, 1, 1], ["pistolet_silencieux", 1, 1, 1], ["fusil_assaut", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }

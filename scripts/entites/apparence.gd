@@ -87,8 +87,9 @@ static func hasard() -> Dictionary:
 
 
 ## Habille le modèle déjà chargé. Peut être rappelé pour changer d'apparence.
-static func habiller(modele: Node3D, voulue: Dictionary) -> void:
-	var a := nettoyer(voulue)
+## tenue : pièces portées par-dessus, {emplacement: objet} (voir Tenue).
+static func habiller(modele: Node3D, voulue: Dictionary, tenue := {}) -> void:
+	var a := Tenue.dessous(nettoyer(voulue), tenue)
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
 	for n in sq.get_children():
 		if n is MeshInstance3D or n.name == &"Tete":
@@ -112,9 +113,11 @@ static func habiller(modele: Node3D, voulue: Dictionary) -> void:
 	_poser(sq, _du_modele(bas[1], bas[2]), _nuances(bas[3], bas[4], HABITS[a["c_bas"]]))
 	# Le pantalon bouffant s'arrête au genou : il lui faut les bottes hautes
 	var pied: Array = CHAUSSURES[1 if a["bas"] == 1 else a["chaussures"]]
-	_poser(sq, _du_modele(pied[1], pied[2]), _nuances(pied[3], pied[4], HABITS[a["c_chaussures"]]))
+	if not tenue.has("pieds"):
+		_poser(sq, _du_modele(pied[1], pied[2]), _nuances(pied[3], pied[4], HABITS[a["c_chaussures"]]))
 	if a["sac"] == 1:
 		_poser(sq, _du_modele("adventurer", "Backpack"), {})
+	Tenue.poser(sq, tenue)
 	# Visage, cheveux et barbe
 	var i: int = a["visage"] + 1
 	var sourcils := poil.darkened(0.35)
@@ -130,11 +133,12 @@ static func habiller(modele: Node3D, voulue: Dictionary) -> void:
 	if BARBES[a["barbe"]][1] != "":
 		_coller(tete, BARBES[a["barbe"]][1], poil)
 	var coiffure: String = COIFFURES[a["coiffure"]][1]
+	var casque: String = tenue.get("tete", "")
 	if coiffure == "capuche":
 		_coller(tete, coiffure, HABITS[a["c_haut"]].darkened(0.15), true)
 		_coller(tete, "cheveux_carre", poil)
 	elif coiffure != "":
-		_coller(tete, coiffure, poil)
+		_coller(tete, coiffure, poil, false, casque)
 
 
 static func _nuances(claires: Array, sombres: Array, c: Color) -> Dictionary:
@@ -174,9 +178,11 @@ static func _poser(sq: Skeleton3D, piece: Array, couleurs: Dictionary) -> void:
 
 
 ## Pièce rigide, en mètres dans le repère de la tête. L'os garde l'échelle du modèle : 1 unité = 100 m.
-static func _coller(tete: BoneAttachment3D, piece: String, c: Color, deux_faces := false) -> void:
+static func _coller(tete: BoneAttachment3D, piece: String, c: Color, deux_faces := false, casque := "") -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = load(PIECES + piece + ".res")
+	if casque != "":
+		mi.mesh = Tenue.couper_cheveux(mi.mesh, casque)
 	mi.material_override = Modeles.materiau(c)
 	if deux_faces:
 		var m: StandardMaterial3D = mi.material_override.duplicate()

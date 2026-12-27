@@ -16,7 +16,7 @@ const ETAL_VILLAGE := {
 	"baies": 20, "champignon": 10, "fleur": 8, "viande_crue": 10, "viande_cuite": 10, "soupe": 4, "gourde_vide": 3, "eau_propre": 5, "bandage": 6, "antidote": 3,
 	"hache_pierre": 2, "pioche_pierre": 2, "hache_fer": 1, "pioche_fer": 1, "torche": 4, "filet": 3, "collier": 2,
 	"lance": 2, "massue": 1, "machette": 1, "arc": 2, "fleche": 40, "cartouche": 16,
-	"couteau": 2, "batte": 1, "pelle": 1, "fronde": 1, "arbalete_poing": 1, "carreau": 20, "pistolet": 1, "balle_pistolet": 36, "poudre": 8, "tomahawk": 3, "couteau_lancer": 6, "molotov": 3, "manteau": 1, "armure": 1,
+	"couteau": 2, "batte": 1, "pelle": 1, "fronde": 1, "arbalete_poing": 1, "carreau": 20, "pistolet": 1, "balle_pistolet": 36, "poudre": 8, "tomahawk": 3, "couteau_lancer": 6, "molotov": 3, "manteau": 1, "armure": 1, "bonnet": 1, "casque_cuir": 1, "gants_cuir": 1, "bottes_cuir": 1,
 	"essence": 6, "trousse_outils": 2,
 	"graines_legumes": 5, "graines_ble": 5, "graines_mais": 4, "graines_citrouille": 3,
 }

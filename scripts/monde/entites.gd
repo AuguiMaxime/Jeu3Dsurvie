@@ -394,6 +394,12 @@ func tenir(id: int, objet: String) -> void:
 		liste[id].tenir(objet)
 
 
+@rpc("authority", "call_local", "reliable")
+func vetir(id: int, tenue: Dictionary) -> void:
+	if liste.has(id):
+		liste[id].vetir(tenue)
+
+
 func prevenir(ident: String, texte: String) -> void:
 	var j := joueur_par_id(ident)
 	if j:

@@ -4,6 +4,9 @@ extends PanelContainer
 
 ## Recettes montrées devant le feu, par usage. Les autres stations listent toutes les leurs.
 const FEU := [["Eau", ["eau_propre"]], ["Nourriture", ["viande_cuite", "pain", "soupe"]], ["Remèdes", ["antidote"]]]
+const COUTURE := [["Tissu, le plus chaud", ["bonnet", "veste_matelassee", "mitaines", "pantalon_matelasse", "bottes_fourrees"]],
+	["Cuir", ["casque_cuir", "veste_cuir", "gants_cuir", "jambieres_cuir", "bottes_cuir"]],
+	["Ferraille, la plus solide", ["casque_fer", "armure", "gantelets_fer", "jambieres_fer", "bottes_fer"]]]
 const VERBES := {"eau_propre": "Faire bouillir", "viande_cuite": "Cuire", "soupe": "Cuisiner", "pain": "Cuire", "antidote": "Préparer", "lingot_fer": "Fondre"}
 
 var monde: Monde
@@ -124,6 +127,11 @@ func maj() -> void:
 		"etabli", "four":
 			for o: String in _ordre:
 				_recette(o)
+		"couture":
+			for s: Array in COUTURE:
+				_section(s[0])
+				for o: String in s[1]:
+					_recette(o)
 		"potager":
 			_potager(piece["culture"])
 		"recuperateur":
