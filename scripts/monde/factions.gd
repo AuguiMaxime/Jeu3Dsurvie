@@ -411,7 +411,7 @@ func battement() -> void:
 				_chasses[cle] = heure() + randf_range(14.0, 26.0)
 			elif heure() >= _chasses[cle]:
 				_chasses[cle] = heure() + randf_range(40.0, 60.0)
-				if not j.en_cage and not j.mort:
+				if not j.en_cage and not j.mort and not j.protege():
 					traquer(j, f, randi_range(2, 3))
 	_ranger()
 
@@ -445,7 +445,7 @@ func _attaquer(ident: String, f: String) -> void:
 	var vs := villes_de(ident)
 	if vs.is_empty():
 		var j := monde.entites.joueur_par_id(ident)
-		if j and not j.en_cage and not j.mort:
+		if j and not j.en_cage and not j.mort and not j.protege():
 			traquer(j, f, 4)
 		return
 	var v: Ville = vs.pick_random()
@@ -471,7 +471,7 @@ func recruter(f: String, p: Vector3, d: Dictionary) -> Soldat:
 
 ## Les chasseurs rentrent chez eux quand leur proie est hors d'atteinte ou pardonnée.
 func _ranger() -> void:
-	for s: Soldat in monde.entites.de_genre("soldat"):
+	for s: Soldat in monde.entites.de_genre("soldat") + monde.entites.de_genre("bandit"):
 		if s.mort or s.proie == "":
 			continue
 		var j := monde.entites.joueur_par_id(s.proie)

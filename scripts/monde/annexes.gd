@@ -412,7 +412,7 @@ func bandit(p: Vector3, chef := false, d := {}) -> Bandit:
 func _provoquer(j: Joueur) -> void:
 	if not _prochaine.has(j.ident):
 		_prochaine[j.ident] = monde.temps_jeu + randf_range(PREMIERE[0], PREMIERE[1])
-	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.vehicule != null or monde.paysage.grotte_en(j.global_position) != null:
+	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.protege() or j.vehicule != null or monde.paysage.grotte_en(j.global_position) != null:
 		return
 	if monde.zone_sure(j.global_position) or _rencontres.any(func(r): return r["pos"].distance_to(j.global_position) < 300.0):
 		return
@@ -489,7 +489,7 @@ func _suivre_rencontre(r: Dictionary) -> void:
 		return
 	if r["genre"] == "piege" and not r["surgi"]:
 		for j in monde.entites.joueurs():
-			if not j.mort and not j.en_cage and (j.global_position.distance_to(r["pos"]) < 7.0 or r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(j.global_position) < 4.0)):
+			if not j.mort and not j.en_cage and not j.protege() and (j.global_position.distance_to(r["pos"]) < 7.0 or r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(j.global_position) < 4.0)):
 				_refermer(r, j)
 				return
 		if r["ids"].any(func(i): return not monde.entites.liste[i].cache):         # l'un d'eux a été repéré et frappé

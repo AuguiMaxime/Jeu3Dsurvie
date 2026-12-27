@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
-			"styles", "panneaux", "autour", "fuite", "potager",
+			"styles", "panneaux", "autour", "fuite", "perche", "potager",
 			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1521,6 +1521,42 @@ func _fuite() -> void:
 
 
 ## Tous les styles de zombies côte à côte, de face puis de près.
+## Une horde en marche, dont les premiers ont sauté sur la voiture où l'on se croyait à l'abri.
+func _perche() -> void:
+	m.ciel.heure = 17.0
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	var p := Vector3.ZERO
+	for k in 3000:
+		p = Vector3(randf_range(-350, 350), 0, randf_range(-350, 350))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 3.0 and h < 25.0 and m.gen._libre(p.x, p.z, 40.0) and absf(m.gen.hauteur(p.x + 6, p.z) - h) < 0.5 and absf(m.gen.hauteur(p.x, p.z + 6) - h) < 0.5:
+			break
+	for i in m.nature.autour(p, 14.0):
+		m.nature.recolter(i)
+	p.y = m.gen.hauteur(p.x, p.z)
+	var v := m.garage.creer("voiture", p + Vector3.UP * 0.05, 0.9)
+	m.actions.teleporter(m.local, p + Vector3.UP * 2.2)
+	m.local.fiche["pv"] = 100.0
+	var c := _cam(p + Vector3(-6.5, 3.0, 5.5), p + Vector3(0.5, 1.4, 0))
+	await get_tree().create_timer(1.0).timeout
+	for i in 9:
+		var q := p + Vector3(5.0 + 1.3 * (i / 3), 0, (i % 3 - 1) * 1.8)
+		q.y = m.gen.hauteur(q.x, q.z) + 0.2
+		var z := m.entites.creer("zombie", {"type": ["rodeur", "coureur", "gele", "cracheur", "rodeur", "blinde", "rodeur", "brute", "hurleur"][i]}, q, -PI / 2) as Zombie
+		z._cible = m.local
+	RenderingServer.render_loop_enabled = false      # rien à montrer pendant qu'ils arrivent
+	for i in 900:
+		await get_tree().physics_frame
+		m.local.fiche["pv"] = 60.0
+		if m.entites.de_genre("zombie").filter(func(z): return z.global_position.y > p.y + 1.0 or z._saut_t > 0.25).size() >= 2:
+			break
+	RenderingServer.render_loop_enabled = true
+	await photo("perche", 3)
+	m.entites.retirer(v.eid)
+	c.queue_free()
+
+
 func _styles() -> void:
 	m.ciel.heure = 13.0
 	for z in m.entites.de_genre("zombie"):

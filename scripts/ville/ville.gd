@@ -1577,7 +1577,7 @@ func ennemi_public(j: Joueur) -> bool:
 
 
 func est_ennemi(e: Entite) -> bool:
-	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage)
+	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege())
 
 
 func _declarer_ennemi(j: Joueur) -> void:

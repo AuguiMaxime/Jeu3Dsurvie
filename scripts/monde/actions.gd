@@ -245,7 +245,7 @@ func gagner(j: Joueur, comp: String, n: float) -> void:
 
 
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
-	if j.mort or j.en_cage or (j.etat == "roulade" and source):
+	if j.mort or j.en_cage or (j.etat == "roulade" and source) or (j.protege() and source and not source is Joueur):
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
@@ -283,6 +283,8 @@ func _coup_recu(degats: float) -> void:
 		monde.local.secouer(0.03)
 	Sons.jouer("joueur_blesse")
 
+
+const REPIT := 40.0            # secondes où personne ne s'en prend à celui qui vient de se relever, sauf s'il attaque
 
 ## À zéro, on ne meurt pas : une ville proche le recueille, sinon les zombies le ramènent dans leur camp.
 func _mourir(j: Joueur) -> void:
@@ -323,12 +325,14 @@ func _mourir(j: Joueur) -> void:
 	monde.entites._relever.rpc(j.eid)
 	j.collision_layer = 4
 	teleporter(j, ou + Vector3.UP * 0.2)
-	for z: Zombie in monde.entites.de_genre("zombie"):
-		if z._cible == j:
-			z.oublier()
+	monde.degager(j, ou)
+	if not j.en_cage:
+		j.repit = monde.temps_jeu + REPIT
 	maj_main(j)
 	salir(j)
 	prevenir(j, texte)
+	if j.protege():
+		prevenir(j, "Personne ne t'attaquera pendant %d secondes, sauf si tu frappes." % REPIT)
 
 
 func _ecran_capture(j: Joueur, texte: String) -> void:
@@ -390,6 +394,7 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 	var arme: Dictionary = DB.OBJETS.get(j.objet_main, {})
 	var cadence: float = arme.get("cadence", 0.6)
 	_recharge[j.pair] = t + cadence * 0.85
+	j.repit = 0.0
 	var objet := j.objet_main
 	if arme.get("type", "") == "tir":
 		monde.combat.tirer(j, objet, dir.normalized())

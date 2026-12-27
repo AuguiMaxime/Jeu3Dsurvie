@@ -14,6 +14,7 @@ const GROUPES := {
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
+	"hordes": ["_reveil_tranquille", "_horde", "_perche"],
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
@@ -1027,6 +1028,172 @@ func _styles() -> void:
 	r.blesser(999.0, null)
 	r.blesser(999.0, null)
 	ok(m._camps["camp"]["vivants"]["rodeur"] == avant - 1, "un résident tué manque au camp, quel que soit son style")
+	sans_zombies()
+
+
+func _reveil_tranquille() -> void:
+	print("Se relever sans ennemi")
+	sans_zombies()
+	sans_fauves()
+	calmer()
+	var f := j().fiche
+	var r: Vector3 = m.lieu("village")["pos"]
+	aller(r + Vector3(30, 0, 0))
+	await attendre(0.3)
+	# Un pillard et deux soldats le poursuivent, des zombies et un loup rôdent là où il se relèvera
+	var b := m.annexes.bandit(j().global_position + Vector3(2, 0.2, 0))
+	b.surgir(j().ident)
+	m.factions.changer(j().ident, "vase", -90)
+	for i in 2:
+		m.factions.recruter("vase", r + Vector3(8 + i, 0, 8), {"proie": j().ident})
+	for i in 3:
+		m.entites.creer("zombie", {"type": "rodeur"}, r + Vector3(12 + i, 0.5, 9))
+	m.entites.creer("animal", {"type": "loup", "zone": r}, r + Vector3(12, 0.5, 0))
+	m.hordes.liste.clear()
+	m.hordes.ajouter(r + Vector3(70, 0, 0), 5)
+	m.actions.blesser_joueur(j(), 999.0, b, {})
+	await attendre(5.0)
+	ok(not j().mort and not j().en_cage and f["pv"] < 8.0, "relevé au Refuge, à peine vivant")
+	var proches := func(rayon: float) -> Array:
+		return m.entites.liste.values().filter(func(e): return not e.mort and (e is Zombie or e is Soldat or (e is Animal and e.sauvage() and e.def["caractere"] == "agressif")) and e.global_position.distance_to(j().global_position) < rayon)
+	ok(proches.call(40.0).is_empty(), "aucun ennemi à 40 m (%d)" % proches.call(40.0).size())
+	ok(m.entites.de_genre("bandit").is_empty() and m.entites.de_genre("soldat").is_empty(), "ses poursuivants sont partis")
+	ok(m.hordes.liste.all(func(h): return h["pos"].distance_to(j().global_position) > 150.0), "la horde est passée")
+	# Le répit : même au contact, on le laisse tranquille, jusqu'à ce qu'il frappe
+	sans_zombies()
+	f["pv"] = 50.0
+	aller(plat())
+	await attendre(0.3)
+	b = m.annexes.bandit(j().global_position + Vector3(1.5, 0.2, 0))
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, j().global_position + Vector3(-1.5, 0.2, 0), PI / 2) as Zombie
+	await attendre(3.0)
+	ok(f["pv"] >= 50.0, "personne ne le frappe pendant le répit")
+	j().repit = 0.0
+	ok(await jusqua(func(): return f["pv"] < 50.0, 6), "ensuite, si")
+	m.entites.retirer(b.eid)
+	m.entites.retirer(z.eid)
+	# Un pillard dont la proie est trop loin s'en va
+	f["pv"] = 100.0
+	b = m.annexes.bandit(j().global_position + Vector3(20, 0.2, 0))
+	b.surgir(j().ident)
+	aller(r + Vector3(5, 0, 6))
+	m.factions._ranger()
+	ok(m.entites.de_genre("bandit").is_empty(), "un pillard ne suit pas sa proie à l'autre bout de la carte")
+	# Dans le camp : prisonnier, mais personne contre la cage
+	sans_zombies()
+	m._camps.clear()
+	m._peupler_camps()
+	for k in 30:
+		aller(plat())
+		if m.refuge_de(j()).is_empty():
+			break
+	for i in 3:
+		m.entites.creer("zombie", {"type": "rodeur"}, m.gen.cages[0] + Vector3(2 + i, 0.5, 2))
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.0)
+	ok(j().en_cage, "réveil en cage")
+	ok(proches.call(9.0).is_empty() and proches.call(60.0).size() >= 6, "personne près de la cage, mais le camp est gardé (%d)" % proches.call(60.0).size())
+	await attendre(8.0)
+	ok(proches.call(7.0).is_empty(), "ils n'y viennent pas traîner")
+	m.ouvrir_cage(j().fiche["prison"], false)
+	sans_zombies()
+	calmer()
+
+
+func _horde() -> void:
+	print("Hordes errantes")
+	sans_zombies()
+	sans_fauves()
+	m.ciel.heure = 12.0
+	m.hordes.liste.clear()
+	m.hordes._remplie = false
+	aller(plat())
+	m.hordes.battement()
+	ok(m.hordes.liste.size() >= 1 and m.hordes.liste.all(func(h): return h["ids"].is_empty() and h["pos"].distance_to(j().global_position) > 200.0), "%d hordes, loin du joueur" % m.hordes.liste.size())
+	var h: Dictionary = m.hordes.liste[0]
+	h["but"] = m.hordes._destination(h["pos"])
+	var avant: Vector3 = h["pos"]
+	for i in 60:
+		m.hordes._avancer(h, 2.0)
+	ok(h["pos"].distance_to(avant) > 15.0, "elle avance toute seule (%d m en deux minutes)" % h["pos"].distance_to(avant))
+	m.hordes.liste.clear()
+	h = m.hordes.ajouter(j().global_position + Vector3(70, 0, 0), 8)
+	h["but"] = h["pos"] + Vector3(0, 0, 200)
+	m.hordes._avancer(h, 2.0)
+	ok(h["ids"].size() == 8, "elle prend corps à l'approche d'un joueur")
+	j().en_cage = true           # elle ne le voit pas
+	var centre := func() -> Vector3:
+		var c := Vector3.ZERO
+		for i in h["ids"]:
+			c += m.entites.liste[i].global_position / h["ids"].size()
+		return c
+	var c0: Vector3 = centre.call()
+	await attendre(12.0)
+	j().en_cage = false
+	ok(centre.call().distance_to(c0) > 4.0, "ses zombies marchent ensemble (%.1f m)" % centre.call().distance_to(c0))
+	ok(m.entites.de_genre("zombie").filter(func(z): return z.donnees.has("horde")).size() == 8, "ils ne s'effacent pas en plein jour")
+	m.entites.liste[h["ids"][0]].blesser(999.0, null)
+	m.entites.liste[h["ids"][1]].blesser(999.0, null)
+	m.hordes._avancer(h, 2.0)
+	ok(h["n"] == 6, "les morts manquent à la horde")
+	var s := m.hordes.exporter()
+	m.hordes.dissoudre(h)
+	m.hordes.importer(bytes_to_var(var_to_bytes(s)))
+	ok(m.hordes.liste.size() == 1 and m.hordes.liste[0]["n"] == 6, "la horde est sauvegardée")
+	m.hordes.liste.clear()
+	sans_zombies()
+
+
+## Un joueur perché sur une voiture n'est plus à l'abri.
+func _perche() -> void:
+	print("Perché sur une voiture")
+	sans_zombies()
+	sans_fauves()
+	var f := j().fiche
+	var ou := piste()
+	for type: String in ["voiture", "pickup"]:
+		var v: Vehicule = await neuf(type, ou[0], ou[1])
+		await attendre(0.6)
+		var toit := func() -> void:
+			m.actions.teleporter(j(), v.global_position + Vector3.UP * (v.taille + 0.4))
+		toit.call()
+		await attendre(0.8)
+		var haut := j().global_position.y - m.gen.hauteur(j().global_position.x, j().global_position.z)
+		ok(haut > 0.8, "%s : on tient dessus (%.1f m)" % [v.nom, haut])
+		for t: String in ["rodeur", "coureur", "brute", "rampant"]:
+			f["pv"] = 100.0
+			toit.call()
+			await attendre(0.4)
+			var p := v.global_position + v.global_basis.x * 7.0
+			p.y = m.gen.hauteur(p.x, p.z) + 0.2
+			var z := m.entites.creer("zombie", {"type": t}, p) as Zombie
+			z._cible = j()
+			var monte := [false]
+			var touche: bool = await jusqua(func():
+				f["pv"] = maxf(f["pv"], 20.0)
+				if is_instance_valid(z) and z.is_on_floor() and z.global_position.y - m.gen.hauteur(z.global_position.x, z.global_position.z) > 0.7:
+					monte[0] = true
+				return f["pv"] < 99.0 and (monte[0] or t == "rampant"), 14)
+			ok(touche, "%s : %s l'atteint%s (%d pv)" % [v.nom, z.nom, " en sautant dessus" if monte[0] else "", f["pv"]])
+			sans_zombies()
+	# Sur une épave du décor
+	var c := m.gen.decors.filter(func(d): return d["modele"] in ["props/police_car", "props/truck", "props/sedan"])
+	var trouve := false
+	for d: Dictionary in c.slice(0, 6):
+		m.actions.teleporter(j(), d["pos"] + Vector3.UP * 3.5)
+		await attendre(1.2)
+		if j().global_position.y - m.gen.hauteur(j().global_position.x, j().global_position.z) < 0.8 or j().global_position.y - d["pos"].y > 2.6:
+			continue
+		sans_zombies()
+		f["pv"] = 100.0
+		var q: Vector3 = d["pos"] + Vector3.FORWARD * 5.0
+		q.y = m.gen.hauteur(q.x, q.z) + 0.3
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, q) as Zombie
+		z._cible = j()
+		trouve = await jusqua(func(): return f["pv"] < 99.0, 14)
+		break
+	ok(trouve, "sur une épave non plus")
+	m.actions.teleporter(j(), m.gen.depart)
 	sans_zombies()
 
 
@@ -3213,6 +3380,8 @@ func _grand_monde() -> void:
 		var p := Vector3(randf_range(-1900, 1900), 0, randf_range(-1900, 1900))
 		if m.gen.hauteur(p.x, p.z) > 0.5:
 			milieux[m.gen.milieu_en(p.x, p.z)] = true
+	m.hordes.battement()
+	ok(m.hordes.liste.size() == Hordes.NOMBRE and m.hordes.liste.all(func(h): return m.hordes.passe(h["pos"]) and h["but"] != h["pos"]), "%d hordes en route" % m.hordes.liste.size())
 	ok(milieux.size() == 5, "cinq milieux : %s" % ", ".join(milieux.keys()))
 	for id: String in ["blanchecombe", "ocreval", "noiretang", "libres_1", "vase_2"]:
 		var v: Ville = m.villes[id]
