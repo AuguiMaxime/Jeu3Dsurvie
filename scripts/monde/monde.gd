@@ -19,6 +19,7 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var auberges: Auberges
+var blobage: Blobage
 var elevage: Elevage
 var cultures: Cultures
 var factions: Factions
@@ -79,6 +80,7 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	auberges = _enfant(Auberges.new(), "Auberges")
+	blobage = _enfant(Blobage.new(), "Blobage")
 	elevage = _enfant(Elevage.new(), "Elevage")
 	cultures = _enfant(Cultures.new(), "Cultures")
 	factions = _enfant(Factions.new(), "Factions")
@@ -1035,7 +1037,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite")})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -1054,6 +1056,7 @@ func _etat(e: Dictionary) -> void:
 	combat.importer(e["mines"])
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
+	blobage.recevoir(e["blobage"])
 	_declarer_soigneurs()
 	for i in e["cages"].size():
 		_cage(i, e["cages"][i])

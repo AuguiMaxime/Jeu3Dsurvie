@@ -50,6 +50,7 @@ const GROUPES := {
 	"rencontres": ["_vie_piege", "_vie_appel"],
 	"services": ["_vie_services", "_voisins"],
 	"refuge": ["_refuge_couvert"],
+	"blober": ["_blober", "_blober_derange", "_blober_loin"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_reveil"],
@@ -2868,7 +2869,7 @@ func _marche() -> void:
 	for o: String in ["colis", "souvenir"]:
 		ok(not DB.VALEURS.has(o), "un objet confié ne se vend pas : %s" % o)
 	for o: String in DB.OBJETS:
-		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir"]:
+		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir", "eclats"]:
 			ok(false, "objet sans valeur : %s" % o)
 	var basile: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Ressources")[0]
 	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
@@ -4886,6 +4887,137 @@ func _commerces_refuge() -> void:
 			m.actions.interagir("lit_auberge", "comptoir")
 			ok(m.ciel.jour == jour + 1 and j().fiche["argent"] == 50 - Auberges.PRIX, "Honorine loue un lit")
 		m.interface.commerce.fermer()
+
+
+var blobeur: Blob
+
+## Un blobeur en ville, un coffre du joueur à l'entrée.
+func _blober() -> void:
+	print("Blober")
+	m.ciel.heure = 9.0
+	calmer()
+	sans_zombies()
+	j().fiche["pv"] = 100000.0
+	var v := m.ville
+	aller(m.lieu("village")["pos"])
+	await attendre(0.3)
+	blobeur = m.entites.creer("blob", Blob.neuf().merged({"maitre": j().ident}, true), j().global_position + Vector3(1, 0.3, 0)) as Blob
+	m.actions.ordonner_blob(blobeur.eid, "blober")
+	ok(blobeur.ordre == "suivre", "loin de toute ville, pas de blobage")
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, 9), 0.3))
+	blobeur.global_position = j().global_position + Vector3(1, 0.3, 0)
+	await attendre(1.0)
+	v._placer_tous()
+	var g: Vector2 = v.plan.portes[0]["pos"]
+	var p := v.plan.monde(g + g.normalized() * 14.0)
+	p.y = m.gen.hauteur(p.x, p.z)
+	var sid: int = m.structures.poser("coffre", Transform3D(Basis(), p))
+	var coffre: Array = m.structures.pieces[sid]["contenu"]
+	m.actions.ordonner_blob(blobeur.eid, "blober")
+	ok(blobeur.ordre == "blober", "il prend le métier")
+	Engine.time_scale = 5.0
+	blobeur.client_dans = 0.0
+	var pris := await jusqua(func(): m.ciel.heure = 10.0; return m.blobage.scenes.has(blobeur.eid), 900)
+	ok(pris, "un passant l'attrape")
+	if not pris:
+		Engine.time_scale = 1.0
+		return
+	var s: Dictionary = m.blobage.scenes[blobeur.eid]
+	var c: Citoyen = m.entites.liste[s["c"]]
+	ok(not c.enfant(), "un adulte (%s)" % c.metier)
+	var lot: int = s["lot"]
+	var porte := await jusqua(func(): return s["etape"] == "porte", 20)
+	await attendre(1.0)
+	ok(porte and blobeur.global_position.distance_to(c.global_position) < 1.2, "il le porte dans ses bras")
+	var chemin := [0]
+	var avant := [c.global_position]
+	var dedans := await jusqua(func():
+		if not v._voie_libre(avant[0], c.global_position) and v.batiment_a(c.global_position) < 0:
+			chemin[0] += 1
+		avant[0] = c.global_position
+		return s["etape"] == "dedans", 200)
+	ok(dedans and v.batiment_a(c.global_position) == lot and v.batiment_a(blobeur.global_position) == lot, "ils sont dans la maison")
+	ok(chemin[0] == 0, "sans traverser de mur")
+	ok(v.verrous.has(lot) and not c.visible and not blobeur.visible, "porte verrouillée, et on ne voit ni l'un ni l'autre")
+	m.actions.teleporter(j(), v.portes[lot]["centre"] + (v.portes[lot]["centre"] - v.plan.repere(v.plan.terrains[lot]).origin).normalized() * 1.5 + Vector3.UP * 0.2)
+	m.actions.interagir("porte_ville", "%s:%d" % [v.plan.id, lot])
+	ok(not v.portes[lot]["ouverte"], "le joueur ne peut pas l'ouvrir")
+	ok(v._dans_lieu(lot, ["travail", "debout", "assis"], c).is_empty(), "aucun habitant n'y entre")
+	ok(m.blobage.pour_invite().size() == 1, "un invité qui arrive le saura")
+	blobeur.blesser(30.0, j())
+	ok(m.blobage.scenes.has(blobeur.eid), "rien ne les dérange")
+	ok(await jusqua(func(): return not m.blobage.scenes.has(blobeur.eid), 60), "c'est fini")
+	ok(c.visible and blobeur.visible and not v.verrous.has(lot) and c.sort == "routine", "tous deux ressortent, la porte est rouverte")
+	ok(await jusqua(func(): return c.global_position.distance_to(avant[0]) > 3.0 or c.but.has("activite"), 40), "l'habitant reprend sa journée")
+	ok(Inventaire.compter(blobeur.contenu, "eclats") >= Blobage.PAIE[0], "le blob est payé (%d)" % Inventaire.compter(blobeur.contenu, "eclats"))
+	blobeur.client_dans = 500.0
+	ok(await jusqua(func(): return Inventaire.compter(coffre, "eclats") > 0, 400), "il range sa paie dans le coffre du joueur, hors des murs")
+	Engine.time_scale = 1.0
+	m.actions.teleporter(j(), p + Vector3(1.5, 0.3, 0))
+	await attendre(0.2)
+	var argent: int = j().fiche["argent"]
+	var n := Inventaire.compter(coffre, "eclats")
+	m.actions.tout_prendre("s:%d" % sid)
+	ok(j().fiche["argent"] == argent + n and Inventaire.compter(j().fiche["inv"], "eclats") == 0, "pris dans le coffre, ils vont dans la bourse")
+	ok(await _reprendre_scene(), "il retourne en ville et retrouve un client")
+	var e: Dictionary = blobeur.exporter()
+	ok(e["ordre"] == "blober", "le métier est sauvegardé")
+
+
+## Remet le blobeur au travail, joueur en ville, jusqu'à ce qu'on l'emporte.
+func _reprendre_scene() -> bool:
+	m.actions.teleporter(j(), m.ville.plan.monde(Vector2(0, 9), 0.3))
+	blobeur.client_dans = 0.0
+	Engine.time_scale = 5.0
+	var r := await jusqua(func():
+		m.ciel.heure = 10.0
+		blobeur.client_dans = minf(blobeur.client_dans, 1.0)
+		return m.blobage.scenes.has(blobeur.eid) and m.blobage.scenes[blobeur.eid]["etape"] == "porte", 900)
+	Engine.time_scale = 1.0
+	return r
+
+
+func _blober_derange() -> void:
+	print("Blobage dérangé")
+	if not m.blobage.scenes.has(blobeur.eid):
+		ok(await _reprendre_scene(), "un client")
+	var c: Citoyen = m.entites.liste[m.blobage.scenes[blobeur.eid]["c"]]
+	c.fuir()
+	await attendre(0.2)
+	ok(not m.blobage.scenes.has(blobeur.eid) and c.sort == "fuite" and not c.porte_blob, "un danger : il lâche le blob et s'enfuit")
+	ok(blobeur.global_position.y < m.ville.sol(blobeur.global_position) + 0.4, "le blob retombe sur ses pieds")
+	c.sort = "routine"
+	m.blobage._dates.clear()
+	ok(await _reprendre_scene(), "un autre client")
+	blobeur.blesser(20.0, j())
+	ok(not m.blobage.scenes.has(blobeur.eid) and blobeur.etat == "vole", "on frappe le blob : il s'envole, le client renonce")
+	await attendre(2.5)
+	m.blobage._dates.clear()
+	ok(await _reprendre_scene(), "encore un client")
+	Engine.time_scale = 5.0
+	var s: Dictionary = m.blobage.scenes[blobeur.eid]
+	if await jusqua(func(): return s["etape"] == "dedans" or not m.blobage.scenes.has(blobeur.eid), 200) and s["etape"] == "dedans":
+		m.ville.forcer_porte(s["lot"], m.ville.plan.centre)
+		await attendre(0.3)
+		ok(not m.blobage.scenes.has(blobeur.eid) and m.ville.verrous.is_empty(), "porte forcée : tout s'arrête, sans explication")
+	Engine.time_scale = 1.0
+	m.actions.ordonner_blob(blobeur.eid, "suivre")
+	ok(blobeur.ordre == "suivre", "on peut le rappeler")
+
+
+func _blober_loin() -> void:
+	print("Blober sans témoin")
+	m.actions.ordonner_blob(blobeur.eid, "blober")
+	aller(m.lieu("village")["pos"])
+	await attendre(1.5)
+	m.ciel.heure = 11.0
+	blobeur.a_ranger = -1
+	blobeur.contenu = Inventaire.vide(Blob.TAILLE_SAC)
+	blobeur.client_dans = 0.5
+	var coffres := func(): return m.structures.pieces.values().filter(func(x): return x.has("contenu")).map(func(x): return Inventaire.compter(x["contenu"], "eclats")).reduce(func(a, b): return a + b, 0)
+	var avant: int = coffres.call()
+	await jusqua(func(): return coffres.call() > avant, 20)
+	ok(not m.ville._eveillee and coffres.call() > avant, "joueur loin de la ville : la paie arrive quand même au coffre")
 
 
 ## Chaque genre de maison : la porte s'ouvre et laisse passer.

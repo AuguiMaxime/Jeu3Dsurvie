@@ -266,7 +266,21 @@ func _hote_grande() -> void:
 	ok(absf(inv.global_position.y - g.antre().y) < 3.0, "l'invité est bien posé dans l'antre")
 	m.actions.teleporter(inv, m.villes["ocreval"].plan.monde(Vector2(0, 9), 0.3))
 	ok(await jusqua(func(): return m.villes["ocreval"]._corps.size() > 40, 10), "Ocreval se peuple autour de lui")
-	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 40), "il quitte, l'hôte continue")
+	# Le blob de l'invité y blobe
+	m.ciel.heure = 10.0
+	var v: Ville = m.villes["ocreval"]
+	var b := m.entites.creer("blob", Blob.neuf().merged({"maitre": inv.ident}, true), inv.global_position + Vector3(1, 0.2, 0)) as Blob
+	m.blobage.embaucher(b, inv)
+	ok(await jusqua(func():
+		if not m.blobage.scenes.has(b.eid):
+			for c: Citoyen in v._corps.values():
+				if m.blobage.convient(c, v):
+					b.global_position = c.global_position + Vector3(0.9, 0, 0)
+					b.client_dans = 0.0
+					b._pas = 1
+					break
+		return m.blobage.scenes.has(b.eid) and m.blobage.scenes[b.eid]["etape"] == "dedans", 90), "un habitant s'enferme avec le blob de l'invité")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 90), "il quitte, l'hôte continue")
 
 
 func _invite_grande() -> void:
@@ -280,6 +294,12 @@ func _invite_grande() -> void:
 	ok(await jusqua(func(): return j.fiche["pv"] < 4990.0, 25), "il me blesse")
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").filter(func(x): return x.donnees["ville"] == "ocreval").size() > 40, 25), "Ocreval et ses habitants")
 	ok(m.villes["ocreval"].dressee == 2 or await jusqua(func(): return m.villes["ocreval"].dressee == 2, 15), "ses maisons sont debout")
+	var v: Ville = m.villes["ocreval"]
+	ok(await jusqua(func(): return m.blobage.scenes.values().any(func(s): return s["etape"] == "porte"), 80), "je vois un habitant emporter mon blob")
+	ok(await jusqua(func(): return m.blobage.scenes.values().any(func(s): return s["etape"] == "dedans"), 90), "puis s'enfermer")
+	var s: Dictionary = m.blobage.scenes.values()[0]
+	ok(v.verrous.has(s["lot"]) and not m.entites.liste[s["c"]].visible, "porte fermée à clé chez moi aussi, et rien à voir")
+	ok(await jusqua(func(): return m.blobage.scenes.is_empty(), 45) and v.verrous.is_empty() and m.entites.liste[s["c"]].visible, "il ressort, la porte se rouvre")
 	await attendre(1.0)
 
 

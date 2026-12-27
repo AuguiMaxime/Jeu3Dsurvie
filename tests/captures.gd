@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "potager",
-			"coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -1612,6 +1612,61 @@ func _boutiques() -> void:
 				m.interface.commerce._afficher()
 				await photo("ui_chambres", 6)
 			m.interface.commerce.fermer()
+
+
+## Le métier « blober » : le maquillage, le client, et la fenêtre où il n'y a rien à voir.
+func _blober() -> void:
+	await _entrer_en_ville(10.0)
+	m.ville._placer_tous()
+	await get_tree().create_timer(1.0).timeout
+	var o := m.gen.ville.centre
+	var b := _exemple("vert", 2, o + Vector3(0, 0.3, 14), {"maitre": m.local.ident, "niveau": 2})
+	m.actions.ordonner_blob(b.eid, "blober")
+	b.client_dans = 900.0
+	b._t = 900.0
+	await get_tree().create_timer(0.5).timeout
+	b.rotation.y = 0.0
+	await _vue_ville("clown", 10.0, b.global_position + Vector3(0.5, 1.0, 1.7) - o, b.global_position + Vector3(0, 0.55, 0) - o)
+	await _vue_ville("clown_cote", 10.0, b.global_position + Vector3(1.6, 1.0, 0.3) - o, b.global_position + Vector3(0, 0.55, 0) - o)
+	b._t = 0.0
+	b.client_dans = 0.0
+	while not m.blobage.scenes.has(b.eid):
+		await get_tree().process_frame
+	var s: Dictionary = m.blobage.scenes[b.eid]
+	var c: Citoyen = m.entites.liste[s["c"]]
+	await get_tree().create_timer(0.7).timeout
+	var cote := (b.global_position - c.global_position).normalized().rotated(Vector3.UP, PI / 2)
+	await _vue_ville("attrape", 10.0, c.global_position + cote * 3.4 + Vector3.UP * 1.6 - o, c.global_position + Vector3.UP * 1.3 - o, 2)
+	while s["etape"] == "approche":
+		await get_tree().process_frame
+	await get_tree().create_timer(1.2).timeout
+	await _vue_ville("porte", 10.0, c.global_position + c.avant().rotated(Vector3.UP, 0.7) * 3.4 + Vector3.UP * 1.6 - o, c.global_position + Vector3.UP * 1.1 - o, 2)
+	c.placer_au_but(c.but)
+	c.pas = c.chemin.size()
+	while s["etape"] != "dedans":
+		await get_tree().process_frame
+	s["fin"] = 9000.0
+	var i: int = s["lot"]
+	var t := m.gen.ville.repere(m.gen.ville.terrains[i])
+	var plan: Batiment = m.ville.batiment(i)
+	var n: Vector3 = m.blobage._nuages[b.eid].global_position
+	var q := t.affine_inverse() * n
+	var nuage: Node3D = m.blobage._nuages[b.eid]
+	await get_tree().create_timer(2.0).timeout
+	while nuage._porte.get_child_count() == 0:
+		await get_tree().process_frame
+	await _vue_ville("maison", 10.0, t * Vector3(plan.porte.x + 2.0, 2.0, plan.p / 2 + 7.5) - o, t * Vector3(0, 1.8, plan.p / 2) - o)
+	for w: Dictionary in plan.murs:
+		if w["ext"] and w["y"] < 1.0:
+			var u: Vector2 = (w["b"] - w["a"]).normalized()
+			for f: Dictionary in w["ouv"]:
+				if f["genre"] == "fenetre":
+					var x: Vector2 = w["a"] + u * (f["x"] if f["x"] < f["l"] else f["x"])
+					var p := Vector3(x.x, 1.65, x.y)
+					if Vector2(p.x - q.x, p.z - q.z).length() < 3.0:
+						var de := p + (p - Vector3(q.x, 1.65, q.z)).normalized() * 0.9
+						await _vue_ville("fenetre_%d" % int(f["x"] * 10), 10.0, t * de - o, n - o)
+	await _vue_ville("dedans", 10.0, t * (q + Vector3(1.9 if q.x < 0 else -1.9, 0.6, -1.2)) - o, n - o)
 
 
 func _commerce() -> void:
