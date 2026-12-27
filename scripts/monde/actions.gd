@@ -665,7 +665,7 @@ func destructible(j: Joueur, portee: float) -> Dictionary:
 			nom = DB.CONSTRUCTIONS[monde.structures.pieces[quoi]["type"]]["nom"]
 	else:
 		var v := monde.ville_en(r["position"])
-		if v and v.societe.proprietaire == j.ident and v.batiment_a(j.global_position) < 0:
+		if v and v.appartient(j) and v.batiment_a(j.global_position) < 0:
 			var x := v.chantiers.vise(r["position"])
 			if not x.is_empty() and (x["genre"] == "parcelle" or (r["normal"].y < 0.5 and v.plan.terrains[x["id"]]["type"] != "mairie")):
 				quoi = [v.plan.id, x["genre"], x["id"]]

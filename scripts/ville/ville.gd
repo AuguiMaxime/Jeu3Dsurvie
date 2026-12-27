@@ -1813,6 +1813,13 @@ func batiment(i: int) -> Batiment:
 	return _plans[i]
 
 
+## Est-ce sa ville ? Un invité, qui n'a pas la société, ne reconnaît que celles qu'il a fondées ; l'hôte tranche.
+func appartient(j: Joueur) -> bool:
+	if societe:
+		return societe.proprietaire == j.ident
+	return monde.gen.fondees.any(func(f): return f["id"] == plan.id and f["par"] == j.ident)
+
+
 ## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
 func est_chez_lui(j: Joueur) -> bool:
 	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))

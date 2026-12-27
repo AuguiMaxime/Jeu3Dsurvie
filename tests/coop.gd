@@ -349,6 +349,7 @@ func _invite_ville() -> void:
 		return
 	v = m.villes["fondee_2"]
 	await attendre(1.0)
+	ok(v.appartient(j) and not m.villes["fondee_1"].appartient(j), "je sais laquelle est à moi")
 	ok(absf(j.global_position.y - v.plan.centre.y) < 1.0, "je suis debout sur le nouveau sol")
 	var q := Vector2(20, 14)
 	for r in range(8, 22):

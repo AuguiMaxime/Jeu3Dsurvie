@@ -5468,8 +5468,8 @@ func _rescapes() -> void:
 	m.entites.retirer(s.eid)
 	await _recharger()
 	soc = m.ville.societe
-	var ids := soc.gens.keys().filter(func(i): return soc.gens[i]["nom"] == nom)
-	ok(ids.size() == 1 and soc.gens[ids[0]]["sauve_par"] == j().ident, "il est rentré à Hauteroche et s'en souvient, sauvegarde comprise")
+	var ids := soc.gens.keys().filter(func(i): return soc.gens[i]["nom"] == nom and soc.gens[i].get("sauve_par", "") == j().ident)      # un autre peut porter le même nom
+	ok(ids.size() == 1, "il est rentré à Hauteroche et s'en souvient, sauvegarde comprise")
 	aller(m.ville.plan.monde(Vector2(0, 9)))
 	m.ciel.heure = 10.0
 	ok(await jusqua(func(): return m.ville._corps.has(ids[0]), 10.0), "on le croise en ville")
