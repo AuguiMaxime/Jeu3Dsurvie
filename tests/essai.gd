@@ -15,6 +15,7 @@ const GROUPES := {
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
+	"assommer": ["_assommer_zombie", "_assommer_humain", "_assommer_ville"],
 	"hordes": ["_reveil_tranquille", "_horde", "_perche"],
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
@@ -1300,6 +1301,159 @@ func _perche() -> void:
 	ok(trouve, "sur une épave non plus")
 	m.actions.teleporter(j(), m.gen.depart)
 	sans_zombies()
+
+
+## Se poster accroupi à un mètre derrière quelqu'un, en le regardant.
+func derriere(e: Entite, devant := false) -> void:
+	var p := e.global_position + e.avant() * (1.2 if devant else -1.2)
+	m.actions.teleporter(j(), p + Vector3.UP * 0.05)
+	j().accroupi = true
+	var v := e.global_position - p
+	j().lacet = atan2(-v.x, -v.z)
+	await attendre(0.25)
+
+
+func _assommer_zombie() -> void:
+	print("Assommer un zombie")
+	sans_zombies()
+	sans_fauves()
+	m.ciel.heure = 12.0
+	var f := j().fiche
+	f["pv"] = 100.0
+	vider_sac()
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(6, 0.2, 0), PI / 2) as Zombie
+	z.process_mode = Node.PROCESS_MODE_DISABLED
+	await derriere(z, true)
+	ok(m.actions.trouver_cible(j()).get("genre", "") != "assommer", "de face, on ne propose rien")
+	m.assommades.tenter(j(), z)
+	ok(z.assomme <= 0.0, "de face, ça ne marche pas")
+	await derriere(z)
+	j().accroupi = false
+	ok(m.actions.trouver_cible(j()).get("genre", "") != "assommer", "debout non plus")
+	j().accroupi = true
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "assommer" and c.has("maintenir"), "accroupi dans son dos : %s" % c.get("texte", ""))
+	var xp: float = f["xp"]["discretion"] + f["niv"]["discretion"] * 1000.0
+	m.actions.interagir("assommer", z.eid)
+	z.process_mode = Node.PROCESS_MODE_INHERIT
+	ok(z.assomme > 119.0 and not z.mort, "il tombe, pour deux minutes")
+	ok(f["xp"]["discretion"] + f["niv"]["discretion"] * 1000.0 > xp, "la discrétion progresse")
+	j().accroupi = false
+	z.poches = Inventaire.vide(8)
+	Inventaire.ajouter(z.poches, "tissu", 3)
+	var ou := z.global_position
+	await attendre(3.0)
+	ok(z.global_position.distance_to(ou) < 0.5 and f["pv"] >= 99.0, "il reste au sol, sans mordre")
+	c = m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "conteneur" and c["id"] == "e:%d" % z.eid, "on propose de le fouiller : %s" % c.get("texte", ""))
+	m.actions.interagir("conteneur", c["id"])
+	ok(m.interface.conteneur_ouvert() == c["id"], "ses poches s'ouvrent")
+	m.actions.tout_prendre(c["id"])
+	ok(Inventaire.compter(f["inv"], "tissu") == 3, "on les vide")
+	z.assomme = 0.3
+	await attendre(0.8)
+	ok(z.assomme <= 0.0 and not z.mort and z.collision_layer == 8 and m.interface.conteneur_ouvert() == "", "il se relève, le panneau se ferme")
+	ok(await jusqua(func(): return f["pv"] < 99.0, 12), "et il attaque de nouveau")
+	var sacs := m.entites.de_genre("sac").size()
+	z.blesser(9999.0, j())
+	ok(m.entites.de_genre("sac").size() == sacs, "tué après la fouille, il n'a plus rien")
+	# Un coup le réveille
+	f["pv"] = 100.0
+	z = m.entites.creer("zombie", {"type": "brute"}, p + Vector3(6, 0.2, 0), PI / 2) as Zombie
+	m.assommades.assommer(z)
+	await attendre(0.3)
+	z.blesser(5.0, null)
+	ok(z.assomme <= 0.0, "un coup le réveille")
+	m.assommades.assommer(z)
+	z.blesser(9999.0, j())
+	await attendre(0.3)
+	ok(z.mort and z.assomme <= 0.0, "on peut l'achever au sol")
+	var b := m.entites.creer("zombie", {"type": "matriarche"}, p + Vector3(9, 0.2, 0)) as Zombie
+	ok(not m.assommades.possible(b), "un monstre de grotte ne se laisse pas assommer")
+	z = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(6, 0.2, 0), PI / 2) as Zombie
+	z._cible = j()
+	m.assommades.tenter(j(), z)
+	ok(z.assomme <= 0.0, "ni un zombie qui nous a repéré")
+	sans_zombies()
+
+
+func _assommer_humain() -> void:
+	print("Assommer un pillard")
+	sans_zombies()
+	var f := j().fiche
+	f["pv"] = 100.0
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var b: Bandit = m.annexes.bandit(p + Vector3(8, 0.2, 0))
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	await derriere(b)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "assommer", "%s" % c.get("texte", ""))
+	m.actions.interagir("assommer", b.eid)
+	b.process_mode = Node.PROCESS_MODE_INHERIT
+	await attendre(2.0)
+	ok(b.assomme > 0.0 and f["pv"] >= 99.0 and m.actions.cases(j(), "e:%d" % b.eid) is Array, "au sol, on peut le fouiller")
+	b.assomme = 0.2
+	ok(await jusqua(func(): return f["pv"] < 99.0, 12), "réveillé, il se défend")
+	m.entites.retirer(b.eid)
+
+
+func _assommer_ville() -> void:
+	print("Assommer un habitant")
+	calmer()
+	sans_zombies()
+	var v := m.ville
+	m.ciel.heure = 11.0
+	aller(v.plan.centre + Vector3(0, 0, 4))
+	await attendre(3.0)
+	var c: Citoyen = null
+	for x: Citoyen in v._corps.values():
+		if x.metier != "garde" and not x.mort and not x.enfant() and (c == null or x.global_position.distance_to(j().global_position) < c.global_position.distance_to(j().global_position)):
+			c = x
+	for x: Citoyen in v._corps.values():
+		x.process_mode = Node.PROCESS_MODE_DISABLED
+	# Personne d'autre autour : on envoie les voisins au loin
+	var places := {}
+	for x: Citoyen in v._corps.values():
+		if x != c:
+			places[x] = x.global_position
+			x.global_position += Vector3(0, 0, 400)
+	c.etat = "repos"
+	await derriere(c)
+	m.actions.interagir("assommer", c.eid)
+	ok(c.assomme > 0.0 and not v.ennemi_public(j()), "sans témoin, la ville n'en sait rien")
+	c.poches = Inventaire.vide(8)
+	Inventaire.ajouter(c.poches, "tissu", 2)
+	c.valeur_poches = Fouille.valeur(c.poches)
+	m.actions.tout_prendre("e:%d" % c.eid)
+	ok(Inventaire.compter(c.poches, "tissu") == 0 and not v.ennemi_public(j()), "fouillé sans témoin")
+	var n := v.societe.gens.size()
+	c.process_mode = Node.PROCESS_MODE_INHERIT
+	c.assomme = 0.3
+	await attendre(1.5)
+	ok(c.assomme <= 0.0 and not c.mort and c.etat != "mort" and v.societe.gens.size() == n, "il se relève et reprend sa vie (%s)" % c.etat)
+	# Devant quelqu'un
+	c.process_mode = Node.PROCESS_MODE_DISABLED
+	c.etat = "repos"
+	var t: Citoyen = places.keys().filter(func(x): return not x.enfant() and x.metier != "garde")[0]
+	t.etat = "repos"
+	await derriere(c)
+	t.global_position = j().global_position + c.avant() * -3.0
+	t.rotation.y = c.rotation.y
+	await attendre(0.1)
+	m.actions.interagir("assommer", c.eid)
+	ok(c.assomme > 0.0 and v.ennemi_public(j()), "devant témoin, la ville est contre nous")
+	calmer()
+	for x in places:
+		if is_instance_valid(x):
+			x.global_position = places[x]
+	for x: Citoyen in v._corps.values():
+		x.process_mode = Node.PROCESS_MODE_INHERIT
+	j().accroupi = false
 
 
 func _fuite() -> void:
@@ -3437,6 +3591,7 @@ func _vol_en_ville() -> void:
 	v._placer_tous()
 	aller(v.plan.monde(Vector2(0, 9)))
 	await attendre(1.0)
+	await jusqua(func(): return v._presente and v._file.is_empty(), 20)      # tous les habitants sont là
 	ok(m.villes.values().all(func(x): return x.prison.existe()), "chaque ville a sa prison (%d)" % m.villes.size())
 	for x: Ville in m.villes.values():
 		var q := x.plan.monde(Vector2(x.prison._place["x"], x.prison._place["z"])) + x.prison._repere().basis.z * 4.2
@@ -3456,7 +3611,8 @@ func _vol_en_ville() -> void:
 	await get_tree().physics_frame
 	m.actions.tout_prendre("v:hauteroche:0")
 	ok(v.ennemi_public(j()) and m.factions.dette(j().ident, v.societe.faction) > 0, "devant témoin, la ville devient hostile")
-	ok(m.entites.de_genre("citoyen").any(func(e): return e.metier == "garde" and e.sort == "combat"), "les gardes sont appelés")
+	var gg := m.entites.de_genre("citoyen").filter(func(e): return e.metier == "garde")
+	ok(gg.any(func(e): return e.sort == "combat"), "les gardes sont appelés (%s)" % [gg.map(func(e): return [e.sort, e.etat, e.mort])])
 	m.actions.fermer_conteneur()
 	m.interface.fermer_menu()
 	donner("bois", 7)

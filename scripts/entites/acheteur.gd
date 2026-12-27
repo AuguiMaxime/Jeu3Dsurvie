@@ -53,7 +53,14 @@ func initialiser() -> void:
 	_but = donnees["place"]
 
 
+func se_montrer(delta: float) -> void:
+	animer(delta)
+	_animer_geste(delta)
+
+
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	animer(delta)
 	_animer_geste(delta)
 	if not simule():

@@ -1157,7 +1157,7 @@ func _physics_process(delta: float) -> void:
 		if proche:
 			_placer_tous()
 		for c: Citoyen in _corps.values():
-			c.set_physics_process(proche)
+			c.set_physics_process(proche or c.assomme > 0.0)
 	if _eveillee:
 		_monter_la_garde()
 		_reconnaitre()
@@ -1258,7 +1258,7 @@ func _placer_tous() -> void:
 
 
 func _placer(c: Citoyen) -> void:
-	if not c.mort and c.sort != "combat":
+	if not c.mort and c.assomme <= 0.0 and c.sort != "combat":
 		c.sort = "routine"
 		var b := _choisir(c)
 		if not b.is_empty():
@@ -1783,7 +1783,7 @@ func delit(j: Joueur, genre: String, valeur := 0, cri := "Au voleur !", victime:
 
 ## Ce marchand est-il derrière son étal ?
 func a_son_etal(c: Citoyen) -> bool:
-	return c.metier == "marchand" and not c.mort and etals.any(func(t: Transform3D): return t.origin.distance_squared_to(c.global_position) < 1.0)
+	return c.metier == "marchand" and not c.mort and c.assomme <= 0.0 and etals.any(func(t: Transform3D): return t.origin.distance_squared_to(c.global_position) < 1.0)
 
 
 ## Sans marchand vivant à son étal, ou fâchée avec le joueur, la ville ne commerce pas.
@@ -1792,7 +1792,7 @@ func marche_ouvert(j: Joueur) -> bool:
 
 
 func parler(j: Joueur, c: Citoyen) -> void:
-	if c.mort or societe.qui(c.id).is_empty():
+	if c.mort or c.assomme > 0.0 or societe.qui(c.id).is_empty():
 		return
 	var hostile := ennemi_public(j)
 	if not hostile and not c.enfant() and activite(c) != "dort" and monde.recrues.retrouver(j, c):
@@ -1900,10 +1900,7 @@ func mort_habitant(c: Citoyen, source: Entite) -> void:
 	_corps.erase(c.id)
 	_liberer(c)
 	monde.entites._mourir.rpc(c.eid)
-	var poches := {"baies": [0, 3], "tissu": [0, 2], "bandage": [0, 1]}
-	if c.metier == "garde":
-		poches = {"viande_cuite": [0, 2], ["lance", "machette", "epee", "sabre"][c.id % 4]: [0, 1], "bandage": [0, 2]}
-	monde.entites._butin(c, poches)
+	monde.entites._butin(c)
 	monde.entites._enlever_plus_tard(c.eid, 90.0)
 	_enterrer.rpc(societe.tombes)
 	if j and societe.proprietaire == j.ident:

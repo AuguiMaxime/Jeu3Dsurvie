@@ -86,7 +86,30 @@ func enfant() -> bool:
 	return metier == "enfant"
 
 
+func se_montrer(delta: float) -> void:
+	_montrer(delta)
+
+
+## On l'assomme : il lâche ce qu'il faisait, et tombe de son lit ou de sa chaise.
+func interrompre() -> void:
+	if etat in ["dort", "assis"]:
+		position.y = ville.sol(global_position) + 0.05
+	_ennemi = null
+	sort = "routine"
+	chemin = PackedVector3Array()
+	pas = 0
+
+
+func reprendre_ses_esprits() -> void:
+	if not mort:
+		attente = 0.0
+		_penser = 0.0
+		ville.reprendre(self)
+
+
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	if not simule():
 		suivre_reseau(delta)
 		_montrer(delta)
@@ -164,7 +187,7 @@ func _charger_hotte() -> void:
 ## Il suit des yeux le joueur qui passe.
 func _regarder(delta: float) -> void:
 	var regard := Vector2.ZERO
-	if monde.local and not mort and etat != "dort":
+	if monde.local and not mort and assomme <= 0.0 and etat != "dort":
 		var vers := monde.local.global_position - global_position
 		if vers.length() < 5.0:
 			var ecart := angle_difference(rotation.y, atan2(vers.x, vers.z))
@@ -240,7 +263,7 @@ func ecouter(j: Joueur) -> void:
 # ============================================================ Danger
 
 func attaquer(e: Entite) -> void:
-	if mort or (metier != "garde" and not (e is Zombie and brave())):
+	if mort or assomme > 0.0 or (metier != "garde" and not (e is Zombie and brave())):
 		return
 	if sort != "combat":
 		_piste = 0.0
@@ -260,6 +283,8 @@ func fait_face(e: Entite) -> bool:
 
 ## Voit-il ce joueur ? Comme les zombies : accroupi, on passe dans leur dos ; la nuit, ils voient moins loin.
 func remarque(j: Joueur) -> bool:
+	if assomme > 0.0:
+		return false
 	var d := global_position.distance_to(j.global_position)
 	var portee := (18.0 if monde.ciel.nuit() else 26.0) * minf(j.visibilite(), 1.0)
 	if not fait_face(j):
@@ -269,6 +294,8 @@ func remarque(j: Joueur) -> bool:
 
 ## Pour l'affichage chez le joueur : 0 caché, 1 regardé de près, 2 poursuivi.
 func menace(j: Joueur) -> int:
+	if assomme > 0.0:
+		return 0
 	var d := global_position.distance_to(j.global_position)
 	if metier == "garde" and etat == "course" and d < 20.0 and fait_face(j):
 		return 2
@@ -280,7 +307,7 @@ func brave() -> bool:
 
 
 func fuir() -> void:
-	if mort or sort in ["fuite", "combat"]:
+	if mort or assomme > 0.0 or sort in ["fuite", "combat"]:
 		return
 	sort = "fuite"
 	attente = 0.0
@@ -314,7 +341,10 @@ func _se_battre(delta: float) -> void:
 	if _piste <= 0.0:
 		_piste = randf_range(0.8, 1.2)
 		var p := _ennemi.global_position
-		_perdu = 0.0 if d < 3.0 or not _ennemi is Joueur or voit(_ennemi) else _perdu + 1.0      # caché assez longtemps, il s'en tire
+		if d < 3.0 or not _ennemi is Joueur or voit(_ennemi):
+			_perdu = 0.0
+		elif d < 20.0:          # arrivé sur place, il cherche ; caché assez longtemps, on s'en tire
+			_perdu += 1.0
 		if d < 14.0 and voit(_ennemi):      # droit dessus s'il le voit
 			chemin = PackedVector3Array()
 		elif pas >= chemin.size() or chemin[-1].distance_to(p) > 3.0:      # sinon par les rues et les portes

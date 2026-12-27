@@ -205,7 +205,7 @@ func cases(j: Joueur, cle: String) -> Variant:
 	elif not _contenus.has(cle):
 		_contenus[cle] = Inventaire.vide(TAILLE)
 	if not _valeurs.has(cle):
-		_valeurs[cle] = _valeur(_contenus[cle])
+		_valeurs[cle] = valeur(_contenus[cle])
 	return _contenus[cle]
 
 
@@ -215,7 +215,7 @@ func _marquer(cle: String, instant: float) -> void:
 	_valeurs.erase(cle)
 
 
-func _valeur(c: Array) -> int:
+static func valeur(c: Array) -> int:
 	var n := 0
 	for o in c:
 		n += o["n"] * int(DB.VALEURS.get(o["id"], 5)) if o != null else 0
@@ -225,7 +225,7 @@ func _valeur(c: Array) -> int:
 ## Après chaque mouvement : se servir chez un habitant devant témoin, c'est voler.
 func change(j: Joueur, cle: String) -> void:
 	var avant: int = _valeurs.get(cle, 0)
-	var apres := _valeur(_contenus.get(cle, []))
+	var apres := valeur(_contenus.get(cle, []))
 	_valeurs[cle] = apres
 	if apres < avant and a_quelquun(cle):
 		monde.villes[cle.get_slice(":", 1)].vol(j, avant - apres)

@@ -401,7 +401,7 @@ func _liberer(j: Joueur) -> void:
 func _forcer(j: Joueur) -> void:
 	var temoin: Citoyen = null
 	for c: Citoyen in ville._corps.values():
-		if c.metier == "garde" and not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < VU and (c.sort == "combat" or c.fait_face(j)) and c.voit(j):
+		if c.metier == "garde" and not c.mort and c.assomme <= 0.0 and c.etat != "dort" and c.global_position.distance_to(j.global_position) < VU and (c.sort == "combat" or c.fait_face(j)) and c.voit(j):
 			temoin = c
 	var evades := detenus()
 	for k: Joueur in evades:
@@ -559,7 +559,7 @@ func battement() -> void:
 		_relacher()
 		return
 	var g: Citoyen = ville._corps.get(gardien)
-	if g == null or g.mort:
+	if g == null or g.mort or g.assomme > 0.0:
 		_relacher()
 		_designer()
 		return
@@ -588,7 +588,7 @@ func _relacher() -> void:
 
 func _designer() -> void:
 	var ici := _repere().origin
-	var libres := ville._corps.values().filter(func(c): return c.metier == "garde" and not c.mort and c.sort == "routine")
+	var libres := ville._corps.values().filter(func(c): return c.metier == "garde" and not c.mort and c.assomme <= 0.0 and c.sort == "routine")
 	if libres.is_empty():
 		return
 	libres.sort_custom(func(a, b): return a.global_position.distance_squared_to(ici) < b.global_position.distance_squared_to(ici))
