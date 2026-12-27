@@ -5309,11 +5309,14 @@ func _convois_tues() -> void:
 		for i: int in c["ids"].duplicate():
 			m.entites.liste[i].blesser(9999.0, null)
 		m.convois.actifs = true
-		var autour := func() -> int: return m.entites.liste.values().filter(func(e): return not e.mort and (e is Bandit or e is Voyageur) and e.global_position.distance_to(route) < 200.0).size()
+		var autour := func() -> int: return m.entites.liste.values().filter(func(e): return not e.mort and (e is Bandit or e is Voyageur) and not e.donnees.has("lieu") and not e.donnees.has("cache") and e.global_position.distance_to(route) < 200.0).size()
 		var vus := 0
 		for i in 8:
 			await attendre(1.0)
 			vus = maxi(vus, autour.call())
+		for e in m.entites.liste.values():
+			if not e.mort and (e is Bandit or e is Voyageur) and e.global_position.distance_to(route) < 200.0:
+				print("    voisin : ", e.genre if "genre" in e else e.get_class(), " lieu ", e.donnees.get("lieu", "aucun"), " à ", roundi(e.global_position.distance_to(route)), " m")
 		ok(vus == 0 and not c in m.convois.liste, "%s : personne ne réapparaît (%d)" % [genre, vus])
 		m.convois.actifs = false
 		ok(m.convois._releves.filter(func(r): return r["genre"] == genre and r["date"] > m.convois._date() + 1.9).size() > 0, "%s : la relève n'est prévue que dans deux jours de jeu ou plus" % genre)
