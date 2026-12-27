@@ -24,6 +24,7 @@ func _ready() -> void:
 		await attendre(1.0)          # se connecte pendant que l'hôte charge encore
 		ok(Reseau.rejoindre("127.0.0.1") == OK, "connexion lancée")
 	ok(await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 40), "monde chargé")
+	(get_tree().current_scene as Monde).errants.actifs = false
 	m = get_tree().current_scene
 	if m == null:
 		get_tree().quit(1)

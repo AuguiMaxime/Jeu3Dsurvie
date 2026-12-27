@@ -331,10 +331,17 @@ func geste(cle: String, vitesse := 1.0) -> void:
 		super(cle, vitesse)
 
 
+var _pose := Vector3.INF       # où il se tient immobile au sol : plus rien à calculer tant qu'il n'en bouge pas
+
 func entendre(pos: Vector3, rayon: float) -> void:
 	if assomme <= 0.0 and _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
 		_but = pos + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
-		_curieux = 14.0
+		_curieux = clampf(global_position.distance_to(pos) / (def["vitesse"] * 1.4), 14.0, 90.0)      # le temps d'y aller
+
+
+## Vrai s'il marche vers un bruit.
+func alerte() -> bool:
+	return _curieux > 0.0 and _but != Vector3.INF
 
 
 func _physics_process(delta: float) -> void:
@@ -378,7 +385,9 @@ func _physics_process(delta: float) -> void:
 			_casser_obstacle()
 	else:
 		etat = "repos"
-		avancer(global_position, 0.0, delta)
+		if _pose != global_position or recul.length_squared() > 0.01:
+			avancer(global_position, 0.0, delta)
+			_pose = global_position if donnees.has("errant") and is_on_floor() and get_last_motion().length_squared() < 0.0001 else Vector3.INF
 		if donnees.has("ville"):
 			_but = _proie_en_ville()
 		elif donnees.has("horde"):
