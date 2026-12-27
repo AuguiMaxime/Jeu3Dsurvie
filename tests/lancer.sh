@@ -3,9 +3,9 @@
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
 D=$(mktemp -d)
-for g in ${@:-generation base survie detruire cultures combat styles zombies assommer hordes defense armes tir pieges animaux elevage ordres survivant tenue vehicules vol blobs economie ville factions gouverner guerre acheteurs rescapes batir fonder monde aerodromes vie rencontres services commerces convois editeur}; do
+for g in ${@:-generation base survie detruire cultures combat styles zombies assommer hordes defense armes tir pieges animaux elevage ordres survivant tenue vehicules vol blobs economie ville panique prison factions gouverner guerre acheteurs rescapes batir fonder monde aerodromes vie rencontres services commerces convois editeur}; do
 	[[ $g == coop* ]] && continue
-	XDG_DATA_HOME=$D/$g timeout 170 $GODOT --headless --path . res://tests/essai.tscn -- $g > $D/$g.txt 2>&1 &
+	XDG_DATA_HOME=$D/$g timeout ${DUREE:-170} $GODOT --headless --path . res://tests/essai.tscn -- $g > $D/$g.txt 2>&1 &
 	P[$!]=$g
 done
 if [ $# -eq 0 ] || [[ " $* " == *" coop "* ]]; then
@@ -17,7 +17,7 @@ fi
 # Coop sur la grande carte : à demander
 if [[ " $* " == *" coop_grande "* ]]; then
 	for g in hote invite; do
-		XDG_DATA_HOME=$D/$g timeout 170 $GODOT --headless --path . res://tests/coop.tscn -- $g grande > $D/$g.txt 2>&1 &
+		XDG_DATA_HOME=$D/$g timeout ${DUREE:-170} $GODOT --headless --path . res://tests/coop.tscn -- $g grande > $D/$g.txt 2>&1 &
 		P[$!]=$g
 	done
 fi

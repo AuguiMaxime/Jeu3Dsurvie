@@ -118,6 +118,9 @@ func interlocuteurs(j: Joueur) -> Dictionary:
 	for e in monde.entites.de_genre("pnj"):
 		if e.donnees.get("diplomate", false) and e.global_position.distance_to(j.global_position) < 7.0:
 			return {"factions": FACTIONS.keys(), "ville": ""}
+	for b: Ville in monde.villes.values():
+		if b.prison.a_la_boite(j.global_position):
+			return {"factions": [b.societe.faction] if b.societe.proprietaire == "" else [], "ville": "", "boite": b.plan.id}
 	var v := monde.ville_en(j.global_position)
 	if v and v.mairie.a_portee(j):
 		return {"factions": [v.societe.faction] if v.societe.proprietaire == "" else [], "ville": v.plan.id}
@@ -138,15 +141,16 @@ func _recevoir(j: Joueur, f: String, valeur: int) -> void:
 			# Dette réglée : l'ardoise est effacée, sauf en temps de guerre
 			if relation(j.ident, f) < 0:
 				changer(j.ident, f, -relation(j.ident, f), false)
-			for v: Ville in monde.villes.values():
-				if v.societe.faction == f:
-					v.ennemis.erase(j.ident)
-					v._torts.erase(j.ident)
 			monde.actions.prevenir(j, "Ta dette envers %s est payée." % _apres_envers(f))
 	var reste := valeur - paye + int(j.fiche.get("dons", {}).get(f, 0))
 	var points := int(reste / DON)
 	j.fiche.get_or_add("dons", {})[f] = reste - int(points * DON)      # les petites sommes ne sont pas perdues
 	changer(j.ident, f, points)
+	if d == paye and not hostile(j.ident, f):      # plus rien à lui reprocher
+		for v: Ville in monde.villes.values():
+			if v.societe.faction == f and v.societe.proprietaire == "":
+				v.ennemis.erase(j.ident)
+				v._torts.erase(j.ident)
 	monde.actions.evenement(j, "donner", f, valeur)
 	monde.actions.salir(j)
 
@@ -176,7 +180,8 @@ func donner_objet(f: String, o: String, n: int) -> void:
 	Inventaire.retirer(j.fiche["inv"], o, n)
 	monde.actions.maj_main(j)
 	# En ville, les dons vont vraiment dans les réserves
-	var ici: String = interlocuteurs(j)["ville"]
+	var chez := interlocuteurs(j)
+	var ici: String = chez.get("boite", chez["ville"])
 	if ici != "":
 		monde.villes[ici].deposer(o, n)
 	_recevoir(j, f, n * int(DB.VALEURS[o]))

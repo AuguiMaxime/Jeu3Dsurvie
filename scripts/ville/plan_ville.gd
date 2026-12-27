@@ -40,6 +40,7 @@ var halle := Rect2()
 var decor: Array[Dictionary] = []       # {modele, x, z, rot, ech, solide}
 var lampadaires: Array[Vector2] = []
 var cimetiere := Rect2()
+var prison := Rect2()        # posée par Prison, une fois tout le reste en place
 var _masque: Image
 var _alea := RandomNumberGenerator.new()
 
@@ -165,7 +166,7 @@ func _tourne_rect(r: Rect2) -> Rect2:
 # ============================================================ Ce que le propriétaire ajoute
 
 const RAYON_FONDEE := 42.0
-const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3), "citerne": Vector2(3, 3)}     # parcelles : ni murs ni lits
+const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3), "citerne": Vector2(3, 3), "prison": Vector2(5.4, 5.4)}     # parcelles : ni murs ni lits
 
 var _origine := {}           # ce que la ville avait avant les parcelles du propriétaire
 
@@ -283,7 +284,7 @@ func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> Stri
 				return "Laisse la rue et la place libres."
 	elif rues[0].intersects(r):
 		return "Laisse la rue libre."
-	for c in champs + [cimetiere, halle]:
+	for c in champs + [cimetiere, halle, prison]:
 		if c.has_area() and c.grow(0.3).intersects(r):
 			return "La place est déjà prise."
 	for e in etals:
@@ -540,7 +541,7 @@ func masque() -> Image:
 	var larg := int((dx * 2 + 32) / PAS)
 	var haut := int((dz * 2 + 32) / PAS)
 	var img := Image.create(larg, haut, false, Image.FORMAT_RGB8)
-	for c in cours + [cimetiere.grow(1.0)]:
+	for c in cours + [cimetiere.grow(1.0)] + ([prison.grow(1.0)] if prison.has_area() else []):
 		_remplir(img, c, Color(0, 1, 0))
 	# Chemin de ronde le long des remparts
 	for z in haut:

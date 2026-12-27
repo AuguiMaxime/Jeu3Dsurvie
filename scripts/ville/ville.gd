@@ -50,6 +50,7 @@ var _compte := 0             # objets en réserve avant le mouvement en cours
 var _valeur := 0             # et leur valeur
 var mairie := Gouvernement.new()     # propriétaire, réglages, défenses
 var chantiers := Chantiers.new()     # ce que le propriétaire bâtit lui-même
+var prison := Prison.new()           # cellule, affaires saisies, boîtes aux lettres
 var _mur: Node3D              # palissade
 var _objets := {}             # numéro de décor -> ses noeuds
 var _tex_sol: ImageTexture
@@ -62,6 +63,9 @@ func _ready() -> void:
 	chantiers.name = "Chantiers"
 	chantiers.ville = self
 	add_child(chantiers)
+	prison.name = "Prison"
+	prison.ville = self
+	add_child(prison)
 
 
 # ============================================================ Construction (chez tout le monde)
@@ -848,6 +852,8 @@ func _tracer_trajets() -> void:
 	for e in plan.etals:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
 	_boucher(plan.cimetiere)
+	for r in prison.emprises():
+		_boucher(r)
 	for q in plan.citernes:
 		_boucher(Rect2(q - Vector2.ONE * 1.4, Vector2.ONE * 2.8))
 	if plan.modele == "fondee":
@@ -924,7 +930,24 @@ func retracer() -> void:
 
 func _retracer() -> void:
 	_a_retracer = false
+	if not is_inside_tree():        # la partie vient de se fermer
+		return
 	_tracer_trajets()
+	# On vient de bâtir en travers de leur route : ceux-là cherchent un autre chemin
+	for c: Citoyen in _corps.values():
+		if c.pas < c.chemin.size() and _barre(c):
+			c.chemin = PackedVector3Array()
+			c.but = {}
+
+
+func _barre(c: Citoyen) -> bool:
+	var a := c.global_position
+	for k in range(c.pas, c.chemin.size()):
+		var b := c.chemin[k]
+		if batiment_a(a) < 0 and batiment_a(b) < 0 and not _voie_libre(a, b):
+			return true
+		a = b
+	return false
 
 
 ## Case libre la plus proche.
@@ -939,13 +962,44 @@ func _case_libre(q: Vector2) -> Vector2i:
 	return c
 
 
-func _dehors(a: Vector3, b: Vector3) -> PackedVector3Array:
+## Sol sous un point de la ville. Passé l'enceinte, c'est le relief, qui monte et descend.
+func _au_sol(q: Vector2) -> Vector3:
+	var p := plan.monde(q, 0.03)
+	if not plan.dedans(q):
+		p.y = maxf(monde.gen.hauteur(p.x, p.z), -0.9) + 0.03
+	return p
+
+
+## La case libre la plus proche d'où l'on voit p : jamais de l'autre côté d'un mur.
+func _case_en_vue(p: Vector3) -> Vector2i:
+	var c := _case(plan.local(p))
+	var essais := 0
+	for r in 5:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var k := c + Vector2i(dx, dz)
+				if maxi(absi(dx), absi(dz)) != r or not _grille.is_in_boundsv(k) or _grille.is_point_solid(k):
+					continue
+				essais += 1
+				if _voie_libre(p, _au_sol(Vector2(k) + Vector2(0.5, 0.5))):
+					return k
+				if essais > 24:
+					return _case_libre(plan.local(p))
+	return _case_libre(plan.local(p))
+
+
+var _coupe := false          # le dernier trajet dehors s'arrête avant le but
+
+## `du_mur` : on part de n'importe où, pas du pas d'une porte. `jusqu_au_but` : le but est dehors, pas une porte.
+func _dehors(a: Vector3, b: Vector3, du_mur := true, jusqu_au_but := true) -> PackedVector3Array:
 	var r := PackedVector3Array()
-	var cases := _grille.get_id_path(_case_libre(plan.local(a)), _case_libre(plan.local(b)), true)
+	var depart := _case_en_vue(a) if du_mur else _case_libre(plan.local(a))
+	var fin := _case_en_vue(b) if jusqu_au_but else _case_libre(plan.local(b))
+	var cases := _grille.get_id_path(depart, fin, true)
+	_coupe = cases.is_empty() or cases[-1] != fin
 	var i := 0
 	while i < cases.size():
-		var q := Vector2(cases[i]) + Vector2(0.5, 0.5)
-		r.append(plan.monde(q, 0.03))
+		r.append(_au_sol(Vector2(cases[i]) + Vector2(0.5, 0.5)))
 		if i == cases.size() - 1:
 			break
 		# On coupe tout droit tant que rien ne gêne
@@ -955,7 +1009,11 @@ func _dehors(a: Vector3, b: Vector3) -> PackedVector3Array:
 				saut = k
 				break
 		i += saut
-	r.append(b)
+	if not _coupe:
+		if _voie_libre(r[-1], b):
+			r.append(b)
+		else:
+			_coupe = true
 	return r
 
 
@@ -984,25 +1042,74 @@ func _reseau(i: int) -> AStar3D:
 
 
 ## Trajet complet : sortir du bâtiment, traverser la ville, entrer dans l'autre.
-func trajet(de: Vector3, lieu: int, vers: Dictionary) -> PackedVector3Array:
+## On part de là où il se trouve vraiment : surpris en route, il n'est plus là où il allait ni d'où il venait.
+## Si rien ne mène au but, `vers` devient l'endroit atteignable le plus proche.
+func trajet(de: Vector3, vers: Dictionary) -> PackedVector3Array:
 	var r := PackedVector3Array()
-	if lieu >= 0:
-		var a := _reseau(lieu)
-		var n := a.get_closest_point(de)
-		if lieu == vers["lieu"]:
-			r.append_array(a.get_point_path(n, vers["n"]))
-			r.append(vers["pos"])
+	var ici := batiment_a(de)
+	var la: int = vers["lieu"]
+	if la >= 0 and not vers.has("n"):
+		var fin := _entree(la, vers["pos"])
+		vers["n"] = fin[1].x
+		vers["entree"] = fin[0]
+	if ici >= 0:
+		r.append_array(_par_le_reseau(ici, de, vers["n"] if la == ici else 0))
+	if ici != la or ici < 0:
+		r.append_array(_dehors(r[-1] if ici >= 0 else de, _reseau(la).get_point_position(0) if la >= 0 else vers["pos"], ici < 0, la < 0))
+		if _coupe:
+			vers.merge({"lieu": -1, "pos": r[-1] if not r.is_empty() else de, "etat": "repos", "cle": ""}, true)
+			vers.erase("porte")
 			return r
-		r.append_array(a.get_point_path(n, 0))
-		de = a.get_point_position(0)
-	if vers["lieu"] >= 0:
-		var a := _reseau(vers["lieu"])
-		r.append_array(_dehors(de, a.get_point_position(0)))
-		r.append_array(a.get_point_path(0, vers["n"]))
+		if la >= 0:
+			r.append_array(_reseau(la).get_point_path(0, vers["n"]))
+	if la >= 0:
+		if vers.has("entree"):
+			r.append(vers["entree"])
 		r.append(vers["pos"])
-	else:
-		r.append_array(_dehors(de, vers["pos"]))
 	return r
+
+
+## Dans un bâtiment : rejoint l'allée ou l'escalier le plus proche sans couper un mur, puis va au point n.
+func _par_le_reseau(i: int, de: Vector3, n: int) -> PackedVector3Array:
+	var a := _reseau(i)
+	var e := _entree(i, de)
+	var mieux := PackedVector3Array()
+	var court := INF
+	for k: int in [e[1].x, e[1].y]:
+		var c := a.get_point_path(k, n)
+		if c.is_empty():
+			continue
+		var long := (e[0] as Vector3).distance_to(c[0])
+		for q in range(1, c.size()):
+			long += c[q].distance_to(c[q - 1])
+		if long < court:
+			court = long
+			mieux = c
+	var r := PackedVector3Array([e[0]])
+	r.append_array(mieux)
+	return r
+
+
+## [point, liaison] : là où l'on rejoint le réseau d'un bâtiment depuis p, au même étage et sans mur entre les deux.
+func _entree(i: int, p: Vector3) -> Array:
+	var a := _reseau(i)
+	var choix := []
+	for l in _plans[i].liens:
+		var q := Geometry3D.get_closest_point_to_segment(p, a.get_point_position(l.x), a.get_point_position(l.y))
+		choix.append([Vector2(q.x - p.x, q.z - p.z).length() + absf(q.y - p.y) * 6.0, q, l])
+	choix.sort_custom(func(x, y): return x[0] < y[0])
+	for c: Array in choix.slice(0, 10):
+		if _voie_libre(p, c[1]):
+			return [c[1], c[2]]
+	return [choix[0][1], choix[0][2]]
+
+
+## Aucun mur entre ces deux points ? À hauteur de tête : on passe au-dessus des meubles et sous les linteaux.
+func _voie_libre(a: Vector3, b: Vector3) -> bool:
+	if a.distance_squared_to(b) < 0.01:
+		return true
+	var q := PhysicsRayQueryParameters3D.create(a + Vector3.UP * 1.85, b + Vector3.UP * 1.85, 1 | 2)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Chemin d'un garde vers celui qu'il poursuit, même dans une maison.
@@ -1014,8 +1121,9 @@ func piste_vers(c: Entite, p: Vector3) -> PackedVector3Array:
 	if _budget <= 0 or not _grille.is_in_boundsv(_case(plan.local(p))) or not _grille.is_in_boundsv(_case(plan.local(c.global_position))):
 		return PackedVector3Array()
 	_budget -= 1
-	var la := batiment_a(p)
-	return trajet(c.global_position, batiment_a(c.global_position), {"lieu": la, "pos": p, "n": _reseau(la).get_closest_point(p) if la >= 0 else 0})
+	# Le but est au sol, même si celui qu'on poursuit a sauté sur un toit ou une caisse
+	var but := Vector3(p.x, sol(p) if contient(p) else _au_sol(plan.local(p)).y, p.z)
+	return trajet(c.global_position, {"lieu": batiment_a(p), "pos": but})
 
 
 ## Bâtiment qui contient ce point, ou -1.
@@ -1060,7 +1168,7 @@ func reveil(j: Joueur) -> Vector3:
 ## Une maison habitée protège du froid.
 func abri(p: Vector3) -> bool:
 	var i := batiment_a(p)
-	return i >= 0 and etats[i][0] == "habitee"
+	return (i >= 0 and etats[i][0] == "habitee") or prison.dans_cellule(p)
 
 
 func sol(p: Vector3) -> float:
@@ -1092,6 +1200,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for i in societe.lots.size():
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
+	prison.demarrer(sauvegarde.get("prison", {}))
 	var cibles := {"legumes": 260, "pain": 40, "baies": 40, "viande_cuite": 15, "viande_crue": 15, "bois": 110, "pierre": 80, "ferraille": 45, "minerai_fer": 20, "fibre": 30}
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
@@ -1112,7 +1221,7 @@ func exporter() -> Dictionary:
 	for id: int in _corps:
 		if societe.gens.has(id):
 			societe.gens[id]["pv"] = _corps[id].pv
-	return {"societe": societe.exporter(), "ennemis": ennemis, "chantiers": chantiers.exporter()}
+	return {"societe": societe.exporter(), "ennemis": ennemis, "chantiers": chantiers.exporter(), "prison": prison.exporter()}
 
 
 func _incarner(id: int) -> Citoyen:
@@ -1209,6 +1318,7 @@ func _physics_process(delta: float) -> void:
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
 	_reveiller()
 	mairie.battement(1.0)
+	prison.battement()
 	_suivre_champs(int(societe.fait - avant))
 	_appliquer()
 	if plan.vend_des_betes():
@@ -1260,7 +1370,7 @@ func _appliquer() -> void:
 			var c := _incarner(id)
 			var g: Dictionary = plan.portes.pick_random()
 			var q: Vector2 = g["pos"] + (g["pos"] as Vector2).normalized() * 9.0
-			c.placer(plan.monde(q, 0.03))
+			c.placer(_au_sol(q))
 			c.sort = "arrivee"
 	societe.arrives.clear()
 	for p: Array in societe.partants:
@@ -1340,6 +1450,8 @@ var _t_pres := 0.0
 
 ## Ce que fait un habitant à cette heure : dort, travaille, mange ou se promène.
 func activite(c: Citoyen) -> String:
+	if c.id == prison.gardien:
+		return "travail"
 	var g: Dictionary = societe.qui(c.id)
 	if g["metier"] == "enfant":
 		var hc := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 200.0, 24.0)
@@ -1374,9 +1486,8 @@ func decider(c: Citoyen) -> void:
 				return
 			_budget -= 1
 			var g: Dictionary = plan.portes.pick_random()
-			var fin := {"lieu": -1, "pos": plan.monde(g["pos"] + (g["pos"] as Vector2).normalized() * 12.0, 0.03), "rot": 0.0, "etat": "repos"}
-			c.aller(fin, trajet(c.global_position, c.lieu, fin))
-			c.lieu = -1
+			var fin := {"lieu": -1, "pos": _au_sol(g["pos"] + (g["pos"] as Vector2).normalized() * 12.0), "rot": 0.0, "etat": "repos"}
+			c.aller(fin, trajet(c.global_position, fin))
 		elif c.pas >= c.chemin.size():
 			monde.entites.retirer(c.eid)
 		return
@@ -1412,12 +1523,20 @@ func decider(c: Citoyen) -> void:
 		return
 	_budget -= 1
 	_reserver(c, b)
-	var de := c.global_position
 	if c.etat in ["dort", "assis"]:
-		de.y = sol(de)
-	c.aller(b, trajet(de, c.lieu, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
-	if c.lieu != b["lieu"]:
-		c.lieu = b["lieu"] if c.lieu < 0 else c.lieu
+		lever(c)
+	c.aller(b, trajet(c.global_position, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
+
+
+## Il se lève, au pied de son lit ou de sa chaise.
+func lever(c: Citoyen) -> void:
+	var p := c.global_position
+	p.y = sol(p)
+	var i := batiment_a(p)
+	if i >= 0 and c.etat == "dort":
+		p = _entree(i, p)[0]
+	c.placer(p, c.rotation.y)
+	c.etat = "repos"
 
 
 func _point_du_noeud(b: Dictionary) -> Vector3:
@@ -1518,7 +1637,7 @@ func _point(q: Vector2, rot: float, etat := "travaille", duree := 30.0) -> Dicti
 	var k := _case(q)
 	if _grille.is_in_boundsv(k) and _grille.is_point_solid(k):      # on a bâti ici depuis
 		q = Vector2(_case_libre(q)) + Vector2(0.5, 0.5)
-	return {"lieu": -1, "pos": plan.monde(q, 0.03), "rot": rot, "etat": etat, "duree": duree}
+	return {"lieu": -1, "pos": _au_sol(q), "rot": rot, "etat": etat, "duree": duree}
 
 
 ## Où travaille cet habitant ou ce blob : à son poste, puis à la réserve avec ce qu'il a récolté.
@@ -1561,12 +1680,14 @@ func poste_dehors(id: int, ou: String) -> Dictionary:
 			var e := plan.boutiques()[k]
 			return _point(e["pos"], e["rot"], "repos", 90.0)
 		"caserne":
+			if id == prison.gardien:
+				return prison.poste()
 			var poste := id / 2 % 9
 			if poste < 6:
 				var p: Dictionary = plan.portes[poste % plan.portes.size()]
 				var lateral := Vector2(cos(p["rot"]), -sin(p["rot"])) * (2.3 if poste < 3 else -2.3)
 				var b := _point(p["pos"] + lateral - (p["pos"] as Vector2).normalized() * 0.5, p["rot"], "repos", 60.0)
-				if randf() < 0.75:
+				if randf() < (0.4 if monde.ciel.nuit() else 0.75):      # la nuit, les portes sont moins gardées
 					return b
 			# Ronde le long des rues
 			return _point(plan.rondes.pick_random() + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)), randf() * TAU, "repos", 6.0)
@@ -1752,6 +1873,8 @@ func prelever(objet: String, n: int) -> int:
 func empeche_piece(type: String, t: Transform3D, p: Vector3, j: Joueur) -> String:
 	if plan == null or not contient(p, 2.0):
 		return ""
+	if plan.prison.has_area() and plan.prison.grow(2.0).has_point(plan.local(p)):
+		return "Laisse la prison dégagée."
 	var ici := batiment_a(p)
 	if maitres.has(ici):
 		if maitres[ici][0] != j.ident:
@@ -1771,6 +1894,8 @@ func empeche_piece(type: String, t: Transform3D, p: Vector3, j: Joueur) -> Strin
 	for g in plan.portes:
 		if g["pos"].distance_to(q) < plan.ouverture / 2:
 			return "Laisse la porte de la ville libre."
+	if plan.modele != "fondee" and (Rect2(plan.enclos - Vector2.ONE * 3.2, Vector2.ONE * 6.4).has_point(q) or (plan.vend_des_betes() and Rect2(plan.parc - Boutiques.PARC / 2, Boutiques.PARC).grow(1.2).has_point(q))):
+		return "Laisse la place aux marchands."
 	return ""
 
 
@@ -1862,7 +1987,7 @@ func appartient(j: Joueur) -> bool:
 
 ## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
 func est_chez_lui(j: Joueur) -> bool:
-	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
+	return societe != null and societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
 
 
 ## Appelé après chaque mouvement dans une réserve : prendre devant témoin, c'est voler.
@@ -1875,16 +2000,33 @@ func reserve_changee(j: Joueur) -> void:
 		vol(j, maxi(_valeur - _valeur_reserves(), 0))
 
 
-## Se servir sans être chez soi : grave seulement si quelqu'un le voit.
-func vol(j: Joueur, valeur: int) -> void:
-	if not est_chez_lui(j):
-		for c: Citoyen in _corps.values():
-			if not c.mort and c.assomme <= 0.0 and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
-				monde.actions.prevenir(j, "%s t'a vu voler la ville !" % c.nom)
-				_declarer_ennemi(j)
-				if societe.proprietaire == "":
-					monde.factions.crime(j, societe.faction, "vol", valeur)
-				return
+## Se servir sans être chez soi. Renvoie vrai si quelqu'un l'a vu.
+func vol(j: Joueur, valeur: int) -> bool:
+	if est_chez_lui(j):
+		return false
+	if delit(j, "vol", valeur):
+		return true
+	if not ennemi_public(j):
+		monde.actions.prevenir(j, "Personne ne t'a vu te servir.")
+	return false
+
+
+## Un mauvais coup dans la ville : si quelqu'un le voit, il crie, et les gardes accourent. Renvoie le témoin, ou null.
+## genre : voir Factions.CRIMES ; victime : elle ne compte pas comme témoin.
+func delit(j: Joueur, genre: String, valeur := 0, cri := "Au voleur !", victime: Entite = null) -> Citoyen:
+	if est_chez_lui(j):
+		return null
+	for c: Citoyen in _corps.values():
+		if c != victime and not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.remarque(j):
+			monde.actions.prevenir(j, "« %s » %s t'a vu." % [cri, c.nom])
+			if societe.proprietaire == "":
+				monde.factions.crime(j, societe.faction, genre, valeur)
+			prison.rompre_treve(j)
+			_declarer_ennemi(j)
+			_alerter(j.global_position, j)
+			_appeler_gardes(j)
+			return c
+	return null
 
 
 ## Le commerce que tient cet habitant en ce moment (voir Boutiques), ou "" : un marchand à sa place, l'aubergiste dans son auberge.
@@ -1978,7 +2120,7 @@ func ennemi_public(j: Joueur) -> bool:
 
 
 func est_ennemi(e: Entite) -> bool:
-	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege())
+	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege() and not prison.treve(e))
 
 
 func _declarer_ennemi(j: Joueur) -> void:
@@ -1993,6 +2135,7 @@ func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 	if j and societe.proprietaire == j.ident:
 		societe.humeur = maxf(societe.humeur - 0.04, 0.0)      # le maître frappe les siens
 	elif j:
+		prison.rompre_treve(j)
 		_torts[j.ident] = _torts.get(j.ident, 0.0) + degats
 		if _torts[j.ident] > 30.0:
 			if not ennemi_public(j) and societe.proprietaire == "":
@@ -2005,7 +2148,7 @@ func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 		victime.attaquer(source)
 	elif victime.metier != "garde" and victime.sort != "fuite" and victime.sort != "combat":
 		if victime.etat in ["dort", "assis"]:
-			victime.placer(Vector3(victime.position.x, sol(victime.position), victime.position.z), victime.rotation.y)
+			lever(victime)
 		victime.fuir()
 
 
@@ -2069,7 +2212,7 @@ func _monter_la_garde() -> void:
 		for e: Entite in menaces:
 			var d := c.global_position.distance_to(e.global_position)
 			if c.metier == "garde":
-				if d < 26.0 and (d < 8.0 or c.voit(e)):
+				if c.remarque(e) if e is Joueur else (d < 26.0 and (d < 8.0 or c.voit(e))):
 					c.attaquer(e)
 					break
 			elif e is Zombie and c.brave():
@@ -2079,7 +2222,7 @@ func _monter_la_garde() -> void:
 					contre[e] = contre.get(e, 0) + 1
 					c.attaquer(e)
 					break
-			elif d < 18.0 and c.etat != "dort" and c.voit(e):
+			elif d < 18.0 and c.etat != "dort" and (c.remarque(e) if e is Joueur else c.voit(e)):
 				signales[e] = true
 				if d < 9.0:
 					c.fuir()
@@ -2155,7 +2298,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "maitres": maitres, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "maitres": maitres, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat(), "prison": prison.etat_pour_invite()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -2169,6 +2312,7 @@ func recevoir_etat(d: Dictionary) -> void:
 	_montrer_champs(d["champs"])
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
+	prison.recevoir_etat(d["prison"])
 
 
 ## Nouveau nom, choisi par le propriétaire.

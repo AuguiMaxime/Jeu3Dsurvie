@@ -28,6 +28,9 @@ const GROUPES := {
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
+	"panique": ["_panique"],
+	"panique_monde": ["_panique"],     # tous les villages de la grande carte : à demander
+	"prison": ["_vol_en_ville", "_prison", "_evasion", "_prison_payer", "_prison_sauvegarde", "_boite"],
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"batir": ["_batir_logis", "_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
@@ -194,7 +197,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -3573,12 +3576,189 @@ func _ville_reserves() -> void:
 	ok(m.structures.pieces.size() == pieces, "on ne bâtit pas chez eux")
 
 
+## Un habitant posé là, réveillé, tourné vers un point.
+func planter_habitant(c: Citoyen, p: Vector3, vers: Vector3) -> void:
+	c.sort = "routine"
+	c.chemin = PackedVector3Array()
+	c.but = {"activite": m.ville.activite(c)}
+	c.attente = 60.0
+	c.etat = "repos"
+	c._penser = 60.0
+	c.placer(p, atan2(vers.x - p.x, vers.z - p.z))
+	c.but["rot"] = c.rotation.y
+
+
+func _vol_en_ville() -> void:
+	print("Voler en ville")
+	var v := m.ville
+	sans_zombies()
+	calmer()
+	m.ciel.heure = 10.0
+	v._placer_tous()
+	aller(v.plan.monde(Vector2(0, 9)))
+	await attendre(1.0)
+	await jusqua(func(): return v._presente and v._file.is_empty(), 20)      # tous les habitants sont là
+	ok(m.villes.values().all(func(x): return x.prison.existe()), "chaque ville a sa prison (%d)" % m.villes.size())
+	for x: Ville in m.villes.values():
+		var q := x.plan.monde(Vector2(x.prison._place["x"], x.prison._place["z"])) + x.prison._repere().basis.z * 4.2
+		var g: Dictionary = x.plan.portes[0]
+		ok(x._dehors(x.plan.monde(g["pos"]), q).size() > 1 and x.prison.boites.size() == x.plan.portes.size(), "%s : on y accède depuis la porte, une boîte devant chaque porte" % x.plan.nom)
+	vider_sac()
+	m.actions.teleporter(j(), v.coffres[0] + Vector3.UP * 0.2)
+	await attendre(0.2)
+	for c: Citoyen in m.entites.de_genre("citoyen"):
+		if c.global_position.distance_to(j().global_position) < 20.0:
+			planter_habitant(c, v.plan.monde(Vector2(0, 9)), Vector3.ZERO)
+	m.actions.interagir("conteneur", "v:hauteroche:0")
+	m.actions.deplacer("v:hauteroche:0", 0, "inv", -1, false)
+	ok(not Inventaire.est_vide(j().fiche["inv"]) and not v.ennemi_public(j()), "sans témoin, voler reste sans suite")
+	var t: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier != "garde" and not e.enfant())[0]
+	planter_habitant(t, j().global_position + Vector3(0.8, 0, 0), j().global_position)
+	await get_tree().physics_frame
+	m.actions.tout_prendre("v:hauteroche:0")
+	ok(v.ennemi_public(j()) and m.factions.dette(j().ident, v.societe.faction) > 0, "devant témoin, la ville devient hostile")
+	var gg := m.entites.de_genre("citoyen").filter(func(e): return e.metier == "garde")
+	ok(gg.any(func(e): return e.sort == "combat"), "les gardes sont appelés (%s)" % [gg.map(func(e): return [e.sort, e.etat, e.mort])])
+	m.actions.fermer_conteneur()
+	m.interface.fermer_menu()
+	donner("bois", 7)
+	j().fiche["armure"] = "armure"
+	j().fiche["pv"] = 12.0
+	ok(await jusqua(func(): return j().mort, 60), "ils viennent et le mettent à terre")
+	await attendre(5.2)
+
+
+func _prison() -> void:
+	print("Prison")
+	var p := m.ville.prison
+	ok(j().en_cage and p.detenu(j()) and p.dans_cellule(j().global_position), "réveil dans la cellule")
+	ok(Inventaire.est_vide(j().fiche["inv"]) and j().fiche["armure"] == "", "sans équipement")
+	Input.action_press("avant")
+	await attendre(1.5)
+	Input.action_release("avant")
+	ok(p.dans_cellule(j().global_position), "on ne sort pas en marchant")
+	ok(await jusqua(func(): return p.gardien >= 0, 4), "un gardien est désigné")
+	var g: Citoyen = m.ville._corps[p.gardien]
+	Engine.time_scale = 4.0
+	ok(await jusqua(func(): return g.global_position.distance_to(p._repere().origin) < 5.5, 80), "il vient devant la grille (%.1f m)" % g.global_position.distance_to(p._repere().origin))
+	ok(await jusqua(func(): return g.global_position.distance_to(p._repere().origin) > 13.0, 80), "puis il fait sa ronde")
+	Engine.time_scale = 1.0
+	aller(p._repere() * Vector3(0, 0.1, 0.2))
+	ok(p.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "serrure", "près de la grille : forcer la serrure")
+	aller(p._repere() * Prison.CELLULE)
+	ok(p.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "geole", "au fond : payer ou attendre")
+
+
+func _evasion() -> void:
+	print("S'évader")
+	var p := m.ville.prison
+	m.actions.interagir("geole", "hauteroche")
+	m.annexes.repondre(1)
+	ok(m.ciel.nuit(), "dormir mène à la nuit")
+	await attendre(1.3)
+	ok(p.gardien < 0, "plus de gardien")
+	for c: Citoyen in m.entites.de_genre("citoyen"):
+		if c.global_position.distance_to(j().global_position) < 40.0:
+			planter_habitant(c, m.ville.plan.monde(Vector2(0, 9)), Vector3.ZERO)
+	aller(p._repere() * Vector3(0, 0.1, 0.2))
+	m.actions.interagir("serrure", "hauteroche")
+	ok(not j().en_cage and not p.fermee, "la serrure cède")
+	await attendre(0.7)
+	var g: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier == "garde")[0]
+	aller(p._repere() * Vector3(0, 0.1, 3.4))
+	planter_habitant(g, p._repere() * Vector3(0, 0, 7.4), p._repere() * Vector3(0, 0, 20.0))
+	j().accroupi = true
+	await get_tree().physics_frame
+	ok(not g.remarque(j()), "accroupi dans son dos : pas vu")
+	planter_habitant(g, g.global_position, j().global_position)
+	ok(g.remarque(j()), "s'il se retourne, il voit")
+	j().accroupi = false
+	planter_habitant(g, m.ville.plan.monde(Vector2(0, 9)), Vector3.ZERO)
+	aller(p._repere() * (Prison.COFFRE + Vector3(-1.2, 0.1, 0.3)))
+	m.actions.interagir("saisie", "hauteroche")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7 and j().fiche["armure"] == "armure" and p.affaires.is_empty(), "affaires reprises, tenue remise")
+
+
+func _prison_payer() -> void:
+	print("Payer sa sortie")
+	var v := m.ville
+	j().fiche["argent"] = 0
+	m.actions.frappe_par(j(), v)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	ok(v.prison.detenu(j()), "repris")
+	m.actions.interagir("geole", "hauteroche")
+	m.annexes.repondre(0)
+	ok(v.prison.detenu(j()), "sans argent, on reste dedans")
+	var prix := v.prison.prix(j())
+	j().fiche["argent"] = prix + 5
+	m.actions.interagir("geole", "hauteroche")
+	m.annexes.repondre(0)
+	ok(not j().en_cage and j().fiche["argent"] == 5 and not v.ennemi_public(j()) and m.factions.dette(j().ident, v.societe.faction) == 0, "%d éclats : libre et pardonné" % prix)
+
+
+func _prison_sauvegarde() -> void:
+	print("Prison : sauvegarde")
+	m.actions.frappe_par(j(), m.ville)
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	await _recharger()
+	var p := m.ville.prison
+	ok(j().en_cage and p.fermee and p.dans_cellule(j().global_position), "toujours en cellule au retour")
+	ok(j().ident in p.affaires and Inventaire.compter(p.saisies[j().ident]["cases"], "bois") == 7, "ses affaires sont toujours au coffre")
+	m.ciel.heure = 23.0
+	await attendre(1.5)
+	aller(p._repere() * Vector3(0, 0.1, 0.2))
+	m.actions.interagir("serrure", "hauteroche")
+	ok(not j().en_cage, "évadé")
+	aller(p._repere() * (Prison.COFFRE + Vector3(-1.2, 0.1, 0.3)))
+	m.actions.interagir("saisie", "hauteroche")
+
+
+func _boite() -> void:
+	print("Boîte aux lettres")
+	var v := m.ville
+	calmer()
+	j().repit = 0.0
+	m.factions.crime(j(), v.societe.faction, "meurtre")
+	v._declarer_ennemi(j())
+	ok(v.ennemi_public(j()) and v.est_ennemi(j()), "la ville est hostile")
+	aller(v.prison.boites[0] + Vector3(0, 0.2, 1.2))
+	await attendre(0.3)
+	j().repit = 0.0
+	ok(not v.est_ennemi(j()), "trêve près de la boîte")
+	ok(v.prison.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "offrande", "on peut s'en servir")
+	m.actions.interagir("offrande", v.plan.id)
+	ok(m.interface.page_royaume.is_visible_in_tree(), "la page des dons s'ouvre")
+	var f := v.societe.faction
+	ok(m.factions.interlocuteurs(j())["factions"] == [f], "on négocie avec la faction de la ville")
+	vider_sac()
+	donner("bois", 20)
+	var bois := v.stock("bois")
+	var dette := m.factions.dette(j().ident, f)
+	m.factions.donner_objet(f, "bois", 20)
+	ok(v.stock("bois") == bois + 20 and m.factions.dette(j().ident, f) < dette, "une offrande en matériel réduit la dette")
+	j().fiche["argent"] = 2000
+	m.factions.donner_argent(f, m.factions.dette(j().ident, f))
+	ok(not v.ennemi_public(j()), "dette payée : pardonné")
+	m.interface.fermer_menu()
+	# Chez un joueur absent
+	v.societe.proprietaire = "quelqu_un"
+	v._declarer_ennemi(j())
+	m.actions.interagir("offrande", v.plan.id)
+	m.annexes.repondre(0)
+	ok(not v.ennemi_public(j()), "dans la ville d'un joueur, l'offrande va au trésor")
+	v.societe.proprietaire = ""
+
+
 var _mort := ""
 func _ville_violence() -> void:
 	print("Ville : tuer a des conséquences")
 	var v := m.ville
 	calmer()
 	m.ciel.heure = 10.0
+	aller(v.plan.monde(Vector2(0, 9)))
+	await jusqua(func(): return v._corps.size() >= v.societe.gens.size(), 20)
 	v._placer_tous()
 	var c: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier == "marchand")[0]
 	aller(c.global_position + Vector3(0, 0, 1.3))
@@ -3590,6 +3770,15 @@ func _ville_violence() -> void:
 	c.blesser(500.0, j())
 	ok(v.societe.gens.size() == nb - 1 and _mort in v.societe.tombes, "%s est mort et a sa tombe" % _mort)
 	ok(v.ennemi_public(j()), "la ville devient hostile")
+	for s: Sac in m.entites.de_genre("sac"):
+		m.entites.retirer(s.eid)
+	c.poches = Inventaire.vide(8)
+	Inventaire.ajouter(c.poches, "bandage", 2)
+	m.entites._butin(c)
+	j().lacet = atan2(j().global_position.x - c.global_position.x, j().global_position.z - c.global_position.z)
+	await attendre(0.1)
+	var vu := m.actions.trouver_cible(j())
+	ok(vu.get("genre", "") == "conteneur" and vu["texte"].contains(c.nom), "le butin tombé près du corps se ramasse (%s)" % vu.get("texte", "rien"))
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(e): return e.metier == "garde" and e.sort == "combat"), 3), "les gardes attaquent")
 	j().fiche["pv"] = 100.0
 	var frappe: bool = await jusqua(func(): return j().fiche["pv"] < 99.0, 25)
@@ -4060,6 +4249,7 @@ func _grand_monde() -> void:
 	print("Grande carte")
 	ok(m.grand and m.gen.taille >= 4000.0, "carte de %d m de côté" % m.gen.taille)
 	ok(m.villes.size() == 20, "quatre villes et seize villages")
+	ok(m.villes.values().all(func(v): return v.prison.existe() and v.prison.boites.size() > 0), "une prison et une boîte aux lettres partout, sauf : %s" % [m.villes.values().filter(func(v): return not v.prison.existe() or v.prison.boites.is_empty()).map(func(v): return v.plan.nom)])
 	for f: String in Factions.FACTIONS:
 		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 3, "territoire de la faction « %s »" % f)
 	ok(m.gen.grottes.size() == 15 and m.gen.batiments.size() > 100 and m.gen.tours.size() > 5, "%d grottes, %d maisons, %d tours" % [m.gen.grottes.size(), m.gen.batiments.size(), m.gen.tours.size()])
@@ -4160,6 +4350,19 @@ func _commerces_partout() -> void:
 				lits = Auberges.lits({"repere": v.plan.repere(v.plan.terrains[i]), "plan": v.batiment(i)}).size()
 		if lits < 2:
 			manque.append("%d lits" % lits)
+		# La boutique et l'enclos ne recouvrent ni une maison, ni un champ, ni la prison
+		var places := [Rect2(v.plan.enclos - Vector2(2.6, 2.4), Vector2(5.2, 4.8))]
+		if v.plan.vend_des_betes():
+			places.append(Rect2(v.plan.parc - Boutiques.PARC / 2, Boutiques.PARC))
+		for r: Rect2 in places:
+			for t in v.plan.terrains:
+				if v.plan._emprise(t).intersects(r) or PlanVille.seuil(v.plan._emprise(t), t["rot"]).intersects(r):
+					manque.append("sur %s" % t["type"])
+			for q: Rect2 in v.plan.champs + [v.plan.cimetiere, v.plan.halle, v.plan.prison]:
+				if q.has_area() and q.intersects(r):
+					manque.append("sur une place prise %s" % q)
+		if not v.prison.existe():
+			manque.append("plus de place pour la prison")
 		ok(manque.is_empty(), "%s (%s, %d hab.) : %s, %d lits %s" % [v.plan.nom, v.plan.modele, v.societe.population(), ", ".join(ouverts.keys()), lits, manque if not manque.is_empty() else ""])
 	ok(nombre["ville"].min() > nombre["village"].max(), "plus de marchands dans les grandes villes : %s" % nombre)
 
@@ -5432,7 +5635,7 @@ func _batir_maison() -> void:
 	await attendre(0.4)
 	var dedans := m.ville._reseau(i)
 	ok(dedans.get_point_count() > 0 and m.ville.portes[i] != null, "elle a une porte et un intérieur")
-	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), -1, m.ville._but(i, 0))
+	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), m.ville._but(i, 0))
 	ok(chemin.size() > 2, "un habitant sait y aller")
 	var face := m.ville.plan.repere(m.ville.plan.terrains[i]) * Vector3(-1.5, 0.2, m.ville._plans[i].p / 2 + 2.6)
 	aller(face)
@@ -5945,3 +6148,56 @@ func _voisins() -> void:
 	m.annexes.repondre(0)
 	ok(not ailleurs.societe.gens.has(id) and v.societe.en_route.size() == n + 1, "il part travailler à %s" % v.societe.nom)
 	m.interface.fermer_menu()
+
+
+# ============================================================ Panique : personne ne traverse un mur ni ne marche dans les airs
+
+func _panique() -> void:
+	print("Panique dans chaque ville et chaque village")
+	Engine.time_scale = 3.0
+	Engine.max_physics_steps_per_frame = 24
+	for v: Ville in m.villes.values():
+		# Les grandes villes ont toutes le même plan : celle de l'île suffit, la grande carte montre les villages
+		if v.societe.gens.is_empty() or (m.grand and v.plan.modele != "village"):
+			continue
+		m.ciel.heure = 9.0
+		aller(v.plan.monde(Vector2(0, 9)))
+		await jusqua(func(): return v._corps.size() >= v.societe.gens.size() + v.societe.enfants.size(), 20)
+		var gens := m.entites.de_genre("citoyen").filter(func(c): return c.ville == v)
+		var avant := {}
+		var murs := {}
+		var airs := {}
+		for tour in 2 if m.grand else 3:
+			await attendre(2.0)
+			for c: Citoyen in gens:
+				if is_instance_valid(c) and (c.eid + tour) % 2 == 0:
+					c.fuir()
+			for k in 420:
+				await get_tree().physics_frame
+				for c: Citoyen in gens:
+					if is_instance_valid(c) and not c.mort:
+						_surveiller(c, avant, murs, airs)
+				if k == 200:
+					for c: Citoyen in gens:
+						if c.sort == "fuite" and c.eid % 3 == 0:      # le danger passe, il repart au travail en chemin
+							c.sort = "routine"
+							c.but = {}
+		ok(murs.is_empty(), "%s : %d habitants, aucun ne traverse un mur %s" % [v.plan.nom, gens.size(), murs.values().slice(0, 4)])
+		ok(airs.is_empty(), "%s : tous ont les pieds au sol %s" % [v.plan.nom, airs.values().slice(0, 4)])
+	Engine.time_scale = 1.0
+
+
+func _surveiller(c: Citoyen, avant: Dictionary, murs: Dictionary, airs: Dictionary) -> void:
+	var p := c.global_position
+	var q: Vector3 = avant.get(c, p)
+	avant[c] = p
+	if not c.etat in ["marche", "course", "porte", "porte_eau"] or p.distance_to(q) < 0.001 or p.distance_to(q) > 0.5:
+		return
+	var espace := c.get_world_3d().direct_space_state
+	var de := q + Vector3.UP * 1.85
+	var r := espace.intersect_ray(PhysicsRayQueryParameters3D.create(de, p + Vector3.UP * 1.85 + (p - q).normalized() * 0.05, 1 | 2))
+	if not r.is_empty() and not r["collider"].has_meta("porte_ville") and not murs.has(c.id):
+		murs[c.id] = "%s %s en %s vers %s" % [c.nom, c.sort, c.ville.plan.local(p), c.but.get("lieu")]
+	var bas := espace.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p + Vector3.DOWN * 0.45, 1 | 2))
+	if bas.is_empty() and not airs.has(c.id):
+		airs[c.id] = "%s %s en %s, %.1f m au-dessus" % [c.nom, c.sort, c.ville.plan.local(p), p.y - c.ville.sol(p)]

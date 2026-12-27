@@ -23,7 +23,7 @@ const INFECTION_GRAVE := 85.0
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
 		"pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
-		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "argent": DB.ARGENT_DEPART}
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "geole": "", "pos": null, "argent": DB.ARGENT_DEPART}
 	for e: String in DB.EMPLACEMENTS:
 		f[e] = ""
 	for c in DB.COMPETENCES:
@@ -261,6 +261,8 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
+	if source:
+		frappe_par(j, source.ville if source is Citoyen else null)
 	var f := j.fiche
 	degats *= 1.0 - protection(f)
 	f["pv"] -= degats
@@ -292,6 +294,22 @@ func _coup_recu(degats: float) -> void:
 	Sons.jouer("joueur_blesse")
 
 
+var _agresseurs := {}          # joueur -> [ville dont les gardes l'ont frappé en dernier, quand]
+
+func frappe_par(j: Joueur, v: Ville) -> void:
+	_agresseurs[j.ident] = [v, monde.temps_jeu]
+
+
+## La ville dont les gardes viennent de l'abattre, ou celle où il est déjà enfermé.
+func _geoliers(j: Joueur) -> Ville:
+	var v: Ville = monde.villes.get(j.fiche.get("geole", ""))
+	var a: Array = _agresseurs.get(j.ident, [null, 0.0])
+	if v == null and a[0] != null and monde.temps_jeu - a[1] < 30.0:
+		v = a[0]
+	_agresseurs.erase(j.ident)
+	return v if v and v.prison.existe() else null
+
+
 const REPIT := 40.0            # secondes où personne ne s'en prend à celui qui vient de se relever, sauf s'il attaque
 
 ## À zéro, on ne meurt pas : une ville proche le recueille, sinon les zombies le ramènent dans leur camp.
@@ -304,8 +322,9 @@ func _mourir(j: Joueur) -> void:
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
+	var geole := _geoliers(j)
 	var refuge := monde.refuge_de(j)
-	_ecran_capture(j, "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
+	_ecran_capture(j, "Les gardes te traînent par les pieds..." if geole else "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
@@ -317,7 +336,10 @@ func _mourir(j: Joueur) -> void:
 	j.pv = 1.0
 	var ou: Vector3
 	var texte: String
-	if refuge.is_empty():
+	if geole:
+		ou = geole.prison.enfermer(j)
+		texte = "Tu es dans la prison de %s. Tes affaires sont dans le coffre, devant la grille." % geole.plan.nom
+	elif refuge.is_empty():
 		var camp := monde.camp_de(j.global_position)
 		if not Inventaire.est_vide(f["inv"]):
 			# Près des cages, du côté de la sortie : on peut le reprendre en passant
@@ -339,6 +361,9 @@ func _mourir(j: Joueur) -> void:
 	maj_main(j)
 	salir(j)
 	prevenir(j, texte)
+	if geole:
+		prevenir(j, "Près de la grille, maintiens {interagir} pour forcer la serrure, quand aucun garde ne regarde.")
+		prevenir(j, "Au fond de la cellule, {interagir} pour payer ou attendre la nuit.")
 	if j.protege():
 		prevenir(j, "Personne ne t'attaquera pendant %d secondes, sauf si tu frappes." % REPIT)
 
@@ -529,6 +554,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
 		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
+	if j.fiche.get("geole", "") != "":
+		return monde.villes[j.fiche["geole"]].prison.cible(p, dir, j)
 	if j.objet_main == "collier":
 		var a := monde.entites.animal_vise(j, dir)
 		if a:
@@ -563,26 +590,26 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		v.y = 0
 		var d := v.length()
 		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
-			note = d
+			var choix := {}
 			if e is Pnj:
-				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
+				choix = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
 			elif e is Survivant:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
-					meilleur = u
+					choix = u
 			elif e is Voyageur:
 				if not e.mort:
-					meilleur = {"genre": "voyageur", "id": e.eid, "texte": "Parler à " + e.nom}
+					choix = {"genre": "voyageur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Acheteur:
 				if not e.mort:
-					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
+					choix = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
 				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
-					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
+					choix = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
 				elif not e.mort:
-					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
+					choix = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
 			elif e is Sac:
-				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
+				choix = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
 				var texte := "Dire bonjour au blob"
 				var genre_blob := "blob"
@@ -593,19 +620,23 @@ func trouver_cible(j: Joueur) -> Dictionary:
 					genre_blob = "ordres"
 				elif not e.sauvage():
 					texte = "Dire bonjour à " + e.nom
-				meilleur = {"genre": genre_blob, "id": e.eid, "texte": texte}
+				choix = {"genre": genre_blob, "id": e.eid, "texte": texte}
 			elif e is Animal and e.a_vendre():
-				meilleur = {"genre": "bete", "id": e.eid, "texte": "Voir les animaux à vendre"}
+				choix = {"genre": "bete", "id": e.eid, "texte": "Voir les animaux à vendre"}
 			elif e is Animal and e.soin == "inconscient":
-				meilleur = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
+				choix = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
 			elif e is Animal and e.soin == "convalescence":
-				meilleur = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
+				choix = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
 			elif e is Animal and not e.mort:
 				var usage := monde.elevage.usage(e, j.objet_main)
 				if usage != "":
-					meilleur = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
+					choix = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
 				else:
-					meilleur = {"genre": "ordres", "id": e.eid, "texte": "Donner un ordre à " + e.nom}
+					choix = {"genre": "ordres", "id": e.eid, "texte": "Donner un ordre à " + e.nom}
+			# Un mort ou quelqu'un à qui on n'a rien à dire ne cache pas le butin tombé à ses pieds
+			if not choix.is_empty():
+				note = d
+				meilleur = choix
 	var engin := _vehicule_proche(p, dir, minf(note, Garage.PORTEE))
 	if engin:
 		note = engin.distance(p)
@@ -638,9 +669,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
 		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
-		var v := monde.ville_en(p)
+		var v := monde.ville_en(p, 30.0)
 		if v:
-			meilleur = v.cible(p, dir)
+			meilleur = v.prison.cible(p, dir, j)
+			if meilleur.is_empty():
+				meilleur = v.cible(p, dir)
 	if meilleur.is_empty():
 		meilleur = monde.auberges.cible(p, dir, j)
 	if meilleur.is_empty():
@@ -903,6 +936,9 @@ func interagir(genre: String, id: Variant) -> void:
 					salir(j)
 				monde.entites.montrer_action(j, "ramasser")
 				Sons.jouer("eau", p)
+		"serrure", "geole", "saisie", "offrande":
+			if id is String and monde.villes.has(id):
+				monde.villes[id].prison.utiliser(j, genre)
 		"cage":
 			if id is int and id == j.fiche["prison"]:
 				monde.ouvrir_cage(id, false)

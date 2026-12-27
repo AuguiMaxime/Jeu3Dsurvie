@@ -253,7 +253,7 @@ func _detail_faction(v: VBoxContainer, f: String) -> void:
 		g.add_child(Style.label("Dons", 22, Style.TEXTE, true))
 		g.add_child(_texte("Chaque tranche de %d %s donnée améliore la relation d'un point. À %+d, vous êtes alliés." % [int(Factions.DON), DB.MONNAIE, Factions.ALLIE]))
 	if not x["ici"]:
-		g.add_child(_texte("Pour payer ou donner, parle à Sacha, le messager du Refuge des Cendres, ou au maire d'une de leurs villes.", Style.ACCENT))
+		g.add_child(_texte("Pour payer ou donner, parle à Sacha, le messager du Refuge des Cendres, au maire d'une de leurs villes, ou sers-toi de la boîte aux lettres devant leurs portes.", Style.ACCENT))
 	else:
 		var l := _ligne()
 		g.add_child(l)

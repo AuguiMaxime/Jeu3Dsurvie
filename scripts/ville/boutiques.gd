@@ -39,7 +39,7 @@ const BETES := {"libres": [["chien", 4], ["cheval", 3], ["biche", 2], ["cerf", 2
 	"sables": [["cheval", 4], ["ane", 4], ["chien", 2], ["puma", 2], ["tigre", 1]], "vase": [["vache", 4], ["taureau", 2], ["sanglier", 3], ["chien", 2], ["panthere", 1]]}
 const PRIX_BETES := {"chien": 260, "loup": 420, "cerf": 300, "biche": 240, "renard": 180, "sanglier": 340, "puma": 620, "panthere": 700, "tigre": 1100, "ours": 1000, "ours_blanc": 1200, "cheval": 650, "ane": 320, "vache": 480, "taureau": 620, "alpaga": 380}
 
-const COMPTOIR := Vector3(-1.6, 0.03, 0.55)      # où se tient le marchand de blobs, dans le repère de sa boutique
+const COMPTOIR := Vector3(-1.25, 0.03, 0.55)     # où se tient le marchand de blobs, dans le repère de sa boutique
 const DEVANT_PARC := Vector3(2.4, 0.03, 3.0)     # et celui des animaux, devant son enclos
 const STALLES := [Vector3(-2.05, 0.05, -0.2), Vector3(0.0, 0.05, -0.2), Vector3(2.05, 0.05, -0.2)]
 const PARC := Vector2(6.6, 4.6)

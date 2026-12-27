@@ -1,6 +1,6 @@
 class_name Discretion
 extends Label
-## Accroupi près des zombies : dit au joueur s'il est caché, menacé ou repéré.
+## Accroupi près des zombies ou chez les autres : dit au joueur s'il est caché, menacé ou repéré.
 
 var monde: Monde
 var _t := 0.0
@@ -33,5 +33,16 @@ func _physics_process(delta: float) -> void:
 			continue
 		visible = true
 		danger = maxi(danger, z.menace(j))
-	text = ["Caché", "Un zombie regarde vers toi", "Repéré !"][danger]
+	var qui := "Un zombie"
+	var v := monde.ville_en(j.global_position, 6.0)
+	if v and (v.societe == null or not v.est_chez_lui(j)):
+		for c: Citoyen in monde.entites.de_genre("citoyen"):
+			if c.mort or c.ville != v or c.global_position.distance_to(j.global_position) > 32.0:
+				continue
+			visible = true
+			var n := c.menace(j)
+			if n > danger:
+				danger = n
+				qui = "Un garde" if c.metier == "garde" else "Quelqu'un"
+	text = ["Caché", qui + " regarde vers toi", "Repéré !"][danger]
 	modulate = [Color(0.65, 0.95, 0.65), Color(1.0, 0.85, 0.4), Color(1.0, 0.4, 0.35)][danger]

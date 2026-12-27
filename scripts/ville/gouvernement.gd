@@ -496,6 +496,8 @@ func _physics_process(delta: float) -> void:
 			var p := devant(k)
 			for e: Entite in ville.monde.entites.liste.values():
 				if not e.mort and ville.est_ennemi(e) and e.global_position.distance_to(p) < 6.0:
+					if e is Joueur:
+						ville.monde.actions.frappe_par(e, ville)
 					e.blesser(8.0, null)
 
 
@@ -530,6 +532,8 @@ func _tirer(k: int) -> void:
 	_trait.rpc(k, cote, de, vers)
 	await get_tree().create_timer(dmin / 38.0).timeout
 	if is_instance_valid(proche) and not proche.mort and randf() < 0.8:
+		if proche is Joueur:
+			ville.monde.actions.frappe_par(proche, ville)
 		proche.blesser(16.0, null)
 
 
