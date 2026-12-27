@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "styles", "panneaux", "autour", "fuite", "perche", "potager",
-			"prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"prison", "coffre", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -2037,6 +2037,22 @@ func _negoce() -> void:
 
 
 ## La prison, la cellule, une prison de village, et la boîte aux lettres.
+func _coffre() -> void:
+	m.ciel.heure = 11.0
+	var v := m.ville
+	var n := 0
+	for i in v.plan.terrains.size():
+		var b := v.batiment(i)
+		if n == 2 or v.etats[i][0] != "habitee" or b.meubles[-1]["nom"] != "coffre":
+			continue
+		var t: Transform3D = v.plan.repere(v.plan.terrains[i]) * (b.meubles[-1]["t"] as Transform3D)
+		aller(t * Vector3(0, 0, 1.5), t.origin, -0.45)
+		m.actions.teleporter(m.local, t * Vector3(0, 0.1, 1.5))
+		await _sans_dessin(2.0)
+		n += 1
+		await photo("coffre_%d" % n, 9)
+
+
 func _prison() -> void:
 	m.ciel.heure = 11.0
 	var v := m.ville

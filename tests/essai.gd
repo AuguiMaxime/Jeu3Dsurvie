@@ -955,7 +955,7 @@ func _grand_fouilles() -> void:
 			meubles += 1
 			if vues + bouches < 400:
 				var t: Transform3D = Fouille._repere(b) * (bat.meubles[k]["t"] as Transform3D)
-				if _face_a(t * Vector3(0, 0, Meubles.FICHES[nom][1]), t.basis.z).get("genre", "") == "conteneur":
+				if _face_a(t * Vector3(0, 0, Meubles.FICHES[nom][1]), t.basis.z).get("genre", "") == ("crocheter" if nom == "coffre" else "conteneur"):
 					vues += 1
 				else:
 					bouches += 1
