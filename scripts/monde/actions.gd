@@ -362,7 +362,7 @@ func _mourir(j: Joueur) -> void:
 	salir(j)
 	prevenir(j, texte)
 	if geole:
-		prevenir(j, "Près de la grille, maintiens {interagir} pour forcer la serrure, quand aucun garde ne regarde.")
+		prevenir(j, "Près de la grille, maintiens {interagir} pour crocheter la serrure, quand aucun garde ne regarde.")
 		prevenir(j, "Au fond de la cellule, {interagir} pour payer ou attendre la nuit.")
 	if j.protege():
 		prevenir(j, "Personne ne t'attaquera pendant %d secondes, sauf si tu frappes." % REPIT)
@@ -553,7 +553,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			return {"genre": "confier", "id": j.porte, "texte": "Confier %s à %s" % [nom, monde.elevage.soigneurs[id]["nom"]]}
 		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
-		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
+		return monde.crochetage.usage(j, "cage", j.fiche["prison"], "la cage", "cage")
 	if j.fiche.get("geole", "") != "":
 		return monde.villes[j.fiche["geole"]].prison.cible(p, dir, j)
 	if j.objet_main == "collier":
@@ -936,11 +936,14 @@ func interagir(genre: String, id: Variant) -> void:
 					salir(j)
 				monde.entites.montrer_action(j, "ramasser")
 				Sons.jouer("eau", p)
+		"crocheter":
+			if id is String:
+				monde.fouille.crocheter(j, id)
 		"serrure", "geole", "saisie", "offrande":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].prison.utiliser(j, genre)
 		"cage":
-			if id is int and id == j.fiche["prison"]:
+			if id is int and id == j.fiche["prison"] and monde.crochetage.tenter(j, "cage", p):
 				monde.ouvrir_cage(id, false)
 				prevenir(j, "La cage est ouverte. Accroupis-toi ({accroupi}) : dans leur dos, les zombies ne te voient pas. La sortie est droit devant, dos au feu.")
 

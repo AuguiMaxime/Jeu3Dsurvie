@@ -28,6 +28,7 @@ const GROUPES := {
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
+	"crochetage": ["_crochetage", "_crochet_coffre", "_crochet_chez_eux"],
 	"panique": ["_panique"],
 	"panique_monde": ["_panique"],     # tous les villages de la grande carte : à demander
 	"prison": ["_vol_en_ville", "_prison", "_evasion", "_prison_payer", "_prison_sauvegarde", "_boite"],
@@ -1636,6 +1637,7 @@ func _capture() -> void:
 	var pv: float = j().fiche["pv"]
 	await attendre(2.0)
 	ok(j().fiche["pv"] >= pv, "les zombies laissent le prisonnier tranquille")
+	m.crochetage.imposee = 1.0
 	m.actions.interagir("cage", k)
 	ok(not j().en_cage, "cage forcée")
 	sans_zombies()
@@ -3647,13 +3649,14 @@ func _prison() -> void:
 	ok(await jusqua(func(): return g.global_position.distance_to(p._repere().origin) > 13.0, 80), "puis il fait sa ronde")
 	Engine.time_scale = 1.0
 	aller(p._repere() * Vector3(0, 0.1, 0.2))
-	ok(p.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "serrure", "près de la grille : forcer la serrure")
+	ok(p.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "serrure", "près de la grille : crocheter la serrure")
 	aller(p._repere() * Prison.CELLULE)
 	ok(p.cible(j().global_position, Vector3.FORWARD, j())["genre"] == "geole", "au fond : payer ou attendre")
 
 
 func _evasion() -> void:
 	print("S'évader")
+	m.crochetage.imposee = 1.0
 	var p := m.ville.prison
 	m.actions.interagir("geole", "hauteroche")
 	m.annexes.repondre(1)
@@ -3712,6 +3715,7 @@ func _prison_sauvegarde() -> void:
 	m.ciel.heure = 23.0
 	await attendre(1.5)
 	aller(p._repere() * Vector3(0, 0.1, 0.2))
+	m.crochetage.imposee = 1.0
 	m.actions.interagir("serrure", "hauteroche")
 	ok(not j().en_cage, "évadé")
 	aller(p._repere() * (Prison.COFFRE + Vector3(-1.2, 0.1, 0.3)))
@@ -3752,6 +3756,118 @@ func _boite() -> void:
 	m.annexes.repondre(0)
 	ok(not v.ennemi_public(j()), "dans la ville d'un joueur, l'offrande va au trésor")
 	v.societe.proprietaire = ""
+
+
+func _crochetage() -> void:
+	print("Crochetage : cage")
+	var c := m.crochetage
+	for k in 30:
+		aller(plat())
+		if m.refuge_de(j()).is_empty():
+			break
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.2)
+	ok(j().en_cage, "en cage")
+	var u := m.actions.trouver_cible(j())
+	ok(u["genre"] == "cage" and u["maintenir"] == 4.0 and "60 %" in u["texte"], u["texte"])
+	sans_zombies()
+	var k: int = j().fiche["prison"]
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, m.gen.cages[k] + Vector3(-9, 0.3, 0)) as Zombie
+	await attendre(0.2)
+	c.imposee = 0.0
+	m.actions.interagir("cage", k)
+	ok(j().en_cage and j().fiche["xp"]["crochetage"] + j().fiche["niv"]["crochetage"] > 0.0, "raté : toujours enfermé, mais on apprend")
+	ok(z._curieux > 0.0, "un zombie a entendu")
+	c.imposee = 1.0
+	m.actions.interagir("cage", k)
+	ok(not j().en_cage, "réussi : la cage s'ouvre")
+	sans_zombies()
+	j().fiche["niv"]["crochetage"] = 25
+	ok(c.chance(j(), "cage") > 0.9 and c.duree(j(), "cage") < 3.0, "avec l'habitude : %d %%, %.1f s" % [c.chance(j(), "cage") * 100, c.duree(j(), "cage")])
+	j().fiche["niv"]["crochetage"] = 0
+
+
+## [clé, repère] du coffre le plus proche de sa porte, chez des habitants.
+func _un_coffre() -> Array:
+	var v := m.ville
+	var r := []
+	var mini := INF
+	for i in v.plan.terrains.size():
+		var b := v.batiment(i)
+		if v.etats[i][0] == "habitee" and b.meubles[-1]["nom"] == "coffre":
+			var t: Transform3D = v.plan.repere(v.plan.terrains[i]) * (b.meubles[-1]["t"] as Transform3D)
+			var d := t.origin.distance_to(v._reseau(i).get_point_position(0))
+			if d < mini:
+				mini = d
+				r = ["t:hauteroche:%d:%d" % [i, b.meubles.size() - 1], t]
+	return r
+
+
+func _crochet_coffre() -> void:
+	print("Crochetage : coffre")
+	var avec := 0
+	var logis := 0
+	for t in m.ville.plan.terrains:
+		if t["type"] in Batiment.LOGIS:
+			logis += 1
+			avec += int(Batiment.connu(t).meubles[-1]["nom"] == "coffre")
+	ok(avec >= 5 and avec < logis, "%d maisons sur %d ont un coffre" % [avec, logis])
+	calmer()
+	m.ciel.heure = 10.0
+	var x := _un_coffre()
+	var t: Transform3D = x[1]
+	m.actions.teleporter(j(), t * Vector3(0, 0.1, 1.0))
+	await attendre(1.0)
+	await jusqua(func(): return m.ville._presente and m.ville._file.is_empty(), 20)
+	var vers := -t.basis.z
+	var u := m.fouille.cible(j().global_position, vers, j())
+	ok(u.get("genre", "") == "crocheter", u.get("texte", "rien"))
+	ok(m.actions.cases(j(), "f:" + x[0]) == null, "fermé à clé")
+	for c: Citoyen in m.entites.de_genre("citoyen"):       # personne aux alentours
+		if c.global_position.distance_to(j().global_position) < 30.0:
+			planter_habitant(c, m.ville.plan.monde(Vector2(0, 9)), Vector3.ZERO)
+	vider_sac()
+	m.crochetage.imposee = 1.0
+	m.actions.interagir("crocheter", x[0])
+	ok(m.interface.conteneur_ouvert() == "f:" + x[0] and not Inventaire.est_vide(m.fouille._contenus[x[0]]), "ouvert, et jamais vide")
+	ok(m.fouille.cible(j().global_position, vers, j()).get("genre", "") == "conteneur", "il reste ouvert")
+	ok(not m.ville.ennemi_public(j()), "pas vu, pas pris")
+	m.actions.fermer_conteneur()
+	m.interface.fermer_menu()
+
+
+func _crochet_chez_eux() -> void:
+	print("Crochetage : on vient voir")
+	var x := _un_coffre()
+	var t: Transform3D = x[1]
+	m.fouille.ouverts.erase(x[0])
+	var c: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier != "garde" and not e.enfant())[0]
+	var seuil: Vector3 = m.ville._reseau(int((x[0] as String).get_slice(":", 2))).get_point_position(0)
+	planter_habitant(c, seuil, seuil * 2.0 - t.origin)
+	c._penser = 0.5
+	c.lieu = -1
+	m.actions.teleporter(j(), t * Vector3(0, 0.1, 1.0))
+	await attendre(0.3)
+	m.crochetage.imposee = 0.0
+	m.actions.interagir("crocheter", x[0])
+	ok(not m.ville.ennemi_public(j()), "personne dans la pièce")
+	ok(c.sort == "verifie", "un habitant a entendu (%s, %.1f m)" % [c.sort, seuil.distance_to(t.origin)])
+	ok(await jusqua(func(): return m.ville.ennemi_public(j()), 25), "il vient voir, me trouve là et donne l'alerte")
+	calmer()
+	aller(m.ville.plan.monde(Vector2(0, 75)))
+	planter_habitant(c, seuil, seuil * 2.0 - t.origin)
+	c._penser = 0.5
+	m.crochetage.ameuter(t.origin, 13.0)
+	ok(c.sort == "verifie", "il revient au bruit suivant")
+	ok(await jusqua(func(): return c.sort == "routine", 60), "ne trouve personne et reprend sa journée (%s)" % c.sort)
+	var ou := plat()
+	aller(ou + Vector3(0, 0, 60))
+	var s := m.factions.recruter("givre", ou, {})
+	await attendre(0.5)
+	m.crochetage.ameuter(ou + Vector3(9, 0, 0), 13.0)
+	ok(await jusqua(func(): return s._a_plat(ou + Vector3(9, 0, 0)) < 3.0, 10), "un soldat va voir aussi")
+	m.entites.retirer(s.eid)
+	m.crochetage.imposee = -1.0
 
 
 var _mort := ""
@@ -4938,6 +5054,7 @@ func _grand_mort() -> void:
 	m.actions.blesser_joueur(j(), 999.0, null, {})
 	await attendre(5.6)
 	ok(j().en_cage and j().global_position.distance_to(camp["pos"]) < 45.0, "réveil en cage au camp le plus proche (%s)" % camp["nom"])
+	m.crochetage.imposee = 1.0
 	m.actions.interagir("cage", j().fiche["prison"])
 	ok(not j().en_cage, "cage forcée")
 

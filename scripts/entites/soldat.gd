@@ -15,6 +15,8 @@ var garde := Vector3.INF       # l'endroit qu'il garde : il ne poursuit pas trop
 var allure := 0.0              # pas de marche quand rien ne presse, 0 = il court toujours
 var _ennemi: Entite
 var _penser := 0.0
+var _bruit := Vector3.INF
+var _verifie := 0.0            # secondes à passer du côté de ce bruit
 var _coup := 0.0
 var _piste := 0.0
 var _chemin := PackedVector3Array()
@@ -104,11 +106,25 @@ func _physics_process(delta: float) -> void:
 		_reflechir()
 	if _ennemi:
 		_combattre(delta)
+	elif _verifie > 0.0:       # il a entendu quelque chose
+		_verifie -= delta
+		if _a_plat(_bruit) > 2.5:
+			_aller(_bruit, delta)
+		else:
+			etat = "repos"
+			avancer(global_position, 0.0, delta)
 	elif but != Vector3.INF and _a_plat(but) > 3.0:
 		_aller(but, delta)
 	else:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
+
+
+## Un bruit suspect : il va voir, puis reprend ce qu'il faisait.
+func entendre(p: Vector3) -> void:
+	if not mort and assomme <= 0.0 and _ennemi == null:
+		_bruit = p
+		_verifie = 14.0
 
 
 func _a_plat(p: Vector3) -> float:

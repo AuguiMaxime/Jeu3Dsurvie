@@ -27,6 +27,7 @@ var _peur_de := Vector3.INF
 var _ennemi: Entite
 var _coup := 0.0
 var _piste := 0.0
+var suspect: Joueur            # celui qu'un bruit pourrait trahir (sort « verifie »)
 var _perdu := 0.0              # secondes sans voir le joueur qu'il poursuit
 var _sortie := 0.0             # secondes à garder l'arme en main après un coup
 var _t_geste := 0.0            # avant le prochain geste de travail
@@ -300,6 +301,23 @@ func menace(j: Joueur) -> int:
 	if metier == "garde" and etat == "course" and d < 20.0 and fait_face(j):
 		return 2
 	return 1 if etat != "dort" and d < 26.0 * j.visibilite() * 1.4 and fait_face(j) and voit(j) else 0
+
+
+func curieux() -> bool:
+	return not mort and assomme <= 0.0 and not enfant() and sort in ["routine", "verifie"]
+
+
+## Il va voir d'où venait un bruit, regarde un moment, puis reprend sa journée.
+func verifier(vers: Dictionary, qui: Joueur) -> void:
+	var de := global_position
+	if etat in ["dort", "assis"]:
+		de.y = ville.sol(de)
+	ville._liberer(self)
+	sort = "verifie"
+	suspect = qui
+	aller(vers, ville.trajet(de, vers), true)
+	if lieu < 0:
+		lieu = vers["lieu"]
 
 
 func brave() -> bool:

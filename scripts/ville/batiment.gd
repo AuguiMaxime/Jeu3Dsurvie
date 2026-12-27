@@ -216,6 +216,72 @@ func _tracer(d: Dictionary) -> void:
 	for e in range(1, etages):
 		_monter(e)
 		_etage(e, plan["etage"], x0, x1, z0, z1)
+	_coffre()
+
+
+const LOGIS := ["maison", "petite_maison", "immeuble"]
+
+## Un peu plus d'un logis sur deux a un coffre fermé à clé, contre un mur, plutôt à l'étage. Toujours le dernier meuble :
+## les numéros des autres servent de clé à la fouille.
+func _coffre() -> void:
+	var a := RandomNumberGenerator.new()
+	a.seed = hash([type, graine, "coffre"])
+	if not type in LOGIS or a.randf() > 0.6:
+		return
+	var f: Array = Meubles.FICHES["coffre"]
+	for e in range(etages - 1, -1, -1):
+		var choix := []
+		var x := -l / 2 + EP + 0.55
+		while x < l / 2 - EP - 0.5:
+			choix.append([Vector3(x, y_etage(e), -p / 2 + EP + 0.04), 0.0])
+			choix.append([Vector3(x, y_etage(e), p / 2 - EP - 0.04), PI])
+			x += 0.3
+		var z := -p / 2 + EP + 0.55
+		while z < p / 2 - EP - 0.5:
+			choix.append([Vector3(-l / 2 + EP + 0.04, y_etage(e), z), PI / 2])
+			choix.append([Vector3(l / 2 - EP - 0.04, y_etage(e), z), -PI / 2])
+			z += 0.3
+		var debut := a.randi() % choix.size()
+		for k in choix.size():
+			var c: Array = choix[(debut + k) % choix.size()]
+			var t := Transform3D(Basis(Vector3.UP, c[1]), c[0])
+			if _place_libre(t, f, e):
+				meubles.append({"nom": "coffre", "t": t})
+				return
+
+
+## Rien dessus ni juste devant, et personne n'y passe.
+func _place_libre(t: Transform3D, f: Array, e: int) -> bool:
+	if empeche_meuble(t.translated_local(Vector3(0, 0, f[1] / 2)), Vector2(f[0], f[1]) / 2) != "":
+		return false
+	var r := _au_sol(t, Rect2(-f[0] / 2, 0, f[0], f[1]))
+	var devant := _au_sol(t, Rect2(-f[0] / 2, 0, f[0], f[1] + 0.6))
+	for m: Dictionary in meubles:
+		var g: Array = Meubles.FICHES[m["nom"]]
+		if absf(m["t"].origin.y - y_etage(e)) < 1.0 and _au_sol(m["t"], Rect2(-g[0] / 2, 0, g[0], g[1])).grow(0.04).intersects(devant):
+			return false
+	var proche := INF
+	for q: Vector3 in noeuds:
+		if absf(q.y - y_etage(e)) < 0.5:
+			proche = minf(proche, Vector2(q.x, q.z).distance_to(devant.get_center()))
+	if proche > 2.4:
+		return false
+	for n in liens:
+		var a := noeuds[n.x]
+		var b := noeuds[n.y]
+		if absf(a.y - y_etage(e)) > 0.5 or absf(b.y - y_etage(e)) > 0.5:
+			continue
+		for k in 13:
+			var q := a.lerp(b, k / 12.0)
+			if r.grow(0.3).has_point(Vector2(q.x, q.z)):
+				return false
+	return true
+
+
+static func _au_sol(t: Transform3D, r: Rect2) -> Rect2:
+	var a := t * Vector3(r.position.x, 0, r.position.y)
+	var b := t * Vector3(r.end.x, 0, r.end.y)
+	return Rect2(Vector2(a.x, a.z), Vector2.ZERO).expand(Vector2(b.x, b.z))
 
 
 ## La porte se place pour laisser la grande pièce à gauche.

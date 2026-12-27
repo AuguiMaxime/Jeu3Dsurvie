@@ -1491,6 +1491,9 @@ func decider(c: Citoyen) -> void:
 		elif c.pas >= c.chemin.size():
 			monde.entites.retirer(c.eid)
 		return
+	if c.sort == "verifie":
+		_inspecter(c)
+		return
 	if societe.qui(c.id).is_empty():
 		return
 	var fuit := c.sort == "fuite"
@@ -2009,6 +2012,44 @@ func vol(j: Joueur, valeur: int) -> bool:
 	if not ennemi_public(j):
 		monde.actions.prevenir(j, "Personne ne t'a vu te servir.")
 	return false
+
+
+const CURIEUX := 3            # habitants qui se dérangent pour un même bruit
+
+## Un bruit suspect : les plus proches viennent voir. On ne réveille un dormeur que de tout près, une fois sur deux.
+## suspect : le joueur qu'il ne faut pas trouver là, si c'est un cambriolage.
+func verifier(p: Vector3, rayon: float, suspect: Joueur = null) -> void:
+	var qui := []
+	for c: Citoyen in _corps.values():
+		var d := c.global_position.distance_to(p)
+		if c.curieux() and c.id != prison.gardien and d < rayon and (c.etat != "dort" or (d < rayon * 0.5 and randf() < 0.5)):
+			qui.append([d if c.metier == "garde" else d + 4.0, c])      # d'abord les gardes
+	qui.sort_custom(func(a, b): return a[0] < b[0])
+	for q: Array in qui.slice(0, CURIEUX):
+		var c: Citoyen = q[1]
+		var lieu := batiment_a(p)
+		var b := {}
+		if lieu >= 0:
+			var n := _reseau(lieu).get_closest_point(p)
+			b = {"lieu": lieu, "n": n, "pos": _reseau(lieu).get_point_position(n), "rot": 0.0, "etat": "repos"}
+		else:
+			b = _point(plan.local(p) + Vector2.from_angle(randf() * TAU) * 1.6, 0.0, "repos")
+		b["rot"] = atan2(p.x - b["pos"].x, p.z - b["pos"].z)
+		b["duree"] = 8.0
+		c.verifier(b, suspect)
+
+
+## Il cherche d'où venait le bruit ; un cambrioleur encore sur place est pris sur le fait.
+func _inspecter(c: Citoyen) -> void:
+	if is_instance_valid(c.suspect) and not c.suspect.mort and c.but.has("pos") and c.suspect.global_position.distance_to(c.but["pos"]) < 5.0 and c.remarque(c.suspect):
+		var j := c.suspect
+		c.suspect = null
+		if not ennemi_public(j):
+			delit(j, "vol", 0, "Qu'est-ce que tu fais là ?")
+			return
+	if c.pas >= c.chemin.size() and c.attente <= 0.0:
+		c.sort = "routine"
+		reprendre(c)
 
 
 ## Un mauvais coup dans la ville : si quelqu'un le voit, il crie, et les gardes accourent. Renvoie le témoin, ou null.

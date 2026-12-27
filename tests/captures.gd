@@ -2051,6 +2051,7 @@ func _prison() -> void:
 	m.interface._dialogue.visible = false
 	await _sans_dessin(5.0)
 	aller(t * Vector3(0.0, 0, 0.0), t * Vector3(0, 0, 9), -0.05)
+	m.crochetage.imposee = 1.0
 	m.actions.interagir("serrure", "hauteroche")
 	await _sans_dessin(1.5)
 	aller(t * Vector3(0.6, 0, 4.6), t * Prison.COFFRE, -0.12)
