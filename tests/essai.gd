@@ -1150,6 +1150,17 @@ func _reveil_tranquille() -> void:
 	ok(proches.call(40.0).is_empty(), "aucun ennemi à 40 m (%d)" % proches.call(40.0).size())
 	ok(m.entites.de_genre("bandit").is_empty() and m.entites.de_genre("soldat").is_empty(), "ses poursuivants sont partis")
 	ok(m.hordes.liste.all(func(h): return h["pos"].distance_to(j().global_position) > 150.0), "la horde est passée")
+	await attendre(20.0)
+	ok(proches.call(60.0).is_empty(), "vingt secondes plus tard, personne n'est revenu (%d)" % proches.call(60.0).size())
+	# Une attaque de la ville ne l'attend pas non plus, et sa mort ne vaut pas une victoire
+	var v := m.ville
+	aller(v.plan.monde(Vector2(0, 9)))
+	await attendre(0.5)
+	m.ville.mairie.assaut("zombies", 5)
+	var nb: int = v.mairie._assaut.get("eids", []).size()
+	m.actions.blesser_joueur(j(), 999.0, null, {})
+	await attendre(5.0)
+	ok(nb == 5 and v.mairie._assaut.is_empty() and proches.call(80.0).is_empty(), "l'attaque de la ville s'est finie sans lui")
 	# Le répit : même au contact, on le laisse tranquille, jusqu'à ce qu'il frappe
 	sans_zombies()
 	f["pv"] = 50.0

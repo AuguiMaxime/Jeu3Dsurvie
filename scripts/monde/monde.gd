@@ -744,17 +744,23 @@ func refuge_de(j: Joueur) -> Dictionary:
 const PRES_VILLE := 45.0       # mètres autour des murs
 
 
-const LARGE := 45.0            # mètres sans ennemi autour de celui qui se relève
+const LARGE := 90.0            # mètres sans ennemi autour de celui qui se relève : trop loin pour revenir l'attendre
 
-## Personne n'attend un joueur là où il se relève : ses poursuivants l'oublient, les ennemis proches sont écartés.
+## Personne n'attend un joueur là où il se relève : ses poursuivants l'oublient, les ennemis proches s'en vont pour de bon.
+## Ceux d'un camp ou d'un repaire voisin reviendront quand il se repeuplera. Près d'un autre joueur, on les repousse seulement.
 func degager(j: Joueur, ou: Vector3) -> void:
 	hordes.eloigner(ou, 120.0)
+	var temoin := func(p: Vector3) -> bool:
+		return entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(p) < 60.0)
+	var v := ville_en(ou, 60.0)
+	if v and not temoin.call(ou):
+		v.mairie.abreger_assaut()          # la bataille s'est finie sans lui
 	for e: Entite in entites.liste.values():
 		if e.mort or not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())):
 			continue
 		var chasseur: bool = e is Soldat and e.proie == j.ident
 		e.oublier(j)
-		if chasseur and not entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(e.global_position) < 60.0):
+		if chasseur and not temoin.call(e.global_position):
 			entites.retirer(e.eid)            # il a eu ce qu'il voulait
 			continue
 		if e.global_position.distance_to(ou) > LARGE:
@@ -769,7 +775,7 @@ func degager(j: Joueur, ou: Vector3) -> void:
 				continue
 		elif e.def["caractere"] != "agressif":
 			continue
-		var p := _a_l_ecart(ou, j.en_cage)
+		var p := _a_l_ecart(ou, j.en_cage) if j.en_cage or temoin.call(e.global_position) else Vector3.INF
 		if p == Vector3.INF:
 			entites.retirer(e.eid)
 		else:
@@ -779,7 +785,7 @@ func degager(j: Joueur, ou: Vector3) -> void:
 ## Où repousser un ennemi : dans son camp mais loin des cages, sinon hors de vue et hors des murs.
 func _a_l_ecart(ou: Vector3, cage: bool) -> Vector3:
 	for essai in 16:
-		var p := _point_autour(ou, 14.0, 24.0) if cage else _point_autour(ou, LARGE + 5.0, LARGE + 30.0)
+		var p := _point_autour(ou, 14.0, 24.0) if cage else _point_autour(ou, 50.0, 75.0)
 		if p != Vector3.INF and not (cage and couloir_cages(p)) and ville_en(p, 3.0) == null:
 			return p
 	return Vector3.INF

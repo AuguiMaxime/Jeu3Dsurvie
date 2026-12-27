@@ -398,6 +398,13 @@ func assaut(genre: String, n: int) -> void:
 				c.fuir()
 
 
+## Le seul joueur présent est tombé : les assaillants se retirent, avec leur butin si c'est une faction.
+func abreger_assaut() -> void:
+	if not _assaut.is_empty():
+		_assaut["t"] = DUREE_ASSAUT
+		_suivre_assaut(0.0)
+
+
 func _suivre_assaut(delta: float) -> void:
 	if _assaut.is_empty():
 		return
