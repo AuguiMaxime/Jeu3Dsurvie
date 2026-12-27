@@ -37,8 +37,24 @@ const HUMEUR := 0.7
 const REVOLTE := 0.18      # sous ce niveau trois jours de suite, la ville chasse son propriétaire
 const REGLABLES := ["garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
 const MAX_POSTES := 24
-const CORVEES := ["fermier", "bucheron", "macon", "ferrailleur"]      # ce qu'un blob sait faire en ville
+# Ce qu'un blob sait faire en ville : tout, sauf monter la garde (les zombies l'ignorent et il aime tout le monde) et tenir un commerce
+const CORVEES := ["fermier", "bucheron", "macon", "ferrailleur", "boulanger", "forgeron", "soignant", "aubergiste", "magasinier", "instituteur"]
 const BRAS_PAR_CHAMP := 8
+
+# --- Champs d'une ville possédée : semer, arroser, récolter, heure par heure ---
+# Plante : [heures pour mûrir, récolte d'un champ]
+const PLANTES := {"legumes": [22.0, 26.0], "mais": [30.0, 36.0], "citrouille": [36.0, 21.0], "ble": [26.0, 40.0]}
+const SEMIS := 16.0          # heures de travail d'un fermier pour semer un champ
+const RECOLTE := 24.0        # et pour le récolter
+const SOIF := 45.0           # % d'eau sous lequel on arrose
+const SECHE := 100.0 / 24.0  # % d'eau perdus par heure
+const PLUIE_TERRE := 40.0    # % d'eau gagnés par heure de forte pluie
+const ARROSAGE := 10.0       # eau pour rendre 50 % à un champ
+const CITERNE := 120.0       # ce que contient un récolteur d'eau
+const PLUIE_CITERNE := 14.0  # par heure de forte pluie
+const ROSEE := 0.8           # par heure, même par temps sec
+# Naissances : [nom, facteur]
+const NAISSANCES := [["Attendre", 0.0], ["Laisser faire", 1.0], ["Encourager", 2.2]]
 const PETIT_BOURG := 6     # en dessous, une ville neuve n'attire ni horde ni révolte
 const ACCUEIL := 4.0       # heures de marche d'un nouveau venu envoyé en ville
 # Structures défensives : un niveau par porte de la ville
@@ -70,7 +86,17 @@ var etals_plus := 0
 var ouvriers := {}          # métier -> force des blobs qui travaillent ici ; recompté par Ville
 var en_route: Array = []    # [heure d'arrivée, fiche] : ceux qu'on a envoyés ici
 var gens := {}              # id -> fiche d'habitant
-var enfants: Array = []     # âge en jours ; ils restent à l'abri et on ne les voit pas dehors
+var enfants := {}           # id -> fiche, comme les habitants ; « age » est en jours, jusqu'à ADULTE
+var cultures := {}          # champ -> {plante, phase (semer, pousse, recolte), avance, pousse, eau}
+var choix_plantes := {}     # champ -> plante voulue par le propriétaire
+var eau := 0.0              # dans les récolteurs d'eau
+var citernes := 0
+var naissances := 1
+var produit := {}           # ce qui est entré dans les réserves aujourd'hui
+var produit_hier := {}
+var meteo := func(_h: float) -> float: return 0.0       # force de la pluie à une heure donnée ; voir Ville
+var champs_origine := 0
+var pieces_eau := 0         # récupérateurs posés en ville par les joueurs
 var lots: Array = []        # un par terrain : {etat, avance, vide}
 var coffres: Array = []     # réserves : trois coffres de vivres, deux de matériaux, deux pour l'arrière-boutique du marché
 var journal: Array = []     # [jour, texte]
@@ -88,6 +114,7 @@ var _reste := {}            # fractions de production
 var arrives: Array = []
 var partants: Array = []
 var changes: Array = []
+var grandis: Array = []     # enfants dont la taille a changé, ou devenus adultes
 
 var _lits: Array = []       # lits par terrain
 var _types: Array = []
@@ -97,6 +124,7 @@ var _logement: Array = []
 func preparer(plan: PlanVille) -> void:
 	nb_portes = plan.portes.size()
 	fondee = plan.modele == "fondee"
+	champs_origine = plan.champs.size()
 	for t in plan.terrains:
 		decrire_lot(t)
 
@@ -141,7 +169,17 @@ func agrandir_reserves(terrains: Array) -> void:
 
 func compter_parcelles(l: Array) -> void:
 	champs_plus = l.filter(func(p): return p["genre"] == "champ").size()
-	etals_plus = l.size() - champs_plus
+	etals_plus = l.filter(func(p): return p["genre"] == "etal").size()
+	citernes = l.filter(func(p): return p["genre"] == "citerne").size()
+	eau = minf(eau, eau_max())
+	var cles := PlanVille.cles_champs(champs_origine, l)
+	for cle: String in cultures.keys():
+		if not cle in cles:
+			cultures.erase(cle)
+			choix_plantes.erase(cle)
+	for cle: String in cles:
+		if not cultures.has(cle):
+			cultures[cle] = {"plante": PLANTE_ORIGINE[int(cle) % 4] if cle.is_valid_int() else "legumes", "phase": "semer", "avance": 0.0, "pousse": 0.0, "eau": 60.0}
 
 
 ## Bâtiments debout de ce type.
@@ -178,8 +216,10 @@ func rendement(g: Dictionary) -> float:
 	if g.get("refus", -1) == int(fait) / 24:
 		return 0.0
 	var r := 1.0
+	if g["logis"] < 0:         # une nuit dehors, et la journée est longue
+		r = 0.85
 	if g.get("tache", "") != "":
-		r = {aime(g): 1.3, deteste(g): 0.6}.get(g["metier"], 1.0)
+		r *= {aime(g): 1.3, deteste(g): 0.6}.get(g["metier"], 1.0)
 	return r * (1.0 - 0.5 * g.get("captif", 0.0))
 
 
@@ -193,6 +233,8 @@ static func deteste(g: Dictionary) -> String:
 
 
 const GOUTS := ["fermier", "garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
+# Tout ce que le propriétaire peut confier à quelqu'un
+const TACHES := GOUTS + ["aubergiste", "magasinier", "instituteur", "pretre"]
 
 
 ## Le propriétaire donne une tâche ; vide = il choisit lui-même. Renvoie ce qu'il répond.
@@ -215,6 +257,11 @@ func confier(id: int, metier: String) -> String:
 
 
 const LIEUX := {"halle": "un étal", "caserne": "une caserne", "boulangerie": "une boulangerie", "taverne": "une taverne", "infirmerie": "une infirmerie", "forge": "une forge", "ecole": "une école", "chapelle": "une chapelle", "entrepot": "un grenier"}
+
+
+## Métiers qu'on ne peut pas encore confier, et ce qu'il faut bâtir.
+func metiers_fermes() -> Array:
+	return TACHES.filter(func(m): return not praticable(m)).map(func(m): return [m, LIEUX.get(METIERS[m][2], "")])
 
 
 ## Quelqu'un vient vivre ici : trouvé, aidé ou enlevé. Il garde son nom et son visage.
@@ -299,7 +346,8 @@ func fonder(graine: int, jour: int, heure: float) -> void:
 			lots[maisons[k]] = {"etat": "chantier", "avance": 0.4, "vide": 0}
 	for k in (58 if part == 1.0 else 17):
 		_naturaliser(randi_range(19, 68), jour - randi_range(5, 400))
-	enfants = [2, 3, 5, 6, 7, 1, 4]
+	for age in [2, 3, 5, 6, 7, 1, 4]:
+		_naitre(age, jour - age)
 	_loger()
 	_embaucher()
 	arrives.clear()
@@ -456,10 +504,33 @@ func _apparence(femme: bool, age: int) -> Dictionary:
 
 func _lits_pris(i: int) -> Array:
 	var r := []
-	for g in gens.values():
+	for g in gens.values() + enfants.values():
 		if g["logis"] == i:
 			r.append(g["lit"])
 	return r
+
+
+func lits_total() -> int:
+	var n := 0
+	for i in lots.size():
+		if habitable(i) and (_logement[i] or _types[i] == "caserne"):
+			n += _lits[i]
+	return n
+
+
+func sans_lit() -> int:
+	return (gens.values() + enfants.values()).filter(func(g): return g["logis"] < 0).size()
+
+
+## Un lit que personne n'occupe : [terrain, lit], hors de ceux déjà promis. Pour les blobs.
+func lit_vide(promis: Array) -> Array:
+	for i in lots.size():
+		if habitable(i) and (_logement[i] or _types[i] == "caserne"):
+			var pris := _lits_pris(i)
+			for k: int in _lits[i]:
+				if not k in pris and not [i, k] in promis:
+					return [i, k]
+	return []
 
 
 func habitable(i: int) -> bool:
@@ -474,21 +545,22 @@ func lits_libres() -> int:
 	return n
 
 
-## Donne un lit à chacun. Les gardes dorment à la caserne, l'aubergiste et le boulanger au-dessus de leur salle.
+## Donne un lit à chacun. Les gardes dorment à la caserne (les autres aussi, faute de mieux, si le propriétaire manque de place), l'aubergiste et le boulanger au-dessus de leur salle.
 func _loger() -> void:
-	for g in gens.values():
+	for g in gens.values() + enfants.values():
 		if g["logis"] >= 0 and not habitable(g["logis"]):
 			g["logis"] = -1
-	for g in gens.values():
+	for g in gens.values() + enfants.values():
 		if g["logis"] >= 0:
 			continue
+		var parent: Dictionary = gens.get(g.get("mere", -1), {})      # un enfant dort chez sa mère s'il y a de la place
 		var choix := []
 		for i in lots.size():
-			if habitable(i) and (_logement[i] or (g["metier"] == "garde" and _types[i] == "caserne")):
+			if habitable(i) and (_logement[i] or (_types[i] == "caserne" and (g["metier"] == "garde" or proprietaire != ""))):
 				var libres := _lits[i] - _lits_pris(i).size() as int
 				if libres > 0:
 					# On remplit d'abord les maisons déjà habitées
-					choix.append([float(libres) / _lits[i] - (2.0 if _types[i] == "caserne" else 0.0) + g["id"] % 7 * 0.01, i])
+					choix.append([float(libres) / _lits[i] - ((2.0 if g["metier"] == "garde" else -2.0) if _types[i] == "caserne" else 0.0) - (3.0 if parent.get("logis", -1) == i else 0.0) + g["id"] % 7 * 0.01, i])
 		if choix.is_empty():
 			continue
 		choix.sort()
@@ -601,9 +673,97 @@ func _produire(objet: String, n: float) -> void:
 	if entier > 0:
 		_reste[objet] -= entier
 		deposer(objet, entier)
+		produit[objet] = produit.get(objet, 0) + entier
+
+
+# ============================================================ Champs
+
+const PLANTE_ORIGINE := ["ble", "mais", "legumes", "citrouille"]
+
+
+func eau_max() -> float:
+	return citernes * CITERNE + pieces_eau * Cultures.CUVE + (0.0 if fondee else CITERNE)
+
+
+## Un champ d'une grande ville occupe plus de monde que ceux du propriétaire.
+func _ampleur(cle: String) -> float:
+	return 44.0 / BRAS_PAR_CHAMP / maxi(champs_origine, 1) if cle.is_valid_int() and not fondee else 1.0
+
+
+## Une ville qui vient de changer de mains a des champs à tous les stades.
+func _reprendre_champs() -> void:
+	for cle: String in cultures:
+		var c: Dictionary = cultures[cle]
+		c.merge({"phase": "pousse", "avance": 0.0, "pousse": randf_range(0.3, 0.95), "eau": randf_range(50.0, 90.0)}, true)
+
+
+## Pluie, soif et pousse : jour et nuit.
+func _pousser() -> void:
+	var pluie: float = meteo.call(fait)
+	eau = minf(eau + citernes * (PLUIE_CITERNE * pluie + ROSEE) + (0.0 if fondee else 12.0), eau_max())
+	for cle: String in cultures:
+		var c: Dictionary = cultures[cle]
+		if c["phase"] == "pousse" and c["eau"] > 0.0:
+			c["pousse"] = minf(c["pousse"] + 1.0 / PLANTES[c["plante"]][0], 1.0)
+			if c["pousse"] >= 1.0:
+				c["phase"] = "recolte"
+				c["avance"] = 0.0
+		c["eau"] = clampf(c["eau"] + PLUIE_TERRE * pluie - SECHE, 0.0, 100.0)
+
+
+## Une heure de travail aux champs. Renvoie les bras qui n'y ont rien trouvé à faire.
+func _cultiver(force: float) -> float:
+	var ordre := cultures.keys()
+	ordre.sort_custom(func(a, b): return _urgence(cultures[a]) > _urgence(cultures[b]))
+	for cle: String in ordre:
+		var c: Dictionary = cultures[cle]
+		var ampleur := _ampleur(cle)
+		if c["eau"] < SOIF and c["phase"] == "pousse" and force > 0.0 and eau >= ARROSAGE * ampleur:
+			eau -= ARROSAGE * ampleur
+			c["eau"] = minf(c["eau"] + 50.0, 100.0)
+			force = maxf(force - ampleur, 0.0)
+		if c["phase"] == "pousse" or force <= 0.0:
+			continue
+		var total := (RECOLTE if c["phase"] == "recolte" else SEMIS) * ampleur
+		var n := minf(minf(force, BRAS_PAR_CHAMP * ampleur), (1.0 - c["avance"]) * total)
+		force -= n
+		c["avance"] += n / total
+		if c["phase"] == "recolte":
+			_produire(c["plante"], PLANTES[c["plante"]][1] * ampleur * n / total * (1.0 + 0.15 * debout("grange") if fondee else 1.0))
+		if c["avance"] >= 0.999:
+			c["avance"] = 0.0
+			if c["phase"] == "recolte":
+				c["phase"] = "semer"
+				c["plante"] = choix_plantes.get(cle, c["plante"])
+			else:
+				c["phase"] = "pousse"
+				c["pousse"] = 0.0
+	return force
+
+
+func _urgence(c: Dictionary) -> float:
+	return {"recolte": 2.0, "semer": 1.0}.get(c["phase"], 3.0 if c["eau"] < SOIF else 0.0) + c["avance"] * 0.5
+
+
+## Les champs où il y a quelque chose à faire.
+func champs_a_travailler() -> Array:
+	return cultures.keys().filter(func(cle): return _urgence(cultures[cle]) >= 1.0 and (cultures[cle]["phase"] != "pousse" or eau >= ARROSAGE))
+
+
+## Ce qu'on voit d'un champ : [plante, étape de pousse, dixièmes du champ debout]. Vide : ville sans propriétaire, toujours mûr.
+func vue_champ(cle: String) -> Array:
+	if proprietaire == "":
+		return []
+	var c: Dictionary = cultures[cle]
+	match c["phase"]:
+		"semer": return [c["plante"], 0, int(c["avance"] * 10.0)]
+		"recolte": return [c["plante"], 3, int(c["avance"] * 10.0) - 10]
+	return [c["plante"], Cultures.stade(c["pousse"]), 10]
 
 
 func _heure(h: int, jour: int) -> void:
+	if proprietaire != "":
+		_pousser()
 	if h >= 7 and h < 18:                 # onze heures de travail
 		var ardeur := (1.0 - peur * 0.4) / 11.0
 		if proprietaire != "":        # une ville heureuse travaille mieux
@@ -613,15 +773,25 @@ func _heure(h: int, jour: int) -> void:
 			_avancer_chantiers(jour)
 		# Un champ occupe huit fermiers ; ceux qui n'en ont pas glanent de quoi ne pas mourir de faim
 		var fermiers := bras("fermier")
-		var aux_champs := minf(fermiers, champs_plus * BRAS_PAR_CHAMP + (0 if fondee else 44))
-		_produire("legumes", aux_champs * 2.35 * ardeur * (1.0 + 0.15 * debout("grange") if fondee else 1.0))
-		if fondee:
-			_produire("baies", (fermiers - aux_champs) * 2.6 * ardeur)
+		if proprietaire != "":        # de vrais champs, avec leurs saisons
+			var oisifs := _cultiver(fermiers * ardeur * 11.0)
+			if fondee:
+				_produire("baies", oisifs / 11.0 * 2.6)
+		else:
+			var aux_champs := minf(fermiers, champs_plus * BRAS_PAR_CHAMP + (0 if fondee else 44))
+			_produire("legumes", aux_champs * 2.35 * ardeur * (1.0 + 0.15 * debout("grange") if fondee else 1.0))
+			if fondee:
+				_produire("baies", (fermiers - aux_champs) * 2.6 * ardeur)
 		_produire("bois", bras("bucheron") * 5.0 * ardeur)
 		_produire("pierre", bras("macon") * 4.0 * ardeur)
 		_produire("ferraille", bras("ferrailleur") * 3.0 * ardeur)
 		# Le pain nourrit mieux que les légumes dont il est fait
-		var fournee := mini(int(bras("boulanger")), stock("legumes") / 2)
+		var fours := int(bras("boulanger"))
+		while fours > 0 and stock("ble") >= 2:      # le blé d'abord : deux gerbes, une miche
+			prelever("ble", 2)
+			_produire("pain", 1.0)
+			fours -= 1
+		var fournee := mini(fours, stock("legumes") / 2)
 		if fournee > 0 and stock("legumes") > gens.size():
 			prelever("legumes", fournee)
 			_produire("pain", fournee * 0.8)
@@ -742,6 +912,8 @@ func revoltee() -> bool:
 
 ## La ville change de mains. Vide = elle se gouverne de nouveau seule.
 func changer_de_mains(ident: String, jour: int, texte: String) -> void:
+	if proprietaire == "" and ident != "":
+		_reprendre_champs()
 	proprietaire = ident
 	colere = 0
 	voulus = {}
@@ -827,13 +999,9 @@ func _repas(besoin: float) -> void:
 
 func _nouveau_jour(jour: int) -> void:
 	peur = maxf(peur * 0.82 - 0.01, 0.0)
-	# Les enfants grandissent
-	for i in range(enfants.size() - 1, -1, -1):
-		enfants[i] += 1
-		if enfants[i] >= ADULTE:
-			enfants.remove_at(i)
-			var id := _naturaliser(18, jour)
-			noter(jour, "%s a grandi et commence à travailler." % gens[id]["nom"])
+	produit_hier = produit
+	produit = {}
+	_eduquer(jour)
 	var manque: float = _reste.get("manque", 0.0)
 	_reste["manque"] = 0.0
 	if manque > 0.3:
@@ -841,6 +1009,8 @@ func _nouveau_jour(jour: int) -> void:
 		_famine(jour)
 	else:
 		faim = 0
+		if proprietaire != "":
+			_naissances(jour)
 		_grandir(jour)
 	_finances(jour)
 	_juger(jour)
@@ -886,9 +1056,105 @@ func _grandir(jour: int) -> void:
 	for k in n:
 		var id := _naturaliser(randi_range(18, 55), jour)
 		noter(jour, "%s arrive en ville et s'y installe." % gens[id]["nom"])
-	if gens.size() >= 6 and randf() < elan * gens.size() * 0.008:
-		enfants.append(0)
+	if proprietaire == "" and gens.size() >= 6 and randf() < elan * gens.size() * 0.008:
+		_naitre(0, jour)
 		noter(jour, "Une naissance ! La ville fête un nouveau-né.")
+
+
+# ============================================================ Enfants
+
+func _peut_enfanter(g: Dictionary) -> bool:
+	return g["age"] >= 18 and g["age"] <= (45 if g["femme"] else 60) and g.get("captif", 0.0) <= 0.0 and not g.get("mission", false) and g["logis"] >= 0
+
+
+## Un homme et une femme qui ont un toit : autant de couples possibles.
+func couples() -> int:
+	var libres := gens.values().filter(_peut_enfanter)
+	var meres := libres.filter(func(g): return g["femme"]).size()
+	return mini(meres, libres.size() - meres)
+
+
+## Il faut de quoi manger, un lit de plus et une ville calme.
+func empeche_naissances() -> String:
+	if naissances == 0:
+		return "Tu as demandé d'attendre."
+	if couples() == 0:
+		return "Il faut au moins un homme et une femme qui ont chacun un lit."
+	if lits_libres() <= 0:
+		return "Plus un lit libre."
+	if jours_de_vivres() < 2.5:
+		return "Pas assez de vivres."
+	return "La ville a trop peur." if peur > 0.5 else ("Les habitants sont trop malheureux." if humeur < 0.35 else "")
+
+
+## Chances de naissance par jour.
+func fecondite() -> float:
+	return 0.0 if empeche_naissances() != "" else couples() * 0.10 * NAISSANCES[naissances][1] * (0.5 + humeur)
+
+
+func _naissances(jour: int) -> void:
+	var n := mini(int(fecondite() + randf()), mini(lits_libres(), 3)) if fecondite() > 0.0 else 0
+	for k in n:
+		var libres := gens.values().filter(_peut_enfanter)
+		var mere: Dictionary = libres.filter(func(g): return g["femme"]).pick_random()
+		var pere: Dictionary = libres.filter(func(g): return not g["femme"]).pick_random()
+		var e := _naitre(0, jour, mere, pere)
+		noter(jour, "%s et %s ont %s : %s." % [mere["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 0), "une fille" if e["femme"] else "un fils", e["nom"].get_slice(" ", 0)])
+
+
+func _naitre(age: float, jour: int, mere := {}, pere := {}) -> Dictionary:
+	var id := _naturaliser(18, jour)
+	arrives.erase(id)
+	var e: Dictionary = gens[id]
+	gens.erase(id)
+	e.merge({"metier": "enfant", "age": float(age)}, true)
+	e["apparence"]["barbe"] = 0
+	if not mere.is_empty():
+		e["mere"] = mere["id"]
+		e["pere"] = pere["id"]
+		e["parents"] = "%s et %s" % [mere["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 0)]
+		e["nom"] = "%s %s" % [e["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 1)]
+		for trait_ in ["peau", "cheveux"]:
+			if e["apparence"].has(trait_):
+				e["apparence"][trait_] = [mere, pere].pick_random()["apparence"].get(trait_, e["apparence"][trait_])
+	enfants[id] = e
+	return e
+
+
+## Habitant ou enfant, par son numéro ; vide s'il n'est plus là.
+func qui(id: int) -> Dictionary:
+	return gens.get(id, enfants.get(id, {}))
+
+
+## Un nouveau-né reste au berceau ; ensuite on le voit courir partout.
+func visible_en_ville(id: int) -> bool:
+	return gens.has(id) and not gens[id].get("mission", false) or enfants.has(id) and enfants[id]["age"] >= 1.0
+
+
+static func taille_de(g: Dictionary) -> float:
+	return g["taille"] if g["metier"] != "enfant" else lerpf(0.85, g["taille"] * 0.9, clampf(g["age"] / ADULTE, 0.0, 1.0))
+
+
+## Un jour de plus ; avec une école et quelqu'un pour la tenir, on grandit plus vite.
+func _eduquer(jour: int) -> void:
+	var pas_ := 1.5 if proprietaire != "" and debout("ecole") > 0 and bras("instituteur") > 0.0 else 1.0
+	for id: int in enfants.keys():
+		var e: Dictionary = enfants[id]
+		if gens.is_empty():          # plus personne pour s'en occuper : des voisins l'emmènent
+			enfants.erase(id)
+			partants.append([id, "depart"])
+			continue
+		var bebe: bool = e["age"] < 1.0
+		e["age"] += pas_
+		if bebe:
+			arrives.append(id)
+		else:
+			grandis.append(id)
+		if e["age"] >= ADULTE:
+			enfants.erase(id)
+			e.merge({"metier": "", "age": 18, "depuis": jour - ADULTE}, true)
+			gens[id] = e
+			noter(jour, "%s a grandi et commence à travailler." % e["nom"])
 
 
 func _batir(jour: int) -> void:
@@ -906,7 +1172,7 @@ func _batir(jour: int) -> void:
 				l["avance"] = 1.0
 				noter(jour, "Une nouvelle maison est terminée.")
 			changes.append(i)
-		elif l["etat"] == "habitee" and _logement[i] and not fondee:
+		elif l["etat"] == "habitee" and _logement[i] and not fondee and _types[i] != "dortoir":
 			# Une maison vide trop longtemps se dégrade
 			l["vide"] = l["vide"] + 1 if _lits_pris(i).is_empty() else 0
 			if l["vide"] >= 3 and lits_libres() > 12:
@@ -930,7 +1196,8 @@ func _batir(jour: int) -> void:
 # ============================================================ Sauvegarde
 
 const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
-	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente"]
+	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente",
+	"cultures", "choix_plantes", "eau", "naissances", "produit", "produit_hier"]
 
 func exporter() -> Dictionary:
 	var r := {}
@@ -941,11 +1208,19 @@ func exporter() -> Dictionary:
 
 func importer(d: Dictionary) -> void:
 	for c: String in CHAMPS:
-		if d.has(c):
+		if d.has(c) and not (c == "enfants" and d[c] is Array):
 			set(c, d[c])
+	if d.get("enfants") is Array:          # partie d'avant : les enfants n'étaient que des âges
+		for age: int in d["enfants"]:
+			_naitre(age, int(fait) / 24 - age)
+		_loger()
+	if not d.has("cultures") and proprietaire != "":
+		_reprendre_champs()
 
 
 func metier_de(g: Dictionary) -> String:
+	if g["metier"] == "enfant":
+		return "enfant"
 	return METIERS[g["metier"]][1 if g["femme"] else 0] if METIERS.has(g["metier"]) else "sans travail"
 
 
@@ -968,6 +1243,25 @@ func dossier() -> Dictionary:
 	r.merge({"tresor": tresor, "impot": impot, "portion": portion, "humeur": humeur, "humeur_visee": humeur_visee(), "colere": colere, "voulus": voulus.duplicate(), "commande": commande,
 		"defenses": defenses.duplicate(), "travaux": travaux.duplicate(), "partage": partage, "bilan": bilan.duplicate(), "force": force_de_defense(), "faction": faction, "gardes": gardes_presents().size(), "niveaux": DEFENSES.keys().reduce(func(d, q):
 			d[q] = niveau_max(q)
-			return d, {}), "adultes": gens.size(), "fondee": fondee, "chantiers": lots.filter(func(l): return l["etat"] == "chantier").size(), "en_route": en_route.size(),
+			return d, {}), "adultes": gens.size(), "fondee": fondee, "chantiers": lots.filter(func(l): return l["etat"] == "chantier").size(), "en_route": en_route.size(), "stats": _stats(),
 		"produits": {"vivres": rations(), "bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille"), "planche": stock("planche")}})
 	return r
+
+
+## Tout ce que montre le bureau de la mairie en plus des réglages.
+func _stats() -> Dictionary:
+	var champs := []
+	for cle: String in cultures:
+		var c: Dictionary = cultures[cle]
+		champs.append({"cle": cle, "plante": c["plante"], "phase": c["phase"], "part": roundi((c["pousse"] if c["phase"] == "pousse" else c["avance"]) * 100.0), "eau": roundi(c["eau"]), "voulue": choix_plantes.get(cle, c["plante"])})
+	var stocks := {}
+	for coffre in coffres:
+		for o in coffre:
+			if o != null:
+				stocks[o["id"]] = stocks.get(o["id"], 0) + o["n"]
+	var petits := []
+	for e: Dictionary in enfants.values():
+		petits.append({"nom": e["nom"], "age": e["age"], "parents": e.get("parents", "")})
+	return {"champs": champs, "eau": roundi(eau), "eau_max": roundi(eau_max()), "citernes": citernes + pieces_eau, "stocks": stocks, "produit": produit.duplicate(), "hier": produit_hier.duplicate(), "besoin": besoin_par_jour(),
+		"lits": lits_total(), "sans_lit": sans_lit(), "petits": petits, "couples": couples(), "naissances": naissances, "fecondite": fecondite(), "non_naissance": empeche_naissances(),
+		"blobs": ouvriers.duplicate(), "praticables": TACHES.filter(praticable)}

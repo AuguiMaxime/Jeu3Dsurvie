@@ -30,6 +30,8 @@ var terrains: Array[Dictionary] = []    # {type, x, z, rot, l, p, etages, graine
 var rues: Array[Rect2] = []
 var cours: Array[Rect2] = []
 var champs: Array[Rect2] = []
+var cles: Array = []          # nom de chaque champ, le même pour Societe et pour l'affichage
+var citernes: Array[Vector2] = []       # récolteurs d'eau du propriétaire
 var enceinte := PackedVector2Array()
 var portes: Array[Dictionary] = []      # {pos, rot}
 var etals: Array[Dictionary] = []       # {pos, rot} dans la halle du marché
@@ -161,20 +163,26 @@ func _tourne_rect(r: Rect2) -> Rect2:
 # ============================================================ Ce que le propriétaire ajoute
 
 const RAYON_FONDEE := 42.0
-const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3)}     # parcelles : ni murs ni lits
+const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3), "citerne": Vector2(3, 3)}     # parcelles : ni murs ni lits
 
 var _origine := {}           # ce que la ville avait avant les parcelles du propriétaire
 
 
 func _retenir() -> void:
 	_origine = {"champs": champs.duplicate(), "etals": etals.duplicate()}
+	cles = cles_champs(champs.size(), [])
+
+
+## Champs d'origine : « 0 », « 1 »... Ceux du propriétaire : « p » et le numéro de la parcelle.
+static func cles_champs(origine: int, parcelles: Array) -> Array:
+	return range(origine).map(func(i): return str(i)) + parcelles.filter(func(p): return p["genre"] == "champ").map(func(p): return "p%d" % p["pid"])
 
 
 ## Fiche complète d'un bâtiment à partir de ce qui est sauvegardé : type, position, rotation et graine.
 static func fiche_terrain(type: String, x: float, z: float, rot: float, g: int) -> Dictionary:
 	var d: Dictionary = Batiment.PLANS[type]
 	return {"type": type, "x": x, "z": z, "rot": rot, "l": float(d["l"][0]), "p": float(d["p"][0]), "etages": d["etages"][1], "graine": g, "style": _style(type, g),
-		"nom": d["nom"], "logement": type in ["maison", "petite_maison", "immeuble"]}
+		"nom": d["nom"], "logement": type in ["maison", "petite_maison", "immeuble", "dortoir"]}
 
 
 ## Ajoute un bâtiment et renvoie son numéro. Le petit bazar qui traînait là est débarrassé.
@@ -199,12 +207,16 @@ func _debarrasser(r: Rect2) -> void:
 func regler_parcelles(l: Array) -> void:
 	champs.assign(_origine["champs"])
 	etals.assign(_origine["etals"])
+	citernes.clear()
+	cles = cles_champs(champs.size(), l)
 	for p: Dictionary in l:
 		if p["genre"] == "champ":
 			champs.append(rect_de("champ", p["x"], p["z"], p["rot"]))
 			_debarrasser(champs[-1].grow(0.4))
 			if _masque:
 				_remplir(_masque, champs[-1], Color(0, 0, 1))
+		elif p["genre"] == "citerne":
+			citernes.append(Vector2(p["x"], p["z"]))
 		else:
 			etals.append({"pos": Vector2(p["x"], p["z"]), "rot": p["rot"]})
 
@@ -256,6 +268,9 @@ func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> Stri
 			return "La place est déjà prise."
 	for e in etals:
 		if Rect2(e["pos"] - Vector2.ONE * 1.6, Vector2.ONE * 3.2).intersects(r):
+			return "La place est déjà prise."
+	for q in citernes:
+		if Rect2(q - Vector2.ONE * 1.6, Vector2.ONE * 3.2).intersects(r):
 			return "La place est déjà prise."
 	var points: Array = lampadaires + reserves + [postes["chantier"], postes["bois"]] + postes["epaves"]
 	if modele == "fondee":
@@ -433,7 +448,10 @@ func _placer_decor() -> void:
 ## Cultures en rangs.
 func _cultiver() -> void:
 	for i in champs.size():
-		decor.append_array(cultures(champs[i], i, _alea))
+		var plants := cultures(champs[i], i, _alea)
+		for d in plants:
+			d["champ"] = i
+		decor.append_array(plants)
 
 
 static func cultures(c: Rect2, i: int, alea: RandomNumberGenerator) -> Array[Dictionary]:

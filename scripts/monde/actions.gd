@@ -574,7 +574,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				if not e.mort:
 					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
-				if not e.mort and j.objet_main == "corde" and e.metier != "garde":
+				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
 					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
 				elif not e.mort:
 					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
@@ -804,8 +804,8 @@ func interagir(genre: String, id: Variant) -> void:
 		"citoyen", "discuter":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				var c: Citoyen = monde.entites.liste[id]
-				if genre == "citoyen" and c.ville.societe.proprietaire == j.ident and c.metier != "maire" and not c.ville.a_son_etal(c):
-					aborder_habitant(id)          # chez soi, on donne des ordres
+				if genre == "citoyen" and c.ville.societe.proprietaire == j.ident and not c.enfant():
+					aborder_habitant(id)          # chez soi, on donne des ordres à tout le monde
 				else:
 					c.ville.parler(j, c)
 		"survivant":
@@ -1174,11 +1174,37 @@ func aborder_habitant(eid: int) -> void:
 		prevenir(j, "%s ne reçoit pas d'ordres de toi." % c.nom)
 		return
 	var g: Dictionary = s.gens[c.id]
-	var infos := {"ville": c.ville.plan.id, "id": c.id, "titre": s.metier_de(g), "tache": g.get("tache", ""), "aime": Societe.aime(g), "deteste": Societe.deteste(g), "possibles": Societe.GOUTS.filter(s.praticable)}
+	var infos := {"ville": c.ville.plan.id, "id": c.id, "titre": s.metier_de(g), "tache": g.get("tache", ""), "aime": Societe.aime(g), "deteste": Societe.deteste(g), "possibles": Societe.TACHES.filter(s.praticable), "manque": s.metiers_fermes(),
+		"marche": c.ville.a_son_etal(c), "lit": g["logis"] >= 0}
 	if j.local:
 		_panneau_habitant(eid, infos)
 	else:
 		_panneau_habitant.rpc_id(j.pair, eid, infos)
+
+
+## La ville de ce joueur où ce blob peut travailler : la sienne, sinon la plus proche.
+@rpc("any_peer", "call_local", "reliable")
+func ville_du_blob(eid: int) -> void:
+	var j := _joueur()
+	var b = monde.entites.liste.get(eid)
+	if j == null or not b is Blob or b.maitre != j.ident:
+		return
+	var v: Ville = monde.villes.get(b.cite)
+	for x: Ville in monde.villes.values():
+		if x.societe and x.societe.proprietaire == j.ident and b.cite == "" and (v == null or x.plan.centre.distance_to(b.global_position) < v.plan.centre.distance_to(b.global_position)):
+			v = x
+	if v == null or v.societe.proprietaire != j.ident:
+		return
+	var d := {"ville": v.plan.id, "nom": v.plan.nom, "possibles": Societe.CORVEES.filter(v.societe.praticable)}
+	if j.local:
+		_ville_du_blob(eid, d)
+	else:
+		_ville_du_blob.rpc_id(j.pair, eid, d)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _ville_du_blob(eid: int, d: Dictionary) -> void:
+	monde.interface.ordres.recevoir_ville(eid, d)
 
 
 @rpc("authority", "call_remote", "reliable")

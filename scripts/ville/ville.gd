@@ -19,6 +19,10 @@ var etats: Array = []        # état affiché de chaque terrain : [etat, avance]
 var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
 var coffres := {}            # numéro de réserve -> position de sa caisse
 var registre := Vector3.INF
+var bureaux: Array[Vector3] = []     # à la mairie, là où l'on s'assoit pour diriger la ville
+var vus := {}                # champ -> ce qu'on en voit (voir Societe.vue_champ)
+var _plants := {}            # champ -> ses plantes à l'écran
+var _couches := {}           # blob -> [terrain, lit]
 var enclos := Vector3.INF     # blobs à vendre, sur la place
 var ennemis := {}            # joueur -> heure absolue où la ville lui pardonne
 var _torts := {}             # joueur -> dégâts faits aux habitants
@@ -76,6 +80,8 @@ func construire(progres: Callable) -> void:
 		societe.nom = plan.nom
 		societe.faction = plan.faction
 		societe.preparer(plan)
+		var ici := monde.gen.milieux(plan.centre.x, plan.centre.z)
+		societe.meteo = func(h: float) -> float: return monde.ciel.pluie_a(h, ici)
 		_tracer_trajets()
 	# Une ville proche du départ se dresse pendant le chargement, les autres quand on s'en approche
 	if monde.gen.depart.distance_to(plan.centre) < APPROCHE:
@@ -120,6 +126,7 @@ var _pret := {}
 ## Caisses dehors d'une ville neuve et grenier d'origine : 0 à 4. Chaque grenier ajouté en apporte cinq de plus.
 func _reperer_reserves() -> void:
 	coffres.clear()
+	bureaux.clear()
 	for k in plan.reserves.size():
 		coffres[k] = plan.monde(plan.reserves[k], 0.05)
 	var rang := 0 if plan.reserves.is_empty() else 1
@@ -132,6 +139,8 @@ func _reperer_reserves() -> void:
 				k += 1
 			elif p["genre"] == "registre":
 				registre = plan.repere(plan.terrains[i]) * p["pos"]
+			elif p["meuble"] == "bureau" and plan.terrains[i]["type"] == "mairie" and p["pos"].y < 1.0:
+				bureaux.append(plan.repere(plan.terrains[i]) * p["pos"])
 		rang += int(plan.terrains[i]["type"] == "entrepot")
 
 
@@ -247,7 +256,7 @@ func _poser(i: int) -> void:
 				racine.add_child(l)
 				_lampes.append([l, i])
 				_modele(racine, "mobilier/lampe", Transform3D(Basis().scaled(Vector3.ONE * 0.6), l.position + Vector3(0, -0.35, 0)), 3, 28.0, 0.0, false)
-	if not t["logement"] and not monde.headless:
+	if (not t["logement"] or t["type"] == "dortoir") and not monde.headless:
 		var n := Label3D.new()
 		n.text = t["nom"]
 		n.font = Style.police(700, true)
@@ -564,7 +573,7 @@ func _decor() -> void:
 	var groupes := {}
 	for k in plan.decor.size():
 		var d := plan.decor[k]
-		if d.get("retire", false):
+		if d.get("retire", false) or d.has("champ"):
 			continue
 		var t := Transform3D(Basis(Vector3.UP, d["rot"]).scaled(Vector3.ONE * d["ech"]), plan.monde(Vector2(d["x"], d["z"]), 0.03))
 		if d["solide"]:
@@ -592,6 +601,108 @@ func _decor() -> void:
 				groupes[d["modele"]] = []
 			groupes[d["modele"]].append(t)
 	_semer(groupes, self)
+	for i in plan.champs.size():
+		if plan.cles[i].is_valid_int():
+			planter(plan.cles[i], plan.champs[i])
+
+
+# ============================================================ Champs
+
+## Dessine les plantes d'un champ telles qu'elles sont : semées, en herbe, mûres ou à moitié récoltées.
+func planter(cle: String, r: Rect2) -> void:
+	oublier_champ(cle)
+	if monde.headless:
+		return
+	var n := Node3D.new()
+	add_child(n)
+	_plants[cle] = n
+	var alea := RandomNumberGenerator.new()
+	alea.seed = hash(cle) + monde.gen.graine
+	var vue: Array = vus.get(cle, [])
+	var genre: int = int(cle.trim_prefix("p")) % 4
+	if not vue.is_empty():
+		genre = 0 if vue[0] in ["ble", "mais"] else 2
+	var plants := PlanVille.cultures(r, genre, alea)
+	var groupes := {}
+	var voile = null
+	if vue.is_empty():
+		for d in plants:
+			groupes.get_or_add(d["modele"], []).append(_pied(d, 1.0))
+	else:
+		var etape: Array = DB.CULTURES[vue[0]]["etapes"][vue[1]]
+		voile = etape[2] if etape.size() > 2 else null
+		var debut: int = 0 if vue[2] >= 0 else plants.size() * (10 + vue[2]) / 10
+		var fin: int = plants.size() * vue[2] / 10 if vue[2] >= 0 else plants.size()
+		for k in range(debut, fin):
+			groupes.get_or_add(etape[0], []).append(_pied(plants[k], etape[1] * 1.15))
+	_semer(groupes, n)
+	if voile != null:
+		for mi: MultiMeshInstance3D in n.get_children():
+			mi.material_overlay = Modeles._voile(voile)
+
+
+func _pied(d: Dictionary, ech: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, d["rot"]).scaled(Vector3.ONE * d["ech"] * ech), plan.monde(Vector2(d["x"], d["z"]), 0.03))
+
+
+func oublier_champ(cle: String) -> void:
+	if _plants.has(cle):
+		_plants[cle].queue_free()
+		_plants.erase(cle)
+
+
+@rpc("authority", "call_local", "reliable")
+func _montrer_champs(d: Dictionary) -> void:
+	if plan == null:
+		return
+	var avant := vus
+	vus = d
+	for i in plan.champs.size():
+		var cle: String = plan.cles[i]
+		if avant.get(cle, []) != d.get(cle, []) and (dressee > 0 or not cle.is_valid_int()):
+			planter(cle, plan.champs[i])
+
+
+## Les champs vus de tous, et les potagers et récupérateurs que les joueurs ont posés en ville : les fermiers s'en chargent aussi.
+func _suivre_champs(heures: int) -> void:
+	var d := {}
+	for cle: String in societe.cultures:
+		d[cle] = societe.vue_champ(cle)
+	if d != vus:
+		_montrer_champs.rpc(d)
+	if heures <= 0 or societe.proprietaire == "":
+		return
+	var potagers := []
+	var cuves := []
+	for sid: int in monde.structures.pieces:
+		var s: Dictionary = monde.structures.pieces[sid]
+		if s["type"] in ["potager", "recuperateur"] and contient(s["t"].origin):
+			(potagers if s["type"] == "potager" else cuves).append(sid)
+	societe.pieces_eau = cuves.size()
+	for sid: int in cuves:          # leur eau sert aux champs, moins une réserve pour les gourdes
+		var n := minf(monde.structures.pieces[sid]["eau"] - 10.0, societe.eau_max() - societe.eau)
+		if n >= 1.0 and monde.cultures.tirer(sid, n):
+			societe.eau += n
+	var h := int(societe.fait) % 24
+	if h < 7 or h >= 18:
+		return
+	var gestes := int(societe.bras("fermier") * 3.0 * heures)
+	for sid: int in potagers:
+		var c: Dictionary = monde.structures.pieces[sid]["culture"]
+		if gestes <= 0:
+			break
+		if Cultures.mure(monde.structures.pieces[sid]):
+			var butin := monde.cultures.cueillir(sid)
+			for o: String in butin:
+				societe._produire(o, butin[o])
+			gestes -= 1
+		if c["plante"] == "":
+			monde.cultures.planter(sid, c["avant"] if c["avant"] != "" else "legumes")
+			gestes -= 1
+		if c["eau"] < Societe.SOIF and societe.eau >= 1.0:
+			societe.eau -= 1.0
+			monde.cultures.mouiller(sid)
+			gestes -= 1
 
 
 ## Le propriétaire a bâti par-dessus : ce qui traînait là disparaît.
@@ -686,6 +797,8 @@ func _tracer_trajets() -> void:
 	for e in plan.etals:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
 	_boucher(plan.cimetiere)
+	for q in plan.citernes:
+		_boucher(Rect2(q - Vector2.ONE * 1.4, Vector2.ONE * 2.8))
 	if plan.modele == "fondee":
 		for q in plan.reserves:
 			_boucher(Rect2(q - Vector2.ONE * 0.8, Vector2.ONE * 1.6))
@@ -938,8 +1051,8 @@ func exporter() -> Dictionary:
 
 
 func _incarner(id: int) -> Citoyen:
-	var g: Dictionary = societe.gens[id]
-	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"]}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var g: Dictionary = societe.qui(id)
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -952,7 +1065,7 @@ func _reveiller() -> void:
 		_presente = proche
 		_file.clear()
 		if proche:
-			_file = societe.gens.keys().filter(func(id): return not _corps.has(id) and not societe.gens[id].get("mission", false))
+			_file = (societe.gens.keys() + societe.enfants.keys()).filter(func(id): return not _corps.has(id) and societe.visible_en_ville(id))
 		else:
 			for id: int in _corps:
 				if societe.gens.has(id):
@@ -965,7 +1078,7 @@ func _reveiller() -> void:
 func _faire_venir(nb: int) -> void:
 	while nb > 0 and not _file.is_empty():
 		var id: int = _file.pop_back()
-		if societe.gens.has(id) and not _corps.has(id) and not societe.gens[id].get("mission", false):
+		if societe.visible_en_ville(id) and not _corps.has(id):
 			_placer(_incarner(id))
 			nb -= 1
 
@@ -1028,6 +1141,7 @@ func _physics_process(delta: float) -> void:
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
 	_reveiller()
 	mairie.battement(1.0)
+	_suivre_champs(int(societe.fait - avant))
 	_appliquer()
 	var proche := monde.joueur_proche(plan.centre, VUE)
 	if proche != _eveillee:
@@ -1070,7 +1184,9 @@ func _appliquer() -> void:
 		_changer_lot(i)
 	societe.changes.clear()
 	for id: int in societe.arrives:
-		if _presente and societe.gens.has(id) and not _corps.has(id):
+		if _presente and societe.enfants.has(id) and not _corps.has(id):
+			_placer(_incarner(id))
+		elif _presente and societe.gens.has(id) and not _corps.has(id):
 			var c := _incarner(id)
 			var g: Dictionary = plan.portes.pick_random()
 			var q: Vector2 = g["pos"] + (g["pos"] as Vector2).normalized() * 9.0
@@ -1091,8 +1207,17 @@ func _appliquer() -> void:
 	if not societe.partants.is_empty():
 		_enterrer.rpc(societe.tombes)
 	societe.partants.clear()
+	for id: int in societe.grandis:       # un jour de plus, quelques centimètres aussi
+		if _corps.has(id) and not societe.qui(id).is_empty():
+			var ancien: Citoyen = _corps[id]
+			_liberer(ancien)
+			_placer(_incarner(id))
+			monde.entites.retirer(ancien.eid)
+	societe.grandis.clear()
 	for id: int in _corps:
-		var g: Dictionary = societe.gens[id]
+		var g: Dictionary = societe.qui(id)
+		if g.is_empty():
+			continue
 		var c: Citoyen = _corps[id]
 		if c.metier != g["metier"]:
 			var vers_garde: bool = (c.metier == "garde") != (g["metier"] == "garde")
@@ -1140,7 +1265,12 @@ var _t_pres := 0.0
 
 ## Ce que fait un habitant à cette heure : dort, travaille, mange ou se promène.
 func activite(c: Citoyen) -> String:
-	var g: Dictionary = societe.gens[c.id]
+	var g: Dictionary = societe.qui(c.id)
+	if g["metier"] == "enfant":
+		var hc := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 200.0, 24.0)
+		if hc < 7.2 or hc > 20.6:
+			return "dort"
+		return "travail" if hc > 8.5 and hc < 16.0 and a_debout("ecole") else "loisir"
 	if g.get("refus", -1) == monde.ciel.jour:          # il boude : personne ne le fera travailler aujourd'hui
 		return "loisir" if monde.ciel.heure > 7.0 and monde.ciel.heure < 22.0 else "dort"
 	var h := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 100.0 * 1.2 - 0.6, 24.0)
@@ -1173,7 +1303,7 @@ func decider(c: Citoyen) -> void:
 		elif c.pas >= c.chemin.size():
 			monde.entites.retirer(c.eid)
 		return
-	if not societe.gens.has(c.id):
+	if societe.qui(c.id).is_empty():
 		return
 	var fuit := c.sort == "fuite"
 	var a := "dort" if fuit else activite(c)
@@ -1208,7 +1338,7 @@ func decider(c: Citoyen) -> void:
 	var de := c.global_position
 	if c.etat in ["dort", "assis"]:
 		de.y = sol(de)
-	c.aller(b, trajet(de, c.lieu, b), fuit)
+	c.aller(b, trajet(de, c.lieu, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
 	if c.lieu != b["lieu"]:
 		c.lieu = b["lieu"] if c.lieu < 0 else c.lieu
 
@@ -1225,22 +1355,27 @@ func reprendre(c: Citoyen) -> void:
 	c.chemin = PackedVector3Array()
 
 
-func _liberer(c: Citoyen) -> void:
+## Numéro de celui qui occupe une place : un blob n'a pas le même registre que les habitants.
+static func numero(e: Entite) -> int:
+	return e.id if e is Citoyen else -e.eid
+
+
+func _liberer(c: Entite) -> void:
 	for k in _places.keys():
-		if _places[k] == c.id:
+		if _places[k] == numero(c):
 			_places.erase(k)
 
 
-func _reserver(c: Citoyen, b: Dictionary) -> void:
+func _reserver(c: Entite, b: Dictionary) -> void:
 	_liberer(c)
 	if b.get("cle", "") != "":
-		_places[b["cle"]] = c.id
+		_places[b["cle"]] = numero(c)
 
 
 func _choisir(c: Citoyen, a := "") -> Dictionary:
 	if a == "":
 		a = activite(c)
-	var g: Dictionary = societe.gens[c.id]
+	var g: Dictionary = societe.qui(c.id)
 	var b := {}
 	match a:
 		"dort":
@@ -1249,9 +1384,9 @@ func _choisir(c: Citoyen, a := "") -> Dictionary:
 			if b.is_empty():
 				b = _dans("taverne", ["assis", "debout"], c)
 		"travail":
-			b = _au_travail(c, g)
+			b = _au_travail(c, g["metier"]) if g["metier"] != "enfant" else _dans("ecole", ["assis"], c)
 		_:
-			var r := randf()
+			var r := randf() + (0.6 if c.enfant() else 0.0)      # les petits jouent dehors
 			if r < 0.35:
 				b = _dans("taverne", ["assis", "assis", "debout"], c)
 			elif r < 0.5 and g["logis"] >= 0:
@@ -1282,7 +1417,7 @@ func _lit(i: int, n: int) -> Dictionary:
 	return {}
 
 
-func _dans(type: String, genres: Array, c: Citoyen) -> Dictionary:
+func _dans(type: String, genres: Array, c: Entite) -> Dictionary:
 	for i in plan.terrains.size():
 		if plan.terrains[i]["type"] == type:
 			var b := _dans_lieu(i, genres, c)
@@ -1291,13 +1426,13 @@ func _dans(type: String, genres: Array, c: Citoyen) -> Dictionary:
 	return {}
 
 
-func _dans_lieu(i: int, genres: Array, c: Citoyen) -> Dictionary:
+func _dans_lieu(i: int, genres: Array, c: Entite) -> Dictionary:
 	if etats[i][0] != "habitee":
 		return {}
 	var choix := []
 	for k in _plans[i].places.size():
 		var p: Dictionary = _plans[i].places[k]
-		if p["genre"] in genres and p["pos"].y < 1.0 and _places.get("%d:%d" % [i, k], c.id) == c.id:
+		if p["genre"] in genres and p["pos"].y < 1.0 and _places.get("%d:%d" % [i, k], numero(c)) == numero(c):
 			choix.append(k)
 	return {} if choix.is_empty() else _but(i, choix.pick_random())
 
@@ -1309,9 +1444,17 @@ func _point(q: Vector2, rot: float, etat := "travaille", duree := 30.0) -> Dicti
 	return {"lieu": -1, "pos": plan.monde(q, 0.03), "rot": rot, "etat": etat, "duree": duree}
 
 
-func _au_travail(c: Citoyen, g: Dictionary) -> Dictionary:
-	var ou: String = Societe.METIERS[g["metier"]][2]
-	var dehors := poste_dehors(c.id, ou)
+## Où travaille cet habitant ou ce blob : à son poste, puis à la réserve avec ce qu'il a récolté.
+func _au_travail(c: Entite, metier: String) -> Dictionary:
+	var ou: String = Societe.METIERS[metier][2]
+	var fait: Dictionary = c.but if c is Citoyen else c.but_ville
+	if fait.get("rapporte", false) and randf() < 0.7:
+		var l := _livraison(c)
+		if not l.is_empty():
+			return l
+	if metier == "fermier" and fait.get("puise", "") != "" and plan.cles.has(fait["puise"]):       # de la cuve au champ
+		return _au_champ(fait["puise"]).merged({"porte": "porte_eau"})
+	var dehors := poste_dehors(c.id if c is Citoyen else c.eid, ou)
 	if not dehors.is_empty():
 		return dehors
 	var b := _dans(ou, ["travail"], c)
@@ -1324,8 +1467,16 @@ func poste_dehors(id: int, ou: String) -> Dictionary:
 		"champs":
 			if plan.champs.is_empty():        # sans champ, on cherche des baies et des racines le long de l'enceinte
 				return _point(Vector2.from_angle(randf() * TAU) * randf_range(26.0, 34.0), randf() * TAU)
-			var r := plan.champs[id % plan.champs.size()].grow(-1.0)
-			return _point(Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y)), randf() * TAU)
+			var ouvrage := societe.champs_a_travailler() if societe.proprietaire != "" else []
+			if ouvrage.is_empty():
+				return _au_champ(plan.cles[id % plan.cles.size()])
+			var cle: String = ouvrage[id % ouvrage.size()]
+			if societe.cultures[cle]["phase"] == "pousse":       # il a soif : on passe d'abord par la cuve
+				var source := plan.citernes[id % plan.citernes.size()] + Vector2(0, 2.0).rotated(randf_range(-1.2, 1.2)) if not plan.citernes.is_empty() else Vector2(4, 4.2)
+				var b := _point(source, PI, "travaille", 5.0)
+				b["puise"] = cle
+				return b
+			return _au_champ(cle)
 		"halle":
 			if plan.etals.is_empty():
 				return _point(plan.groupes[id % plan.groupes.size()], randf() * TAU, "repos")
@@ -1352,12 +1503,60 @@ func poste_dehors(id: int, ou: String) -> Dictionary:
 				if etats[i][0] == "chantier":
 					var t := plan.repere(plan.terrains[i])
 					return _point(plan.local(t * Vector3(randf_range(-0.4, 0.4) * plan.terrains[i]["l"], 0, plan.terrains[i]["p"] / 2 + 2.0)), plan.terrains[i]["rot"] + PI)
-			return _point(plan.postes["chantier"] + Vector2(randf_range(-2, 2), 0), PI)
+			return _point(plan.postes["chantier"] + Vector2(randf_range(-2, 2), 0), PI).merged({"rapporte": true})
 		"bois":
-			return _point(plan.postes["bois"] + Vector2(randf_range(-2.0, 1.5), 0), 0.0)
+			return _point(plan.postes["bois"] + Vector2(randf_range(-2.0, 1.5), 0), 0.0).merged({"rapporte": true})
 		"epaves":
-			return _point(plan.postes["epaves"][id % plan.postes["epaves"].size()] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if id % 3 != 1 else -1))
+			return _rapporter(plan.postes["epaves"][id % plan.postes["epaves"].size()] + Vector2(randf_range(-0.5, 0.5), 0), PI / 2 * (1 if id % 3 != 1 else -1))
 	return {}
+
+
+## Le récolteur avance avec les rangs : là où il est, il y a quelque chose à faire.
+func _au_champ(cle: String) -> Dictionary:
+	var r := plan.champs[plan.cles.find(cle)].grow(-1.0)
+	var c: Dictionary = societe.cultures.get(cle, {})
+	var z := randf_range(r.position.y, r.end.y)
+	if societe.proprietaire != "" and c.get("phase", "pousse") != "pousse":
+		z = clampf(lerpf(r.position.y, r.end.y, c["avance"]) + randf_range(-0.8, 1.2), r.position.y, r.end.y)
+	var b := _point(Vector2(randf_range(r.position.x, r.end.x), z), randf() * TAU)
+	b["rapporte"] = c.get("phase", "") == "recolte"
+	return b
+
+
+func _rapporter(q: Vector2, rot: float) -> Dictionary:
+	return _point(q, rot).merged({"rapporte": true})
+
+
+## Le chemin d'une réserve, sa hotte sur le dos.
+func _livraison(c: Entite) -> Dictionary:
+	var b := _dans("entrepot", ["reserve"], c)
+	if b.is_empty() and not plan.reserves.is_empty():
+		b = _point(plan.reserves.pick_random() + Vector2.from_angle(randf() * TAU) * 1.3, 0.0, "repos")
+	if not b.is_empty():
+		b["porte"] = "porte"
+		b["duree"] = 3.0
+		b["cle"] = ""
+	return b
+
+
+## Un lit pour ce blob, s'il en reste une fois tous les habitants couchés ; sinon une place près du feu.
+func couche(b: Blob) -> Dictionary:
+	var deja: Array = _couches.get(b.eid, [])
+	if not deja.is_empty() and (not societe.habitable(deja[0]) or deja[1] in societe._lits_pris(deja[0])):
+		deja = []
+	if deja.is_empty():
+		_couches.erase(b.eid)
+		for eid: int in _couches.keys():
+			var x = monde.entites.liste.get(eid)
+			if not x is Blob or x.cite != plan.id:
+				_couches.erase(eid)
+		deja = societe.lit_vide(_couches.values())
+	if not deja.is_empty():
+		var lit := _lit(deja[0], deja[1])
+		if not lit.is_empty():
+			_couches[b.eid] = deja
+			return lit
+	return _point(plan.groupes[b.eid % plan.groupes.size()] + Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5)), 0.0, "dort")
 
 
 ## Petits groupes qui bavardent sur la place et le long de la grand-rue.
@@ -1386,7 +1585,7 @@ func _ouvrir_devant() -> void:
 		if portes[i]:
 			portes[i]["passage"] = false
 	for e: Entite in monde.entites.liste.values():
-		if e is Citoyen and e.ville == self and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course"]:
+		if e is Citoyen and e.ville == self and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course", "porte", "porte_eau"]:
 			for i in portes.size():
 				if portes[i] and e.global_position.distance_squared_to(portes[i]["centre"]) < 3.2:
 					if portes[i]["angle"] == 0.0 and not portes[i]["passage"]:
@@ -1445,6 +1644,9 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 				"texte": "Aider au chantier : %s (%d %%)" % [plan.terrains[i]["nom"].to_lower(), roundi(etats[i][1] * 100)]}
 	if registre.distance_to(p) < note:
 		meilleur = {"genre": "registre", "id": plan.id, "texte": "Lire le registre de la ville"}
+	for b in bureaux:
+		if b.distance_to(p) < 1.6:
+			meilleur = {"genre": "registre", "id": plan.id, "texte": "Bureau de la mairie : diriger la ville"}
 	return meilleur
 
 
@@ -1559,10 +1761,10 @@ func marche_ouvert(j: Joueur) -> bool:
 
 
 func parler(j: Joueur, c: Citoyen) -> void:
-	if c.mort or not societe.gens.has(c.id):
+	if c.mort or societe.qui(c.id).is_empty():
 		return
 	var hostile := ennemi_public(j)
-	if not hostile and activite(c) != "dort" and monde.recrues.retrouver(j, c):
+	if not hostile and not c.enfant() and activite(c) != "dort" and monde.recrues.retrouver(j, c):
 		c.ecouter(j)
 		return
 	if not hostile and a_son_etal(c):
@@ -1579,11 +1781,14 @@ func parler(j: Joueur, c: Citoyen) -> void:
 		c.ecouter(j)
 		if c.etat == "repos":
 			monde.entites.montrer_action(c, "salut")
-	monde.actions.montrer_dialogue(j, c.nom, Paroles.dire(societe.gens[c.id], societe, activite(c) == "dort", hostile, monde.ciel.jour, societe.proprietaire == j.ident))
+	monde.actions.montrer_dialogue(j, c.nom, Paroles.dire(societe.qui(c.id), societe, activite(c) == "dort", hostile, monde.ciel.jour, societe.proprietaire == j.ident))
 
 
 func lire_registre(j: Joueur) -> void:
-	if registre.distance_to(j.global_position) > 5.0:
+	if registre.distance_to(j.global_position) > 5.0 and not au_bureau(j.global_position):
+		return
+	if societe.proprietaire == j.ident:         # le maître s'assoit et dirige
+		monde.factions.envoyer(j, plan.id)
 		return
 	var d := societe.resume()
 	d.merge({"id": plan.id, "maitre": monde.fiches.get(societe.proprietaire, {}).get("nom", "quelqu'un")})
@@ -1591,6 +1796,10 @@ func lire_registre(j: Joueur) -> void:
 		_registre(d)
 	else:
 		_registre.rpc_id(j.pair, d)
+
+
+func au_bureau(p: Vector3) -> bool:
+	return bureaux.any(func(b): return b.distance_to(p) < 3.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1727,7 +1936,7 @@ func _monter_la_garde() -> void:
 func proie_pour(p: Vector3) -> Vector3:
 	var ou := Vector3.INF
 	for c: Citoyen in _corps.values():
-		if not c.mort and (ou == Vector3.INF or c.global_position.distance_squared_to(p) < ou.distance_squared_to(p)):
+		if not c.mort and not c.enfant() and (ou == Vector3.INF or c.global_position.distance_squared_to(p) < ou.distance_squared_to(p)):
 			ou = c.global_position
 	return ou
 
@@ -1788,7 +1997,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -1799,6 +2008,7 @@ func recevoir_etat(d: Dictionary) -> void:
 		if portes[i]:
 			portes[i]["ouverte"] = d["portes"][i] != 0.0
 			portes[i]["cote"] = d["portes"][i] if d["portes"][i] != 0.0 else 1.0
+	_montrer_champs(d["champs"])
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
 

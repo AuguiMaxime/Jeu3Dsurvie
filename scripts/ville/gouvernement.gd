@@ -36,7 +36,7 @@ func _jour() -> int:
 
 ## Devant le registre, ou à côté du maire quand la ville n'est pas fâchée.
 func a_portee(j: Joueur) -> bool:
-	if ville.registre.distance_to(j.global_position) < PORTEE:
+	if ville.registre.distance_to(j.global_position) < PORTEE or ville.au_bureau(j.global_position):
 		return true
 	return not ville.ennemi_public(j) and ville._corps.values().any(func(c: Citoyen): return c.metier == "maire" and not c.mort and c.global_position.distance_to(j.global_position) < PORTEE)
 
@@ -197,11 +197,29 @@ func regler(cle: String, valeur: Variant) -> void:
 		"portion":
 			if valeur is int:
 				s.portion = clampi(valeur, 0, Societe.PORTIONS.size() - 1)
+		"naissances":
+			if valeur is int:
+				s.naissances = clampi(valeur, 0, Societe.NAISSANCES.size() - 1)
 		"partage":
 			s.partage = valeur == true
 		"commande":
 			if valeur is String and (valeur == "" or Societe.ATELIER.has(valeur)):
 				s.commande = valeur
+	ville.monde.factions.envoyer(j)
+
+
+## Ce qu'on sèmera dans ce champ, ou dans tous si le nom est vide. Un champ pas encore semé change tout de suite.
+@rpc("any_peer", "call_local", "reliable")
+func choisir_plante(cle: String, plante: String) -> void:
+	var j := _maitre()
+	var s := _societe()
+	if j == null or not Societe.PLANTES.has(plante):
+		return
+	for c: String in s.cultures:
+		if cle == "" or c == cle:
+			s.choix_plantes[c] = plante
+			if s.cultures[c]["phase"] == "semer" and s.cultures[c]["avance"] == 0.0:
+				s.cultures[c]["plante"] = plante
 	ville.monde.factions.envoyer(j)
 
 
@@ -234,7 +252,7 @@ func affecter(metier: String, n: int) -> void:
 func confier_tache(id: int, metier: String) -> void:
 	var j := _maitre()
 	var s := _societe()
-	if j == null or not s.gens.has(id) or (metier != "" and not metier in Societe.GOUTS):
+	if j == null or not s.gens.has(id) or (metier != "" and not metier in Societe.TACHES):
 		return
 	if s.gens[id].get("mission", false):
 		ville.monde.actions.prevenir(j, "Il est parti en expédition.")

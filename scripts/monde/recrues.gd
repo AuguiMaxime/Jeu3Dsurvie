@@ -354,6 +354,8 @@ func mort(s: Survivant) -> void:
 
 ## Ligoter un habitant et l'emporter. Vu par quelqu'un, c'est un crime ; et lui n'oubliera pas tout de suite.
 func ligoter(j: Joueur, c: Citoyen) -> void:
+	if c.enfant():
+		return
 	var a := monde.actions
 	var v := c.ville
 	if c.mort or not v.societe.gens.has(c.id) or j.porte != 0 or j.objet_main != "corde" or c.global_position.distance_to(j.global_position) > 4.0:
