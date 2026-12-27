@@ -13,6 +13,8 @@ const CROISSANCE := 48.0
 const RAYON := 16.0              # portée d'une mangeoire
 const PAR_ENCLOS := 10
 const PORTEE_SOIN := 5.0
+const REVEIL_LIT := 1.0         # une minute couché dans un lit, et l'animal inconscient se relève
+const AVEC_SOI := 40.0           # les bêtes à cette distance sont soignées avec leur maître
 
 var monde: Monde
 var soigneurs := {}              # id -> {nom, pos} : une ville ajoute les siens avec ajouter_soigneur
@@ -60,6 +62,10 @@ func battement() -> void:
 				a.pv = a.pv_max * clampf((h - a.debut_soin) / maxf(a.echeance - a.debut_soin, 0.1), 0.02, 1.0)
 				if h >= a.echeance:
 					_guerir(a)
+			"alite":
+				if h >= a.echeance:
+					_debout(a, 1.0)
+					monde.entites.prevenir(a.maitre, "%s se réveille, à bout de forces. Un bandage lui ferait du bien." % a.nom)
 			_:
 				_vivre(a, h, dt)
 				_rapatrier(a)
@@ -341,7 +347,7 @@ func tomber(a: Animal) -> void:
 	a.sac = {}
 	monde.entites._mourir.rpc(a.eid)
 	monde.entites.synchro_animal(a)
-	monde.entites.prevenir(a.maitre, "%s est inconscient ! Ramasse-le ({interagir}) et porte-le à Nour, au village, ou à l'infirmerie de la ville." % a.nom)
+	monde.entites.prevenir(a.maitre, "%s est inconscient ! Ramasse-le ({interagir}) et couche-le dans un lit, ou porte-le à l'infirmerie d'une ville ou à Nour, au village." % a.nom)
 
 
 func _perdre(a: Animal) -> void:
@@ -418,21 +424,148 @@ func soigneur_proche(p: Vector3) -> String:
 	return ""
 
 
-func confier(j: Joueur) -> void:
-	var id := soigneur_proche(j.global_position)
+## Remet sur pattes un animal inconscient. Il reprend sa place auprès de son maître si personne ne l'a prise.
+func _debout(a: Animal, vie: float) -> void:
+	a.soin = ""
+	a.pv = vie
+	a.poste = a.global_position
+	var autre := monde.entites.compagnon(a.maitre)
+	if a.adulte() and (autre == null or autre == a):
+		prendre_avec(a)
+	else:
+		a.ordre = "rester"
+	monde.entites.relever(a)
+	monde.entites.synchro_animal(a)
+
+
+# --- Dans un lit ---
+
+## Le lit libre tout proche où coucher un animal, ou -1.
+func lit_libre(p: Vector3) -> int:
+	var sid := monde.structures.plus_proche(p, 2.8, "lit")
+	if sid < 0:
+		return -1
+	var ou: Vector3 = monde.structures.pieces[sid]["t"].origin
+	var pris := monde.entites.de_genre("animal").any(func(a): return a.soin == "alite" and a.porteur == 0 and a.global_position.distance_to(ou) < 1.3)
+	return -1 if pris else sid
+
+
+func coucher(j: Joueur) -> void:
 	var a = monde.entites.liste.get(j.porte)
-	if id == "" or not a is Animal:
+	var sid := lit_libre(j.global_position)
+	if sid < 0 or not a is Animal:
 		return
-	var lit := _place_libre(soigneurs[id]["pos"])
-	poser(j, lit, randf_range(-0.4, 0.4))
-	a.soin = "convalescence"
+	var t: Transform3D = monde.structures.pieces[sid]["t"]
+	# Couché sur le flanc, son corps n'est plus au-dessus de ses pattes : on le ramène au milieu du matelas
+	var ecart: Vector3 = (a._milieu() * Vector3(1, 0, 1)).limit_length(0.55)
+	poser(j, t * (Vector3(0, 0.65, 0) - ecart), t.basis.get_euler().y)
+	a.soin = "alite"
 	a.debut_soin = heure()
-	a.echeance = a.debut_soin + CONVALESCENCE
-	a.poste = lit
+	a.echeance = a.debut_soin + REVEIL_LIT
 	monde.entites.montrer_action(j, "utiliser")
 	monde.entites.synchro_animal(a)
-	monde.actions.prevenir(j, "%s s'occupe de %s. Compte environ %d minutes, moins si tu dors." % [soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), a.nom, roundi(CONVALESCENCE)])
-	monde.actions.gagner(j, "dressage", 6.0)
+	monde.actions.prevenir(j, "%s est couché. Il se réveillera dans une minute, encore très faible." % a.nom)
+	monde.actions.gagner(j, "dressage", 3.0)
+
+
+# --- À l'infirmerie ---
+
+## Ses bêtes à soigner : celle qu'il porte, et celles qui sont blessées tout près.
+func _betes_a_soigner(j: Joueur) -> Array:
+	return monde.entites.de_genre("animal").filter(func(a): return a.maitre == j.ident and (a.soin != "" or a.pv < a.pv_max - 1.0) and (a.eid == j.porte or (a.porteur == 0 and a.global_position.distance_to(j.global_position) < AVEC_SOI)))
+
+
+func _mal_en_point(j: Joueur) -> bool:
+	return j.fiche["pv"] < j.fiche["pv_max"] - 1.0 or j.fiche["infection"] > 5.0
+
+
+## Vrai s'il y a quelqu'un à soigner, le joueur ou une de ses bêtes. Connu aussi du joueur, pour l'invite à l'écran.
+func a_soigner(j: Joueur) -> bool:
+	return _mal_en_point(j) or not _betes_a_soigner(j).is_empty()
+
+
+## L'infirmerie où se tient ce joueur, dedans ou devant la porte, ou "".
+func infirmerie_ici(p: Vector3) -> String:
+	var v := monde.ville_en(p)
+	if v and soigneurs.has(v.plan.id):
+		var i := v.batiment_a(p)
+		if (i >= 0 and v.plan.terrains[i]["type"] == "infirmerie" and v.etats[i][0] == "habitee") or soigneurs[v.plan.id]["pos"].distance_to(p) < PORTEE_SOIN:
+			return v.plan.id
+	return ""
+
+
+## On propose de tout soigner. qui : celui à qui on parle ; refuser, c'est lui parler d'autre chose. Faux si ce n'est pas la peine.
+func proposer(j: Joueur, id: String, qui: Entite = null) -> bool:
+	if not soigneurs.has(id) or not a_soigner(j) or (monde.villes.has(id) and monde.villes[id].ennemi_public(j)):
+		return false
+	var betes := _betes_a_soigner(j)
+	var noms := " et ".join(betes.slice(0, 2).map(func(a): return a.nom)) if betes.size() < 3 else "tes %d bêtes" % betes.size()
+	var texte := "Tu es dans un sale état. Allonge-toi, je m'occupe de toi."
+	var oui := "Soigne-moi"
+	if _mal_en_point(j) and not betes.is_empty():
+		texte = "Vous êtes dans un sale état. Allonge-toi, je m'occupe de toi et de %s." % noms
+		oui = "Soigne-nous"
+	elif not betes.is_empty():
+		texte = "Je m'occupe de %s. Reste à côté, ça rassure." % noms
+		oui = "Merci, vas-y"
+	monde.annexes._attente[j.ident] = {"genre": "infirmerie", "id": id, "eid": qui.eid if qui else -1, "pos": j.global_position}
+	monde.actions.montrer_dialogue(j, qui.nom if qui else soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), [texte], [oui, "Parlons d'autre chose" if qui else "Pas maintenant"])
+	return true
+
+
+func repondre(j: Joueur, att: Dictionary, i: int) -> void:
+	if i == 0:
+		if j.global_position.distance_to(att["pos"]) < 8.0:
+			_soigner_tous(j, att["id"])
+		return
+	var e = monde.entites.liste.get(att["eid"])
+	if e is Citoyen and not e.mort:
+		if e.ville.societe.proprietaire == j.ident:
+			monde.actions.aborder_habitant(e.eid)
+		else:
+			e.ville.parler(j, e)
+	elif e is Pnj:
+		monde.actions._parler(j, e)
+
+
+## L'écran devient noir, et tout le monde se retrouve guéri devant l'infirmerie.
+func _soigner_tous(j: Joueur, id: String) -> void:
+	j.repit = maxf(j.repit, monde.temps_jeu + 10.0)
+	if j.local:
+		_ecran_soin()
+	elif j.pair in multiplayer.get_peers():
+		_ecran_soin.rpc_id(j.pair)
+	await get_tree().create_timer(1.2).timeout
+	if not is_instance_valid(j) or not j.is_inside_tree() or j.mort or j.en_cage or j.vehicule:
+		return
+	var betes := _betes_a_soigner(j)
+	var la: Vector3 = monde.villes[id].devant_infirmerie() if monde.villes.has(id) else _place_libre(soigneurs[id]["pos"])
+	monde.actions.teleporter(j, la)
+	for a: Animal in betes:
+		if a.soin == "" and not (a.compagnon and a.ordre == "suivre"):      # simplement blessé, il reste à son poste
+			a.pv = a.pv_max
+			monde.entites.synchro_animal(a)
+			continue
+		var p := _place_libre(la)
+		if a.eid == j.porte:
+			poser(j, p, j.rotation.y)
+		else:
+			_poser.rpc(a.eid, p, j.rotation.y)
+		if a.soin != "":
+			_debout(a, a.pv_max)
+		else:
+			a.pv = a.pv_max
+			monde.entites.synchro_animal(a)
+	j.fiche["pv"] = j.fiche["pv_max"]
+	j.pv = j.fiche["pv"]
+	j.fiche["infection"] = 0.0
+	monde.actions.salir(j)
+	monde.actions.prevenir(j, "Te voilà sur pied." if betes.is_empty() else "Tout le monde est sur pied.")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _ecran_soin() -> void:
+	monde.interface.ecran_soin("On panse tes blessures...")
 
 
 ## Un coin dégagé près du soigneur, sans autre blessé dessus.

@@ -236,6 +236,8 @@ func repondre(i: int) -> void:
 				_abandonner(j, a["donneur"])
 		"boite":
 			monde.villes[a["ville"]].prison.repondre_boite(j, i)
+		"infirmerie":
+			monde.elevage.repondre(j, a, i)
 		"rescape", "embaucher":
 			monde.recrues.repondre(j, a, i)
 

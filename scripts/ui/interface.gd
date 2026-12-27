@@ -27,6 +27,8 @@ var _munitions: Label
 var _rouge: ColorRect
 var _noir: ColorRect
 var _noir_txt: Label
+var _soigne := false
+var _rideau: Tween             # un seul fondu au noir à la fois
 var _viseur: Control
 var _ecart := -1.0          # ouverture du viseur, -1 = un simple point
 var _lunette: Control
@@ -607,13 +609,21 @@ func blessure(degats: float) -> void:
 	_rouge.material.set_shader_parameter("force", clampf(0.35 + degats * 0.02, 0.0, 0.9))
 
 
+func _nouveau_rideau() -> Tween:
+	if _rideau:
+		_rideau.kill()
+	_soigne = false
+	_rideau = create_tween()
+	return _rideau
+
+
 func ecran_capture(texte: String) -> void:
 	fermer_menu()
 	ordres.fermer()
 	panneau.fermer()
 	tas.fermer()
 	_noir_txt.text = ""
-	var tw := create_tween()
+	var tw := _nouveau_rideau()
 	tw.tween_property(_noir, "modulate:a", 1.0, 1.8)
 	tw.tween_callback(func(): _noir_txt.text = texte)
 	tw.tween_interval(3.6)
@@ -621,9 +631,25 @@ func ecran_capture(texte: String) -> void:
 	tw.tween_property(_noir, "modulate:a", 0.0, 1.6)
 
 
+## Soins à l'infirmerie : le noir, un mot, puis le jour revient. Le joueur ne bouge pas pendant ce temps.
+func ecran_soin(texte: String) -> void:
+	fermer_menu()
+	ordres.fermer()
+	_noir_txt.text = ""
+	var tw := _nouveau_rideau()
+	_soigne = true
+	tw.tween_property(_noir, "modulate:a", 1.0, 0.9)
+	tw.tween_callback(func(): _noir_txt.text = texte)
+	tw.tween_interval(2.4)
+	tw.tween_callback(func():
+		_noir_txt.text = ""
+		_soigne = false)
+	tw.tween_property(_noir, "modulate:a", 0.0, 1.4)
+
+
 func fondu(texte: String) -> void:
 	_noir_txt.text = texte
-	var tw := create_tween()
+	var tw := _nouveau_rideau()
 	_noir.modulate.a = 1.0
 	tw.tween_interval(1.8)
 	tw.tween_property(_noir, "modulate:a", 0.0, 1.4)
@@ -678,7 +704,7 @@ func cacher() -> void:
 
 
 func occupe() -> bool:
-	return _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
+	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 
 
 func conteneur_ouvert() -> String:

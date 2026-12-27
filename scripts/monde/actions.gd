@@ -549,8 +549,12 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if j.porte != 0 and monde.entites.liste.has(j.porte):
 		var nom: String = monde.entites.liste[j.porte].nom
 		var id := monde.elevage.soigneur_proche(p)
+		if id == "":
+			id = monde.elevage.infirmerie_ici(p)
 		if id != "" and monde.entites.liste[j.porte] is Animal:
-			return {"genre": "confier", "id": j.porte, "texte": "Confier %s à %s" % [nom, monde.elevage.soigneurs[id]["nom"]]}
+			return {"genre": "infirmerie", "id": id, "texte": "Faire soigner " + nom}
+		if monde.entites.liste[j.porte] is Animal and monde.elevage.lit_libre(p) >= 0:
+			return {"genre": "coucher", "id": j.porte, "texte": "Coucher %s dans le lit" % nom}
 		var prison := monde.captifs.usage(j)
 		return prison if not prison.is_empty() else {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
@@ -610,7 +614,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
 					choix = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
 				elif not e.mort:
-					choix = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
+					choix = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else ("Se faire soigner par " if _soignant(e) and monde.elevage.a_soigner(j) else "Parler à "))) + e.nom}
 			elif e is Sac:
 				choix = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
@@ -630,6 +634,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				choix = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
 			elif e is Animal and e.soin == "convalescence":
 				choix = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
+			elif e is Animal and e.soin == "alite":
+				choix = {"genre": "repos", "id": e.eid, "texte": "%s se réveille dans %d s" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0) * 60.0)]}
 			elif e is Animal and not e.mort:
 				var usage := monde.elevage.usage(e, j.objet_main)
 				if usage != "":
@@ -677,6 +683,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			meilleur = v.prison.cible(p, dir, j)
 			if meilleur.is_empty():
 				meilleur = v.cible(p, dir)
+			if meilleur.is_empty() and monde.elevage.infirmerie_ici(p) != "" and monde.elevage.a_soigner(j):
+				meilleur = {"genre": "infirmerie", "id": v.plan.id, "texte": "Se faire soigner"}
 	if meilleur.is_empty():
 		meilleur = monde.auberges.cible(p, dir, j)
 	if meilleur.is_empty():
@@ -762,6 +770,11 @@ func _gourde_a_remplir(inv: Array) -> int:
 		if inv[i] != null and inv[i]["id"] == "eau_sale" and inv[i].has("g"):
 			r = i
 	return r
+
+
+## Infirmier de service : sa ville a une infirmerie debout, et il ne dort pas.
+func _soignant(c: Citoyen) -> bool:
+	return c.metier == "soignant" and c.etat != "dort" and c.sort == "routine" and monde.elevage.soigneurs.has(c.ville.plan.id)
 
 
 func _vehicule_proche(p: Vector3, dir: Vector3, portee: float) -> Vehicule:
@@ -857,7 +870,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"citoyen", "discuter":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				var c: Citoyen = monde.entites.liste[id]
-				if genre == "citoyen" and c.ville.societe.proprietaire == j.ident and not c.enfant():
+				if genre == "citoyen" and _soignant(c) and monde.elevage.proposer(j, c.ville.plan.id, c):
+					c.ecouter(j)
+				elif genre == "citoyen" and c.ville.societe.proprietaire == j.ident and not c.enfant():
 					aborder_habitant(id)          # chez soi, on donne des ordres à tout le monde
 				else:
 					c.ville.parler(j, c)
@@ -915,7 +930,9 @@ func interagir(genre: String, id: Variant) -> void:
 				_ouvrir(j, id)
 		"pnj":
 			if id is int and monde.entites.liste.get(id) is Pnj and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
-				_parler(j, monde.entites.liste[id])
+				var s: Pnj = monde.entites.liste[id]
+				if not s.donnees.has("soigneur") or not monde.elevage.proposer(j, s.donnees["soigneur"], s):
+					_parler(j, s)
 		"blob":
 			if id is int and monde.entites.liste.get(id) is Blob and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
 				_aborder_blob(j, monde.entites.liste[id])
@@ -933,8 +950,11 @@ func interagir(genre: String, id: Variant) -> void:
 		"poser":
 			if j.porte != 0:
 				monde.elevage.poser(j)
-		"confier":
-			monde.elevage.confier(j)
+		"coucher":
+			monde.elevage.coucher(j)
+		"infirmerie":
+			if id is String and id != "" and (monde.elevage.soigneur_proche(p) == id or monde.elevage.infirmerie_ici(p) == id) and not monde.elevage.proposer(j, id):
+				prevenir(j, "Personne ne te soignera ici." if monde.elevage.a_soigner(j) else "Tout le monde est en pleine forme.")
 		"soin":
 			if id is int and monde.entites.liste.get(id) is Animal:
 				monde.elevage.donner(j, monde.entites.liste[id], j.objet_main)
