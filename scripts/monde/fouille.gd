@@ -129,6 +129,8 @@ func cible(p: Vector3, dir: Vector3, j: Joueur) -> Dictionary:
 	if r[1] == "":
 		return {}
 	var fiche: Array = r[2]
+	if fiche[0] == "coffre" and not deja(r[1]):
+		return monde.crochetage.usage(j, "crocheter", r[1], fiche[1], "coffre")
 	var texte: String = "%s : c'est déjà fouillé" % fiche[2] if deja(r[1]) else "Fouiller " + fiche[1]
 	if v and a_quelquun(r[1]) and not v.est_chez_lui(j):
 		texte += " (c'est du vol)"
@@ -192,9 +194,11 @@ func deja(cle: String) -> bool:
 # ============================================================ Contenu (hôte)
 
 ## Cases de cet endroit si le joueur est assez près, sinon null. Ce qui restait dedans y reste.
-func cases(j: Joueur, cle: String) -> Variant:
+func cases(j: Joueur, cle: String, ouvre := false) -> Variant:
 	var f := _trouver(cle)
 	if f.is_empty() or f[1].distance_to(j.global_position) > 5.0:
+		return null
+	if f[0][0] == "coffre" and not deja(cle) and not ouvre:      # fermé à clé
 		return null
 	if not deja(cle):
 		if not _contenus.has(cle):
@@ -207,6 +211,21 @@ func cases(j: Joueur, cle: String) -> Variant:
 	if not _valeurs.has(cle):
 		_valeurs[cle] = valeur(_contenus[cle])
 	return _contenus[cle]
+
+
+## Un coffre fermé. S'il cède, il reste ouvert jusqu'au retour du butin, dans une heure.
+func crocheter(j: Joueur, cle: String) -> void:
+	var f := _trouver(cle)
+	if f.is_empty() or f[0][0] != "coffre" or deja(cle) or f[1].distance_to(j.global_position) > 3.5:
+		return
+	var v: Ville = monde.villes[cle.get_slice(":", 1)] if a_quelquun(cle) else null
+	if v and v.est_chez_lui(j):
+		v = null
+	if v and not v.ennemi_public(j):             # chez un habitant, être vu suffit
+		v.delit(j, "vol", 0, "Il force un coffre !")
+	if monde.crochetage.tenter(j, "coffre", f[1], v != null):
+		cases(j, cle, true)
+		monde.actions._ouvrir(j, "f:" + cle)
 
 
 @rpc("authority", "call_local", "reliable")

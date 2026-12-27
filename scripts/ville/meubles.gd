@@ -12,7 +12,7 @@ const FICHES := {
 	"four_pain": [1.8, 1.4, 2.0, "travail"], "sacs": [1.7, 0.95, 0.8, ""], "caisses": [1.3, 1.3, 1.1, ""], "caisses_nourriture": [1.8, 0.8, 0.9, ""], "reserve": [1.3, 0.85, 0.95, "reserve"], "tonneaux": [2.1, 1.05, 1.1, ""],
 	"foin": [2.2, 1.4, 1.2, "travail"], "registre": [1.0, 0.7, 1.1, "registre"], "poele": [0.8, 0.8, 1.2, "debout"], "tableau_noir": [2.2, 0.2, 0.0, "travail"],
 	"canape": [2.75, 1.0, 0.8, "assis"], "canape_petit": [1.85, 0.9, 0.7, "assis"], "fauteuil": [0.95, 0.9, 0.8, "assis"], "buffet": [2.45, 0.58, 0.7, ""], "etagere_chene": [1.1, 0.42, 1.55, ""],
-	"etagere_acier": [0.62, 0.55, 2.1, ""], "etagere_haute": [2.4, 0.78, 2.3, ""], "chevet": [0.55, 0.5, 0.55, ""], "plante": [0.75, 0.75, 0.8, ""], "pupitres": [1.6, 1.45, 0.75, "assis"], "vide": [0.6, 0.1, 0.0, ""],
+	"etagere_acier": [0.62, 0.55, 2.1, ""], "etagere_haute": [2.4, 0.78, 2.3, ""], "chevet": [0.55, 0.5, 0.55, ""], "plante": [0.75, 0.75, 0.8, ""], "pupitres": [1.6, 1.45, 0.75, "assis"], "vide": [0.6, 0.1, 0.0, ""], "coffre": [0.95, 0.56, 0.6, ""],
 }
 # Où l'on s'assoit : [x, z, rotation]
 const SIEGES := {
@@ -135,6 +135,13 @@ static func poser(nom: String, t: Transform3D, m: Maillage, objets: Array, alea:
 				_b(m, t, BOIS_FONCE, Vector3(0.34, 0.62, 0.02), Vector3(x, 1.42, 0.595))
 				_b(m, t, BOIS_FONCE, Vector3(0.34, 0.62, 0.02), Vector3(x, 0.62, 0.595))
 			_b(m, t, BOIS, Vector3(1.2, 0.08, 0.62), Vector3(0, 2.0, 0.3))
+		"coffre":
+			_b(m, t, BOIS_FONCE, Vector3(0.88, 0.4, 0.5), Vector3(0, 0.21, 0.27))
+			_b(m, t, BOIS, Vector3(0.92, 0.16, 0.54), Vector3(0, 0.49, 0.27))
+			for x in [-0.32, 0.32]:
+				_b(m, t, FER, Vector3(0.07, 0.59, 0.57), Vector3(x, 0.3, 0.27))
+			_b(m, t, ACIER, Vector3(0.16, 0.2, 0.05), Vector3(0, 0.4, 0.56))
+			_b(m, t, FER, Vector3(0.035, 0.07, 0.01), Vector3(0, 0.38, 0.588))
 		"commode":
 			_b(m, t, BOIS_FONCE, Vector3(0.95, 0.8, 0.44), Vector3(0, 0.42, 0.23))
 			for k in 3:

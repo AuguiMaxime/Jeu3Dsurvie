@@ -55,6 +55,7 @@ func jusqua(f: Callable, s: float) -> bool:
 
 
 func _hote() -> void:
+	m.crochetage.imposee = 1.0
 	for z in m.entites.de_genre("zombie"):
 		m.entites.retirer(z.eid)
 	# Posé avant l'arrivée ou pendant le chargement de l'invité
@@ -303,6 +304,7 @@ func _place(v: Ville, type: String) -> Vector2:
 
 
 func _hote_ville() -> void:
+	m.crochetage.imposee = 1.0
 	# Une première ville fondée avant l'arrivée de l'invité
 	var p := _terrain_libre()
 	m.actions.teleporter(m.local, p)

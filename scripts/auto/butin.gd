@@ -16,6 +16,8 @@ const GENRES := {
 	"tonneau": {"region": 0.06, "rien": 0.2, "nb": [1, 2], "table": [["legumes", 1, 4, 4], ["baies", 2, 5, 3], ["eau_propre", 1, 1, 3], ["viande_crue", 1, 2, 2], ["poudre", 1, 3, 2], ["fleche", 3, 6, 2]]},
 	"caisses": {"region": 0.2, "rien": 0.12, "nb": [1, 3], "table": [["ferraille", 1, 4, 6], ["planche", 1, 4, 3], ["corde", 1, 2, 3], ["tissu", 1, 3, 4], ["pain", 1, 2, 2], ["cartouche", 1, 4, 2], ["balle_fusil", 3, 8, 1], ["essence", 1, 1, 2], ["molotov", 1, 2, 1], ["collier", 1, 1, 1]]},
 	"poubelle": {"region": 0.04, "rien": 0.2, "nb": [1, 2], "table": [["ferraille", 1, 3, 7], ["tissu", 1, 2, 5], ["champignon", 1, 3, 2], ["gourde_vide", 1, 1, 2], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["corde", 1, 1, 2]]},
+	# Coffres fermés à clé des maisons : jamais vides
+	"coffre": {"region": 0.6, "rien": 0.0, "nb": [2, 4], "table": [["lingot_fer", 2, 5, 5], ["mecanisme", 1, 3, 5], ["balle_pistolet", 8, 18, 4], ["cartouche", 4, 10, 4], ["antidote", 1, 2, 4], ["bandage", 2, 4, 3], ["trousse_outils", 1, 1, 2], ["revolver", 1, 1, 2], ["pistolet", 1, 1, 2], ["armure", 1, 1, 1], ["grenade", 1, 2, 1], ["poudre", 3, 8, 2]]},
 	# Épaves : en plus de l'essence et de la ferraille
 	"voiture": {"region": 0.28, "rien": 0.25, "nb": [1, 2], "table": [["tissu", 1, 2, 4], ["corde", 1, 1, 2], ["bandage", 1, 2, 4], ["pain", 1, 1, 2], ["eau_propre", 1, 1, 2], ["pied_de_biche", 1, 1, 1], ["batte", 1, 1, 1], ["mecanisme", 1, 1, 2], ["manteau", 1, 1, 1], ["leurre", 1, 1, 1]]},
 	"fourgon": {"region": 0.3, "rien": 0.1, "nb": [2, 3], "table": [["planche", 2, 6, 4], ["corde", 1, 3, 3], ["tissu", 2, 4, 3], ["lingot_fer", 1, 3, 3], ["pain", 1, 3, 2], ["mecanisme", 1, 2, 2], ["masse", 1, 1, 1], ["tronconneuse", 1, 1, 1]]},
@@ -39,7 +41,7 @@ const MEUBLES := {
 	"bureau": ["bureau", "le bureau", "Bureau"], "bibliotheque": ["bureau", "la bibliothèque", "Bibliothèque"], "etagere_chene": ["bureau", "l'étagère", "Étagère"], "autel": ["bureau", "l'autel", "Autel"],
 	"etagere_acier": ["soins", "l'armoire à pharmacie", "Armoire à pharmacie"],
 	"rayonnage": ["atelier", "le rayonnage", "Rayonnage"], "etagere_haute": ["atelier", "les étagères", "Étagères"], "etabli": ["atelier", "l'établi", "Établi"],
-	"ratelier": ["armes", "le râtelier d'armes", "Râtelier d'armes"], "caisses": ["caisses", "les caisses", "Caisses"], "tonneaux": ["tonneau", "les tonneaux", "Tonneaux"],
+	"ratelier": ["armes", "le râtelier d'armes", "Râtelier d'armes"], "caisses": ["caisses", "les caisses", "Caisses"], "tonneaux": ["tonneau", "les tonneaux", "Tonneaux"], "coffre": ["coffre", "le coffre", "Coffre"],
 }
 ## Ce qui se fouille dehors, par début de nom de modèle.
 const DECORS := {

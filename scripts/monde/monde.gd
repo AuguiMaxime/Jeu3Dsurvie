@@ -32,6 +32,7 @@ var convois: Convois
 var negoce: Negoce
 var assommades: Assommades
 var captifs: Captifs
+var crochetage: Crochetage
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -90,6 +91,7 @@ func _ready() -> void:
 	negoce = _enfant(Negoce.new(), "Negoce")
 	captifs = _enfant(Captifs.new(), "Captifs")
 	assommades = _enfant(Assommades.new(), "Assommades")
+	crochetage = _enfant(Crochetage.new(), "Crochetage")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
@@ -948,6 +950,10 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 	for e: String in DB.EMPLACEMENTS:      # sauvegarde d'avant les tenues
 		if not DB.OBJETS.has(f.get(e, "")):
 			f[e] = ""
+	for c: String in DB.COMPETENCES:       # sauvegarde d'avant cette compétence
+		if not f["niv"].has(c):
+			f["niv"][c] = 0
+			f["xp"][c] = 0.0
 	if not f.has("argent"):          # sauvegarde d'avant le commerce
 		f["argent"] = DB.ARGENT_DEPART
 	if f["pv"] <= 0.0:

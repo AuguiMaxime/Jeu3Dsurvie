@@ -8,7 +8,7 @@ const TAILLE := Vector2(5.4, 5.4)        # la même dans PlanVille.TAILLES
 const GRILLE := 0.9                      # la grille coupe la prison en deux : cellule derrière, auvent devant
 const COFFRE := Vector3(1.9, 0.05, 1.75)
 const CELLULE := Vector3(0.0, 0.1, -0.9)
-const EVASION := 5.0                     # secondes pour forcer la serrure
+const ENTEND := 22.0                     # le gardien en ronde entend un crochetage raté
 const VU := 13.0                         # un garde tourné vers la grille voit la serrure céder d'aussi loin
 const AMENDE := 60                       # le moins qu'on paie pour sortir
 const RANCON := 150                      # quand la dette ne compte pas : ville d'un joueur ou guerre
@@ -283,7 +283,7 @@ func cible(p: Vector3, dir: Vector3, j: Joueur) -> Dictionary:
 	if existe():
 		if fermee and j.fiche.get("geole", "") == ville.plan.id:
 			if (_repere().affine_inverse() * p).z > GRILLE - 1.5:
-				return {"genre": "serrure", "id": ville.plan.id, "texte": "Maintenir pour forcer la serrure", "maintenir": EVASION}
+				return ville.monde.crochetage.usage(j, "serrure", ville.plan.id, "la serrure", "cellule")
 			return {"genre": "geole", "id": ville.plan.id, "texte": "Payer ou attendre la nuit"}
 		if j.ident in affaires:
 			var v := _repere() * COFFRE - p
@@ -397,12 +397,22 @@ func _liberer(j: Joueur) -> void:
 	ville.monde.actions.salir(j)
 
 
-## La porte s'ouvre pour tous ceux qui sont dedans. Un garde qui regarde par là donne l'alerte.
+## Si la serrure cède, la porte s'ouvre pour tous ceux qui sont dedans. Un garde qui regarde par là donne l'alerte.
 func _forcer(j: Joueur) -> void:
 	var temoin: Citoyen = null
 	for c: Citoyen in ville._corps.values():
 		if c.metier == "garde" and not c.mort and c.assomme <= 0.0 and c.etat != "dort" and c.global_position.distance_to(j.global_position) < VU and (c.sort == "combat" or c.fait_face(j)) and c.voit(j):
 			temoin = c
+	if not ville.monde.crochetage.tenter(j, "cellule", j.global_position):
+		var g: Citoyen = ville._corps.get(gardien)
+		if g and (temoin or g.global_position.distance_to(j.global_position) < ENTEND):       # il revient se planter devant
+			ville.monde.actions.prevenir(j, "Le gardien a entendu, il te surveille de plus près. Attends sa prochaine ronde.")
+			_ronde = false
+			_t = 26.0
+			if g.sort == "routine":
+				ville.reprendre(g)
+				g.attente = 0.0
+		return
 	var evades := detenus()
 	for k: Joueur in evades:
 		_liberer(k)
@@ -413,7 +423,7 @@ func _forcer(j: Joueur) -> void:
 			ville.monde.actions.prevenir(k, "%s t'a vu t'évader ! Cours !" % temoin.nom)
 			ville._declarer_ennemi(k)
 		else:
-			ville.monde.actions.prevenir(k, "La serrure cède sans bruit. Tes affaires sont dans le coffre, juste devant.")
+			ville.monde.actions.prevenir(k, "La serrure cède. Tes affaires sont dans le coffre, juste devant.")
 			ville.monde.actions.prevenir(k, "Puis file accroupi ({accroupi}) : dans leur dos, les gardes ne te voient pas.")
 	if temoin:
 		ville._alerter(j.global_position, j)
@@ -457,7 +467,7 @@ func _proposer(j: Joueur) -> void:
 		choix.append("Dormir jusqu'à la nuit")
 	choix.append("Rester là")
 	ville.monde.annexes._attente[j.ident] = {"genre": "geole", "ville": ville.plan.id, "nuit": nuit}
-	a.montrer_dialogue(j, "Prison de " + ville.plan.nom, ["La nuit, plus personne ne garde la cellule : la serrure se force sans témoin." if not nuit else "Il fait nuit, plus personne ne garde la cellule. C'est le moment de forcer la serrure."], choix)
+	a.montrer_dialogue(j, "Prison de " + ville.plan.nom, ["La nuit, plus personne ne garde la cellule : la serrure se crochète sans témoin." if not nuit else "Il fait nuit, plus personne ne garde la cellule. C'est le moment de crocheter la serrure."], choix)
 
 
 func repondre(j: Joueur, att: Dictionary, i: int) -> void:
@@ -551,7 +561,7 @@ func battement() -> void:
 		j.fiche["soif"] = maxf(j.fiche["soif"], 38.0)
 	var nuit := ville.monde.ciel.nuit()
 	if nuit and not _nuit:
-		_dire("La nuit tombe, le gardien s'en va. Force la serrure, personne ne regarde.")
+		_dire("La nuit tombe, le gardien s'en va. Crochète la serrure, personne ne regarde.")
 	elif _nuit and not nuit:
 		_dire("Le jour se lève, un gardien revient devant la cellule.")
 	_nuit = nuit

@@ -499,6 +499,7 @@ const COMPETENCES := {
 	"artisanat": {"nom": "Artisanat", "desc": "Monte en fabriquant et construisant. Chances d'économiser des matériaux."},
 	"dressage": {"nom": "Dressage", "desc": "Monte en apprivoisant. Les prochains animaux sont plus forts dès le départ."},
 	"discretion": {"nom": "Discrétion", "desc": "Monte en marchant accroupi près des ennemis. Moins repérable."},
+	"crochetage": {"nom": "Crochetage", "desc": "Monte en crochetant cages, cellules et coffres. Plus rapide, plus sûr et moins bruyant."},
 }
 const NIVEAU_MAX := 50
 
