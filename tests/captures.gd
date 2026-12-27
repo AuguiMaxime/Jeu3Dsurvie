@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
-			"assommer", "styles", "panneaux", "autour", "fuite", "perche", "potager",
+			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "potager",
 			"prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1964,6 +1964,59 @@ func _assommer() -> void:
 	m.actions.interagir("conteneur", "e:%d" % z.eid)
 	await get_tree().create_timer(0.5).timeout
 	await photo("assommer_fouille", 3)
+
+
+func _captifs() -> void:
+	m.ciel.heure = 15.0
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	var p := Vector3.ZERO
+	for k in 5000:
+		p = Vector3(randf_range(-350, 350), 0, randf_range(-350, 350))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 3.0 and h < 25.0 and m.gen._libre(p.x, p.z, 30.0) and absf(m.gen.hauteur(p.x + 6, p.z) - h) < 0.3 and absf(m.gen.hauteur(p.x - 6, p.z) - h) < 0.3 and absf(m.gen.hauteur(p.x, p.z + 5) - h) < 0.3:
+			break
+	for i in m.nature.autour(p, 14.0):
+		m.nature.recolter(i)
+	var sol := func(x: float, z: float) -> Vector3: return Vector3(p.x + x, m.gen.hauteur(p.x + x, p.z + z), p.z + z)
+	m.actions.teleporter(m.local, sol.call(0.0, 1.6) + Vector3.UP * 0.1)
+	m.local.fiche["pv"] = 100.0
+	m.local.fiche["argent"] = 200
+	await get_tree().create_timer(1.0).timeout
+	var cellule := m.structures.poser("cellule", Transform3D(Basis(), sol.call(-3.4, -1.0)))
+	var poteau := m.structures.poser("poteau", Transform3D(Basis(), sol.call(3.4, -1.0)))
+	var poteau2 := m.structures.poser("poteau", Transform3D(Basis(), sol.call(6.0, -1.6)))
+	for x: Array in [["b", cellule], ["b", cellule], ["z", cellule], ["b", poteau], ["z", poteau2], ["b", -1]]:
+		var ici: Vector3 = sol.call(0.0, 0.6) + Vector3.UP * 0.1
+		var e: Entite = m.annexes.bandit(ici) if x[0] == "b" else m.entites.creer("zombie", {"type": "rodeur"}, ici)
+		m.assommades.assommer(e)
+		Inventaire.ajouter(m.local.fiche["inv"], "corde", 1)
+		m.captifs.emporter(m.local, e)
+		if x[1] >= 0:
+			var d: Vector3 = m.structures.pieces[x[1]]["t"] * Vector3(0, 0.1, 2.4)
+			m.actions.teleporter(m.local, d)
+			m.captifs.installer(m.local, x[1])
+			m.actions.teleporter(m.local, sol.call(0.0, 1.6) + Vector3.UP * 0.1)
+	for s in m.entites.de_genre("sac"):
+		m.entites.retirer(s.eid)
+	m.local.rotation.y = 0.4
+	for k in 3:
+		var z := m.entites.creer("zombie", {"type": ["rodeur", "coureur", "rodeur"][k]}, sol.call(2.4 + k * 0.9, 0.9 + 0.3 * (k % 2)) + Vector3.UP * 0.1, PI) as Zombie
+		z.set_physics_process(false)
+	p.y = m.gen.hauteur(p.x, p.z)
+	var c := _cam(p + Vector3(1.0, 2.6, 6.6), p + Vector3(1.0, 0.9, -1.0))
+	for l in m.interface.find_children("*", "Label", true, false):
+		if "cellule" in l.text or "sous clé" in l.text or "attaché" in l.text:
+			l.visible = false
+	await get_tree().create_timer(2.0).timeout
+	await photo("captifs", 4)
+	c.queue_free()
+	m.elevage.poser(m.local)
+	m.actions.teleporter(m.local, m.structures.pieces[cellule]["t"] * Vector3(0, 0.1, 2.6))
+	m.local.camera.current = true
+	m.interface.montrer_panneau(cellule)
+	await get_tree().create_timer(0.5).timeout
+	await photo("captifs_panneau", 3)
 
 
 func _styles() -> void:

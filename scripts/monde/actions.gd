@@ -551,7 +551,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var id := monde.elevage.soigneur_proche(p)
 		if id != "" and monde.entites.liste[j.porte] is Animal:
 			return {"genre": "confier", "id": j.porte, "texte": "Confier %s à %s" % [nom, monde.elevage.soigneurs[id]["nom"]]}
-		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
+		var prison := monde.captifs.usage(j)
+		return prison if not prison.is_empty() else {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
 		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
 	if j.fiche.get("geole", "") != "":
@@ -584,7 +585,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
+		if e == j or (e is Zombie and (not e.captif or e.mort or e.place >= 0 or e.porteur != 0)) or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -593,6 +594,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			var choix := {}
 			if e is Pnj:
 				choix = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
+			elif e is Zombie:
+				choix = {"genre": "captif", "id": e.eid, "texte": "Porter %s (%s)" % [e.nom, "ligoté" if e.noue else "inconscient"]}
 			elif e is Survivant:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
@@ -742,6 +745,11 @@ func _action_piece(sid: int) -> Dictionary:
 			return {"genre": "retendre", "id": sid, "texte": "Retendre : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
 		"palissade", "pieux", "cloture", "barbeles", "pointes", "machoires", "balancier", "alarme", "fougasse", "mine_sol":
 			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
+		"poteau", "cellule":
+			var n := monde.captifs.occupants(sid)
+			if n.is_empty():
+				return {"genre": "panneau", "id": sid, "texte": "%s : personne" % DB.CONSTRUCTIONS[type]["nom"]}
+			return {"genre": "panneau", "id": sid, "texte": "S'occuper de " + (n[0].nom if n.size() == 1 else "%d prisonniers" % n.size())}
 	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
 
 
@@ -863,8 +871,14 @@ func interagir(genre: String, id: Variant) -> void:
 			if id is int and monde.entites.liste.get(id) is Voyageur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				monde.convois.parler(j, monde.entites.liste[id])
 		"captif":
-			if id is int and monde.entites.liste.get(id) is Survivant:
-				monde.recrues.porter(j, monde.entites.liste[id])
+			if id is int and monde.entites.liste.has(id):
+				monde.captifs.porter(j, monde.entites.liste[id])
+		"emporter":
+			if id is int and monde.entites.liste.has(id):
+				monde.captifs.emporter(j, monde.entites.liste[id])
+		"installer":
+			if id is int:
+				monde.captifs.installer(j, id)
 		"ligoter":
 			if id is int and monde.entites.liste.get(id) is Citoyen:
 				monde.recrues.ligoter(j, monde.entites.liste[id])
@@ -972,7 +986,7 @@ func _dormir(j: Joueur, prix := -1) -> bool:
 		prevenir(j, "Tu ne peux dormir que la nuit.")
 		return false
 	for z in monde.entites.de_genre("zombie"):
-		if not z.mort and z.global_position.distance_to(j.global_position) < 25.0:
+		if not z.mort and not z.captif and z.global_position.distance_to(j.global_position) < 25.0:
 			prevenir(j, "Impossible de dormir : des zombies rôdent.")
 			return false
 	_dormeurs[j.pair] = prix
@@ -1181,7 +1195,7 @@ func attaquer_proche() -> void:
 	var note := 35.0
 	for e: Entite in monde.entites.liste.values():
 		var d := e.global_position.distance_to(j.global_position)
-		if d < note and not e.mort and (e is Zombie or (e is Soldat and Animal._proie_de(e) == j) or (e is Animal and e.sauvage() and e.def["caractere"] == "agressif")):
+		if d < note and not e.mort and not e.captif and (e is Zombie or (e is Soldat and Animal._proie_de(e) == j) or (e is Animal and e.sauvage() and e.def["caractere"] == "agressif")):
 			note = d
 			proche = e
 	if proche:

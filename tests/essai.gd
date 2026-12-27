@@ -16,6 +16,7 @@ const GROUPES := {
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
 	"assommer": ["_assommer_zombie", "_assommer_humain", "_assommer_ville"],
+	"captifs": ["_captifs_zombie", "_captifs_poteau", "_captifs_cellule", "_captifs_ville"],
 	"hordes": ["_reveil_tranquille", "_horde", "_perche"],
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
@@ -1463,6 +1464,227 @@ func _assommer_ville() -> void:
 	for x: Citoyen in v._corps.values():
 		x.process_mode = Node.PROCESS_MODE_INHERIT
 	j().accroupi = false
+
+
+## Un pillard assommé, puis chargé sur les épaules, avec ou sans corde.
+func emporter(p: Vector3, corde := true) -> Entite:
+	var b: Bandit = m.annexes.bandit(p)
+	b.global_position = p
+	m.assommades.assommer(b)
+	aller(p + Vector3(0, 0, 1.2))
+	await attendre(0.2)
+	if corde:
+		Inventaire.ajouter(j().fiche["inv"], "corde", 1)
+	m.actions.interagir("emporter", b.eid)
+	await attendre(0.2)
+	return m.entites.liste.get(j().porte)
+
+
+func _captifs_zombie() -> void:
+	print("Emporter un zombie")
+	sans_zombies()
+	sans_fauves()
+	m.ciel.heure = 12.0
+	m.ciel.jour = 1
+	vider_sac()
+	var f := j().fiche
+	f["pv"] = 100.0
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0, 0.1, -1.2), 0.0) as Zombie
+	m.assommades.assommer(z, 6.0)
+	await attendre(0.2)
+	j().lacet = 0.0
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("tenir", ["", 0])[0] == "emporter", "au sol, un appui long l'emporte")
+	m.actions.interagir("emporter", z.eid)
+	await attendre(0.3)
+	var q = m.entites.liste.get(j().porte)
+	ok(q is Zombie and q.captif and not q.noue and q.global_position.distance_to(j().global_position) < 2.0, "sans corde, il est sur les épaules")
+	ok(await jusqua(func(): return j().porte == 0, 10) and not q.captif and not q.mort, "il se réveille et se débat")
+	ok(await jusqua(func(): return f["pv"] < 99.0, 12), "et il mord")
+	sans_zombies()
+	f["pv"] = 100.0
+	# Avec une corde, jusqu'au poteau
+	z = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0, 0.1, -1.2), 0.0) as Zombie
+	m.assommades.assommer(z, 3.0)
+	aller(p)
+	await attendre(0.2)
+	Inventaire.ajouter(f["inv"], "corde", 1)
+	m.actions.interagir("emporter", z.eid)
+	await attendre(4.0)
+	q = m.entites.liste.get(j().porte)
+	ok(q is Zombie and q.noue and Inventaire.compter(f["inv"], "corde") == 0, "ligoté, il ne se débat pas")
+	m.elevage.poser(j())
+	await attendre(0.5)
+	c = m.actions.trouver_cible(j())
+	ok(j().porte == 0 and c.get("genre", "") == "captif", "posé, on peut le reprendre : %s" % c.get("texte", ""))
+	m.actions.interagir("captif", q.eid)
+	await attendre(0.2)
+	var sid := m.structures.poser("poteau", Transform3D(Basis(), j().global_position + Vector3(0, 0, -2.0)))
+	c = m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "installer", "%s" % c.get("texte", ""))
+	m.actions.interagir("installer", sid)
+	await attendre(1.0)
+	ok(j().porte == 0 and m.captifs.au_poteau(q) and q.global_position.distance_to(m.structures.pieces[sid]["t"].origin) < 0.6, "attaché au poteau")
+	ok(f["pv"] >= 99.0, "il ne mord plus")
+	var l := m.captifs.exporter()
+	ok(l.size() == 1 and l[0]["place"] == sid, "la sauvegarde le garde")
+	m.entites.retirer(q.eid)
+	m.captifs.importer(l)
+	await attendre(0.3)
+	ok(m.captifs.occupants(sid).size() == 1, "et le remet au poteau")
+	m.structures.detruire(sid)
+	sans_zombies()
+
+
+func _captifs_poteau() -> void:
+	print("Nourrir les zombies")
+	sans_zombies()
+	vider_sac()
+	var f := j().fiche
+	f["pv"] = 100.0
+	var p := plat()
+	var s := await emporter(p) as Survivant
+	ok(s != null and s.captif and s.noue and s.fiche["origine"] == "pillards" and s.nom != "Pillard", "le pillard a un nom : %s" % (s.nom if s else ""))
+	var sid := m.structures.poser("poteau", Transform3D(Basis(), j().global_position + Vector3(0, 0, -2.0)))
+	m.actions.interagir("installer", sid)
+	await attendre(0.5)
+	ok(m.captifs.au_poteau(s) and s.etat == "repos", "attaché debout")
+	aller(p + Vector3(0, 0, 45))
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(26, 0.3, 0), 0.0) as Zombie
+	ok(await jusqua(func(): return s.pv < s.pv_max, 50), "un zombie qui passe vient le mordre")
+	ok(await jusqua(func(): return not is_instance_valid(s) or s.mort, 60), "il est dévoré")
+	ok(z.repu > 60.0 and z._cible == null, "le zombie est repu")
+	aller(z.global_position + z.avant() * 7.0)
+	f["pv"] = 100.0
+	await attendre(3.0)
+	ok(z._cible == null and f["pv"] >= 99.0, "et nous laisse passer")
+	m.structures.detruire(sid)
+	sans_zombies()
+
+
+func _captifs_cellule() -> void:
+	print("Prison")
+	sans_zombies()
+	vider_sac()
+	var f := j().fiche
+	f["pv"] = 100.0
+	f["argent"] = 500
+	var p := plat()
+	aller(p + Vector3(0, 0, 8))
+	await attendre(0.3)
+	var t := Transform3D(Basis(), p + Vector3(0, 0, -4))
+	ok(m.structures.placement_valide("cellule", t) and not m.structures.placement_valide("cellule", Transform3D(Basis(), j().global_position)), "la cellule se pose, mais pas sur soi")
+	var sid := m.structures.poser("cellule", t)
+	var s := await emporter(p, false) as Survivant
+	ok(s and not s.noue, "emporté sans corde")
+	aller(p + Vector3(0, 0, -1.4))
+	await attendre(0.2)
+	var c := m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "installer", "%s" % c.get("texte", ""))
+	m.actions.interagir("installer", sid)
+	await attendre(1.5)
+	ok(m.captifs.en_cellule(s) and s.global_position.distance_to(t.origin) < 1.5 and s.global_position.y > t.origin.y - 0.1, "sous clé (%s)" % s.etat)
+	c = m.actions.trouver_cible(j())
+	ok(c.get("genre", "") == "panneau" and c["id"] == sid, "%s" % c.get("texte", ""))
+	m.interface.montrer_panneau(sid)
+	await attendre(0.2)
+	ok(m.interface.panneau.find_children("*", "Label", true, false).any(func(x): return x.text.contains("Volonté")), "le panneau montre sa volonté")
+	Inventaire.ajouter(f["inv"], "viande_cuite", 1)
+	m.captifs.agir(s.eid, "nourrir")
+	ok(Inventaire.compter(f["inv"], "viande_cuite") == 0 and s.captivite["repas"] > m.elevage.heure(), "nourri")
+	var v: float = s.captivite["volonte"]
+	m.captifs.agir(s.eid, "soudoyer")
+	ok(f["argent"] == 470 and s.captivite["volonte"] < v - 10.0, "soudoyé")
+	m.captifs.agir(s.eid, "soudoyer")
+	ok(f["argent"] == 470, "pas deux fois de suite")
+	m.captifs.agir(s.eid, "recruter")
+	ok(s.captif, "il refuse encore de nous suivre")
+	# La rançon, payée ou refusée
+	var sauve: Array = m.recrues.exporter()["gens"].filter(func(x): return x["captif"])
+	ok(sauve.size() == 1 and sauve[0]["place"] == sid and sauve[0]["captivite"].has("volonte"), "la sauvegarde garde tout")
+	m.captifs.agir(s.eid, "rancon")
+	ok(s.captivite["rancon"] > 0.0, "rançon demandée")
+	s.captivite["rancon"] = m.elevage.heure()
+	var prix: int = s.captivite["prix"]
+	m.captifs.battement()
+	ok((f["argent"] == 470 + prix and not s.captif) or (s.captif and s.captivite["refus"] > m.elevage.heure()), "réponse : %s" % ("refusée" if s.captif else "payée"))
+	var essais := 0
+	while s.captif and essais < 60:
+		essais += 1
+		s.captivite["refus"] = -1.0
+		m.captifs.agir(s.eid, "rancon")
+		s.captivite["rancon"] = m.elevage.heure()
+		m.captifs.battement()
+	ok(not s.captif and s.ordre == "partir" and f["argent"] == 470 + prix, "libre après paiement")
+	await attendre(1.5)
+	ok(s.global_position.distance_to(t.origin) > 1.5, "sorti de la cellule")
+	m.entites.retirer(s.eid)
+	# Il craque avec le temps
+	s = await emporter(p) as Survivant
+	aller(p + Vector3(0, 0, -1.4))
+	m.actions.interagir("installer", sid)
+	await attendre(0.5)
+	m.captifs.battement()
+	s.captivite["maj"] -= 36.0
+	m.captifs.battement()
+	ok(s.captivite["volonte"] > 40.0 and s.captivite["volonte"] < 60.0, "à moitié résigné en un jour et demi (%d)" % s.captivite["volonte"])
+	s.captivite["maj"] -= 40.0
+	m.captifs.battement()
+	ok(s.captivite["volonte"] <= 0.0, "il finit par craquer")
+	m.captifs.agir(s.eid, "recruter")
+	await attendre(1.0)
+	ok(not s.captif and s.maitre == j().ident and s.global_position.distance_to(t.origin) > 1.5, "et rejoint l'équipe")
+	m.entites.retirer(s.eid)
+	# Cellule détruite
+	s = await emporter(p) as Survivant
+	aller(p + Vector3(0, 0, -1.4))
+	m.actions.interagir("installer", sid)
+	await attendre(0.3)
+	m.structures.detruire(sid)
+	ok(not s.captif and s.ordre == "partir", "cellule détruite : il s'enfuit")
+	m.entites.retirer(s.eid)
+
+
+func _captifs_ville() -> void:
+	print("Enlever un garde")
+	calmer()
+	sans_zombies()
+	vider_sac()
+	var v := m.ville
+	m.ciel.heure = 11.0
+	aller(v.plan.centre + Vector3(0, 0, 4))
+	await attendre(3.0)
+	var c: Citoyen = v._corps.values().filter(func(x): return x.metier == "garde" and not x.mort)[0]
+	var id := c.id
+	m.actions.teleporter(j(), c.global_position + Vector3(0.8, 0.1, 0))
+	m.assommades.assommer(c)
+	Inventaire.ajouter(j().fiche["inv"], "corde", 1)
+	m.actions.interagir("emporter", c.eid)
+	await attendre(0.3)
+	var s = m.entites.liste.get(j().porte)
+	ok(s is Survivant and s.noue and not v.societe.gens.has(id), "il a quitté la ville sur nos épaules")
+	ok(s.fiche["origine"] == v.societe.faction and s.fiche["metier"] == "garde", "sa faction paiera pour lui")
+	m.elevage.poser(j())
+	var n := 0
+	for x: Ville in m.villes.values():
+		n += x.societe.en_route.size()
+	m.captifs.renvoyer(s)
+	var n2 := 0
+	for x: Ville in m.villes.values():
+		n2 += x.societe.en_route.size()
+	ok(n2 == n + 1, "relâché, il rentre dans une ville des siens")
+	for x: Citoyen in v._corps.values():
+		if x.enfant():
+			m.assommades.tenter(j(), x)
+			x.assomme = 5.0
+			m.actions.interagir("emporter", x.eid)
+			ok(j().porte == 0, "un enfant ne s'emporte pas")
+			x.assomme = 0.0
+			break
+	calmer()
 
 
 func _fuite() -> void:

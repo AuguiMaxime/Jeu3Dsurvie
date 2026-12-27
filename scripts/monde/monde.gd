@@ -30,6 +30,7 @@ var hordes: Hordes
 var convois: Convois
 var negoce: Negoce
 var assommades: Assommades
+var captifs: Captifs
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -85,6 +86,7 @@ func _ready() -> void:
 	hordes = _enfant(Hordes.new(), "Hordes")
 	convois = _enfant(Convois.new(), "Convois")
 	negoce = _enfant(Negoce.new(), "Negoce")
+	captifs = _enfant(Captifs.new(), "Captifs")
 	assommades = _enfant(Assommades.new(), "Assommades")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
@@ -634,12 +636,12 @@ func _battement() -> void:
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
 	for z: Zombie in zs:
-		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not z.donnees.has("horde") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
+		if z.camp == Vector3.INF and not z.mort and not z.captif and z.repu <= 0.0 and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not z.donnees.has("horde") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
 	for j in entites.joueurs():
 		var autour := 0
 		for z: Zombie in zs:
-			if not z.mort and z.global_position.distance_to(j.global_position) < 80.0:
+			if not z.mort and not z.captif and z.global_position.distance_to(j.global_position) < 80.0:
 				autour += 1
 		var voulu := mini(6 + ciel.jour, 14) if nuit else 2
 		if grand:
@@ -673,6 +675,7 @@ func _battement() -> void:
 	cultures.battement()
 	factions.battement()
 	recrues.battement()
+	captifs.battement()
 	annexes.battement()
 	convois.battement()
 	hordes.battement()
@@ -773,7 +776,7 @@ func degager(j: Joueur, ou: Vector3) -> void:
 	if v and not temoin.call(ou):
 		v.mairie.abreger_assaut()          # la bataille s'est finie sans lui
 	for e: Entite in entites.liste.values():
-		if e.mort or not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())):
+		if e.mort or e.captif or not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())):
 			continue
 		var chasseur: bool = e is Soldat and e.proie == j.ident
 		e.oublier(j)
@@ -1102,7 +1105,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "convois": convois.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "convois": convois.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()
@@ -1149,6 +1152,7 @@ func _restaurer(s: Dictionary) -> void:
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))
 	recrues.importer(s.get("recrues", {}))
+	captifs.importer(s.get("captifs", []))
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))

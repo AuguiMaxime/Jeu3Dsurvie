@@ -478,6 +478,37 @@ func _construire(type: String) -> void:
 				_boite(Vector3(0.1, 0.84, 0.84), Vector3(x, 0.43, 0), Color(0.28, 0.29, 0.31))
 			_boite(Vector3(0.16, 0.2, 0.06), Vector3(0, 0.6, 0.41), Color(0.7, 0.6, 0.25))
 			_solide(Vector3(1.26, 0.84, 0.81), Vector3(0, 0.42, 0))
+		"poteau":
+			_rondin(0.13, 2.9, Vector3(0, 1.4, 0), BOIS3)
+			for y in [0.95, 1.02, 1.09, 1.35, 1.42]:      # la corde enroulée
+				_rondin(0.15, 0.05, Vector3(0, y, 0), PAILLE.lightened(0.1))
+			for k in 6:
+				_boite(Vector3(0.24, 0.2, 0.2), Vector3(cos(k * TAU / 6) * 0.26, 0.06, sin(k * TAU / 6) * 0.26), PIERRE.darkened(0.06 * (k % 3)), Vector3(0.2 * k, k, 0))
+			_solide(Vector3(0.24, 2.8, 0.24), Vector3(0, 1.4, 0))
+		"cellule":
+			_boite(Vector3(G, 0.12, G), Vector3(0, 0.05, 0), PIERRE)
+			_boite(Vector3(G - 0.3, 0.02, G - 0.3), Vector3(0, 0.115, 0), PAILLE.darkened(0.35))
+			_solide(Vector3(G, 0.12, G), Vector3(0, 0.05, 0))
+			for x in [-1, 1]:
+				for z in [-1, 1]:
+					_boite(Vector3(0.18, 2.5, 0.18), Vector3(x * 1.41, 1.25, z * 1.41), BOIS3)
+			for k in 4:
+				var b := Basis(Vector3.UP, k * PI / 2)
+				for y in [0.2, 1.3, 2.4]:
+					_boite(b.x.abs() * (G - 0.2) + b.z.abs() * 0.07 + Vector3(0, 0.07, 0), b * Vector3(0, y, 1.41), FER)
+				for i in 13:
+					_boite(Vector3(0.035, 2.25, 0.035), b * Vector3(-1.2 + i * 0.2, 1.3, 1.41), FER.lightened(0.05 * (i % 2)))
+				_solide(b.x.abs() * G + b.z.abs() * 0.12 + Vector3(0, 2.5, 0), b * Vector3(0, 1.25, 1.41))
+			for i in 9:
+				_boite(Vector3(0.05, 0.04, G - 0.1), Vector3(-1.2 + i * 0.3, 2.45, 0), FER)
+			# La porte : un cadre plus épais et sa serrure
+			for x in [-0.5, 0.5]:
+				_boite(Vector3(0.09, 2.2, 0.1), Vector3(x, 1.3, 1.43), ROUILLE)
+			for y in [0.25, 2.35]:
+				_boite(Vector3(1.09, 0.09, 0.1), Vector3(0, y, 1.43), ROUILLE)
+			_boite(Vector3(0.2, 0.26, 0.1), Vector3(0.38, 1.2, 1.47), Color(0.55, 0.45, 0.2))
+			for q: Array in [[-0.8, -0.65], [0.8, -0.65]]:      # deux paillasses
+				_boite(Vector3(0.75, 0.1, 1.3), Vector3(q[0], 0.15, q[1]), PAILLE)
 		"torchere":
 			_rondin(0.07, 2.0, Vector3(0, 1.0, 0), BOIS3)
 			_rondin(0.13, 0.3, Vector3(0, 2.05, 0), Color(0.25, 0.22, 0.2))

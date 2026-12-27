@@ -33,7 +33,7 @@ func _process(_delta: float) -> void:
 	var oeil := cam.global_position
 	for eid: int in liste:
 		if eid % 8 == _tour and not liste[eid] is Citoyen:
-			var j = liste.get(liste[eid].porteur) if liste[eid] is Animal and liste[eid].porteur != 0 else null
+			var j = liste.get(liste[eid].porteur) if liste[eid].porteur != 0 else null
 			var a_bord: bool = j is Joueur and j.vehicule != null
 			liste[eid].detailler(oeil.distance_to(liste[eid].global_position), a_bord)
 
@@ -174,6 +174,8 @@ func exporter() -> Array:
 		if e is Survivant:
 			d.merge(e.exporter(), true)
 			d["porteur"] = e.porteur
+		if e is Zombie and e.captif:
+			d.merge({"captif": true, "noue": e.noue, "place": e.place, "porteur": e.porteur}, true)
 		if e.assomme > 0.0:
 			d["assomme"] = e.assomme
 		if e is Blob:
@@ -231,7 +233,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and e.assomme <= 0.0 and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage() and not e.a_vendre())):
+			if not e.mort and e.assomme <= 0.0 and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e.place >= 0 and monde.captifs.au_poteau(e)) or (e is Animal and not e.sauvage() and not e.a_vendre())):
 				_proies.append(e)
 	return _proies
 

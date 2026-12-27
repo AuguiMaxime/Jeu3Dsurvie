@@ -29,7 +29,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var danger := 0
 	for z: Zombie in monde.entites.de_genre("zombie"):
-		if z.mort or z.assomme > 0.0 or z.global_position.distance_to(j.global_position) > 32.0:
+		if z.mort or z.captif or z.assomme > 0.0 or z.global_position.distance_to(j.global_position) > 32.0:
 			continue
 		visible = true
 		danger = maxi(danger, z.menace(j))

@@ -9,10 +9,9 @@ const COURSE := 5.6
 var fiche := {}                # la même qu'un habitant : nom, visage, âge (voir Societe)
 var besoin := ""               # ce qu'il lui faut avant de suivre quelqu'un (voir Recrues.BESOINS), "" = rien
 var maitre := ""               # joueur qu'il suit, ou qui l'a enlevé
-var captif := false            # ligoté
 var ordre := "suivre"          # suivre, rester ou partir (congédié)
 var rentre := false            # sauvé, il retourne vivre dans sa ville
-var porteur := 0               # eid du joueur qui le porte
+var captivite := {}            # prisonnier : volonté, repas, rançon (voir Captifs)
 var _assise: Assise
 var _echelle := Vector3.ONE
 var _etiquette: Label3D
@@ -50,19 +49,23 @@ func initialiser() -> void:
 	add_child(_etiquette)
 	menager(1.2, taille)
 	recevoir_infos(donnees)
+	eveil = donnees.get("eveil", 0.0)
 	porteur = donnees.get("porteur", 0)
 	if porteur != 0:
 		process_physics_priority = 1
 
 
 func infos() -> Dictionary:
-	return {"besoin": besoin, "maitre": maitre, "captif": captif, "ordre": ordre, "rentre": rentre}
+	return {"besoin": besoin, "maitre": maitre, "captif": captif, "ordre": ordre, "rentre": rentre, "noue": noue, "place": place, "captivite": captivite}
 
 
 func recevoir_infos(d: Dictionary) -> void:
 	besoin = d.get("besoin", "")
 	maitre = d.get("maitre", "")
 	captif = d.get("captif", false)
+	noue = d.get("noue", captif)
+	place = d.get("place", -1)
+	captivite = d.get("captivite", {})
 	rentre = d.get("rentre", false)
 	ordre = d.get("ordre", "suivre")
 	if not a_terre() and etat == "assis":
@@ -74,6 +77,7 @@ func exporter() -> Dictionary:
 	var d := donnees.duplicate()
 	d.merge(infos(), true)
 	d["pos"] = global_position
+	d["eveil"] = eveil
 	return d
 
 
@@ -85,7 +89,7 @@ func a_terre() -> bool:
 func maj_etiquette() -> void:
 	_etiquette.visible = porteur == 0
 	_etiquette.position.y = 1.35 if a_terre() else taille + 0.28
-	var gene: String = Recrues.BESOINS[besoin]["etat"] if besoin != "" else ("ligoté" if captif else "")
+	var gene: String = Recrues.BESOINS[besoin]["etat"] if besoin != "" else ((("attaché" if monde.captifs.au_poteau(self) else "enfermé") if place >= 0 else ("ligoté" if noue else "inconscient")) if captif else "")
 	_etiquette.text = nom if gene == "" else "%s\n%s%s" % [nom, gene, "e" if fiche["femme"] else ""]
 	if besoin == "aide":
 		_etiquette.text = "À l'aide !\nPar ici !"
@@ -104,6 +108,7 @@ func _physics_process(delta: float) -> void:
 	if porteur != 0:
 		collision_layer = 0          # sinon il pousse celui qui le porte
 		_sur_les_epaules()
+		revenir_a_soi(delta)
 		return
 	if collision_layer == 0 and not mort:
 		collision_layer = 8
@@ -116,8 +121,12 @@ func _physics_process(delta: float) -> void:
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
 		return
+	if monde.captifs.au_poteau(self):
+		etat = "repos"
+		return
 	if a_terre():
-		etat = "assis"
+		etat = "assis" if eveil <= 0.0 else "mort"
+		revenir_a_soi(delta)
 		if not is_on_floor():
 			avancer(global_position, 0.0, delta)
 		return
@@ -159,10 +168,12 @@ func _montrer(delta: float) -> void:
 	_assise.assis = move_toward(_assise.assis, 1.0 if etat == "assis" else 0.0, delta * 3.0)
 	# La posture assise est celle d'une chaise : sans chaise, il descend jusqu'au sol
 	modele.transform = Transform3D(Basis().scaled(_echelle), Vector3(0, -0.36 * _assise.assis, 0))
-	_assise.droite = {"poids": 1.0, "pos": Vector3(0.05, 0.78, 0.2)} if captif else {}
-	_assise.gauche = {"poids": 1.0, "pos": Vector3(-0.05, 0.78, 0.2)} if captif else {}
-	var regard := Vector2(0.45 if a_terre() else 0.0, 0.0)
-	if monde.local and not mort:
+	var lie := noue and not monde.captifs.en_cellule(self)
+	var mains := Vector3(0.05, 0.86, -0.2) if monde.captifs.au_poteau(self) else Vector3(0.05, 0.78, 0.2)      # derrière lui au poteau, sinon devant
+	_assise.droite = {"poids": 1.0, "pos": mains} if lie else {}
+	_assise.gauche = {"poids": 1.0, "pos": mains * Vector3(-1, 1, 1)} if lie else {}
+	var regard := Vector2(0.45 if a_terre() and etat != "mort" else 0.0, 0.0)
+	if monde.local and not mort and etat != "mort":
 		var vers := monde.local.global_position - global_position
 		var ecart := angle_difference(rotation.y, atan2(vers.x, vers.z))
 		if vers.length() < 7.0 and absf(ecart) < 1.7:
@@ -232,11 +243,14 @@ func _suivre(delta: float) -> void:
 func blesser(degats: float, source: Entite, _infos := {}) -> void:
 	if mort or source is Joueur:
 		return
-	pv -= degats
+	var offert := monde.captifs.au_poteau(self)
+	pv -= degats * (0.35 if offert else 1.0)      # au poteau, le repas dure
 	monde.entites.montrer_coup(self, degats, source)
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"
 		collision_layer = 0
 		collision_mask = 1
+		if offert:
+			monde.captifs.devore(self)
 		monde.recrues.mort(self)

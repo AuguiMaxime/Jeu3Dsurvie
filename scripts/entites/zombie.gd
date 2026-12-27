@@ -26,6 +26,7 @@ var _coups_porte := 0
 var _homme := false          # squelette du « worker », sinon celui des survivants
 var _cri := 0.0              # secondes avant de pouvoir hurler encore
 var _crachat := 0.0
+var repu := 0.0              # secondes sans chasser, après avoir mangé (voir Captifs)
 var _hurle := 0.0            # la tête rejetée en arrière, à l'écran
 
 
@@ -37,11 +38,18 @@ func initialiser() -> void:
 	pv = donnees.get("pv", pv_max)
 	camp = donnees.get("camp", Vector3.INF)
 	raid = donnees.get("raid", Vector3.INF)
+	captif = donnees.get("captif", false)
+	noue = donnees.get("noue", false)
+	place = donnees.get("place", -1)
+	eveil = donnees.get("eveil", 0.0)
+	porteur = donnees.get("porteur", 0)
+	if porteur != 0:
+		process_physics_priority = 1
 	collision_layer = 8
 	collision_mask = 1 | 2 | 4 | 8
 	# Même hasard chez tous les joueurs : chaque zombie garde son allure
 	var alea := RandomNumberGenerator.new()
-	alea.seed = hash(eid)
+	alea.seed = hash(donnees.get("allure", eid))
 	var fichier: String = def["modele"]
 	if type == "rodeur" and alea.randf() < 0.65:
 		fichier = Apparence.MODELE
@@ -273,7 +281,7 @@ func animer(delta: float) -> void:
 		return
 	var allure := Vector2(_vitesse.x, _vitesse.z).length()
 	_phase += delta * (1.2 + allure * 1.6)
-	var inerte := mort or assomme > 0.0
+	var inerte := mort or assomme > 0.0 or (captif and etat == "mort")
 	var vivant := 0.0 if inerte else 1.0
 	posture.jambes = not inerte and not def.has("rampe")
 	var dos := {"rodeur": 0.3, "coureur": 0.38, "brute": 0.2}.get(type, 0.16 if def.has("boss") else 0.3) as float
@@ -289,6 +297,11 @@ func animer(delta: float) -> void:
 	posture.droite = {}
 	posture.gauche = {}
 	if inerte:
+		return
+	if monde.captifs.au_poteau(self):      # les mains liées derrière lui, il tire sur ses liens
+		posture.droite = {"poids": 1.0, "pos": Vector3(0.05, 0.86, -0.2)}
+		posture.gauche = {"poids": 1.0, "pos": Vector3(-0.05, 0.86, -0.2)}
+		posture.buste = 0.25 + sin(_phase * 1.7) * 0.12
 		return
 	# Il tend les bras vers sa proie quand il la poursuit
 	_bras = move_toward(_bras, 1.0 if etat == "course" else 0.0, delta * 2.5)
@@ -332,12 +345,54 @@ func geste(cle: String, vitesse := 1.0) -> void:
 
 
 func entendre(pos: Vector3, rayon: float) -> void:
-	if assomme <= 0.0 and _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
+	if assomme <= 0.0 and not captif and repu <= 0.0 and _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
 		_but = pos + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		_curieux = 14.0
 
 
+## Porté, attaché ou enfermé : il ne chasse plus.
+func _en_captivite(delta: float) -> void:
+	if porteur != 0:
+		collision_layer = 0
+		var j = monde.entites.liste.get(porteur)
+		if j is Joueur:
+			j.porte = eid
+			etat = "repos"
+			animer(delta)
+			global_transform = j.global_transform * Transform3D(EPAULES, Vector3(0, 1.62 - (j.posture.bas * 0.4 if j.posture else 0.0), -0.10)) * Transform3D(Basis(), Vector3(0, -taille * 0.58, 0))
+		revenir_a_soi(delta)
+		return
+	collision_layer = 8
+	animer(delta)
+	if not simule():
+		suivre_reseau(delta)
+		return
+	if monde.captifs.au_poteau(self):
+		etat = "repos"
+		return
+	etat = "repos" if monde.captifs.en_cellule(self) else "mort"
+	if not is_on_floor():
+		avancer(global_position, 0.0, delta)
+	if etat == "repos":              # derrière les barreaux, il suit des yeux celui qui passe
+		for j in monde.entites.joueurs():
+			if j.global_position.distance_to(global_position) < 9.0:
+				tourner_vers(j.global_position - global_position, delta, 2.0)
+				break
+	revenir_a_soi(delta)
+
+
+## En travers des épaules : tête à droite, le visage vers le sol.
+const EPAULES := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0))
+
+
+func maj_etiquette() -> void:
+	pass
+
+
 func _physics_process(delta: float) -> void:
+	if captif and not mort:
+		_en_captivite(delta)
+		return
 	if gesir(delta):
 		return
 	if not simule():
@@ -359,6 +414,7 @@ func _physics_process(delta: float) -> void:
 	_penser -= delta
 	_cri -= delta
 	_crachat -= delta
+	repu -= delta
 	if _penser <= 0.0:
 		_penser = 0.35
 		_reflechir()
@@ -395,7 +451,7 @@ func _reflechir() -> void:
 	if _cible and (not is_instance_valid(_cible) or _cible.mort or not _attaquable(_cible)):
 		_cible = null
 	var nuit := monde.ciel.nuit()
-	var vue := 24.0 if nuit else 15.0
+	var vue := (24.0 if nuit else 15.0) if repu <= 0.0 else 3.0
 	var meilleur: Entite = null
 	var dmin := INF
 	for e: Entite in monde.entites.proies():
@@ -433,7 +489,7 @@ const DOS_ACCROUPI := 1.2
 
 ## Pour l'affichage chez le joueur : 0 caché, 1 regardé de près, 2 poursuivi.
 func menace(j: Joueur) -> int:
-	if assomme > 0.0:
+	if assomme > 0.0 or captif:
 		return 0
 	var v := j.global_position - global_position
 	var d := v.length()
@@ -444,7 +500,7 @@ func menace(j: Joueur) -> int:
 
 
 func _attaquable(e: Entite) -> bool:
-	return not (e is Joueur and (e.en_cage or e.protege()))
+	return e != self and not (e is Joueur and (e.en_cage or e.protege()))
 
 
 ## Oublie sa proie, ou seulement ce joueur.
@@ -793,7 +849,9 @@ func blesser(degats: float, source: Entite, infos := {}) -> void:
 		return
 	if def.has("armure") and not infos.has("mal"):      # les petits coups ricochent, les gros passent ; le feu aussi
 		degats = maxf(degats - def["armure"], degats * 0.3)
-	pv -= degats
+	var offert := monde.captifs.au_poteau(self)
+	pv -= degats * (0.35 if offert and source is Zombie else 1.0)
+	repu = 0.0
 	if def.has("boss"):
 		_paliers()
 	monde.entites.montrer_coup(self, degats, source)
@@ -810,6 +868,8 @@ func blesser(degats: float, source: Entite, infos := {}) -> void:
 			rotation.y = atan2(face.x, face.z)
 		collision_layer = 0
 		collision_mask = 1
+		if offert and source is Zombie:
+			monde.captifs.devore(self)
 		monde.entites.mort_zombie(self, source)
 		if def.has("eclate"):
 			_eclater()

@@ -93,7 +93,7 @@ func _physics_process(delta: float) -> void:
 func _proies() -> Array[Entite]:
 	var r: Array[Entite] = []
 	for e: Entite in monde.entites.liste.values():
-		if not e.mort and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())):
+		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())):
 			r.append(e)
 	return r
 

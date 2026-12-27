@@ -44,7 +44,7 @@ func battement() -> void:
 					apparaitre(p, "lien" if l["type"] in ["camp", "repaire"] else ["faim", "faim", "blessure", "infection"].pick_random(), cle)
 	for id: int in _abandon.keys():
 		var s = monde.entites.liste.get(id)
-		if not s is Survivant or s.porteur != 0 or not s.captif:
+		if not s is Survivant or s.porteur != 0 or not s.captif or s.place >= 0:
 			_abandon.erase(id)
 		elif h > _abandon[id]:
 			_abandon.erase(id)
@@ -91,8 +91,10 @@ func _infos(id: int, d: Dictionary) -> void:
 func usage(j: Joueur, s: Survivant) -> Dictionary:
 	if s.mort or s.porteur != 0 or s.rentre:
 		return {}
+	if s.captif and s.place >= 0:
+		return {}                    # voir le panneau de sa cellule
 	if s.captif:
-		return {"genre": "captif", "id": s.eid, "texte": "Porter %s (ligoté%s)" % [s.nom, "e" if s.fiche["femme"] else ""]}
+		return {"genre": "captif", "id": s.eid, "texte": "Porter %s (%s%s)" % [s.nom, "ligoté" if s.noue else "inconscient", "e" if s.fiche["femme"] else ""]}
 	if s.besoin != "":
 		return {"genre": "survivant", "id": s.eid, "texte": BESOINS[s.besoin]["geste"] % s.nom, "maintenir": 1.6}
 	if s.maitre != j.ident:
@@ -115,16 +117,23 @@ func aborder(j: Joueur, s: Survivant) -> void:
 		monde.actions.montrer_dialogue(j, s.nom, ["Je suis déjà avec quelqu'un. Mais merci."])
 
 
+## Ce qui nourrit le moins, mais nourrit : on garde le bon ragoût pour soi. "" = rien.
+static func de_quoi_manger(sac: Array) -> String:
+	var r := ""
+	for c in sac:
+		if c != null and DB.OBJETS[c["id"]].get("faim", 0) >= 6 and DB.OBJETS[c["id"]].get("infection", 0) <= 3:
+			if r == "" or DB.OBJETS[c["id"]]["faim"] < DB.OBJETS[r]["faim"]:
+				r = c["id"]
+	return r
+
+
 func _aider(j: Joueur, s: Survivant) -> void:
 	var a := monde.actions
 	var sac: Array = j.fiche["inv"]
 	var donne := ""
 	match s.besoin:
-		"faim":              # il prend ce qui nourrit le moins : on garde le bon ragoût
-			for c in sac:
-				if c != null and DB.OBJETS[c["id"]].get("faim", 0) >= 6 and DB.OBJETS[c["id"]].get("infection", 0) <= 3:
-					if donne == "" or DB.OBJETS[c["id"]]["faim"] < DB.OBJETS[donne]["faim"]:
-						donne = c["id"]
+		"faim":
+			donne = de_quoi_manger(sac)
 		"blessure":
 			donne = "bandage" if Inventaire.compter(sac, "bandage") > 0 else ""
 		"infection":
@@ -367,11 +376,26 @@ func ligoter(j: Joueur, c: Citoyen) -> void:
 		a.prevenir(j, "Un garde ne se laisse pas faire.")
 		return
 	Inventaire.retirer(j.fiche["inv"], "corde", 1)
+	var p := c.global_position
+	p.y = v.sol(p)
+	var rot := c.rotation.y
+	var fiche := enlever(j, c)
+	var s := monde.entites.creer("survivant", {"fiche": fiche, "captif": true, "noue": true, "maitre": j.ident}, p, rot) as Survivant
+	monde.captifs.porter(j, s)
+	a.maj_main(j)
+	a.salir(j)
+
+
+## Arrache un habitant à sa ville et renvoie sa fiche. Les témoins éventuels crient.
+func enlever(j: Joueur, c: Citoyen) -> Dictionary:
+	var a := monde.actions
+	var v := c.ville
 	var temoin: Citoyen = null
 	for x: Citoyen in v._corps.values():
 		if x != c and not x.mort and x.assomme <= 0.0 and x.etat != "dort" and x.global_position.distance_to(j.global_position) < 20.0 and x.voit(j):
 			temoin = x
 	var fiche: Dictionary = v.societe.gens[c.id].duplicate(true)
+	fiche["origine"] = v.societe.faction
 	var p := c.global_position
 	p.y = v.sol(p)
 	v.societe.gens.erase(c.id)
@@ -381,10 +405,6 @@ func ligoter(j: Joueur, c: Citoyen) -> void:
 	v._corps.erase(c.id)
 	v._liberer(c)
 	monde.entites.retirer(c.eid)
-	var s := monde.entites.creer("survivant", {"fiche": fiche, "captif": true, "maitre": j.ident}, p, c.rotation.y) as Survivant
-	porter(j, s)
-	a.maj_main(j)
-	a.salir(j)
 	if temoin:
 		a.prevenir(j, "%s t'a vu !" % temoin.nom)
 		v._declarer_ennemi(j)
@@ -392,14 +412,8 @@ func ligoter(j: Joueur, c: Citoyen) -> void:
 			monde.factions.crime(j, v.societe.faction, "enlevement")
 		v._alerter(p, j)
 	else:
-		a.prevenir(j, "Personne n'a rien vu. Emmène %s dans une ville à toi et pose-%s ({interagir})." % [s.nom, "la" if fiche["femme"] else "le"])
-
-
-func porter(j: Joueur, s: Survivant) -> void:
-	if not s.captif or s.porteur != 0 or j.porte != 0 or j.mort or j.en_cage or s.global_position.distance_to(j.global_position) > 5.0:
-		return
-	monde.entites.montrer_action(j, "ramasser")
-	monde.elevage._porter.rpc(s.eid, j.eid)
+		a.prevenir(j, "Personne n'a rien vu. Emmène %s dans une ville à toi et pose-%s, ou enferme-%s dans une cellule." % [c.nom, "la" if fiche["femme"] else "le", "la" if fiche["femme"] else "le"])
+	return fiche
 
 
 ## Après l'avoir posé : dans une ville à soi, il devient habitant malgré lui.
@@ -411,7 +425,13 @@ func depose(j: Joueur, s: Survivant) -> void:
 		_loger(v, s.fiche, true, p, s.rotation.y)
 		monde.actions.prevenir(j, "%s vit maintenant à %s, contre son gré. Des gardes et une ville heureuse l'empêcheront de fuir." % [s.nom, v.plan.nom])
 		return
-	_abandon[s.eid] = _heure() + EVASION
+	abandonner(s)
+
+
+## Laissé par terre, il finira par défaire ses liens.
+func abandonner(s: Survivant) -> void:
+	if s.noue:
+		_abandon[s.eid] = _heure() + EVASION
 
 
 # ============================================================ Sauvegarde
@@ -428,5 +448,5 @@ func importer(d: Dictionary) -> void:
 	_prochain = d.get("prochain", {}).duplicate()
 	for x: Dictionary in d.get("gens", []):
 		var s := monde.entites.creer("survivant", x.duplicate(true), x["pos"] + Vector3.UP * 0.1, randf() * TAU) as Survivant
-		if s.captif:
-			_abandon[s.eid] = _heure() + EVASION
+		if s.captif and s.place < 0:
+			abandonner(s)

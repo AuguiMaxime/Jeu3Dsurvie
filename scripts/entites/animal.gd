@@ -33,7 +33,6 @@ var repu := 0.0            # nourri jusqu'à cette date
 var soin := ""             # "", inconscient, convalescence
 var debut_soin := 0.0
 var echeance := 0.0        # mort définitive ou guérison
-var porteur := 0           # eid du joueur qui le porte
 var production := 0.0      # heures passées nourri à l'enclos depuis la dernière production
 var averti := false
 var _cible: Entite
@@ -421,7 +420,7 @@ func _reflechir_dompte() -> void:
 	# Celui qui s'en prend au maître d'abord, puis ce qui s'approche trop
 	var note := INF
 	for z: Entite in monde.entites.liste.values():
-		if z.mort or not (z is Zombie or z is Soldat or (z is Animal and z.sauvage())):
+		if z.mort or z.captif or not (z is Zombie or z is Soldat or (z is Animal and z.sauvage())):
 			continue
 		var d := global_position.distance_to(z.global_position)
 		var menace: bool = j != null and _proie_de(z) == j and d < 25.0

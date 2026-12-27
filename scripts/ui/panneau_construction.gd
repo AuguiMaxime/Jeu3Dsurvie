@@ -150,7 +150,7 @@ func maj() -> void:
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
 	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
 	var sol := Cultures.etat(piece) if _type in ["potager", "recuperateur"] else []
-	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), _captifs_vus(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
 	if h == _hash:
 		return
 	_hash = h
@@ -185,6 +185,8 @@ func maj() -> void:
 			_elevage()
 		"garage":
 			_garage()
+		"poteau", "cellule":
+			_captifs()
 		"lit":
 			var nuit := monde.ciel.nuit()
 			_action("Dormir jusqu'au matin", "Rend de la vie, à toi et à tes animaux. La faim et la soif baissent un peu." if nuit else "Tu pourras dormir quand il fera nuit.", "Dormir", nuit, func():
@@ -313,6 +315,63 @@ func _garage() -> void:
 		b.disabled = _prix(l[1], DB.COUT_VEHICULES[type]) < 1
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l[0].add_child(b)
+
+
+# --- Poteau et cellule ---
+
+func _captifs_vus() -> Array:
+	if not _type in Captifs.PLACES:
+		return []
+	return [monde.local.fiche["argent"], int(monde.elevage.heure() * 4.0)] + monde.captifs.occupants(_id).map(func(e): return [e.eid, e.captivite.duplicate() if e is Survivant else {}])
+
+
+func _captifs() -> void:
+	var ici := monde.captifs.occupants(_id)
+	_section("Occupants : %d / %d" % [ici.size(), Captifs.PLACES[_type].size()])
+	if ici.is_empty():
+		_corps.add_child(Style.label("Personne. Assomme quelqu'un par derrière, accroupi, puis maintiens {interagir} pour l'emporter et amène-le ici.".replace("{interagir}", Commandes.texte("{interagir}")), 17, Style.DOUX))
+	for e: Entite in ici:
+		var l := _ligne(null, e.nom)
+		var boutons := HFlowContainer.new()
+		if e is Survivant and not e.captivite.is_empty():
+			_prisonnier(e, l[1], boutons)
+		else:
+			l[1].add_child(Style.label("Ses grognements attirent les zombies." if _type == "poteau" else "Il te suit des yeux.", 15, Style.DOUX))
+		l[1].add_child(boutons)
+		_ordre_captif(boutons, e.eid, "Emporter", "porter")
+		_ordre_captif(boutons, e.eid, "Relâcher", "relacher")
+
+
+func _ordre_captif(ou: Container, eid: int, texte: String, quoi: String, possible := true) -> void:
+	var b := Style.bouton(texte, func():
+		monde.captifs.agir.rpc_id(1, eid, quoi)
+		if quoi == "porter":
+			fermer(), 16)
+	b.disabled = not possible
+	ou.add_child(b)
+
+
+func _prisonnier(s: Survivant, ou: VBoxContainer, boutons: Container) -> void:
+	var c := s.captivite
+	var h := monde.elevage.heure()
+	var cede: bool = c["volonte"] <= 0.0
+	var f: String = s.fiche.get("origine", "")
+	ou.add_child(Style.label(Factions.FACTIONS[f]["nom"] if Factions.FACTIONS.has(f) else "Pillard", 15, Style.DOUX))
+	ou.add_child(Style.label("A craqué : prêt%s à rejoindre ton équipe" % Captifs._e(s) if cede else "Volonté : %d %%    %s" % [ceili(c["volonte"]), "Nourri, cède plus vite" if c["repas"] > h else "A faim"], 15, Style.VERT if cede else Style.TEXTE))
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(200, 8)
+	b.max_value = 100.0
+	b.value = c["volonte"]
+	ou.add_child(b)
+	if c["rancon"] > 0.0:
+		ou.add_child(Style.label("Rançon demandée, réponse dans %d h" % maxi(ceili(c["rancon"] - h), 1), 15, Style.ACCENT))
+	if cede:
+		_ordre_captif(boutons, s.eid, "Recruter", "recruter")
+	else:
+		_ordre_captif(boutons, s.eid, "Nourrir", "nourrir", c["repas"] <= h)
+		_ordre_captif(boutons, s.eid, "Soudoyer (%d %s)" % [Captifs.CADEAU, DB.MONNAIE] if c["cadeau"] <= h else "Soudoyer dans %d h" % ceili(c["cadeau"] - h), "soudoyer", c["cadeau"] <= h and monde.local.fiche["argent"] >= Captifs.CADEAU)
+	_ordre_captif(boutons, s.eid, "Rançon (%d %s)" % [c["prix"], DB.MONNAIE] if c["refus"] <= h else "Rançon refusée, attends %d h" % ceili(c["refus"] - h), "rancon", c["refus"] <= h and c["rancon"] <= 0.0)
 
 
 func _pot(nom: String, c: Color, choisi: bool, faire: Callable) -> Button:

@@ -381,7 +381,7 @@ func _porter(id: int, eid_joueur: int) -> void:
 ## Pose l'animal ou le captif devant le joueur, ou à l'endroit donné.
 func poser(j: Joueur, p := Vector3.INF, rot := 0.0) -> void:
 	var a = monde.entites.liste.get(j.porte)
-	if not (a is Animal or a is Survivant):
+	if not (a is Animal or a is Survivant or a is Zombie):
 		j.porte = 0
 		return
 	if p == Vector3.INF:

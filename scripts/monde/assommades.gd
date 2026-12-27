@@ -16,7 +16,7 @@ func possible(e: Entite) -> bool:
 	if e.mort or e.assomme > 0.0:
 		return false
 	if e is Zombie:
-		return not e.def.has("boss")
+		return not e.def.has("boss") and not e.captif
 	if e is Citoyen:
 		return not e.enfant()
 	if e is Survivant:
@@ -54,9 +54,8 @@ func viser(j: Joueur, dir: Vector3) -> Dictionary:
 		return {}
 	if trouve.assomme <= 0.0:
 		return {"genre": "assommer", "id": trouve.eid, "texte": "Assommer " + trouve.nom, "maintenir": APPUI}
-	if trouve is Citoyen and j.objet_main == "corde" and trouve.metier != "garde":
-		return {"genre": "ligoter", "id": trouve.eid, "texte": "Ligoter et enlever " + trouve.nom, "maintenir": 2.5}
-	return {"genre": "conteneur", "id": "e:%d" % trouve.eid, "texte": "Fouiller : %s (assommé)" % trouve.nom}
+	return {"genre": "conteneur", "id": "e:%d" % trouve.eid, "texte": Commandes.texte("Fouiller : %s (assommé)\n{interagir} maintenu : emporter%s" % [trouve.nom, " et ligoter" if Inventaire.compter(j.fiche.get("inv", []), "corde") > 0 else ""]),
+		"tenir": ["emporter", trouve.eid]}
 
 
 # ============================================================ Côté hôte

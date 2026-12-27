@@ -900,6 +900,22 @@ func _actions(delta: float) -> void:
 	if cible.has("detruire"):
 		if appui_long(cible, delta) and cible["genre"] != "":
 			monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
+	elif cible.has("tenir"):         # un appui court fait une chose, un appui long une autre
+		if Input.is_action_just_pressed("interagir"):
+			maintien = 0.001
+		elif Input.is_action_pressed("interagir") and maintien > 0.0:
+			maintien += delta
+			if maintien > APPUI_COURT:
+				monde.interface.jauge((maintien - APPUI_COURT) / 0.8, "Soulever...")
+			if maintien > APPUI_COURT + 0.8:
+				maintien = 0.0
+				monde.interface.jauge(-1.0)
+				monde.actions.interagir.rpc_id(1, cible["tenir"][0], cible["tenir"][1])
+		elif maintien > 0.0:
+			if maintien < APPUI_COURT:
+				monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
+			maintien = 0.0
+			monde.interface.jauge(-1.0)
 	elif cible.has("maintenir"):
 		if Input.is_action_pressed("interagir"):
 			maintien += delta
@@ -1004,7 +1020,7 @@ func _ennemi_vise() -> int:
 	var meilleur := 0
 	var note := INF
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or not (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) or e.global_position.distance_to(global_position) > 40.0:
+		if e.mort or e.captif or not (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) or e.global_position.distance_to(global_position) > 40.0:
 			continue
 		var v := e.global_position + Vector3.UP * 0.9 - de
 		var ecart := axe.angle_to(v)

@@ -351,7 +351,7 @@ func ramasser(p: Projectile) -> void:
 ## Qui fait sauter une mine : jamais un joueur, ni ses bêtes, ni un passant.
 func declenche_mine(p: Projectile, rayon: float) -> bool:
 	for e: Entite in monde.entites.liste.values():
-		if not e.mort and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) and e.global_position.distance_to(p.global_position) < rayon:
+		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) and e.global_position.distance_to(p.global_position) < rayon:
 			return true
 	return false
 

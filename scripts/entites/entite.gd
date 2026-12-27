@@ -37,6 +37,12 @@ var entrave := 0.0                # secondes à avancer au ralenti (barbelés), 
 var assomme := 0.0                # secondes à rester au sol, inconscient (voir Assommades)
 var poches = null                 # côté hôte : ce qu'il a sur lui, tiré au sort la première fois qu'on l'assomme
 var valeur_poches := 0
+var porteur := 0                 # eid du joueur qui le porte
+# Prisonnier d'un joueur (voir Captifs) : survivants et zombies seulement
+var captif := false
+var noue := false                # ligoté : il ne se libérera pas en reprenant connaissance
+var place := -1                  # poteau ou cellule où il est, -1 = nulle part
+var eveil := 0.0                 # secondes avant qu'il ne reprenne connaissance, s'il n'est pas ligoté
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -252,6 +258,14 @@ func blesser(_degats: float, _source: Entite, _infos := {}) -> void:
 	pass
 
 
+## Emporté sans corde : il finit par revenir à lui. Côté hôte.
+func revenir_a_soi(delta: float) -> void:
+	if captif and not noue and eveil > 0.0 and simule():
+		eveil -= delta
+		if eveil <= 0.0:
+			monde.captifs.reveiller(self)
+
+
 ## Chez tout le monde : il s'écroule.
 func coucher(duree: float) -> void:
 	assomme = duree
@@ -391,6 +405,8 @@ func voit(cible: Entite) -> bool:
 
 ## Un coup ne traverse ni les murs, ni les portes, ni les planchers.
 func atteint(cible: Entite) -> bool:
+	if cible.place >= 0 and monde.captifs.au_poteau(cible):       # le poteau dans son dos ne le protège pas
+		return true
 	if cible is Joueur and cible.vehicule:
 		return true
 	var haut := 0.6 if cible is Joueur and cible.accroupi else minf(cible.taille * 0.55, 1.0)

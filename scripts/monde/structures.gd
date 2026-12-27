@@ -319,6 +319,8 @@ func _occupe(type: String, t: Transform3D) -> bool:
 		return true
 	if type == "garage":
 		return not _place_garage(t)
+	if type == "cellule" and (monde.entites.joueurs().any(func(j): return j.global_position.distance_to(t.origin) < 2.0) or pieces.values().any(func(s): return s["t"].origin.distance_to(t.origin) < (3.0 if s["type"] == type else 1.8) and DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure")):
+		return true              # personne ne se retrouve enfermé en la posant
 	var acc: String = DB.CONSTRUCTIONS[type]["accroche"]
 	var marge := {"fondation": G * 0.8, "mur": 0.5, "sol": G * 0.6, "toit": G * 0.6, "escalier": 1.0, "libre": 0.8}[acc] as float
 	for s in pieces.values():
@@ -427,6 +429,7 @@ func detruire(sid: int) -> void:
 	if not pieces.has(sid):
 		return
 	_lacher_contenu(sid)
+	monde.captifs.perdre_piece(sid)
 	_retirer.rpc(sid)
 	_effondrer()
 

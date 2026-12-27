@@ -909,6 +909,11 @@ func boucher_piece(type: String, t: Transform3D) -> void:
 			for q: Vector3 in [Vector3(k * 0.5, 0, -Structures.GARAGE_Z), Vector3(Structures.GARAGE_X, 0, k * 0.48), Vector3(-Structures.GARAGE_X, 0, k * 0.48)]:
 				_grille.set_point_solid(_case(plan.local(t * q)))
 		return
+	if type == "cellule":
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				_grille.set_point_solid(_case(plan.local(t * Vector3(x * 0.5, 0, z * 0.5))))
+		return
 	match DB.CONSTRUCTIONS[type]["accroche"]:
 		"sol", "toit":
 			return
@@ -2120,7 +2125,7 @@ func ennemi_public(j: Joueur) -> bool:
 
 
 func est_ennemi(e: Entite) -> bool:
-	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege() and not prison.treve(e))
+	return (e is Zombie and not e.captif) or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege() and not prison.treve(e))
 
 
 func _declarer_ennemi(j: Joueur) -> void:
