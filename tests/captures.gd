@@ -253,7 +253,7 @@ func _vie_convoi() -> void:
 	m.ciel.heure = 9.5
 	m.hordes.maximum = 0
 	m.hordes.liste.clear()
-	m.convois.actifs = false
+	m.convois._remplie = true
 	m.convois.liste.clear()
 	var i := 0
 	while m.gen.routes[i].size() < 180:
