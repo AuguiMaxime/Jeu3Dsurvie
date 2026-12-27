@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "styles", "panneaux", "autour", "fuite", "perche", "potager",
-			"vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -1977,3 +1977,45 @@ func _negoce() -> void:
 	m.interface.page_royaume._hash = 0
 	await photo("n_commerce", 9)
 	m.interface.fermer_menu()
+
+
+## La prison, la cellule, une prison de village, et la boîte aux lettres.
+func _prison() -> void:
+	m.ciel.heure = 11.0
+	var v := m.ville
+	var p := v.prison
+	var t := p._repere()
+	aller(t * Vector3(3.2, 0, 9.0), t.origin, -0.08)
+	await _sans_dessin(2.0)
+	await photo("p_dehors", 9)
+	m.actions.donner(m.local, "bois", 5)
+	m.actions.frappe_par(m.local, v)
+	m.actions.blesser_joueur(m.local, 999.0, null, {})
+	await _sans_dessin(12.0)
+	m.local.lacet = t.basis.get_euler().y + PI
+	m.local.tangage = -0.05
+	await photo("p_cellule", 9)
+	m.actions.interagir("geole", "hauteroche")
+	await photo("p_choix", 9)
+	m.annexes.repondre(1)
+	m.interface._dialogue.visible = false
+	await _sans_dessin(5.0)
+	aller(t * Vector3(0.0, 0, 0.0), t * Vector3(0, 0, 9), -0.05)
+	m.actions.interagir("serrure", "hauteroche")
+	await _sans_dessin(1.5)
+	aller(t * Vector3(0.6, 0, 4.6), t * Prison.COFFRE, -0.12)
+	await photo("p_coffre", 9)
+	m.ciel.heure = 11.0
+	var b: Vector3 = p.boites[0]
+	var g: Dictionary = v.plan.portes[0]
+	var d := Vector3(sin(g["rot"]), 0, cos(g["rot"]))
+	aller(b + d * 3.4 - d.cross(Vector3.UP) * 0.8, b - d * 6.0, -0.02)
+	await _sans_dessin(1.0)
+	await photo("p_boite", 9)
+
+
+## Attendre sans dessiner : bien plus rapide sans carte graphique.
+func _sans_dessin(s: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(s).timeout
+	RenderingServer.render_loop_enabled = true
