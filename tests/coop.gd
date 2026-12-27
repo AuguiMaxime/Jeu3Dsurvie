@@ -364,6 +364,10 @@ func _hote_ville() -> void:
 	ok(await jusqua(func(): return v.prison.detenu(inv), 8), "l'invité est en prison chez l'hôte")
 	ok(await jusqua(func(): return not inv.en_cage, 15), "il force la serrure")
 	ok(await jusqua(func(): return not v.prison.saisies.has(inv.ident) and Inventaire.compter(inv.fiche["inv"], "bois") > 0, 10), "il reprend ses affaires")
+	v._declarer_ennemi(inv)
+	inv.fiche["argent"] = 500
+	m.actions.salir(inv)
+	ok(await jusqua(func(): return not v.ennemi_public(inv) and inv.fiche["argent"] == 500 - Prison.RANCON, 15), "il paie à la boîte aux lettres, ma ville lui pardonne")
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 25), "il quitte, l'hôte continue")
 
 
@@ -421,3 +425,10 @@ func _invite_ville() -> void:
 	await attendre(0.6)
 	m.actions.interagir.rpc_id(1, "saisie", "fondee_1")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") > 0, 5), "tout est revenu")
+	await jusqua(func(): return j.fiche["argent"] == 500, 5)
+	j.global_position = p.boites[0] + Vector3(0, 0.3, 1.2)
+	await attendre(0.6)
+	m.actions.interagir.rpc_id(1, "offrande", "fondee_1")
+	ok(await jusqua(func(): return m.interface._dialogue.visible and m.interface._reponses.size() == 2, 5), "la boîte aux lettres me propose de payer")
+	m.interface._repondre(0)
+	ok(await jusqua(func(): return j.fiche["argent"] < 500, 5), "j'ai payé")

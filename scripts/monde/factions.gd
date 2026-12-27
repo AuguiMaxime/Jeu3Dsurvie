@@ -118,9 +118,6 @@ func interlocuteurs(j: Joueur) -> Dictionary:
 	for e in monde.entites.de_genre("pnj"):
 		if e.donnees.get("diplomate", false) and e.global_position.distance_to(j.global_position) < 7.0:
 			return {"factions": FACTIONS.keys(), "ville": ""}
-	for b: Ville in monde.villes.values():
-		if b.prison.a_la_boite(j.global_position):
-			return {"factions": [b.societe.faction] if b.societe.proprietaire == "" else [], "ville": "", "boite": b.plan.id}
 	var v := monde.ville_en(j.global_position)
 	if v and v.mairie.a_portee(j):
 		return {"factions": [v.societe.faction] if v.societe.proprietaire == "" else [], "ville": v.plan.id}
@@ -180,8 +177,7 @@ func donner_objet(f: String, o: String, n: int) -> void:
 	Inventaire.retirer(j.fiche["inv"], o, n)
 	monde.actions.maj_main(j)
 	# En ville, les dons vont vraiment dans les réserves
-	var chez := interlocuteurs(j)
-	var ici: String = chez.get("boite", chez["ville"])
+	var ici: String = interlocuteurs(j)["ville"]
 	if ici != "":
 		monde.villes[ici].deposer(o, n)
 	_recevoir(j, f, n * int(DB.VALEURS[o]))
@@ -247,16 +243,20 @@ func prix_paix(ident: String, f: String) -> int:
 @rpc("any_peer", "call_local", "reliable")
 func faire_la_paix(f: String) -> void:
 	var j := monde.actions._joueur()
-	if j == null or not en_guerre(j.ident, f):
-		return
+	if j and en_guerre(j.ident, f) and payer_la_paix(j, f):
+		envoyer(j)
+
+
+## Chez l'hôte. Vrai si la paix est signée.
+func payer_la_paix(j: Joueur, f: String) -> bool:
 	var prix := prix_paix(j.ident, f)
 	if j.fiche["argent"] < prix:
 		monde.actions.prevenir(j, "Il te manque %d %s pour acheter la paix." % [prix - j.fiche["argent"], DB.MONNAIE])
-		return
+		return false
 	monde.commerce._payer(j, -prix)
 	_finir_guerre(j.ident, f, -10)
 	monde.actions.annoncer("La paix est signée : %s." % FACTIONS[f]["nom"])
-	envoyer(j)
+	return true
 
 
 func _finir_guerre(ident: String, f: String, nouvelle: int) -> void:

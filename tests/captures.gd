@@ -2210,6 +2210,11 @@ func _prison() -> void:
 	aller(b + d * 3.4 - d.cross(Vector3.UP) * 0.8, b - d * 6.0, -0.02)
 	await _sans_dessin(1.0)
 	await photo("p_boite", 9)
+	m.factions.crime(m.local, v.societe.faction, "vol", 60)
+	m.actions.teleporter(m.local, b + d * 1.3 + Vector3.UP * 0.2)
+	await _sans_dessin(0.5)
+	m.actions.interagir("offrande", "hauteroche")
+	await photo("p_boite_payer", 9)
 
 
 ## Attendre sans dessiner : bien plus rapide sans carte graphique.

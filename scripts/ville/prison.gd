@@ -11,9 +11,10 @@ const CELLULE := Vector3(0.0, 0.1, -0.9)
 const ENTEND := 22.0                     # le gardien en ronde entend un crochetage raté
 const VU := 13.0                         # un garde tourné vers la grille voit la serrure céder d'aussi loin
 const AMENDE := 60                       # le moins qu'on paie pour sortir
+const ACOMPTE := 100                     # ce qu'on peut verser d'avance dans la boîte aux lettres
 const RANCON := 150                      # quand la dette ne compte pas : ville d'un joueur ou guerre
 const BOITE_LOIN := 17.0                 # mètres devant la porte de la ville
-const TREVE := 7.0                       # personne ne frappe celui qui vient déposer une offrande
+const TREVE := 7.0                       # personne ne frappe celui qui vient payer
 const SAUF_CONDUIT := 90.0               # secondes de tranquillité après avoir payé
 const OUVERTE := -1.9                    # la porte de la cellule, grande ouverte
 const PIERRE := ["brique", Color(0.60, 0.57, 0.52)]
@@ -273,8 +274,8 @@ func _poser_boites() -> void:
 		m.boite(Meubles.BOIS_FONCE, Vector3(0.10, 0.7, 0.08), Vector3(0, 1.95, -0.05))
 		ville._ajouter(m, corps)
 		if not ville.monde.headless:
-			_ecrire(corps, "Offrandes et amendes", Vector3(0, 2.05, 0.03), 36)
-			_ecrire(corps, "Offrandes et amendes", Vector3(0, 2.05, -0.10), 36, PI)
+			_ecrire(corps, "Payer la faction", Vector3(0, 2.05, 0.03), 36)
+			_ecrire(corps, "Payer la faction", Vector3(0, 2.05, -0.10), 36, PI)
 
 
 # ============================================================ Ce qu'on peut y faire (affichage chez le joueur)
@@ -624,30 +625,76 @@ func poste() -> Dictionary:
 
 # ============================================================ Boîte aux lettres (hôte)
 
+## Elle ne sert qu'à payer : être pardonné, acheter la paix, ou se faire mieux voir de la faction.
 func _offrande(j: Joueur) -> void:
 	var s := ville.societe
 	var a := ville.monde.actions
 	var f := ville.monde.factions
 	if s.proprietaire == j.ident:
-		a.prevenir(j, "La boîte aux lettres de ta ville. Les étrangers y déposent leurs offrandes ; l'argent va au trésor.")
+		a.prevenir(j, "La boîte aux lettres de ta ville. Les étrangers y paient pour se faire pardonner ; l'argent va au trésor.")
 		return
+	var texte := ""
+	var offres := []             # {quoi, n, texte}
 	if s.proprietaire != "":
 		if not ville.ennemi_public(j):
 			a.prevenir(j, "Personne ne t'en veut ici.")
 			return
-		ville.monde.annexes._attente[j.ident] = {"genre": "boite", "ville": ville.plan.id}
-		a.montrer_dialogue(j, "Boîte aux lettres de " + ville.plan.nom, ["Cette ville a un maître. Une offrande au trésor, et les gardes oublieront ton visage."], ["Déposer %d %s (tu en as %d)" % [prix(j), DB.MONNAIE, j.fiche["argent"]], "Garder mon argent"])
+		texte = "Cette ville a un maître. Paie son trésor, et les gardes oublieront ton visage."
+		offres = [{"quoi": "pardon", "n": prix(j), "texte": "Payer %d : être pardonné"}]
+	else:
+		var r := f.relation(j.ident, s.faction)
+		texte = "%s. Relation : %+d (%s)." % [Factions.FACTIONS[s.faction]["nom"], r, f.statut(j.ident, s.faction)]
+		if f.en_guerre(j.ident, s.faction):
+			texte += "\nVous êtes en guerre. Paie, et ils poseront les armes."
+			offres = [{"quoi": "paix", "n": f.prix_paix(j.ident, s.faction), "texte": "Payer %d : faire la paix"}]
+		elif ville.ennemi_public(j) or f.dette(j.ident, s.faction) > 0:
+			var n := prix(j)
+			texte += "\nPaie ce que tu leur dois, et ils te laisseront tranquille."
+			offres = [{"quoi": "pardon", "n": n, "texte": "Payer %d : ne plus être hostile" if ville.ennemi_public(j) else "Payer %d : effacer ma dette"}]
+			if n > ACOMPTE:
+				offres.append({"quoi": "don", "n": ACOMPTE, "texte": "Payer %d d'avance"})
+		elif r >= 100:
+			a.prevenir(j, "%s : ils ne peuvent pas t'aimer davantage." % Factions.FACTIONS[s.faction]["nom"])
+			return
+		else:
+			for p: int in [5, 10, 25]:
+				offres.append({"quoi": "don", "n": int(p * Factions.DON), "texte": "Payer %d : relation +" + str(p)})
+	texte += "\nTu as %d %s." % [j.fiche["argent"], DB.MONNAIE]
+	ville.monde.annexes._attente[j.ident] = {"genre": "boite", "ville": ville.plan.id, "offres": offres}
+	a.montrer_dialogue(j, "Boîte aux lettres de " + ville.plan.nom, [texte], offres.map(func(o): return o["texte"] % o["n"]) + ["Partir"])
+
+
+func repondre_boite(j: Joueur, offres: Array, i: int) -> void:
+	if i < 0 or i >= offres.size() or not a_la_boite(j.global_position):
 		return
-	f.envoyer(j, "factions")
-	if f.en_guerre(j.ident, s.faction):
-		a.prevenir(j, "Tu es en guerre contre eux : seule la paix, dans Royaume, les calmera.")
-	elif ville.ennemi_public(j):
-		a.prevenir(j, "Donne %d %s, en argent ou en matériel, et %s te pardonnera." % [prix(j), DB.MONNAIE, ville.plan.nom])
-
-
-func repondre_boite(j: Joueur, i: int) -> void:
-	if i == 0 and a_la_boite(j.global_position) and _regler(j):
-		ville.monde.actions.prevenir(j, "%s te pardonne." % ville.plan.nom)
+	var o: Dictionary = offres[i]
+	var a := ville.monde.actions
+	var f := ville.monde.factions
+	var s := ville.societe
+	if j.fiche["argent"] < o["n"]:
+		a.prevenir(j, "Il te manque %d %s." % [o["n"] - j.fiche["argent"], DB.MONNAIE])
+		return
+	match o["quoi"]:
+		"pardon":
+			if prix(j) != o["n"]:          # le prix a changé entre-temps
+				_offrande(j)
+			elif _regler(j):
+				a.prevenir(j, "%s te pardonne." % ville.plan.nom)
+		"paix":
+			if f.en_guerre(j.ident, s.faction) and f.payer_la_paix(j, s.faction):
+				s.tresor += o["n"]
+				ville.ennemis.erase(j.ident)
+				ville._torts.erase(j.ident)
+				Sons.jouer("vente", j.global_position)
+		"don":
+			if s.proprietaire != "":
+				return
+			ville.monde.commerce._payer(j, -o["n"])
+			s.tresor += o["n"]
+			f._recevoir(j, s.faction, o["n"])
+			Sons.jouer("vente", j.global_position)
+			var reste := f.dette(j.ident, s.faction)
+			a.prevenir(j, "Il reste %d %s à payer." % [reste, DB.MONNAIE] if reste > 0 else "%s : relation %+d." % [Factions.FACTIONS[s.faction]["nom"], f.relation(j.ident, s.faction)])
 
 
 ## Près de la boîte, on ne frappe pas celui qui ne frappe pas.
