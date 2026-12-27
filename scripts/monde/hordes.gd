@@ -16,12 +16,13 @@ const PAS := 40.0                 # écart entre deux points vérifiés sur sa r
 
 var monde: Monde
 var liste: Array[Dictionary] = []  # {pos, but, n: zombies restants, ids: ses zombies s'ils sont là, vue: un joueur est prévenu}
+var maximum := NOMBRE              # les essais automatiques le mettent à 0 pour ne pas être dérangés
 var _remplie := false
 
 
 ## Appelé toutes les deux secondes.
 func battement() -> void:
-	var voulu := NOMBRE if monde.grand else NOMBRE_ILE
+	var voulu := mini(NOMBRE if monde.grand else NOMBRE_ILE, maximum)
 	if not _remplie:
 		_remplie = true
 		for i in voulu - liste.size():

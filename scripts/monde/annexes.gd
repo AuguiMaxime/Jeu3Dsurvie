@@ -38,6 +38,7 @@ func battement() -> void:
 		_provoquer(j)
 	for r in _rencontres.duplicate():
 		_suivre_rencontre(r)
+	_renvoyer_pillards()
 	for j in monde.entites.joueurs():
 		var appel = null
 		for r in _rencontres:
@@ -498,6 +499,16 @@ func _suivre_rencontre(r: Dictionary) -> void:
 				_refermer(r, proies[0])
 
 
+## Un pillard ne suit pas sa proie à l'autre bout de la carte : il s'en va quand elle est tombée, capturée ou loin.
+func _renvoyer_pillards() -> void:
+	for b: Bandit in monde.entites.de_genre("bandit"):
+		if b.mort or b.proie == "":
+			continue
+		var j := monde.entites.joueur_par_id(b.proie)
+		if j == null or j.mort or not b.hait(j) or b.global_position.distance_to(j.global_position) > 130.0:
+			monde.entites.retirer(b.eid)
+
+
 ## Les pillards sortent de leur cachette.
 func _refermer(r: Dictionary, j: Joueur) -> void:
 	r["surgi"] = true
@@ -509,7 +520,7 @@ func _refermer(r: Dictionary, j: Joueur) -> void:
 			var p: Vector3 = s.global_position
 			var d := {"apparence": s.fiche["apparence"], "taille": s.taille}
 			monde.entites.retirer(s.eid)
-			var b := bandit(p, false, d)
+			var b: Bandit = bandit(p, false, d)
 			b.surgir(j.ident)
 			r["ids"].append(b.eid)
 			r["fini"] = true

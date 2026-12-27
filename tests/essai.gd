@@ -190,6 +190,9 @@ func _lancer() -> void:
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
+	if m and m.hordes:            # une horde de passage fausserait les autres essais ; elles ont le leur
+		m.hordes.maximum = 0
+		m.hordes.liste.clear()
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	if not m.grand:
 		ok(m.entites.de_genre("zombie").size() >= 6, "camp de zombies peuplé")
@@ -1041,7 +1044,7 @@ func _reveil_tranquille() -> void:
 	aller(r + Vector3(30, 0, 0))
 	await attendre(0.3)
 	# Un pillard et deux soldats le poursuivent, des zombies et un loup rôdent là où il se relèvera
-	var b := m.annexes.bandit(j().global_position + Vector3(2, 0.2, 0))
+	var b: Bandit = m.annexes.bandit(j().global_position + Vector3(2, 0.2, 0))
 	b.surgir(j().ident)
 	m.factions.changer(j().ident, "vase", -90)
 	for i in 2:
@@ -1077,7 +1080,7 @@ func _reveil_tranquille() -> void:
 	b = m.annexes.bandit(j().global_position + Vector3(20, 0.2, 0))
 	b.surgir(j().ident)
 	aller(r + Vector3(5, 0, 6))
-	m.factions._ranger()
+	m.annexes._renvoyer_pillards()
 	ok(m.entites.de_genre("bandit").is_empty(), "un pillard ne suit pas sa proie à l'autre bout de la carte")
 	# Dans le camp : prisonnier, mais personne contre la cage
 	sans_zombies()
@@ -1107,6 +1110,7 @@ func _horde() -> void:
 	m.ciel.heure = 12.0
 	m.hordes.liste.clear()
 	m.hordes._remplie = false
+	m.hordes.maximum = Hordes.NOMBRE
 	aller(plat())
 	m.hordes.battement()
 	ok(m.hordes.liste.size() >= 1 and m.hordes.liste.all(func(h): return h["ids"].is_empty() and h["pos"].distance_to(j().global_position) > 200.0), "%d hordes, loin du joueur" % m.hordes.liste.size())
@@ -1140,6 +1144,7 @@ func _horde() -> void:
 	m.hordes.dissoudre(h)
 	m.hordes.importer(bytes_to_var(var_to_bytes(s)))
 	ok(m.hordes.liste.size() == 1 and m.hordes.liste[0]["n"] == 6, "la horde est sauvegardée")
+	m.hordes.maximum = 0
 	m.hordes.liste.clear()
 	sans_zombies()
 
@@ -3380,8 +3385,12 @@ func _grand_monde() -> void:
 		var p := Vector3(randf_range(-1900, 1900), 0, randf_range(-1900, 1900))
 		if m.gen.hauteur(p.x, p.z) > 0.5:
 			milieux[m.gen.milieu_en(p.x, p.z)] = true
+	m.hordes.maximum = Hordes.NOMBRE
+	m.hordes._remplie = false
 	m.hordes.battement()
 	ok(m.hordes.liste.size() == Hordes.NOMBRE and m.hordes.liste.all(func(h): return m.hordes.passe(h["pos"]) and h["but"] != h["pos"]), "%d hordes en route" % m.hordes.liste.size())
+	m.hordes.maximum = 0
+	m.hordes.liste.clear()
 	ok(milieux.size() == 5, "cinq milieux : %s" % ", ".join(milieux.keys()))
 	for id: String in ["blanchecombe", "ocreval", "noiretang", "libres_1", "vase_2"]:
 		var v: Ville = m.villes[id]
