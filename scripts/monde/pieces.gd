@@ -10,6 +10,10 @@ const BOIS3 := Color(0.34, 0.22, 0.13)
 const PIERRE := Color(0.42, 0.42, 0.40)
 const PAILLE := Color(0.50, 0.42, 0.20)
 
+const FER := Color(0.33, 0.33, 0.35)
+const ROUILLE := Color(0.36, 0.22, 0.15)
+const PIVOT := 2.85     # hauteur où pend le tronc balancier
+
 static var _cache := {}
 
 var _st := {}
@@ -74,6 +78,41 @@ func _ajout_rondin(t: Transform3D, rayon: float, longueur: float, c: Color) -> v
 	cy.radial_segments = 8
 	cy.rings = 1
 	_ajout(cy, t, c)
+
+
+## Pointe de fer, base en p, dressée dans la direction donnée par rot.
+func _clou(p: Vector3, longueur: float, rayon: float, c: Color, rot := Vector3.ZERO, repere := Transform3D.IDENTITY) -> void:
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.001
+	cy.bottom_radius = rayon
+	cy.height = longueur
+	cy.radial_segments = 5
+	cy.rings = 1
+	var b := Basis.from_euler(rot)
+	_ajout(cy, repere * Transform3D(b, p + b.y * longueur / 2.0), c)
+
+
+## Une mâchoire ouverte, couchée du côté +X ; elle se referme en tournant autour de Z.
+func _machoire(repere: Transform3D) -> void:
+	var n := 10
+	for i in n:
+		var a := -PI / 2 + (i + 0.5) * PI / n
+		var p := Vector3(cos(a) * 0.4, 0.07, sin(a) * 0.4)
+		var b := BoxMesh.new()
+		b.size = Vector3(0.03, 0.06, 0.15)
+		_ajout(b, repere * Transform3D(Basis(Vector3.UP, -a), p), FER)
+		_clou(p + Vector3.UP * 0.02, 0.11, 0.02, FER.lightened(0.2), Vector3.ZERO, repere)
+
+
+func _tronc_balancier(repere: Transform3D) -> void:
+	var l := 1.65
+	_ajout_rondin(repere * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, -l, 0)), 0.19, 2.3, BOIS2)
+	for x in [-0.85, 0.85]:
+		_ajout_rondin(repere * Transform3D(Basis(), Vector3(x, -l / 2, 0)), 0.025, l, PAILLE.darkened(0.25))
+		_ajout_rondin(repere * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(x, -l, 0)), 0.205, 0.09, PAILLE.darkened(0.25))
+	for i in 7:
+		for c in [-1, 1]:
+			_clou(Vector3(-0.96 + i * 0.32, -l + 0.05 * (i % 2), c * 0.14), 0.36, 0.045, BOIS.lightened(0.15), Vector3(c * PI / 2, 0, 0), repere)
 
 
 func _solide(taille: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
@@ -281,6 +320,87 @@ func _construire(type: String) -> void:
 				_rondin(0.09, 1.7, Vector3(-1.2 + i * 0.4, 0.55, 0.15), BOIS if i % 2 == 0 else BOIS2, Vector3(0.8, 0, 0.12 * (i % 3 - 1)), true)
 			_rondin(0.12, 2.8, Vector3(0, 0.35, 0.0), BOIS3, Vector3(0, 0, PI / 2))
 			_solide(Vector3(2.8, 0.9, 0.5), Vector3(0, 0.4, 0.1))
+		"barbeles":
+			for x in [-1.42, 0.0, 1.42]:
+				for c in [-1, 1]:
+					_rondin(0.045, 1.25, Vector3(x, 0.36, 0), BOIS3, Vector3(c * 0.62, 0, 0))
+			var n := 150
+			for i in n:
+				var a := i * TAU / 15.0
+				var a2 := (i + 1) * TAU / 15.0
+				var p := Vector3(-1.5 + i * 3.0 / n, 0.42 + sin(a) * 0.36, cos(a) * 0.36)
+				var q := Vector3(-1.5 + (i + 1) * 3.0 / n, 0.42 + sin(a2) * 0.36, cos(a2) * 0.36)
+				var b := Basis(Quaternion(Vector3.UP, (q - p).normalized()))
+				_ajout_rondin(Transform3D(b, (p + q) / 2.0), 0.009, p.distance_to(q) * 1.04, FER)
+				if i % 2 == 0:
+					_boite(Vector3(0.09, 0.012, 0.012), p, FER.lightened(0.15), Vector3(a, a * 0.7, 0.6))
+			for y in [0.42, 0.75]:
+				_rondin(0.008, 3.0, Vector3(0, y, 0), FER, Vector3(0, 0, PI / 2))
+			_solide(Vector3(3.0, 0.8, 0.75), Vector3(0, 0.4, 0))
+		"pointes":
+			for k in 4:
+				var z := -0.6 + k * 0.4
+				_boite(Vector3(2.9, 0.05, 0.3), Vector3(0.04 * (k % 2), 0.05, z), [BOIS, BOIS2, BOIS3][k % 3], Vector3(0, 0.02 * (k % 3 - 1), 0))
+				for i in 13:
+					_clou(Vector3(-1.32 + i * 0.22 + 0.06 * (k % 2), 0.07, z + 0.07 * (1 if i % 2 else -1)), 0.17, 0.014, FER.lightened(0.15 * (i % 2)), Vector3(0.16 * sin(i * 2.1 + k), 0, 0.16 * cos(i * 1.3 + k)))
+			for x in [-1.1, 1.1]:
+				_boite(Vector3(0.16, 0.04, 1.55), Vector3(x, 0.015, 0), BOIS3)
+			_solide(Vector3(2.9, 0.16, 1.6), Vector3(0, 0.08, 0))
+		"machoires", "#machoires_socle":
+			_boite(Vector3(0.16, 0.03, 1.0), Vector3(0, 0.03, 0), FER.darkened(0.2))
+			_boite(Vector3(1.0, 0.03, 0.09), Vector3(0, 0.03, 0), FER.darkened(0.2))
+			_rondin(0.12, 0.025, Vector3(0, 0.075, 0), ROUILLE)
+			for c in [-1, 1]:
+				_rondin(0.035, 0.2, Vector3(0, 0.07, c * 0.43), FER, Vector3(PI / 2, 0, 0))
+				_boite(Vector3(0.05, 0.05, 0.22), Vector3(c * 0.06, 0.05, 0.36), ROUILLE, Vector3(0.2, 0, 0))
+			for i in 7:          # la chaîne et son piquet
+				_boite(Vector3(0.07, 0.02, 0.035), Vector3(0.52 + i * 0.065, 0.03, 0.03 * sin(i * 1.4)), FER, Vector3(PI / 2 * (i % 2), 0.3 * cos(i), 0))
+			_rondin(0.03, 0.3, Vector3(0.98, 0.06, 0), ROUILLE)
+			if type == "machoires":
+				_machoire(Transform3D.IDENTITY)
+				_machoire(Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+			_solide(Vector3(1.0, 0.2, 1.0), Vector3(0, 0.1, 0))
+		"#machoire":
+			_machoire(Transform3D.IDENTITY)
+		"balancier", "#balancier_portique":
+			for x in [-1.5, 1.5]:
+				_rondin(0.13, 3.5, Vector3(x, 1.4, 0), BOIS3)
+				_solide(Vector3(0.28, 3.2, 0.28), Vector3(x, 1.55, 0))
+				for c in [-1, 1]:
+					_rondin(0.07, 1.9, Vector3(x, 0.75, c * 0.42), BOIS, Vector3(-c * 0.48, 0, 0))
+				_rondin(0.15, 0.22, Vector3(x, 2.95, 0), PAILLE.darkened(0.25))
+			_rondin(0.11, 3.5, Vector3(0, PIVOT + 0.12, 0), BOIS2, Vector3(0, 0, PI / 2))
+			if type == "balancier":
+				_tronc_balancier(Transform3D(Basis(Vector3.RIGHT, Pieges.LEVE), Vector3.UP * PIVOT))
+		"#balancier_tronc":
+			_tronc_balancier(Transform3D.IDENTITY)
+		"alarme":
+			for x in [-1.45, 1.45]:
+				_rondin(0.045, 1.0, Vector3(x, 0.35, 0), BOIS3, Vector3(0, 0, -signf(x) * 0.12))
+			_rondin(0.01, 2.85, Vector3(0, 0.62, 0), PAILLE, Vector3(0, 0, PI / 2))
+			for i in 7:
+				var x := -1.2 + i * 0.4
+				_rondin(0.006, 0.1, Vector3(x, 0.57, 0), PAILLE)
+				_rondin(0.05, 0.13, Vector3(x, 0.46, 0), [FER.lightened(0.3), ROUILLE, Color(0.45, 0.16, 0.12)][i % 3], Vector3(0.12 * sin(i * 2.0), 0, 0.2 * cos(i * 1.7)))
+			_solide(Vector3(2.9, 0.7, 0.2), Vector3(0, 0.35, 0))
+		"fougasse":
+			_rondin(0.29, 0.86, Vector3(0, 0.43, 0), Color(0.46, 0.13, 0.09))
+			for y in [0.03, 0.3, 0.58, 0.85]:
+				_rondin(0.305, 0.04, Vector3(0, y, 0), ROUILLE)
+			_rondin(0.04, 0.06, Vector3(0.13, 0.89, 0), FER)
+			_boite(Vector3(0.2, 0.12, 0.12), Vector3(-0.05, 0.93, 0.05), FER.darkened(0.3), Vector3(0, 0.4, 0))
+			for c in [-1, 1]:
+				_rondin(0.03, 0.4, Vector3(c * 1.5, 0.14, 0), BOIS3)
+				_rondin(0.008, 1.24, Vector3(c * 0.9, 0.27, 0), PAILLE, Vector3(0, 0, PI / 2))
+			_solide(Vector3(0.58, 0.9, 0.58), Vector3(0, 0.45, 0))
+		"mine_sol":
+			_rondin(0.42, 0.05, Vector3(0, 0.01, 0), Color(0.24, 0.17, 0.11))
+			_rondin(0.24, 0.07, Vector3(0, 0.05, 0), Color(0.23, 0.26, 0.17))
+			_rondin(0.09, 0.03, Vector3(0, 0.095, 0), ROUILLE)
+			for i in 9:
+				var a := i * 2.4
+				_boite(Vector3(0.14, 0.05, 0.1), Vector3(cos(a) * (0.27 + 0.03 * (i % 4)), 0.04, sin(a) * (0.27 + 0.03 * (i % 4))), Color(0.3, 0.2, 0.13).darkened(0.08 * (i % 3)), Vector3(0.2, a, 0.15))
+			_solide(Vector3(0.7, 0.15, 0.7), Vector3(0, 0.07, 0))
 		"feu":
 			for i in 9:
 				var a := i * TAU / 9

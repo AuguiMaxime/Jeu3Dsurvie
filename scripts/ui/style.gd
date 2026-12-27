@@ -88,6 +88,30 @@ static func bouton(texte: String, action: Callable, taille := 18) -> Button:
 	return b
 
 
+## Bouton d'une colonne d'onglets : image, nom, et à droite le nombre de choses faisables (voir `compter`).
+static func onglet(texte: String, icone: Texture2D, action: Callable) -> Button:
+	var b := bouton(texte, action)
+	b.toggle_mode = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(228, 46)
+	if icone:
+		b.icon = icone
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.add_theme_constant_override("h_separation", 9)
+	var l := label("", 16, VERT)
+	l.name = "Compte"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.offset_right = -10
+	return b
+
+
+static func compter(b: Button, n: int) -> void:
+	(b.get_node("Compte") as Label).text = str(n) if n > 0 else ""
+
+
 static func vider(n: Node) -> void:
 	for e in n.get_children():
 		n.remove_child(e)

@@ -727,7 +727,7 @@ func _boucher(r: Rect2) -> void:
 func boucher_piece(type: String, t: Transform3D) -> void:
 	if not contient(t.origin, 14.0) or absf(t.origin.y - plan.centre.y) > 2.0:
 		return
-	if type == "potager":      # on marche dessus
+	if type in ["potager", "balancier"]:      # on marche dessus, ou au travers
 		return
 	if type == "garage":       # trois murs, ouvert devant
 		for k in range(-8, 9):
@@ -740,7 +740,7 @@ func boucher_piece(type: String, t: Transform3D) -> void:
 		"fondation", "escalier":
 			_boucher(Rect2(plan.local(t.origin) - Vector2.ONE * 1.8, Vector2.ONE * 3.6))
 		_:
-			var demi := 1.5 if DB.CONSTRUCTIONS[type]["accroche"] == "mur" or type in ["palissade", "cloture", "pieux"] else 0.4
+			var demi := 1.5 if DB.CONSTRUCTIONS[type]["accroche"] == "mur" or type in Structures.EN_LIGNE else 0.4
 			for k in range(-3, 4):
 				_grille.set_point_solid(_case(plan.local(t * Vector3(k * demi / 3.0, 0, 0))))
 

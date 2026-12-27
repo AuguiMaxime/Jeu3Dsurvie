@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -657,6 +657,77 @@ func _panneaux() -> void:
 		await photo("panneau_" + t)
 		m.interface.panneau.fermer()
 		m.interface.fermer_menu()
+
+
+## Laisse passer du temps sans rien dessiner : bien plus rapide sans carte graphique.
+## Demande --fixed-fps ; à retirer si le jeu utilise un jour des particules GPU.
+func _patienter(duree: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(duree).timeout
+	RenderingServer.render_loop_enabled = true
+
+
+## Les onglets de l'établi et de la défense.
+func _etabli() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"branche": 20, "corde": 6, "ferraille": 18, "lingot_fer": 6, "poudre": 9, "planche": 12, "cuir": 3, "bois": 20})
+	var q := m.local.global_position + Vector3(3, 0, 0)
+	q.y = m.gen.hauteur(q.x, q.z)
+	var sid := m.structures.poser("etabli", Transform3D(Basis(), q))
+	aller(q + Vector3(0, 0, 2.2), q)
+	await _patienter(1.2)
+	for c: String in ["Corps à corps", "Munitions", "Armes à feu"]:
+		m.interface.panneau.montrer(sid)
+		m.interface.panneau._choisir_onglet(c)
+		await photo("etabli_" + c.to_lower().replace(" ", "_").replace("à", "a"))
+	m.interface.panneau.fermer()
+	for l: Array in [["Fabrication", "Arcs et arbalètes"], ["Construction", "Défense"]]:
+		m.interface._cat[l[0]] = l[1]
+		m.interface.ouvrir_menu(l[0])
+		await photo("onglet_" + l[0].to_lower())
+	m.interface.fermer_menu()
+
+
+## Chaque piège prêt, puis en action.
+func _pieges() -> void:
+	m.ciel.heure = 10.0
+	var p := m.local.global_position
+	for k in 3000:
+		p = Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 4 and h < 20 and m.gen.normale(p.x, p.z).y > 0.997 and m.gen._libre(p.x, p.z, 40):
+			break
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	for i in m.nature.autour(p, 12.0):
+		m.nature.recolter(i)
+	aller(p + Vector3(0, 0, 14), p)
+	m.interface._hud.visible = false
+	m.interface.panneau.fermer()
+	var c := _cam(p, p + Vector3.FORWARD)
+	var x := 0
+	for type: String in ["barbeles", "pointes", "machoires", "balancier", "alarme", "fougasse", "mine_sol"]:
+		var q := p + Vector3((x % 4) * 4.6 - 7.0, 0, -4.0 * (x / 4))
+		x += 1
+		q.y = m.gen.hauteur(q.x, q.z)
+		var sid := m.structures.poser(type, m.structures._a_plat(type, Transform3D(Basis(), q)))
+		c.look_at_from_position(q + (Vector3(1.6, 1.6, 2.6) if type != "balancier" else Vector3(2.6, 2.4, 5.5)) * (0.62 if type in ["machoires", "mine_sol"] else 1.0), q + Vector3.UP * (0.25 if type != "balancier" else 1.5))
+		await _patienter(0.8)
+		await photo("piege_" + type)
+		if type in ["alarme"]:
+			continue
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, q + Vector3(0, 0.2, -0.1) + (Vector3(1.4, 0, 0) if type == "fougasse" else Vector3.ZERO)) as Zombie
+		z._penser = 1000.0
+		z.pv = 400.0
+		c.look_at_from_position(q + Vector3(2.8, 1.9, 4.2), q + Vector3.UP * 0.9)
+		await _patienter(0.55)
+		await photo("action_" + type, 2)
+		await _patienter(0.6)
+		m.entites.retirer(z.eid)
+		if m.structures.pieces.has(sid):
+			m.structures.detruire(sid)
+	c.queue_free()
+	m.interface._hud.visible = true
 
 
 ## Un jardin complet au soleil, puis sous la pluie, et les deux panneaux.

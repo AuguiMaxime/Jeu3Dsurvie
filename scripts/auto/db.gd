@@ -141,7 +141,10 @@ const OBJETS := {
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
-const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Armes de tir", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
+const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Arcs et arbalètes", "Armes à feu", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
+# L'image de chaque onglet ; sans elle, c'est la première recette de la catégorie
+const IMAGES_CATEGORIES := {"Outils": "hache_fer", "Corps à corps": "epee", "Arcs et arbalètes": "arc", "Armes à feu": "fusil", "Munitions": "balle_fusil", "Explosifs et lancer": "grenade", "Survie": "bandage", "Matériaux": "planche", "Équipement": "armure",
+	"Structure": "c_mur_porte", "Production": "c_etabli", "Rangement": "c_coffre", "Cultures": "c_potager", "Élevage": "c_elevage", "Défense": "c_palissade", "Confort": "c_lit", "Ville": "c_fonder"}
 # station : "" (à la main), "feu", "etabli", "four"
 const RECETTES := {
 	"hache_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 3, "fibre": 2}},
@@ -175,25 +178,25 @@ const RECETTES := {
 	"espadon": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2}},
 	"katana": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2, "tissu": 1}},
 	"tronconneuse": {"cat": "Corps à corps", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 4, "ferraille": 12}},
-	"fronde": {"cat": "Armes de tir", "cout": {"branche": 2, "fibre": 3, "cuir": 1}},
-	"arc": {"cat": "Armes de tir", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
-	"arc_long": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "cuir": 2}},
-	"arbalete_poing": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 3, "corde": 2, "lingot_fer": 2}},
-	"arbalete": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "lingot_fer": 4}},
-	"canon_scie": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "planche": 1}},
-	"pistolet": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "ferraille": 4}},
-	"pistolet_silencieux": {"cat": "Armes de tir", "station": "etabli", "cout": {"pistolet": 1, "ferraille": 6, "tissu": 2}},
-	"revolver": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 6, "planche": 1}},
-	"fusil_double": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 7, "planche": 3}},
-	"fusil": {"cat": "Armes de tir", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
-	"mitraillette": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 7, "ferraille": 10}},
-	"carabine": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 8, "planche": 4}},
-	"fusil_assaut": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 6, "lingot_fer": 12, "planche": 3}},
-	"fusil_precision": {"cat": "Armes de tir", "station": "etabli", "cout": {"carabine": 1, "mecanisme": 5, "lingot_fer": 6}},
-	"lance_flammes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 6, "ferraille": 20, "essence": 1}},
-	"mitrailleuse": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 9, "lingot_fer": 20, "ferraille": 20}},
-	"lance_grenades": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 5, "lingot_fer": 12, "planche": 3}},
-	"lance_roquettes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 8, "lingot_fer": 16, "ferraille": 20}},
+	"fronde": {"cat": "Arcs et arbalètes", "cout": {"branche": 2, "fibre": 3, "cuir": 1}},
+	"arc": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
+	"arc_long": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 6, "corde": 3, "cuir": 2}},
+	"arbalete_poing": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 3, "corde": 2, "lingot_fer": 2}},
+	"arbalete": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 6, "corde": 3, "lingot_fer": 4}},
+	"canon_scie": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "planche": 1}},
+	"pistolet": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "ferraille": 4}},
+	"pistolet_silencieux": {"cat": "Armes à feu", "station": "etabli", "cout": {"pistolet": 1, "ferraille": 6, "tissu": 2}},
+	"revolver": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 6, "planche": 1}},
+	"fusil_double": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 7, "planche": 3}},
+	"fusil": {"cat": "Armes à feu", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
+	"mitraillette": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 7, "ferraille": 10}},
+	"carabine": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 8, "planche": 4}},
+	"fusil_assaut": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 6, "lingot_fer": 12, "planche": 3}},
+	"fusil_precision": {"cat": "Armes à feu", "station": "etabli", "cout": {"carabine": 1, "mecanisme": 5, "lingot_fer": 6}},
+	"lance_flammes": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 6, "ferraille": 20, "essence": 1}},
+	"mitrailleuse": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 9, "lingot_fer": 20, "ferraille": 20}},
+	"lance_grenades": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 5, "lingot_fer": 12, "planche": 3}},
+	"lance_roquettes": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 8, "lingot_fer": 16, "ferraille": 20}},
 	"fleche": {"cat": "Munitions", "nb": 5, "cout": {"branche": 2, "pierre": 1, "fibre": 1}},
 	"fleche_feu": {"cat": "Munitions", "nb": 5, "cout": {"fleche": 5, "tissu": 1, "bois": 1}},
 	"fleche_explosive": {"cat": "Munitions", "nb": 3, "station": "etabli", "cout": {"fleche": 3, "poudre": 2, "ferraille": 1}},
@@ -231,6 +234,8 @@ const RECETTES := {
 
 const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Cultures", "Élevage", "Défense", "Confort", "Ville"]
 # accroche : libre (posé au sol), fondation, mur (sur un bord), sol (en haut des murs), toit, escalier
+# piege : zone (demi-largeur, demi-profondeur) ou rayon, degats, puis tic (blesse sans arrêt) ou une_fois (à retendre) ou unique (disparaît).
+#   usure (solidité perdue à chaque victime), saigne, sonne, retient, entrave (ralentit), pousse, delai, brasier, explosion, alarme (portée), betes (prend aussi le gibier)
 const CONSTRUCTIONS := {
 	"fondation": {"nom": "Fondation", "cat": "Structure", "accroche": "fondation", "pv": 400, "cout": {"bois": 6}, "desc": "Le sol de ta base. S'accroche aux autres fondations."},
 	"mur": {"nom": "Mur", "cat": "Structure", "accroche": "mur", "pv": 250, "cout": {"bois": 4}, "desc": "Se pose au bord d'une fondation ou d'un étage."},
@@ -240,7 +245,7 @@ const CONSTRUCTIONS := {
 	"toit": {"nom": "Toit en pente", "cat": "Structure", "accroche": "toit", "pv": 200, "cout": {"bois": 4, "fibre": 4}, "desc": "Se pose en haut des murs."},
 	"escalier": {"nom": "Escalier", "cat": "Structure", "accroche": "escalier", "pv": 200, "cout": {"bois": 5}, "desc": "Pour monter à l'étage."},
 	"feu": {"nom": "Feu de camp", "cat": "Production", "accroche": "libre", "pv": 80, "station": "feu", "cout": {"branche": 5, "pierre": 4}, "desc": "Cuit, fait bouillir, réchauffe et éclaire. {interagir} devant lui : eau, nourriture et remèdes."},
-	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
+	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Armes, munitions, outils et matériaux, rangés par onglet. Le chiffre vert indique combien tu peux en fabriquer."},
 	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
 	"garage": {"nom": "Garage", "cat": "Production", "accroche": "libre", "pv": 700, "cout": {"bois": 20, "planche": 12, "ferraille": 15, "lingot_fer": 4}, "desc": "Répare, repeins et construis tes véhicules. Deux voitures y tiennent, avions et hélicoptères restent devant. {interagir} près de l'atelier. À poser sur un terrain dégagé et presque plat."},
 	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
@@ -250,7 +255,14 @@ const CONSTRUCTIONS := {
 	"mangeoire": {"nom": "Mangeoire", "cat": "Élevage", "accroche": "libre", "pv": 120, "conteneur": true, "cases": 8, "cout": {"bois": 6, "fibre": 4}, "desc": "Le centre d'un enclos. Remplis-la de nourriture : les animaux produisent et font des petits."},
 	"cloture": {"nom": "Clôture", "cat": "Élevage", "accroche": "libre", "pv": 120, "cout": {"bois": 2}, "desc": "Une barrière basse pour entourer l'enclos."},
 	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
-	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
+	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": {"rayon": 1.9, "degats": 14, "tic": 0.6, "usure": 3}, "cout": {"bois": 3, "branche": 4}, "desc": "Bloque le passage et blesse les zombies qui s'y frottent."},
+	"barbeles": {"nom": "Barbelés", "cat": "Défense", "accroche": "libre", "pv": 160, "piege": {"zone": Vector2(1.6, 0.75), "degats": 4, "tic": 0.6, "usure": 1.5, "entrave": 0.9, "betes": true}, "cout": {"ferraille": 4, "branche": 3}, "desc": "On passe au travers, mais au ralenti et en s'écorchant. À poser en ligne devant ta base."},
+	"pointes": {"nom": "Tapis de pointes", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": {"zone": Vector2(1.6, 0.85), "degats": 11, "tic": 0.6, "usure": 2.0, "saigne": 3.0, "betes": true}, "cout": {"planche": 4, "ferraille": 4}, "desc": "Des planches hérissées de clous, à plat sur le sol. Tout ce qui marche dessus saigne."},
+	"machoires": {"nom": "Piège à mâchoires", "cat": "Défense", "accroche": "libre", "pv": 120, "piege": {"zone": Vector2(0.65, 0.65), "degats": 75, "usure": 10, "saigne": 8.0, "retient": 7.0, "une_fois": true, "betes": true}, "cout": {"lingot_fer": 3, "mecanisme": 1}, "desc": "Se referme sur une jambe : grosse blessure, et la victime reste prise sept secondes. À retendre avec {interagir}."},
+	"balancier": {"nom": "Tronc balancier", "cat": "Défense", "accroche": "libre", "pv": 220, "piege": {"zone": Vector2(1.1, 1.3), "degats": 160, "usure": 12, "sonne": 2.0, "pousse": 16.0, "delai": 0.28, "une_fois": true}, "cout": {"bois": 8, "corde": 3, "branche": 4}, "desc": "Un tronc hérissé de pieux balaie le passage et projette tout ce qui s'y trouve. À placer dans une ouverture, à retendre avec {interagir}."},
+	"alarme": {"nom": "Alarme à boîtes de conserve", "cat": "Défense", "accroche": "libre", "pv": 40, "piege": {"zone": Vector2(1.6, 0.6), "degats": 0, "usure": 0, "alarme": 90.0, "repos": 15.0}, "cout": {"corde": 2, "ferraille": 2}, "desc": "Une ficelle et des boîtes de conserve. Te prévient quand un ennemi la touche, et te dit de quel côté."},
+	"fougasse": {"nom": "Baril incendiaire", "cat": "Défense", "accroche": "libre", "pv": 90, "piege": {"zone": Vector2(1.8, 1.8), "degats": 0, "brasier": [4.0, 12.0], "delai": 0.35, "unique": true}, "cout": {"essence": 1, "ferraille": 4, "corde": 1}, "desc": "S'enflamme dès qu'un zombie approche et brûle douze secondes. Ne sert qu'une fois. Ne reste pas à côté."},
+	"mine_sol": {"nom": "Mine enterrée", "cat": "Défense", "accroche": "libre", "pv": 260, "piege": {"zone": Vector2(1.2, 1.2), "degats": 0, "explosion": [5.5, 210], "delai": 0.12, "unique": true}, "cout": {"lingot_fer": 2, "poudre": 5, "ferraille": 2}, "desc": "Saute sous le premier zombie. Ne sert qu'une fois. Pose-la à plus de cinq mètres de tes murs."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
 	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
 }
@@ -522,3 +534,13 @@ func icone(id: String) -> Texture2D:
 
 func xp_pour_niveau(niveau: int) -> float:
 	return 20.0 * pow(niveau + 1, 1.45)
+
+
+## L'image d'un onglet de fabrication ou de construction.
+func icone_categorie(c: String) -> Texture2D:
+	if IMAGES_CATEGORIES.has(c):
+		return icone(IMAGES_CATEGORIES[c])
+	for id: String in RECETTES:
+		if RECETTES[id]["cat"] == c:
+			return icone(id)
+	return null

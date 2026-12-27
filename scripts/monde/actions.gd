@@ -686,7 +686,9 @@ func _action_piece(sid: int) -> Dictionary:
 			return {"genre": "panneau", "id": sid, "texte": "%s : %d %%%s" % [nom, floori(c["pousse"] * 100.0), "" if c["eau"] > 0.0 else ", à arroser"]}
 		"recuperateur":
 			return {"genre": "panneau", "id": sid, "texte": "Récupérateur d'eau : %d / %d" % [floori(monde.structures.pieces[sid]["eau"]), Cultures.CUVE]}
-		"palissade", "pieux", "cloture":
+		"machoires", "balancier" when Pieges.a_retendre(monde.structures.pieces[sid]):
+			return {"genre": "retendre", "id": sid, "texte": "Retendre : " + DB.CONSTRUCTIONS[type]["nom"].to_lower(), "maintenir": 0.8}
+		"palissade", "pieux", "cloture", "barbeles", "pointes", "machoires", "balancier", "alarme", "fougasse", "mine_sol":
 			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
 	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
 
@@ -776,6 +778,10 @@ func interagir(genre: String, id: Variant) -> void:
 					gagner(j, "recolte", 0.8)
 				for o: String in butin:
 					donner(j, o, butin[o])
+		"retendre":
+			if _structure_proche(id, p):
+				monde.pieges.retendre(id)
+				monde.entites.montrer_action(j, "utiliser")
 		"porte":
 			if _structure_proche(id, p):
 				monde.structures.basculer_porte(id, p)

@@ -830,16 +830,14 @@ var _details := {}
 func _creer_catalogue(o: String) -> void:
 	var p: Container = _pages[o]
 	var gauche := VBoxContainer.new()
-	gauche.custom_minimum_size.x = 170
+	gauche.custom_minimum_size.x = 228
 	p.add_child(gauche)
 	_cat_boutons[o] = {}
 	for c: String in (DB.CATEGORIES_CRAFT if o == "Fabrication" else DB.CATEGORIES_CONSTRUCTION):
-		var b := Style.bouton(c, func():
+		var b := Style.onglet(c, DB.icone_categorie(c), func():
 			_cat[o] = c
 			_choix[o] = ""
 			_maj_page())
-		b.toggle_mode = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		gauche.add_child(b)
 		_cat_boutons[o][c] = b
 	if o == "Construction":
@@ -892,6 +890,8 @@ func _maj_catalogue(o: String) -> void:
 		_choix[o] = ids[0]
 	for c: String in _cat_boutons[o]:
 		_cat_boutons[o][c].set_pressed_no_signal(c == _cat[o])
+		var tous := _fiches(o)
+		Style.compter(_cat_boutons[o][c], tous.keys().filter(func(k): return tous[k]["cat"] == c and _possible(o, k)).size())
 	# La grille n'est refaite que si la catégorie change
 	var g: GridContainer = _grilles[o]
 	if g.get_meta("cat", "") != _cat[o]:
@@ -939,7 +939,7 @@ func _maj_catalogue(o: String) -> void:
 	if def.get("nb", 1) > 1:
 		titre += "  x%d" % def["nb"]
 	d.add_child(Style.label(titre, 26, Style.ACCENT, true))
-	d.add_child(_paragraphe(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"]))
+	d.add_child(_paragraphe(Commandes.texte(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"])))
 	if o == "Fabrication" and def.get("station", "") != "":
 		var ok: bool = def["station"] in f.get("stations", [])
 		d.add_child(Style.label("%s : %s" % [DB.CONSTRUCTIONS[def["station"]]["nom"], "à portée" if ok else "trop loin ou à construire"], 17, Style.VERT if ok else Style.ROUGE))

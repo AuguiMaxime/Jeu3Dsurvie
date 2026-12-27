@@ -31,6 +31,7 @@ var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
 var combat: Combat
+var pieges: Pieges
 var pistes: Pistes
 var ciel: Ciel
 var interface: Interface
@@ -83,6 +84,7 @@ func _ready() -> void:
 	garage = _enfant(Garage.new(), "Garage")
 	presences = _enfant(Presences.new(), "Presences")
 	combat = _enfant(Combat.new(), "Combat")
+	pieges = _enfant(Pieges.new(), "Pieges")
 	pistes = _enfant(Pistes.new(), "Pistes")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
@@ -607,7 +609,6 @@ func _physics_process(delta: float) -> void:
 			if _t_cage[i] > 75.0:
 				ouvrir_cage(i)
 				actions.annoncer("La Brute vient chercher son repas... sauve-toi !")
-	_pieges(delta)
 
 
 ## Toutes les deux secondes : apparitions, disparitions, repousse, attaques de base.
@@ -715,22 +716,6 @@ func _lancer_raid() -> void:
 		actions.annoncer("Une horde approche de la base !")
 		entites._son.rpc("horde", depart)
 		return
-
-
-var _t_pieges := 0.0
-func _pieges(delta: float) -> void:
-	_t_pieges -= delta
-	if _t_pieges > 0.0:
-		return
-	_t_pieges = 0.6
-	for sid: int in structures.pieces.keys():
-		if not structures.pieces.has(sid) or structures.pieces[sid]["type"] != "pieux":
-			continue
-		for z: Zombie in entites.de_genre("zombie"):
-			if not z.mort and z.global_position.distance_to(structures.pieces[sid]["t"].origin) < 1.9:
-				z.blesser(DB.CONSTRUCTIONS["pieux"]["piege"], null)
-				structures.blesser(sid, 3.0)
-				break
 
 
 # ============================================================ Cages

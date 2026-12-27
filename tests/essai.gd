@@ -18,6 +18,7 @@ const GROUPES := {
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
+	"pieges": ["_etabli", "_pieges", "_pieges_sauvegarde"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
@@ -2355,6 +2356,124 @@ func _tir() -> void:
 	await attendre(0.2)
 	ok(z.pv < pv - 20.0, "le fusil fait %d dégâts" % (pv - z.pv))
 	sans_zombies()
+
+
+## L'établi range tout par onglets, et chaque recette y a sa place.
+func _etabli() -> void:
+	print("Établi")
+	for o: String in DB.RECETTES:
+		if not DB.RECETTES[o]["cat"] in DB.CATEGORIES_CRAFT:
+			ok(false, "%s a un onglet" % o)
+	sans_zombies()
+	vider_sac()
+	var p := plat()
+	aller(p)
+	var sid := m.structures.poser("etabli", Transform3D(Basis(), p + Vector3(0, 0, 1.8)))
+	donner("ferraille", 10)
+	await attendre(1.2)
+	var panneau := m.interface.panneau
+	panneau.montrer(sid)
+	ok(panneau._onglets.size() == DB.CATEGORIES_CRAFT.size(), "un onglet par catégorie")
+	panneau._choisir_onglet("Munitions")
+	ok(panneau._ordre.all(func(o): return DB.RECETTES[o]["cat"] == "Munitions") and "cartouche" in panneau._ordre, "l'onglet Munitions ne montre que les munitions")
+	panneau._choisir_onglet("Corps à corps")
+	ok(panneau._ordre[0] == "tuyau", "ce qu'on peut fabriquer passe devant")
+	panneau._faisables.button_pressed = true
+	panneau._choisir_onglet("Corps à corps")
+	ok(panneau._corps.get_child_count() == 1, "on peut ne garder que le faisable")
+	panneau._faisables.button_pressed = false
+	panneau.fermer()
+	m.structures.detruire(sid)
+	vider_sac()
+
+
+func _piege(type: String, p: Vector3) -> int:
+	return m.structures.poser(type, Transform3D(Basis(), p))
+
+
+func _proie(p: Vector3, type := "brute") -> Zombie:
+	await attendre(0.3)            # la place est libre : ni joueur ni zombie d'avant
+	var z := m.entites.creer("zombie", {"type": type}, p + Vector3.UP * 0.2) as Zombie
+	z._penser = 1000.0             # il ne poursuit personne
+	return z
+
+
+func _pieges() -> void:
+	print("Pièges")
+	sans_zombies()
+	var p := plat()
+	aller(p + Vector3(12, 0, 0))
+	j().fiche["pv"] = 100.0
+	# Mâchoires
+	var sid := _piege("machoires", p)
+	aller(p)
+	await attendre(0.5)
+	ok(not Pieges.a_retendre(m.structures.pieces[sid]) and j().fiche["pv"] >= 99.0, "un joueur marche sur le piège sans risque")
+	aller(p + Vector3(12, 0, 0))
+	var z := await _proie(p)
+	ok(await jusqua(func(): return Pieges.a_retendre(m.structures.pieces[sid]), 2), "les mâchoires se referment sur un zombie")
+	ok(z.pv <= z.pv_max - 40.0 and z.sonne > 4.0, "il est blessé et retenu")
+	m.entites.retirer(z.eid)
+	var u := m.actions._usage_piece(sid)
+	ok(u["genre"] == "retendre", "on propose de le retendre")
+	aller(p + Vector3(1.5, 0, 0))
+	m.actions.interagir("retendre", sid)
+	ok(not Pieges.a_retendre(m.structures.pieces[sid]), "le piège est retendu")
+	m.structures.detruire(sid)
+	aller(p + Vector3(12, 0, 0))
+	# Tronc balancier
+	sid = _piege("balancier", p)
+	z = await _proie(p)
+	ok(await jusqua(func(): return z.pv < z.pv_max - 80.0, 3), "le tronc frappe")
+	ok(await jusqua(func(): return z.global_position.z < p.z - 0.8, 2), "et projette le zombie")
+	m.entites.retirer(z.eid)
+	m.structures.detruire(sid)
+	# Barbelés et pointes
+	sid = _piege("barbeles", p)
+	z = await _proie(p)
+	await attendre(0.4)
+	ok(z.entrave > 0.0 and z.pv < z.pv_max, "les barbelés ralentissent et écorchent")
+	m.entites.retirer(z.eid)
+	m.structures.detruire(sid)
+	sid = _piege("pointes", p)
+	z = await _proie(p)
+	ok(await jusqua(func(): return z.pv < z.pv_max - 25.0, 4), "les pointes blessent tant qu'on est dessus")
+	ok(m.structures.pieces[sid]["pv"] < DB.CONSTRUCTIONS["pointes"]["pv"], "et s'usent")
+	m.entites.retirer(z.eid)
+	m.structures.detruire(sid)
+	# Alarme
+	sid = _piege("alarme", p)
+	z = await _proie(p)
+	ok(await jusqua(func(): return m.pieges._repos.get(sid, 0.0) > 5.0, 2), "l'alarme sonne")
+	ok(z.pv == z.pv_max, "sans blesser")
+	m.entites.retirer(z.eid)
+	m.structures.detruire(sid)
+	# Mine et baril
+	for type: String in ["mine_sol", "fougasse"]:
+		sid = _piege(type, p)
+		await attendre(0.5)
+		ok(m.structures.pieces.has(sid), "%s attend" % type)
+		z = await _proie(p + Vector3(1.0, 0, 0))
+		ok(await jusqua(func(): return not m.structures.pieces.has(sid) and (z.mort or z.pv < z.pv_max), 4), "%s se déclenche et blesse" % type)
+		m.entites.retirer(z.eid)
+	# Les zombies passent dessus au lieu de le casser
+	sid = _piege("pointes", p)
+	ok(m.structures.plus_proche(p, 5.0) != sid, "une horde ne s'arrête pas sur un tapis de pointes")
+	m.structures.detruire(sid)
+	sans_zombies()
+
+
+func _pieges_sauvegarde() -> void:
+	print("Pièges et sauvegarde")
+	var p := plat()
+	var sid := _piege("machoires", p)
+	m.pieges._bouger(sid, true, false)
+	var copie: Array = str_to_var(var_to_str(m.structures.exporter(true)))
+	m.structures.detruire(sid)
+	m.structures.importer(copie.filter(func(e): return e["sid"] == sid))
+	ok(m.structures.pieces.has(sid) and Pieges.a_retendre(m.structures.pieces[sid]), "un piège déclenché le reste après sauvegarde")
+	m.structures.detruire(sid)
+	await attendre(0.1)
 
 
 func _viser(e: Node3D, haut := 1.0) -> Vector3:

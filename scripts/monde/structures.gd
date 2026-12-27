@@ -9,6 +9,8 @@ const GARAGE_X := 4.0         # la moitié de la largeur d'un garage, puis de sa
 const GARAGE_Z := 3.9
 const GARAGE_RAMPE := 2.6     # la rampe, devant
 const POSTE_GARAGE := Vector3(2.6, 0, 0.3)      # on se tient là, devant l'établi mécanique
+const EN_LIGNE := ["palissade", "cloture", "pieux", "barbeles", "pointes", "alarme"]      # se posent bout à bout
+const A_PLAT := ["barbeles", "pointes", "alarme", "machoires", "mine_sol"]                   # suivent la pente du terrain
 const DEMI_ELEVAGE := 6.0     # la moitié du côté d'un élevage
 
 var monde: Monde
@@ -72,7 +74,8 @@ func a_portee(p: Vector3, dir: Vector3, portee: float) -> int:
 		if absf(v.y) > 1.6:
 			continue
 		v.y = 0.0
-		if v.length() < portee and (v.length() < 0.8 or dir.angle_to(v) < 0.8):
+		var cone := 0.35 if s["type"] in EN_LIGNE else 0.8      # ne pas gêner tout le long de la ligne
+		if v.length() < portee and (v.length() < 0.8 or dir.angle_to(v) < cone):
 			portee = v.length()
 			r = sid
 	return r
@@ -188,11 +191,12 @@ func _place_elevage(t: Transform3D) -> bool:
 	return true
 
 
+## Sans type précis : la construction la plus proche contre laquelle on peut buter.
 func plus_proche(p: Vector3, rayon: float, type := "") -> int:
 	var meilleur := -1
 	var dmin := rayon
 	for sid: int in pieces:
-		if type != "" and pieces[sid]["type"] != type:
+		if pieces[sid]["type"] != type if type != "" else Pieges.traversable(pieces[sid]["type"]):
 			continue
 		var d: float = pieces[sid]["t"].origin.distance_to(p)
 		if d < dmin:
@@ -254,13 +258,13 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 						b.origin.y = maxf(t.origin.y, sol.y) if t.origin.y - sol.x < 0.9 else sol.y
 						if sol.y - sol.x < 0.9:
 							candidats.append(b)
-				if type in ["palissade", "cloture"] and s["type"] == type:
+				if type in EN_LIGNE and s["type"] == type:
 					for c in [1, -1]:
 						var q: Vector3 = t * Vector3(c * G, 0, 0)
 						q.y = monde.gen.hauteur(q.x, q.z)
-						candidats.append(Transform3D(t.basis, q))
+						candidats.append(_a_plat(type, Transform3D(Basis(Vector3.UP, atan2(-t.basis.x.z, t.basis.x.x)), q)))
 	var meilleur := Transform3D.IDENTITY
-	var dmin := 1.3 if type in ["palissade", "cloture"] else 2.4
+	var dmin := 1.3 if type in EN_LIGNE else 2.4
 	var trouve := false
 	for t in candidats:
 		# On vise le milieu de la pièce, pas son pied
@@ -289,8 +293,15 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 			ok = ok and sol.y - sol.x < 0.9
 		elif type == "garage":          # la dalle rattrape les creux du terrain
 			libre.origin.y = _sol_garage(libre).y + 0.06
-		return {"t": libre, "ok": ok and not _occupe(type, libre), "accroche": false}
+		return {"t": _a_plat(type, libre), "ok": ok and not _occupe(type, libre), "accroche": false}
 	return {"t": libre, "ok": false, "accroche": false}
+
+
+## Un piège posé au sol épouse la pente.
+func _a_plat(type: String, t: Transform3D) -> Transform3D:
+	if type in A_PLAT and absf(t.origin.y - monde.gen.hauteur(t.origin.x, t.origin.z)) < 0.3:
+		t.basis = Basis(Quaternion(Vector3.UP, monde.gen.normale(t.origin.x, t.origin.z))) * t.basis
+	return t
 
 
 ## Le point le plus bas et le plus haut du terrain sous une case.
@@ -466,10 +477,11 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	if def.get("conteneur", false):
 		s["contenu"] = Inventaire.vide(def.get("cases", DB.TAILLE_COFFRE))
 	var corps := StaticBody3D.new()
-	corps.collision_layer = 2
+	corps.collision_layer = 2 if not Pieges.traversable(type) else Pieges.COUCHE
 	corps.collision_mask = 0
 	corps.set_meta("sid", sid)
-	_habiller(corps, type if type != "elevage" else "#elevage_centre")
+	_habiller(corps, {"elevage": "#elevage_centre", "machoires": "#machoires_socle", "balancier": "#balancier_portique"}.get(type, type))
+	Pieges.installer(s, corps)
 	if type == "elevage":
 		_cloturer(corps, t)
 	if type == "mur_porte":
@@ -622,6 +634,8 @@ func exporter(avec_contenu: bool) -> Array:
 			e["cote"] = s.get("cote", -1.0)
 		if not allume(s):
 			e["eteint"] = true
+		if Pieges.a_retendre(s):
+			e["detendu"] = true
 		for k in ["culture", "eau"]:
 			if s.has(k):
 				e[k] = s[k]
@@ -645,3 +659,5 @@ func importer(liste: Array) -> void:
 			_porte(e["sid"], true, e.get("cote", -1.0))
 		if e.get("eteint", false):
 			_flamme(e["sid"], false)
+		if e.get("detendu", false):
+			monde.pieges.reprendre(e["sid"])
