@@ -100,7 +100,7 @@ func hait(e: Entite) -> bool:
 	if garde != Vector3.INF and e.global_position.distance_to(garde) > 60.0:
 		return false
 	if e is Joueur:
-		return not e.en_cage and monde.factions.hostile(e.ident, faction)
+		return not e.en_cage and not e.protege() and monde.factions.hostile(e.ident, faction)
 	if e is Citoyen:
 		return e.ville == ville and not e.enfant()
 	if e is Animal:
@@ -124,6 +124,16 @@ func _reflechir() -> void:
 	if _ennemi == null and proie != "":
 		var j := monde.entites.joueur_par_id(proie)
 		but = j.global_position if j and hait(j) and not j.mort else Vector3.INF
+
+
+## Ce joueur ne l'intéresse plus.
+func oublier(j: Joueur) -> void:
+	if _ennemi == j:
+		_ennemi = null
+	if proie == j.ident:
+		proie = ""
+	but = garde
+	_chemin = PackedVector3Array()
 
 
 func _combattre(delta: float) -> void:

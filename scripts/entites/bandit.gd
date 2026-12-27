@@ -57,7 +57,7 @@ func hait(e: Entite) -> bool:
 	if _poste != Vector3.INF and e.global_position.distance_to(_poste) > LAISSE:
 		return false
 	if e is Joueur:
-		return not e.en_cage
+		return not e.en_cage and not e.protege()
 	if e is Animal:
 		return not e.sauvage()
 	if e is Survivant:

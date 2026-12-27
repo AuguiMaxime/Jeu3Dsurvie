@@ -16,6 +16,7 @@ var fiche := {}            # inventaire, vie, compétences... (complet chez l'h�
 var local := false
 var accroupi := false
 var en_cage := false
+var repit := 0.0            # côté hôte : instant (Monde.temps_jeu) jusqu'où personne ne s'en prend à lui
 var objet_main := ""
 var porte := 0             # eid de l'animal porté sur les épaules
 var vehicule: Vehicule     # celui où il est assis
@@ -719,6 +720,11 @@ func niveau(comp: String) -> int:
 
 
 ## Facteur de repérage par les ennemis.
+## Il vient de se relever : aucun ennemi ne s'en prend à lui.
+func protege() -> bool:
+	return monde.temps_jeu < repit
+
+
 func visibilite() -> float:
 	var v := 1.0
 	if etat == "accroupi" or accroupi:

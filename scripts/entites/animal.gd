@@ -325,14 +325,19 @@ static func apaise(e) -> bool:
 	return is_instance_valid(e) and e is Joueur and e.objet_main == "collier"
 
 
+func oublier(j: Joueur) -> void:
+	if _cible == j:
+		_cible = null
+
+
 func _reflechir_sauvage() -> void:
 	_peur -= 0.3
-	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and _cible.en_cage) or global_position.distance_to(_cible.global_position) > 32.0):
+	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and (_cible.en_cage or _cible.protege())) or global_position.distance_to(_cible.global_position) > 32.0):
 		_cible = null
 	if _cible:
 		return
 	for j: Joueur in monde.entites.joueurs():
-		if j.mort or j.en_cage:
+		if j.mort or j.en_cage or (j.protege() and def["caractere"] == "agressif"):
 			continue
 		var d := global_position.distance_to(j.global_position)
 		# Collier en main et sans courir, on approche même les plus craintifs

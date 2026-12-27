@@ -157,7 +157,7 @@ func _charger_hotte() -> void:
 		_hotte = Node3D.new()
 		add_child(_hotte)
 		_hotte.position = Vector3(0, taille * 0.68, -0.32)
-		ville._modele(_hotte, quoi, Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3.ZERO), 1, 45.0, 0.62 if metier == "bucheron" else 0.46)
+		ville._modele(_hotte, quoi, Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3.ZERO), 1, 45.0, 0.42 if metier == "bucheron" else 0.4)
 
 
 ## Il suit des yeux le joueur qui passe.
