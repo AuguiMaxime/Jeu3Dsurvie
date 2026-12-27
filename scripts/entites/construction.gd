@@ -139,7 +139,7 @@ func maj(delta: float) -> void:
 		if _pose["ok"]:
 			joueur.monde.actions.construire.rpc_id(1, type, _pose["t"])
 		else:
-			joueur.monde.interface.message("Impossible de poser ici.")
+			joueur.monde.interface.message("Impossible de poser ici." if type != "garage" else "Il faut un terrain dégagé et presque plat, sans arbre ni véhicule.")
 
 
 ## Un bâtiment entier : posé au sol devant soi, aligné sur les rues de la ville.

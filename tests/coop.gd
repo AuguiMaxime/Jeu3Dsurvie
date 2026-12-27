@@ -114,6 +114,10 @@ func _hote() -> void:
 	ok(await jusqua(func(): return auto.pilote() == inv, 10), "l'invité prend le volant")
 	ok(await jusqua(func(): return auto.global_position.distance_to(clairiere) > 5.0, 10), "on voit sa voiture rouler")
 	ok(await jusqua(func(): return inv.vehicule == null, 10) and auto.carburant < 20.0, "il en descend, l'essence a baissé")
+	var atelier := inv.global_position + Vector3(8.0, 0, 0)
+	atelier.y = m.gen.hauteur(atelier.x, atelier.z)
+	m.structures.poser("garage", Transform3D(Basis(), atelier))
+	ok(await jusqua(func(): return auto.peinture() == DB.PEINTURES[8][1], 10), "il repeint sa voiture au garage")
 	# La ville lui appartient : il la règle depuis chez lui
 	inv.fiche["argent"] = 900
 	m.ville.mairie.prendre(inv.ident, "Essai.")
@@ -207,6 +211,9 @@ func _invite() -> void:
 		await attendre(0.5)
 		m.actions.interagir.rpc_id(1, "descendre", 0)
 		ok(await jusqua(func(): return j.vehicule == null, 5), "je redescends")
+		ok(await jusqua(func(): return m.structures.plus_proche(j.global_position, 9.0, "garage") >= 0, 8), "je vois le garage")
+		m.garage.peindre.rpc_id(1, m.structures.plus_proche(j.global_position, 9.0, "garage"), auto.eid, 8)
+		ok(await jusqua(func(): return auto.peinture() == DB.PEINTURES[8][1], 5), "ma voiture change de couleur")
 	var page := m.interface.page_royaume
 	var mienne := func():
 		m.factions.demander.rpc_id(1, "")

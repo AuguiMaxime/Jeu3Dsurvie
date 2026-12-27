@@ -537,7 +537,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				return {"genre": "porte", "id": sid, "texte": "Fermer la porte" if s["ouverte"] else "Ouvrir la porte"}
 			"": pass
 			_:
-				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure":
+				# Dans un garage, on regarde toujours un mur : seul son établi compte
+				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure" and (s["type"] != "garage" or r["position"].distance_to(s["t"] * Vector3(Structures.GARAGE_X - 0.4, 1.0, 0.3)) < 1.7):
 					return _usage_piece(sid)
 	# Personnages, animaux et sacs
 	var meilleur := {}
@@ -613,6 +614,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var i := monde.garage.epave_proche(p, dir)
 		if i >= 0:
 			meilleur = {"genre": "", "id": i, "texte": "Épave déjà fouillée"} if monde.garage.vide(i) else {"genre": "epave", "id": i, "texte": "Fouiller l'épave", "maintenir": 2.5}
+	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
+		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
 		var v := monde.ville_en(p)
 		if v:
@@ -833,7 +836,7 @@ func _panneau(id: Variant) -> void:
 
 
 func _structure_proche(sid: Variant, p: Vector3) -> bool:
-	return sid is int and monde.structures.pieces.has(sid) and monde.structures.pieces[sid]["t"].origin.distance_to(p) < 6.0
+	return sid is int and monde.structures.pieces.has(sid) and monde.structures.pieces[sid]["t"].origin.distance_to(p) < (6.0 if monde.structures.pieces[sid]["type"] != "garage" else 9.0)
 
 
 func _ouvrir_menu(j: Joueur, onglet: String) -> void:
@@ -1459,6 +1462,12 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	var v := monde.ville_en(t.origin, 2.0)
 	var non := v.empeche_piece(t.origin, j) if v else ""
+	if type == "garage" and non == "":
+		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+			var q := t * (c * Structures.GARAGE_X)
+			v = monde.ville_en(q, 2.0)
+			if v and non == "":
+				non = v.empeche_piece(q, j)
 	if non != "":
 		prevenir(j, non)
 		return

@@ -17,7 +17,7 @@ const ETAL_VILLAGE := {
 	"hache_pierre": 2, "pioche_pierre": 2, "hache_fer": 1, "pioche_fer": 1, "torche": 4, "filet": 3, "collier": 2,
 	"lance": 2, "massue": 1, "machette": 1, "arc": 2, "fleche": 40, "cartouche": 16,
 	"couteau": 2, "batte": 1, "pelle": 1, "fronde": 1, "arbalete_poing": 1, "carreau": 20, "pistolet": 1, "balle_pistolet": 36, "poudre": 8, "tomahawk": 3, "couteau_lancer": 6, "molotov": 3, "manteau": 1, "armure": 1,
-	"essence": 6, "trousse_outils": 2,
+	"essence": 6, "trousse_outils": 2, "pieces_moteur": 2,
 	"graines_legumes": 5, "graines_ble": 5, "graines_mais": 4, "graines_citrouille": 3,
 }
 

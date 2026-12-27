@@ -104,7 +104,7 @@ func maj() -> void:
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
 	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
 	var sol := Cultures.etat(piece) if _type in ["potager", "recuperateur"] else []
-	var h := hash([_id, allume, sol, _troupeau_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
 	if h == _hash:
 		return
 	_hash = h
@@ -130,6 +130,8 @@ func maj() -> void:
 			_recuperateur(piece)
 		"elevage":
 			_elevage()
+		"garage":
+			_garage()
 		"lit":
 			var nuit := monde.ciel.nuit()
 			_action("Dormir jusqu'au matin", "Rend de la vie, à toi et à tes animaux. La faim et la soif baissent un peu." if nuit else "Tu pourras dormir quand il fera nuit.", "Dormir", nuit, func():
@@ -194,6 +196,71 @@ func _bete(a: Animal, geste: String, ordre: String) -> void:
 	l[0].add_child(Style.bouton(geste, func(): monde.actions.ordonner.rpc_id(1, eid, ordre), 17))
 
 
+# --- Garage ---
+
+func _garage_vu() -> Array:
+	return monde.garage.a_l_atelier(_id).map(func(v): return [v.eid, int(v.pv), int(v.carburant), v.peinture()]) if _type == "garage" else []
+
+
+func _garage() -> void:
+	var sid: int = _id
+	var vs := monde.garage.a_l_atelier(sid)
+	_section("Réparer et repeindre")
+	if vs.is_empty():
+		_corps.add_child(Style.label("Aucun véhicule. Gare-le dans le garage ou juste devant.", 17, Style.DOUX))
+	for v: Vehicule in vs:
+		var eid := v.eid
+		var l := _ligne(DB.icone("v_" + v.type), v.nom)
+		var etat := "Hors service" if v.pv <= 0.0 else "État : %d %%" % ceili(v.pv / v.pv_max * 100.0)
+		if v.def["reservoir"] > 0.0:
+			etat += "    Essence : %d / %d L" % [roundi(v.carburant), v.def["reservoir"]]
+		l[1].add_child(Style.label(etat, 15, Style.VERT if v.pv > v.pv_max * 0.5 else Style.ROUGE))
+		var cout := Garage.cout_reparation(v)
+		var possible := not cout.is_empty()
+		if possible:
+			possible = _prix(l[1], cout) > 0
+		var pots := HFlowContainer.new()
+		pots.add_theme_constant_override("h_separation", 6)
+		l[1].add_child(pots)
+		for k in DB.PEINTURES.size():
+			pots.add_child(_pot(DB.PEINTURES[k][0], DB.PEINTURES[k][1], v.peinture().is_equal_approx(DB.PEINTURES[k][1]), func(): monde.garage.peindre.rpc_id(1, sid, eid, k)))
+		var b := Style.bouton("Réparer" if not cout.is_empty() else "En parfait état", func(): monde.garage.reparer_au_garage.rpc_id(1, sid, eid))
+		b.disabled = not possible
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l[0].add_child(b)
+	_section("Construire un véhicule")
+	for type: String in DB.COUT_VEHICULES:
+		var l := _ligne(DB.icone("v_" + type), DB.VEHICULES[type]["nom"])
+		var b := Style.bouton("Construire", func(): monde.garage.construire_vehicule.rpc_id(1, sid, type))
+		b.disabled = _prix(l[1], DB.COUT_VEHICULES[type]) < 1
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l[0].add_child(b)
+
+
+func _pot(nom: String, c: Color, choisi: bool, faire: Callable) -> Button:
+	var b := Style.bouton("", faire)
+	b.custom_minimum_size = Vector2(28, 28)
+	b.tooltip_text = nom
+	var vue := c.lightened(0.1)
+	for e: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(e, Style.boite(vue.lightened(0.15) if e == "hover" else vue, 5, 0, Style.ACCENT if choisi or e == "hover" else Color(1, 1, 1, 0.25)))
+	return b
+
+
+## Ce que ça coûte et ce qu'on a. Renvoie combien de fois on peut payer.
+func _prix(ou: VBoxContainer, cout: Dictionary) -> int:
+	var f := monde.local.fiche
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 14)
+	ou.add_child(ligne)
+	var fois := 50
+	for c: String in cout:
+		var ai: int = Inventaire.compter(f["inv"], c) + f.get("stock", {}).get(c, 0)
+		fois = mini(fois, ai / int(cout[c]))
+		ligne.add_child(Style.label("%s %d / %d" % [DB.nom_objet(c), ai, cout[c]], 15, Style.VERT if ai >= cout[c] else Style.ROUGE))
+	return fois
+
+
 func _section(titre: String) -> void:
 	_corps.add_child(Style.label(titre, 20, Style.ACCENT, true))
 
@@ -219,16 +286,8 @@ func _ligne(icone: Texture2D, titre: String) -> Array:
 
 func _recette(o: String) -> void:
 	var r: Dictionary = DB.RECETTES[o]
-	var f := monde.local.fiche
 	var l := _ligne(DB.icone(o), DB.nom_objet(o) + ("  x%d" % r["nb"] if r.get("nb", 1) > 1 else ""))
-	var cout := HBoxContainer.new()
-	cout.add_theme_constant_override("separation", 14)
-	l[1].add_child(cout)
-	var max_ := 50
-	for c: String in r["cout"]:
-		var ai: int = Inventaire.compter(f["inv"], c) + f.get("stock", {}).get(c, 0)
-		max_ = mini(max_, ai / int(r["cout"][c]))
-		cout.add_child(Style.label("%s %d / %d" % [DB.nom_objet(c), ai, r["cout"][c]], 15, Style.VERT if ai >= r["cout"][c] else Style.ROUGE))
+	var max_ := _prix(l[1], r["cout"])
 	var b := Style.bouton(VERBES.get(o, "Fabriquer"), func(): monde.actions.fabriquer.rpc_id(1, o, 1))
 	b.disabled = max_ < 1
 	l[0].add_child(b)

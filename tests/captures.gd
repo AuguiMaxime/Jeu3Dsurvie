@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"especes", "elevage", "garage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -458,6 +458,43 @@ func _especes() -> void:
 			m.entites.retirer(a.eid)
 	m.local.visible = true
 	m.local.camera.make_current()
+
+
+func _garage() -> void:
+	m.ciel.heure = 11.0
+	for z in m.entites.de_genre("zombie") + m.entites.de_genre("animal"):
+		m.entites.retirer(z.eid)
+	var p := _clairiere()
+	for k in 400:
+		p.y = m.structures._sol_garage(Transform3D(Basis(), p)).y + 0.06
+		if m.structures.placement_valide("garage", Transform3D(Basis(), p)):
+			break
+		p = _clairiere()
+	var sid := m.structures.poser("garage", Transform3D(Basis(), p))
+	m.illimite = true
+	aller(p + Structures.POSTE_GARAGE, p + Vector3(9, 0, 0.3), -0.1)
+	for x: Array in [["voiture", 6], ["moto", 1], ["pickup", 11]]:
+		m.garage.construire_vehicule(sid, x[0])
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for v: Vehicule in m.garage.a_l_atelier(sid):
+			if v.type == x[0]:
+				m.garage.peindre(sid, v.eid, x[1])
+	var c := _cam(p + Vector3(5.5, 3.2, 13.5), p + Vector3(-0.3, 1.3, 0))
+	m.interface._hud.visible = false
+	await get_tree().create_timer(1.5).timeout
+	await photo("garage", 6)
+	c.queue_free()
+	c = _cam(p + Vector3(-2.6, 1.9, 5.2), p + Vector3(2.6, 1.0, -0.8))
+	await photo("garage_dedans", 6)
+	c.queue_free()
+	m.interface._hud.visible = true
+	m.local.camera.make_current()
+	m.garage.a_l_atelier(sid)[0].pv *= 0.4
+	m.actions.interagir("panneau", sid)
+	await get_tree().create_timer(0.6).timeout
+	await photo("garage_panneau", 6)
+	m.interface.panneau.fermer()
 
 
 func _elevage() -> void:
