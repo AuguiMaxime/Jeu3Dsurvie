@@ -34,6 +34,9 @@ var posture: Posture
 var recul := Vector3.ZERO         # poussée reçue, côté hôte
 var sonne := 0.0                  # secondes à rester étourdi, côté hôte
 var entrave := 0.0                # secondes à avancer au ralenti (barbelés), côté hôte
+var assomme := 0.0                # secondes à rester au sol, inconscient (voir Assommades)
+var poches = null                 # côté hôte : ce qu'il a sur lui, tiré au sort la première fois qu'on l'assomme
+var valeur_poches := 0
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -247,6 +250,38 @@ func _process(delta: float) -> void:
 
 func blesser(_degats: float, _source: Entite, _infos := {}) -> void:
 	pass
+
+
+## Chez tout le monde : il s'écroule.
+func coucher(duree: float) -> void:
+	assomme = duree
+	etat = "mort"
+	_anim_action = 0.0
+	velocity = Vector3.ZERO
+	collision_layer = 0
+
+
+## Au sol, inconscient. Vrai tant que ça dure ; à appeler avant toute autre chose dans la simulation.
+func gesir(delta: float) -> bool:
+	if assomme <= 0.0 or mort:
+		return false
+	etat = "mort"
+	if not simule():
+		assomme = maxf(assomme - delta, 0.01)       # c'est l'hôte qui le réveille
+		suivre_reseau(delta)
+		se_montrer(delta)
+		return true
+	assomme = maxf(assomme - delta, 0.0)
+	avancer(global_position, 0.0, delta)
+	se_montrer(delta)
+	if assomme <= 0.0:
+		monde.assommades.reveiller(self)
+	return true
+
+
+## Son apparence à chaque image.
+func se_montrer(delta: float) -> void:
+	animer(delta)
 
 
 ## Étourdi : il titube sur place. Vrai tant que ça dure.

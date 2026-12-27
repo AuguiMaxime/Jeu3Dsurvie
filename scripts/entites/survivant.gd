@@ -93,7 +93,14 @@ func maj_etiquette() -> void:
 	_etiquette.modulate = Color(1.0, 0.82, 0.45) if besoin != "" else Color(0.95, 0.92, 0.82)
 
 
+func se_montrer(delta: float) -> void:
+	animer(delta)
+	_montrer(delta)
+
+
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	if porteur != 0:
 		collision_layer = 0          # sinon il pousse celui qui le porte
 		_sur_les_epaules()

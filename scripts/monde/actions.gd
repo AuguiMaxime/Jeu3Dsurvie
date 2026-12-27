@@ -553,6 +553,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				# Dans un garage, on regarde toujours un mur : seul son établi compte
 				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure" and (s["type"] != "garage" or r["position"].distance_to(s["t"] * Vector3(Structures.GARAGE_X - 0.4, 1.0, 0.3)) < 1.7):
 					return _usage_piece(sid)
+	var surpris := monde.assommades.viser(j, dir)
+	if not surpris.is_empty():
+		return surpris
 	# Personnages, animaux et sacs
 	var meilleur := {}
 	var note := 3.2
@@ -770,7 +773,12 @@ func interagir(genre: String, id: Variant) -> void:
 		if genre == "descendre":
 			monde.garage.descendre(j)
 		return
+	if genre in ["citoyen", "discuter", "survivant", "acheteur"] and id is int and monde.entites.liste.has(id) and monde.entites.liste[id].assomme > 0.0:
+		return
 	match genre:
+		"assommer":
+			if id is int and monde.entites.liste.has(id):
+				monde.assommades.tenter(j, monde.entites.liste[id])
 		"conduire", "plein", "reparer":
 			if id is int and monde.entites.liste.get(id) is Vehicule:
 				var v: Vehicule = monde.entites.liste[id]
@@ -1243,6 +1251,8 @@ func cases(j: Joueur, cle: String) -> Variant:
 			var e = monde.entites.liste.get(id)
 			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
 				return e.contenu
+			if e is Entite and e.assomme > 0.0 and e.global_position.distance_to(j.global_position) < 5.0:
+				return e.poches
 			if e is Vehicule and e.def["coffre"] > 0 and e.distance(j.global_position) < Garage.PORTEE + 1.0:
 				return e.contenu
 		"v:":
@@ -1266,7 +1276,7 @@ func _titre(cle: String) -> String:
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:":
 			var e: Entite = monde.entites.liste[int(cle.substr(2))]
-			return ("Panier : " if e.def.get("coffre_devant", false) else "Coffre : ") + e.nom if e is Vehicule else e.nom
+			return ("Panier : " if e.def.get("coffre_devant", false) else "Coffre : ") + e.nom if e is Vehicule else (("Poches : " if e.assomme > 0.0 else "") + e.nom)
 	return ""
 
 
@@ -1381,6 +1391,8 @@ func _apres_mouvement(j: Joueur, cles: Array) -> void:
 			ville_de(c).reserve_changee(j)
 		elif c.begins_with("f:"):
 			monde.fouille.change(j, c.substr(2))
+		elif c.begins_with("e:") and monde.entites.liste.has(int(c.substr(2))) and monde.entites.liste[int(c.substr(2))].assomme > 0.0:
+			monde.assommades.change(j, monde.entites.liste[int(c.substr(2))])
 		if c != "inv":
 			conteneur_change(c)
 	maj_main(j)
