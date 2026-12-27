@@ -1909,7 +1909,7 @@ func _panneau() -> void:
 	# Un habitant de ma ville
 	m.ville.societe.proprietaire = j().ident
 	aller(m.ville.plan.centre + Vector3(0, 0, 3))
-	ok(await jusqua(func(): return not m.ville._corps.is_empty(), 20), "la ville est habitée")
+	ok(await jusqua(func(): return m.ville._corps.values().any(func(x): return not x.enfant()), 20), "la ville est habitée")
 	var c: Citoyen = m.ville._corps.values().filter(func(x): return not x.enfant())[0]
 	c.metier = "ouvrier" if c.metier == "maire" else c.metier
 	c.global_position = j().global_position + Vector3(1.5, 0, 0)
