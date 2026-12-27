@@ -86,16 +86,23 @@ func _choix_monde(heberge: bool) -> void:
 	_contenu.add_child(champ)
 	var cartes := OptionButton.new()
 	cartes.focus_mode = Control.FOCUS_NONE
+	var choix: Array[Callable] = []
+	var officielle := Retouches.officielle()
+	if officielle:
+		cartes.add_item("Carte du jeu : " + officielle.nom)
+		choix.append(func(): return officielle)
 	cartes.add_item("Carte : une nouvelle, au hasard")
+	choix.append(func(): return null)
 	for c: String in Retouches.cartes():
 		cartes.add_item("Carte : " + c)
+		choix.append(func(): return Retouches.lire(c))
 	_contenu.add_child(cartes)
 	_bouton("Créer mon survivant", func():
 		var nom := champ.text.strip_edges()
 		if nom == "" or nom in Monde.mondes():
 			_info.text = "Choisis un nom qui n'existe pas déjà."
 			return
-		Reseau.carte = Retouches.lire(Retouches.cartes()[cartes.selected - 1]) if cartes.selected > 0 else null
+		Reseau.carte = choix[maxi(cartes.selected, 0)].call()
 		_creer_survivant("Créer ce monde", func(): _lancer(nom, randi_range(1, 2000000000), heberge)))
 	_bouton("Retour", _accueil)
 
@@ -155,7 +162,7 @@ func _editeur() -> void:
 	Style.vider(_contenu)
 	_info.text = ""
 	_contenu.add_child(Style.label("Éditeur de carte", 32, Style.TEXTE, true))
-	var l := Style.label("Survole le monde, sculpte le relief, peins les sols et les routes, pose des maisons, des camps et des grottes. Ta carte se choisit ensuite en créant un monde.", 18, Style.DOUX)
+	var l := Style.label("Survole le monde, sculpte le relief, peins les sols et les routes, pose des maisons, des véhicules, du loot, des zombies, des humains et des animaux. Le bouton « En faire la carte du jeu » la donne d'office à tes nouveaux mondes.", 18, Style.DOUX)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_contenu.add_child(l)
 	for nom: String in Retouches.cartes().slice(0, 6):

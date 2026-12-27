@@ -42,7 +42,7 @@ func _process(_delta: float) -> void:
 func _endormir() -> void:
 	var js := joueurs()
 	for e: Entite in liste.values():
-		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant:
+		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant or e is Acheteur:
 			var pres := false
 			for j in js:
 				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
@@ -145,6 +145,7 @@ func _nouvelle(genre: String) -> Entite:
 		"bandit": return Bandit.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
+		"acheteur": return Acheteur.new()
 		"vehicule": return Vehicule.new()
 	return Sac.new()
 
@@ -225,7 +226,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 
@@ -394,6 +395,12 @@ func tenir(id: int, objet: String) -> void:
 		liste[id].tenir(objet)
 
 
+@rpc("authority", "call_local", "reliable")
+func vetir(id: int, tenue: Dictionary) -> void:
+	if liste.has(id):
+		liste[id].vetir(tenue)
+
+
 func prevenir(ident: String, texte: String) -> void:
 	var j := joueur_par_id(ident)
 	if j:
@@ -439,7 +446,7 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 	if j:
 		monde.actions.evenement(j, "tuer", z.type, 1)
 	if z.def.has("boss"):
-		monde.actions.annoncer("%s est vaincu ! Le coffre au fond de la grotte est ouvert." % z.nom)
+		monde.actions.annoncer("%s est vaincu !" % z.nom + (" Le coffre au fond de la grotte est ouvert." if not monde.lieu_par_id(z.donnees.get("lieu", "")).is_empty() else ""))
 	_aguerrir(source, z)
 	if z.camp != Vector3.INF:
 		monde.mort_resident(z)
@@ -473,6 +480,7 @@ func mort_soldat(s: Soldat, source: Entite) -> void:
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", "soldat", 1)
+		monde.factions.venger(j.ident, s.faction)
 	_aguerrir(source, s)
 	_enlever_plus_tard(s.eid, 20.0)
 

@@ -24,11 +24,15 @@ var cultures: Cultures
 var factions: Factions
 var fondations: Fondations
 var recrues: Recrues
+var presences: Presences
 var annexes: Annexes
+var hordes: Hordes
+var negoce: Negoce
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
 var combat: Combat
+var pieges: Pieges
 var pistes: Pistes
 var ciel: Ciel
 var interface: Interface
@@ -75,10 +79,14 @@ func _ready() -> void:
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
+	hordes = _enfant(Hordes.new(), "Hordes")
+	negoce = _enfant(Negoce.new(), "Negoce")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
+	presences = _enfant(Presences.new(), "Presences")
 	combat = _enfant(Combat.new(), "Combat")
+	pieges = _enfant(Pieges.new(), "Pieges")
 	pistes = _enfant(Pistes.new(), "Pistes")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
@@ -478,9 +486,11 @@ func _dans_la_rue(c: Vector3, rmin: float, rmax: float) -> Vector3:
 	return p
 
 
-## Le passage entre les cages et la sortie du camp : ses zombies n'y traînent pas, on peut s'y faufiler.
+const LOIN_DES_CAGES := 11.0
+
+## Les abords des cages et le passage vers la sortie du camp : ses zombies n'y traînent pas, on peut s'y faufiler.
 func couloir_cages(p: Vector3) -> bool:
-	return gen.cages.any(func(c): return p.x > c.x - 4.0 and p.x < c.x + 24.0 and absf(p.z - c.z) < 6.0)
+	return gen.cages.any(func(c): return (p.x > c.x - 4.0 and p.x < c.x + 24.0 and absf(p.z - c.z) < 6.0) or Vector2(p.x - c.x, p.z - c.z).length() < LOIN_DES_CAGES)
 
 
 func mort_resident(z: Entite) -> void:
@@ -603,7 +613,6 @@ func _physics_process(delta: float) -> void:
 			if _t_cage[i] > 75.0:
 				ouvrir_cage(i)
 				actions.annoncer("La Brute vient chercher son repas... sauve-toi !")
-	_pieges(delta)
 
 
 ## Toutes les deux secondes : apparitions, disparitions, repousse, attaques de base.
@@ -613,7 +622,7 @@ func _battement() -> void:
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
 	for z: Zombie in zs:
-		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
+		if z.camp == Vector3.INF and not z.mort and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not z.donnees.has("horde") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
 	for j in entites.joueurs():
 		var autour := 0
@@ -629,6 +638,8 @@ func _battement() -> void:
 				voulu += 2
 			if paysage.grotte_en(j.global_position) != null:
 				voulu = 0
+		if j.protege():
+			voulu = 0
 		if autour < voulu and randf() < (0.5 if nuit else 0.12):
 			var p := _point_autour(j.global_position, 42.0, 65.0)
 			if p != Vector3.INF and not zone_sure(p):
@@ -637,6 +648,7 @@ func _battement() -> void:
 	if nuit and ciel.heure > 22.0 and _nuit_raid != ciel.jour:
 		_nuit_raid = ciel.jour
 		_lancer_raid()
+	presences.battement()
 	if grand:
 		_vie_sauvage()
 	else:
@@ -653,6 +665,8 @@ func _battement() -> void:
 	factions.battement()
 	recrues.battement()
 	annexes.battement()
+	hordes.battement()
+	negoce.battement()
 	_peupler_camps()
 
 
@@ -711,22 +725,6 @@ func _lancer_raid() -> void:
 		return
 
 
-var _t_pieges := 0.0
-func _pieges(delta: float) -> void:
-	_t_pieges -= delta
-	if _t_pieges > 0.0:
-		return
-	_t_pieges = 0.6
-	for sid: int in structures.pieces.keys():
-		if not structures.pieces.has(sid) or structures.pieces[sid]["type"] != "pieux":
-			continue
-		for z: Zombie in entites.de_genre("zombie"):
-			if not z.mort and z.global_position.distance_to(structures.pieces[sid]["t"].origin) < 1.9:
-				z.blesser(DB.CONSTRUCTIONS["pieux"]["piege"], null)
-				structures.blesser(sid, 3.0)
-				break
-
-
 # ============================================================ Cages
 
 ## Tombé en ville ou juste à côté, on y est soigné : {pos, nom, hostile}, ou rien si tout est trop loin.
@@ -744,6 +742,53 @@ func refuge_de(j: Joueur) -> Dictionary:
 
 
 const PRES_VILLE := 45.0       # mètres autour des murs
+
+
+const LARGE := 90.0            # mètres sans ennemi autour de celui qui se relève : trop loin pour revenir l'attendre
+
+## Personne n'attend un joueur là où il se relève : ses poursuivants l'oublient, les ennemis proches s'en vont pour de bon.
+## Ceux d'un camp ou d'un repaire voisin reviendront quand il se repeuplera. Près d'un autre joueur, on les repousse seulement.
+func degager(j: Joueur, ou: Vector3) -> void:
+	hordes.eloigner(ou, 120.0)
+	var temoin := func(p: Vector3) -> bool:
+		return entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(p) < 60.0)
+	var v := ville_en(ou, 60.0)
+	if v and not temoin.call(ou):
+		v.mairie.abreger_assaut()          # la bataille s'est finie sans lui
+	for e: Entite in entites.liste.values():
+		if e.mort or not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())):
+			continue
+		var chasseur: bool = e is Soldat and e.proie == j.ident
+		e.oublier(j)
+		if chasseur and not temoin.call(e.global_position):
+			entites.retirer(e.eid)            # il a eu ce qu'il voulait
+			continue
+		if e.global_position.distance_to(ou) > LARGE:
+			continue
+		if e is Zombie:
+			if j.en_cage and not couloir_cages(e.global_position):
+				continue                     # les zombies du camp, à bonne distance des cages
+			if e.def.has("boss"):
+				continue
+		elif e is Soldat:
+			if not e is Bandit and not factions.hostile(j.ident, e.faction):
+				continue
+		elif e.def["caractere"] != "agressif":
+			continue
+		var p := _a_l_ecart(ou, j.en_cage) if j.en_cage or temoin.call(e.global_position) else Vector3.INF
+		if p == Vector3.INF:
+			entites.retirer(e.eid)
+		else:
+			e.placer(p, e.rotation.y)
+
+
+## Où repousser un ennemi : dans son camp mais loin des cages, sinon hors de vue et hors des murs.
+func _a_l_ecart(ou: Vector3, cage: bool) -> Vector3:
+	for essai in 16:
+		var p := _point_autour(ou, 14.0, 24.0) if cage else _point_autour(ou, 50.0, 75.0)
+		if p != Vector3.INF and not (cage and couloir_cages(p)) and ville_en(p, 3.0) == null:
+			return p
+	return Vector3.INF
 
 
 ## Le camp de zombies le plus proche : c'est là qu'on ramène les perdants.
@@ -860,6 +905,9 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 		f["apparence"] = Apparence.nettoyer(apparence)
 	f["nom"] = pseudo
 	f["prison"] = -1
+	for e: String in DB.EMPLACEMENTS:      # sauvegarde d'avant les tenues
+		if not DB.OBJETS.has(f.get(e, "")):
+			f[e] = ""
 	if not f.has("argent"):          # sauvegarde d'avant le commerce
 		f["argent"] = DB.ARGENT_DEPART
 	if f["pv"] <= 0.0:
@@ -868,9 +916,11 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 	p.y = maxf(p.y, gen.hauteur(p.x, p.z)) + 0.3
 	preparer(p)
 	var c = f["inv"][f["main"]]
-	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
+	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "tenue": Tenue.portee(f), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
 	j.pv = f["pv"]
+	if f["pos"] is Vector3:           # il reprend sa partie : le temps de voir où il est
+		j.repit = temps_jeu + 15.0
 	actions.salir(j)
 	if pair != 1:
 		actions.annoncer("%s a rejoint la partie." % pseudo)
@@ -1013,7 +1063,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()
@@ -1060,6 +1110,8 @@ func _restaurer(s: Dictionary) -> void:
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))
 	recrues.importer(s.get("recrues", {}))
+	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
+	hordes.importer(s.get("hordes", []))
 	_peupler_blobs()
 	_ouvrir_marches()

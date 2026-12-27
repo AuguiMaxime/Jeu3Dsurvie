@@ -4,6 +4,7 @@ extends RefCounted
 ## Une carte = une graine + des retouches : le fichier reste petit et s'envoie aux amis qui rejoignent.
 
 const DOSSIER := "user://cartes/"
+const OFFICIELLE := "res://cartes/jeu.carte"     # celle que tout nouveau monde utilise d'office
 const BLOC := 32              # points de hauteur par côté d'un carreau retouché
 
 var nom := ""
@@ -86,12 +87,25 @@ static func lire(n: String) -> Retouches:
 	return depuis_paquet(FileAccess.get_file_as_bytes(chemin(n))) if FileAccess.file_exists(chemin(n)) else null
 
 
+## La carte du jeu, faite par Max, ou null tant qu'il n'y en a pas.
+static func officielle() -> Retouches:
+	return depuis_paquet(FileAccess.get_file_as_bytes(OFFICIELLE)) if FileAccess.file_exists(OFFICIELLE) else null
+
+
+func offrir() -> bool:
+	return _ecrire(ProjectSettings.globalize_path(OFFICIELLE))
+
+
 func ecrire() -> bool:
-	DirAccess.make_dir_recursive_absolute(DOSSIER)
-	var tmp := chemin(nom) + ".tmp"
+	return _ecrire(chemin(nom))
+
+
+func _ecrire(ou: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(ou.get_base_dir())
+	var tmp := ou + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_buffer(paquet())
 	f.close()
-	return DirAccess.rename_absolute(tmp, chemin(nom)) == OK
+	return DirAccess.rename_absolute(tmp, ou) == OK

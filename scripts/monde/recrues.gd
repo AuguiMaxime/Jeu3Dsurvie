@@ -1,7 +1,7 @@
 class_name Recrues
 extends Node
 ## Les humains qu'on fait venir dans sa ville : rescapés à aider dans les ruines, prisonniers des camps, habitants enlevés.
-## L'hôte décide. Celui qu'on a aidé suit, puis rejoint une ville où il travaille à sa façon (voir Societe).
+## L'hôte décide. Sans ville à soi, celui qu'on a aidé rentre dans la sienne et s'en souvient ; sinon il peut suivre, ou venir travailler (voir Societe).
 
 const BESOINS := {
 	"faim": {"etat": "affamé", "geste": "Donner à manger à %s", "demande": ["Je n'ai rien avalé depuis des jours...", "Tu aurais quelque chose à manger ? N'importe quoi."], "manque": "Il te faut de quoi manger dans ton sac."},
@@ -10,7 +10,8 @@ const BESOINS := {
 	"aide": {"etat": "", "geste": "Aider %s", "demande": [], "manque": ""},       # il appelle au secours, voir Annexes
 	"lien": {"etat": "ligoté", "geste": "Détacher %s", "demande": [], "manque": ""},
 }
-const MERCI := ["Merci. Je croyais que plus personne ne s'arrêtait.", "Je te suis. Je n'ai nulle part où aller.", "Tu m'as sauvé la vie. Dis-moi où je peux être utile."]
+const GRATITUDE := 6              # relation gagnée auprès de la faction de celui qu'on a sauvé
+const MERCI := ["Merci. Je croyais que plus personne ne s'arrêtait.", "Encore un jour comme ça, et c'était fini.", "Tu m'as sauvé la vie. Dis-moi où je peux être utile."]
 const PRES := 95.0
 const EVASION := 24.0            # heures avant qu'un captif abandonné ne se libère
 
@@ -88,7 +89,7 @@ func _infos(id: int, d: Dictionary) -> void:
 
 ## Ce que propose un survivant tout proche. Tourne chez le joueur.
 func usage(j: Joueur, s: Survivant) -> Dictionary:
-	if s.mort or s.porteur != 0:
+	if s.mort or s.porteur != 0 or s.rentre:
 		return {}
 	if s.captif:
 		return {"genre": "captif", "id": s.eid, "texte": "Porter %s (ligoté%s)" % [s.nom, "e" if s.fiche["femme"] else ""]}
@@ -100,7 +101,7 @@ func usage(j: Joueur, s: Survivant) -> Dictionary:
 
 
 func aborder(j: Joueur, s: Survivant) -> void:
-	if s.mort or s.captif or s.porteur != 0 or s.global_position.distance_to(j.global_position) > 5.0:
+	if s.mort or s.captif or s.rentre or s.porteur != 0 or s.global_position.distance_to(j.global_position) > 5.0:
 		return
 	if monde.annexes.aborder(j, s):
 		return
@@ -109,7 +110,7 @@ func aborder(j: Joueur, s: Survivant) -> void:
 	elif s.maitre == j.ident:
 		_installer(j, s)
 	elif s.maitre == "":
-		_adopter(j, s)
+		remercier(j, s)
 	else:
 		monde.actions.montrer_dialogue(j, s.nom, ["Je suis déjà avec quelqu'un. Mais merci."])
 
@@ -138,9 +139,123 @@ func _aider(j: Joueur, s: Survivant) -> void:
 	monde.entites.montrer_action(j, "utiliser")
 	s.besoin = ""
 	s.pv = s.pv_max
-	_adopter(j, s)
+	remercier(j, s)
 	a.gagner(j, "resistance", 8.0)
 	a.evenement(j, "aider", "", 1)
+
+
+# --- Sauvé : il rentre chez lui, ou vient vivre dans la ville de celui qui l'a aidé ---
+
+## La faction de ceux qui vivent par ici.
+func faction_de(p: Vector3) -> String:
+	var f := monde.gen.faction_en(p)
+	if f != "":
+		return f
+	var v := _plus_proche(p, func(_x): return true)
+	return v.societe.faction if v else "libres"
+
+
+func _plus_proche(p: Vector3, accepte: Callable) -> Ville:
+	var r: Ville = null
+	for v: Ville in monde.villes.values():
+		if v.societe and accepte.call(v) and (r == null or v.plan.centre.distance_squared_to(p) < r.plan.centre.distance_squared_to(p)):
+			r = v
+	return r
+
+
+## Une ville libre où ce rescapé peut rentrer : de sa faction si possible.
+func foyer(p: Vector3, f: String) -> Ville:
+	var v := _plus_proche(p, func(x): return x.societe.proprietaire == "" and x.societe.faction == f)
+	return v if v else _plus_proche(p, func(x): return x.societe.proprietaire == "")
+
+
+## On vient de le tirer d'affaire. Sa faction l'apprend, et lui ne l'oubliera pas.
+func remercier(j: Joueur, s: Survivant, textes := []) -> void:
+	var f: String = s.fiche.get("origine", faction_de(s.global_position))
+	var dit: Array = textes if not textes.is_empty() else [MERCI.pick_random()]
+	if s.fiche.get("sauve_par", "") == "":
+		s.fiche["sauve_par"] = j.ident
+		s.fiche["origine"] = f
+		monde.factions.changer(j.ident, f, GRATITUDE)
+		monde.actions.prevenir(j, "Tu as sauvé quelqu'un : relation +%d avec %s." % [GRATITUDE, Factions._apres_envers(f)])
+	var v := ville_de(j.ident, s.global_position)
+	if v == null:
+		rentrer(j, s, dit)
+		return
+	_adopter(j, s)
+	monde.annexes._attente[j.ident] = {"genre": "rescape", "eid": s.eid}
+	monde.actions.montrer_dialogue(j, s.nom, dit + ["Qu'est-ce que je peux faire pour toi ?"], ["Viens travailler " + Negoce.vers(v.societe.nom), "Accompagne-moi", "Rentre chez toi"])
+
+
+func repondre(j: Joueur, a: Dictionary, i: int) -> void:
+	if a["genre"] == "embaucher":
+		if i == 0:
+			embaucher(j, monde.villes.get(a["ville"]), a["id"])
+		return
+	var s = monde.entites.liste.get(a["eid"])
+	if not s is Survivant or s.mort or s.maitre != j.ident:
+		return
+	if i == 0:
+		diriger(j, s, "ville")
+	elif i == 2:
+		rentrer(j, s, [])
+
+
+## Il s'en va à pied et vivra dans sa ville, où on pourra le retrouver.
+func rentrer(j: Joueur, s: Survivant, dit: Array) -> void:
+	var v := foyer(s.global_position, s.fiche.get("origine", "libres"))
+	s.maitre = ""
+	s.ordre = "partir"
+	s.rentre = true
+	if v:
+		v.societe.en_route.append([v.societe.fait + Societe.ACCUEIL, s.fiche])
+		dit = dit + ["Je rentre %s. Passe me voir, là-bas on saura qui tu es." % Negoce.vers(v.societe.nom)]
+	else:
+		dit = dit + ["Je vais retrouver les miens. Bonne route à toi."]
+	synchro(s)
+	monde.entites.montrer_action(s, "salut")
+	monde.actions.montrer_dialogue(j, s.nom, dit)
+
+
+## Un rescapé retrouvé dans sa ville. Vrai si l'on s'en occupe ici.
+func retrouver(j: Joueur, c: Citoyen) -> bool:
+	var v := c.ville
+	var g: Dictionary = v.societe.gens[c.id]
+	if g.get("sauve_par", "") != j.ident or v.societe.proprietaire != "":
+		return false
+	var premiere: bool = not g.get("retrouve", false)
+	if not premiere and (v.a_son_etal(c) or c.metier == "maire"):
+		return false                 # il a du travail : on commerce comme avec les autres
+	var t := []
+	if premiere:
+		g["retrouve"] = true
+		var don := randi_range(30, 70)
+		monde.commerce._payer(j, don)
+		monde.factions.changer(j.ident, v.societe.faction, 4)
+		t = ["C'est toi ! Sans toi, je serais encore là-bas. J'ai tout raconté ici.", "On s'est cotisés, avec les voisins. Prends ces %d %s, ne discute pas." % [don, DB.MONNAIE]]
+	else:
+		t = [["Content de te revoir. Ici, tu auras toujours une place à table.", "Je pense souvent à ce jour-là. Merci encore."].pick_random() if not g["femme"] else ["Contente de te revoir. Ici, tu auras toujours une place à table.", "Je pense souvent à ce jour-là. Merci encore."].pick_random()]
+	var chez := ville_de(j.ident, v.plan.centre)
+	if chez == null:
+		monde.actions.montrer_dialogue(j, c.nom, t)
+		return true
+	monde.annexes._attente[j.ident] = {"genre": "embaucher", "ville": v.plan.id, "id": c.id}
+	monde.actions.montrer_dialogue(j, c.nom, t + ["On dit que %s est à toi, maintenant ?" % chez.societe.nom], ["Viens y travailler", "Prends soin de toi"])
+	return true
+
+
+## Le rescapé quitte sa ville pour celle du joueur.
+func embaucher(j: Joueur, v: Ville, id: int) -> void:
+	var chez := ville_de(j.ident, v.plan.centre) if v else null
+	if chez == null or not v.societe.gens.has(id) or v.societe.proprietaire != "" or v.societe.gens[id].get("sauve_par", "") != j.ident:
+		return
+	var g: Dictionary = v.societe.gens[id]
+	v.societe.gens.erase(id)
+	v.societe.partants.append([id, "depart"])
+	v.societe.noter(monde.ciel.jour, "%s part vivre %s." % [g["nom"], Negoce.vers(chez.societe.nom)])
+	v.societe._embaucher()
+	chez.societe.en_route.append([chez.societe.fait + Societe.ACCUEIL, g])
+	monde.actions.prevenir(j, "%s fait son sac et sera %s dans %d heures." % [g["nom"], Negoce.vers(chez.societe.nom), int(Societe.ACCUEIL)])
 
 
 func _adopter(j: Joueur, s: Survivant) -> void:
@@ -148,7 +263,6 @@ func _adopter(j: Joueur, s: Survivant) -> void:
 	s.ordre = "suivre"
 	synchro(s)
 	monde.entites.montrer_action(s, "salut")
-	monde.actions.montrer_dialogue(j, s.nom, [MERCI.pick_random()])
 	var suite := "Il te suit. Amène-le dans une ville à toi, ou fonde la tienne." if ville_de(j.ident) == null else "Il te suit. {interagir} devant lui pour l'envoyer dans ta ville, ou lui dire de s'en aller."
 	monde.actions.prevenir(j, suite if not s.fiche["femme"] else suite.replace("Il te", "Elle te").replace("-le ", "-la ").replace("devant lui", "devant elle"))
 
@@ -227,6 +341,9 @@ func _loger(v: Ville, fiche: Dictionary, captif: bool, p: Vector3, rot: float) -
 
 
 func mort(s: Survivant) -> void:
+	if s.rentre:                     # il n'arrivera jamais chez lui
+		for v: Ville in monde.villes.values():
+			v.societe.en_route = v.societe.en_route.filter(func(e): return e[1]["nom"] != s.nom)
 	monde.annexes.perdu(s)
 	monde.entites._mourir.rpc(s.eid)
 	monde.entites.prevenir(s.maitre, "%s est mort%s. Personne ne prendra sa place." % [s.nom, "e" if s.fiche["femme"] else ""])
@@ -237,6 +354,8 @@ func mort(s: Survivant) -> void:
 
 ## Ligoter un habitant et l'emporter. Vu par quelqu'un, c'est un crime ; et lui n'oubliera pas tout de suite.
 func ligoter(j: Joueur, c: Citoyen) -> void:
+	if c.enfant():
+		return
 	var a := monde.actions
 	var v := c.ville
 	if c.mort or not v.societe.gens.has(c.id) or j.porte != 0 or j.objet_main != "corde" or c.global_position.distance_to(j.global_position) > 4.0:
@@ -300,7 +419,7 @@ func depose(j: Joueur, s: Survivant) -> void:
 func exporter() -> Dictionary:
 	var l := []
 	for s: Survivant in monde.entites.de_genre("survivant"):
-		if not s.mort and not (s.donnees.has("rencontre") and s.maitre == ""):
+		if not s.mort and not s.rentre and not (s.donnees.has("rencontre") and s.maitre == ""):
 			l.append(s.exporter())
 	return {"prochain": _prochain.duplicate(), "gens": l}
 

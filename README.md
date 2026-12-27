@@ -27,7 +27,8 @@ Toutes ces touches se changent dans Réglages > Changer les raccourcis (menu pri
 ## La grande carte et son éditeur
 
 - Tout nouveau monde se joue sur la grande carte (4 × 4 km, cinq milieux, quatre factions), au hasard ou retouchée : « Carte : » dans l'écran « Jouer seul ». Une partie commencée sur la première île la garde.
-- « Éditeur de carte », dans le menu principal, ouvre la carte vue d'en haut : relief, sol, routes, nature, maisons, objets et lieux. On enregistre, puis « Jouer pour essayer » lance une partie dessus.
+- « Éditeur de carte », dans le menu principal, ouvre la carte vue d'en haut : relief, sol, routes, nature, maisons, objets, loot, véhicules, zombies, humains, animaux et lieux. Les maisons posées ont déjà leurs caisses et leurs meubles à fouiller. On enregistre, puis « Jouer pour essayer » lance une partie dessus.
+- « En faire la carte du jeu » range la carte ouverte dans `cartes/jeu.carte`, dans le dossier du jeu : elle est alors proposée d'office pour tout nouveau monde. C'est ce fichier qu'il faut ajouter au dépôt pour la garder (et l'inclure si on exporte le jeu un jour).
 - Une carte retouchée est un petit fichier `.carte` dans le dossier `cartes` à côté des sauvegardes. Dans une partie déjà commencée, la carte ne change plus : les retouches suivantes servent aux nouvelles parties.
 
 ## Armes
@@ -38,12 +39,25 @@ Une soixantaine, à fabriquer (Tab), à trouver dans les caisses et sur les mort
 - À lancer : couteaux, haches et javelots se récupèrent en passant dessus ; grenades, cocktails Molotov, fumigènes, réveil qui attire les zombies, mines. Clic droit montre où ça tombera.
 Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/projectile.gd`, `scripts/auto/armurerie.gd` (modèles faits par le code). Les réglages de chaque arme sont dans `DB.OBJETS`, avec leur légende.
 
+### Pièges de la base
+
+Construction, Défense : barbelés, tapis de pointes, mâchoires, tronc balancier, alarme, baril incendiaire, mine enterrée. Ils visent zombies et ennemis (le gibier aussi pour barbelés, pointes et mâchoires), jamais les joueurs ni leurs alliés ; seul le feu du baril brûle tout le monde. Les mâchoires et le tronc se retendent avec E.
+
+Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUCTIONS`. Essais : `tests/lancer.sh pieges`. Images : `etabli pieges` avec `--fixed-fps 60`.
+
+## Tenues
+
+- Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.
+- Tab, « Sac » : glisse une pièce sur son emplacement ou sur le personnage, ou clic droit dessus. Un objet glissé hors des cases tombe au sol (Ctrl : la moitié).
+Code : `scripts/entites/tenue.gd` (dessin des pièces, taillées sur le corps par le code), `scripts/ui/vestiaire.gd`. Protection et chaleur dans `DB.OBJETS`, emplacements dans `DB.EMPLACEMENTS`.
+
 ## Potager et eau de pluie
 
 - Construction, onglet « Cultures ». Potager : E pour semer (carottes, blé, maïs, citrouilles, baies, fleurs médicinales), arroser et récolter. Une graine suffit par potager ; la récolte en rend. On en trouve dans les hautes herbes et chez Basile.
 - La terre garde l'eau une journée de jeu, moitié moins au désert. Sèche, la plante attend sans mourir. Dans la neige, elle pousse deux fois moins vite.
 - Récupérateur d'eau de pluie : eau potable pour dix gourdes, à poser à ciel ouvert. Il sert aussi à arroser à moins de 15 m.
 - Il pleut environ un jour sur deux, plus au marais, rarement au désert.
+- Un blob « Jardinier » sème, arrose et récolte ; il ressème la dernière plante de chaque potager, ou les graines des coffres. « Éleveur » garnit les mangeoires et soigne les bêtes. « Tout faire » choisit lui-même.
 Code : `scripts/monde/cultures.gd` (réglages en haut du fichier), plantes dans `DB.CULTURES`, pluie dans `scripts/monde/ciel.gd`.
 
 ## Véhicules
@@ -77,10 +91,11 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
 - `scripts/ville/chantiers.gd` : ce que le maître d'une ville y bâtit et démolit (coûts dans `db.gd`, `BATISSES`). `scripts/monde/fondations.gd` : fonder une ville. `scripts/monde/recrues.gd` et `scripts/entites/survivant.gd` : rescapés à aider, habitants enlevés.
-- `scripts/monde/generateur_monde.gd` : la grande carte (relief, milieux, routes, emplacement des lieux). `retouches.gd` : ce que l'éditeur y change. `editeur.gd` : l'éditeur.
+- `scripts/monde/generateur_monde.gd` : la grande carte (relief, milieux, routes, emplacement des lieux). `retouches.gd` : ce que l'éditeur y change. `editeur.gd` : l'éditeur. `presences.gd` : les créatures qu'on y a posées, vivantes en jeu. Un nouveau véhicule, zombie, animal ou butin ajouté à `DB` apparaît tout seul dans l'éditeur.
 - `scripts/monde/terrain.gd`, `nature.gd`, `paysage.gd` : affichent le sol, la végétation, puis les maisons, tours et grottes, morceau par morceau autour des joueurs. `plan_grotte.gd` et `tour.gd` fabriquent grottes et immeubles éventrés.
 - Les monstres des grottes sont dans `DB.ZOMBIES` (`"boss": true`), leur comportement à la fin de `scripts/entites/zombie.gd`.
 - `tests/perf.tscn` : images par seconde ; `-- monde` fait le tour des milieux.
+- `scripts/monde/negoce.gd` et `scripts/entites/acheteur.gd` : visiteurs qui achètent aux villes des joueurs (`scripts/ui/rayon_commerce.gd` : ce qu'on met en vente).
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).

@@ -480,6 +480,8 @@ func fouiller(j: Joueur, i: int) -> void:
 	monde.actions.donner(j, "ferraille", randi_range(1, 3))
 	if randf() < 0.14:
 		monde.actions.donner(j, "trousse_outils", 1)
+	if randf() < 0.6:
+		monde.actions.donner(j, "pieces_moteur", 1)
 	# Dans l'habitacle et le coffre : selon le véhicule et la région
 	var p: Vector3 = monde.gen.decors[i]["pos"]
 	var lots := Butin.tirer(Butin.epave(monde.gen.decors[i]["modele"]), monde.gen.milieu_en(p.x, p.z))
@@ -495,12 +497,161 @@ func _fouillee(i: int, instant: float) -> void:
 	epaves[i] = instant
 
 
+# ============================================================ Atelier : la construction « garage »
+
+const RAYON_ATELIER := 19.0      # jusqu'où un véhicule posé près du garage peut y être soigné
+
+
+## Les véhicules dont ce garage peut s'occuper, les plus proches d'abord.
+func a_l_atelier(sid: int) -> Array:
+	var c: Vector3 = monde.structures.pieces[sid]["t"].origin
+	var r := vehicules().filter(func(v): return v.global_position.distance_to(c) < RAYON_ATELIER and not v.en_air and absf(v.vitesse) < 1.0)
+	r.sort_custom(func(a, b): return a.global_position.distance_squared_to(c) < b.global_position.distance_squared_to(c))
+	return r
+
+
+## Réparer coûte au plus un tiers des matériaux du véhicule neuf. Vide s'il n'y a rien à faire.
+static func cout_reparation(v: Vehicule) -> Dictionary:
+	var manque := 1.0 - v.pv / v.pv_max
+	if manque < 0.01:
+		return {}
+	var neuf: Dictionary = DB.COUT_VEHICULES[v.type]
+	var r := {"ferraille": ceili(neuf["ferraille"] * manque * 0.33)}
+	if manque > 0.3:
+		r["lingot_fer"] = ceili(neuf["lingot_fer"] * manque * 0.25)
+	if v.pv <= 0.0 and neuf.has("pieces_moteur"):
+		r["pieces_moteur"] = 1
+	return r
+
+
+## Le joueur qui demande, s'il est bien à son garage et vivant.
+func _client(sid: int) -> Joueur:
+	var j := monde.actions._joueur()
+	if j == null or j.mort or not monde.actions._structure_proche(sid, j.global_position) or monde.structures.pieces[sid]["type"] != "garage":
+		return null
+	return j
+
+
+func _regler(j: Joueur, cout: Dictionary) -> bool:
+	monde.actions._maj_base(j)
+	if not Actions.payable(j.fiche, cout):
+		monde.actions.prevenir(j, "Il manque des ressources.")
+		return false
+	monde.actions._payer(j, cout)
+	monde.actions.maj_main(j)
+	return true
+
+
+@rpc("any_peer", "call_local", "reliable")
+func reparer_au_garage(sid: int, id: int) -> void:
+	var j := _client(sid)
+	var v := monde.entites.liste.get(id) as Vehicule
+	if j == null or v == null or not v in a_l_atelier(sid) or cout_reparation(v).is_empty() or not _regler(j, cout_reparation(v)):
+		return
+	v.pv = v.pv_max
+	monde.entites.montrer_action(j, "utiliser")
+	monde.actions.gagner(j, "artisanat", 8.0)
+	_son.rpc("reparer", v.position)
+	monde.actions.salir(j)
+	synchro(v)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func peindre(sid: int, id: int, teinte: int) -> void:
+	var j := _client(sid)
+	var v := monde.entites.liste.get(id) as Vehicule
+	if j == null or v == null or not v in a_l_atelier(sid) or teinte < 0 or teinte >= DB.PEINTURES.size():
+		return
+	monde.entites.montrer_action(j, "utiliser")
+	_repeint.rpc(id, DB.PEINTURES[teinte][1])
+
+
+@rpc("authority", "call_local", "reliable")
+func _repeint(id: int, c: Color) -> void:
+	var v := monde.entites.liste.get(id) as Vehicule
+	if v:
+		v.repeindre(c)
+		monde.effets.eclats(v.position + Vector3.UP * (v.def["garde"] + 0.5), c, 18)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func construire_vehicule(sid: int, type: String) -> void:
+	var j := _client(sid)
+	if j == null or not DB.COUT_VEHICULES.has(type):
+		return
+	var place := place_libre(sid, type)
+	if place == Vector3.INF:
+		monde.actions.prevenir(j, "Pas de place. Dégage le terrain devant le garage." if DB.VEHICULES[type]["genre"] in ["avion", "helico"] else "Pas de place. Sors un véhicule du garage.")
+		return
+	if not _regler(j, DB.COUT_VEHICULES[type]):
+		return
+	creer(type, place + Vector3.UP * 0.05, monde.structures.pieces[sid]["t"].basis.get_euler().y, {"proprio": j.ident, "salete": 0.04})
+	monde.entites.montrer_action(j, "utiliser")
+	monde.actions.gagner(j, "artisanat", 20.0)
+	monde.actions.evenement(j, "construire_vehicule", type, 1)
+	_son.rpc("reparer", place)
+	monde.actions.prevenir(j, "%s : c'est prêt.%s" % [DB.VEHICULES[type]["nom"], " Le réservoir est vide." if DB.VEHICULES[type]["reservoir"] > 0.0 else ""])
+	monde.actions.salir(j)
+
+
+## Où sortir un véhicule neuf : sous le toit d'abord, sinon devant.
+func place_libre(sid: int, type: String) -> Vector3:
+	var t: Transform3D = monde.structures.pieces[sid]["t"]
+	var def: Dictionary = DB.VEHICULES[type]
+	var vol: bool = def["genre"] in ["avion", "helico"]
+	var dim: Vector3 = def["boite"] + Vector3(0.3, 0, 0.3)
+	var z0: float = def.get("boite_z", 0.0)
+	if vol:                          # ailes, queue et rotor compris
+		dim = Vector3(11.2, 2.4, 10.4)
+		z0 = 0.8
+	var essais: Array[Vector3] = []
+	if not vol:
+		for x: float in ([-2.5, 0.2] if dim.x > 1.0 else [-3.2, -1.9, -0.6, 0.7]):
+			essais.append(Vector3(x, 0, -0.4))
+	var devant := Structures.GARAGE_Z + 3.0 + dim.z / 2.0
+	for z: float in [devant, devant + 5.0]:
+		for x: float in [0.0, -4.0, 4.0, -8.0, 8.0]:
+			essais.append(Vector3(x, 0, z - z0))
+	var forme := BoxShape3D.new()
+	forme.size = dim
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = forme
+	q.collision_mask = 1 | 2 | 4 | 8 | Vehicule.COUCHE
+	for e in essais:
+		var p := t * e
+		var dehors := e.z > 1.0
+		if dehors:
+			var bas := INF
+			var haut := -INF
+			for x: float in [-0.5, 0.0, 0.5]:
+				for z: float in [-0.5, 0.0, 0.5]:
+					var c := t * (e + Vector3(x * dim.x, 0, z0 + z * dim.z))
+					var h := monde.gen.hauteur(c.x, c.z)
+					bas = minf(bas, h)
+					haut = maxf(haut, h)
+			p.y = monde.gen.hauteur(p.x, p.z)
+			if bas < 0.2 or haut - bas > (1.6 if vol else 1.2):
+				continue
+			q.transform = Transform3D(t.basis, Vector3(p.x, haut + 0.25 + dim.y / 2.0, p.z) + t.basis.z * z0)
+		else:
+			q.transform = Transform3D(t.basis, p + Vector3.UP * (def["garde"] + dim.y / 2.0) + t.basis.z * z0)
+		if monde.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			return p
+	return Vector3.INF
+
+
 # ============================================================ Premiers véhicules du monde
 
 func creer(type: String, p: Vector3, rot: float, etat := {}) -> Vehicule:
 	var d := {"type": type, "couleur": randi() % 8, "pv": DB.VEHICULES[type]["pv"], "carburant": 0.0, "salete": randf_range(0.12, 0.45)}
 	d.merge(etat, true)
 	return monde.entites.creer("vehicule", d, p, rot) as Vehicule
+
+
+## Véhicule posé dans l'éditeur : « bon », « use » ou « panne » (à remplir et à réparer).
+static func etat_pose(type: String, etat: String) -> Dictionary:
+	var c: Array = {"bon": [1.0, 0.9], "use": [0.55, 0.3], "panne": [0.0, 0.0]}.get(etat, [1.0, 0.9])
+	return {"pv": DB.VEHICULES[type]["pv"] * c[0], "carburant": DB.VEHICULES[type]["reservoir"] * c[1]}
 
 
 func _etat(a: RandomNumberGenerator, type: String, pv: Vector2, essence: Vector2) -> Dictionary:
@@ -512,6 +663,9 @@ func peupler() -> void:
 	var a := RandomNumberGenerator.new()
 	a.seed = hash([monde.gen.graine, "garage"])
 	var village: Vector3 = monde.lieu("village")["pos"]
+	for d in monde.gen.vehicules_poses:        # d'abord ceux de l'éditeur : les autres se garent ailleurs
+		if DB.VEHICULES.has(d["type"]):
+			creer(d["type"], d["pos"] + Vector3.UP * 0.05, d["rot"], etat_pose(d["type"], d["etat"]))
 	_garer(a, "velo", village, 9.0, 24.0, Vector2(0.8, 1.0), Vector2.ZERO)
 	_garer(a, "scooter", village, 30.0, 62.0, Vector2(0.35, 0.5), Vector2(0.35, 0.5))
 	if not monde.grand:

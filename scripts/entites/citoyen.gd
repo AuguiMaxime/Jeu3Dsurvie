@@ -46,7 +46,7 @@ func initialiser() -> void:
 	collision_mask = 1 | 2
 	taille = donnees["taille"]
 	pas_cales = true
-	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Sword_Slash", "touche": "HitRecieve", "salut": "Wave", "assis": "Idle_Neutral", "dort": "Idle_Neutral", "travaille": "Idle_Neutral"}
+	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Sword_Slash", "touche": "HitRecieve", "salut": "Wave", "assis": "Idle_Neutral", "dort": "Idle_Neutral", "travaille": "Idle_Neutral", "porte": "Walk", "porte_eau": "Walk"}
 	charger_modele(Apparence.MODELE, taille)
 	var a: Dictionary = donnees["apparence"].duplicate()
 	if metier == "garde":        # la tenue de la caserne
@@ -61,6 +61,8 @@ func initialiser() -> void:
 	_assise = Assise.new()
 	sq.add_child(_assise)
 	posture = _assise
+	if enfant():
+		_assise.grosse_tete = lerpf(1.45, 1.12, clampf((taille - 0.85) / 0.8, 0.0, 1.0))
 	if metier == "garde":
 		_tenir(sq, ["lance", "machette", "epee", "sabre"][id % 4])
 	elif OUTILS.has(metier):
@@ -77,6 +79,10 @@ func initialiser() -> void:
 	_etiquette.text = "%s\n%s" % [nom, donnees["titre"]]
 	add_child(_etiquette)
 	menager(1.2, taille)
+
+
+func enfant() -> bool:
+	return metier == "enfant"
 
 
 func _physics_process(delta: float) -> void:
@@ -114,6 +120,7 @@ func _montrer(delta: float) -> void:
 	if _arme:
 		_sortie -= delta
 		_arme.visible = not etat in ["dort", "assis"] if metier == "garde" else (_sortie > 0.0 or (etat == "travaille" and OUTILS.has(metier)))
+	_charger_hotte()
 	_regarder(delta)
 	if etat == "travaille":
 		_t_geste -= delta
@@ -129,6 +136,28 @@ func geste(cle: String, vitesse := 1.0) -> void:
 		if _arme == null:
 			_tenir(modele.find_child("Skeleton3D", true, false), DEFENSE[id % DEFENSE.size()])
 	super(cle, vitesse)
+
+
+const CHARGES := {"fermier": "ressources/food-crate-small-berries", "bucheron": "ressources/wood-log-b", "macon": "ressources/stone-chunks-small", "ferrailleur": "ressources/containers-crate-small-grey"}
+var _hotte: Node3D
+var _dans_la_hotte := ""
+
+## Ce qu'il rapporte à la réserve, ou l'eau qu'il porte au champ, sur son dos.
+func _charger_hotte() -> void:
+	var quoi := ""
+	if etat in ["porte", "porte_eau"]:
+		quoi = CHARGES.get(metier, "") if etat == "porte" else "ressources/food-barrel-empty"
+	if quoi == _dans_la_hotte:
+		return
+	_dans_la_hotte = quoi
+	if _hotte:
+		_hotte.queue_free()
+		_hotte = null
+	if quoi != "" and not monde.headless:
+		_hotte = Node3D.new()
+		add_child(_hotte)
+		_hotte.position = Vector3(0, taille * 0.68, -0.32)
+		ville._modele(_hotte, quoi, Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3.ZERO), 1, 45.0, 0.42 if metier == "bucheron" else 0.4)
 
 
 ## Il suit des yeux le joueur qui passe.
@@ -181,7 +210,7 @@ func _routine(delta: float) -> void:
 	if pas < chemin.size():
 		var cible := chemin[pas]
 		var v := (3.9 if _course else 1.45 + (id % 5) * 0.06) * taille / 1.8
-		etat = "course" if _course else "marche"
+		etat = "course" if _course else but.get("porte", "marche")
 		tourner_vers(cible - position, delta, 9.0)
 		position = position.move_toward(cible, v * delta)
 		if position.distance_squared_to(cible) < 0.0025:
@@ -223,7 +252,7 @@ func attaquer(e: Entite) -> void:
 
 
 func brave() -> bool:
-	return pv > pv_max * COURAGE
+	return pv > pv_max * COURAGE and not enfant()
 
 
 func fuir() -> void:
@@ -281,7 +310,7 @@ func _se_battre(delta: float) -> void:
 
 
 func blesser(degats: float, source: Entite, _infos := {}) -> void:
-	if mort:
+	if mort or enfant():         # on ne touche pas aux enfants
 		return
 	pv -= degats
 	monde.entites.montrer_coup(self, degats, source)

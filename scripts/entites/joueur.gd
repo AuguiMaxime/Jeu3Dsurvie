@@ -16,6 +16,7 @@ var fiche := {}            # inventaire, vie, compétences... (complet chez l'h�
 var local := false
 var accroupi := false
 var en_cage := false
+var repit := 0.0            # côté hôte : instant (Monde.temps_jeu) jusqu'où personne ne s'en prend à lui
 var objet_main := ""
 var porte := 0             # eid de l'animal porté sur les épaules
 var vehicule: Vehicule     # celui où il est assis
@@ -72,7 +73,7 @@ func initialiser() -> void:
 	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk", "roulade": "Roll",
 		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
 	charger_modele(Apparence.MODELE, 1.8)
-	Apparence.habiller(modele, donnees.get("apparence", {}))
+	vetir(donnees.get("tenue", {}))
 	capsule(0.34, DEBOUT)
 	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
@@ -182,6 +183,7 @@ func prendre_place(v: Vehicule, place: int) -> void:
 		_sans_souris = 2.0
 		cible = {}
 		maintien = 0.0
+		_tenu = null
 		monde.interface.jauge(-1.0)
 		monde.interface.tableau_de_bord(v)
 
@@ -633,6 +635,12 @@ func impact(force: float) -> void:
 
 
 var _ancien_objet := ""
+## tenue : {emplacement: objet}. Gardée dans les données pour ceux qui arrivent plus tard.
+func vetir(tenue: Dictionary) -> void:
+	donnees["tenue"] = tenue
+	Apparence.habiller(modele, donnees.get("apparence", {}), tenue)
+
+
 func tenir(id: String) -> void:
 	if id != objet_main:
 		_rech_t = _rech_d
@@ -712,6 +720,11 @@ func niveau(comp: String) -> int:
 
 
 ## Facteur de repérage par les ennemis.
+## Il vient de se relever : aucun ennemi ne s'en prend à lui.
+func protege() -> bool:
+	return monde.temps_jeu < repit
+
+
 func visibilite() -> float:
 	var v := 1.0
 	if etat == "accroupi" or accroupi:
@@ -879,10 +892,15 @@ func _actions(delta: float) -> void:
 	if Input.is_action_just_released("frapper"):
 		monde.interface.jauge(-1.0)
 	cible = monde.ramassage.grouper(self, monde.actions.trouver_cible(self))
-	if cible.is_empty():
-		cible = _cible_ordres(delta)
+	if cible.get("genre", "") == "":
+		var au_loin := _cible_ordres(delta)
+		if not au_loin.is_empty():
+			cible = au_loin
 	monde.interface.invite(cible)
-	if cible.has("maintenir"):
+	if cible.has("detruire"):
+		if appui_long(cible, delta) and cible["genre"] != "":
+			monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
+	elif cible.has("maintenir"):
 		if Input.is_action_pressed("interagir"):
 			maintien += delta
 			monde.interface.jauge(maintien / cible["maintenir"])
@@ -900,6 +918,42 @@ func _actions(delta: float) -> void:
 	_commander()
 	if Input.is_action_just_pressed("jeter"):
 		monde.actions.jeter.rpc_id(1, "inv", fiche["main"])
+
+
+const APPUI_COURT := 0.35
+var _tenu: Variant = null      # ce que l'appui en cours détruira ; il faut relâcher entre deux
+
+## Touche d'action sur une construction : tenue, elle détruit ; relâchée vite, renvoie vrai.
+func appui_long(c: Dictionary, delta: float) -> bool:
+	if Input.is_action_just_pressed("interagir"):
+		_tenu = c.get("detruire")
+		maintien = 0.0
+	if _tenu == null:
+		return false
+	if typeof(_tenu) != typeof(c.get("detruire")) or _tenu != c["detruire"]:
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+		return false
+	if not Input.is_action_pressed("interagir"):
+		var court := maintien < APPUI_COURT
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+		return court
+	maintien += delta
+	var duree := 3.0 if _tenu is Array else 1.5      # un bâtiment entier demande d'insister
+	if maintien > APPUI_COURT:
+		monde.interface.jauge((maintien - APPUI_COURT) / (duree - APPUI_COURT), "Détruire...")
+	if maintien >= duree:
+		if _tenu is Array:
+			monde.villes[_tenu[0]].chantiers.demolir.rpc_id(1, _tenu[1], _tenu[2])
+		else:
+			monde.actions.demolir.rpc_id(1, _tenu)
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+	return false
 
 
 ## Ordre rapide : le compagnon attaque l'ennemi visé ; sinon, celui qu'on regarde attend ou suit.

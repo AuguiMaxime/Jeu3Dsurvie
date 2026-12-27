@@ -8,7 +8,7 @@ const COULEURS := {
 	"orange": Color(0.70, 0.39, 0.18), "rose": Color(0.66, 0.35, 0.44), "jaune": Color(0.70, 0.57, 0.22), "gris": Color(0.40, 0.45, 0.46),
 }
 const METAL := Color(0.36, 0.37, 0.40)
-const OUTILS := {"bois": "hache_pierre", "mine": "pioche_pierre", "atelier": "massue"}
+const OUTILS := {"bois": "hache_pierre", "mine": "pioche_pierre", "atelier": "massue", "jardin": "pelle", "elevage": "fourche"}
 
 static var _maille_corps: ArrayMesh
 static var _peaux := {}
@@ -276,6 +276,19 @@ func equiper(metier: String) -> void:
 			_piece(_coiffe, _rond(0.25, 0.26, 0.022), Vector3(0, 0.01, 0.02), false, casque)
 			var lampe := _piece(_coiffe, Modeles._cyl(0.045, 0.045, 0.05), Vector3(0, 0.09, 0.20), false, Modeles.materiau(Color(1.0, 0.93, 0.70), 2.0))
 			lampe.rotation.x = PI / 2
+		"jardin":    # chapeau de paille à ruban vert et sa fleur
+			var paille := Modeles.materiau(Color(0.80, 0.70, 0.42))
+			_piece(_coiffe, _rond(0.30, 0.33, 0.018), Vector3(0, 0.02, 0), false, paille)
+			_dome(0.19, 0.13, paille)
+			_anneau(0.175, 0.205, 0.045, Modeles.materiau(Color(0.24, 0.46, 0.18)))
+			_piece(_coiffe, _boule(0.045), Vector3(0.14, 0.08, 0.14), false, Modeles.materiau(Color(0.85, 0.42, 0.55)))
+		"elevage":   # béret brun
+			var feutre := Modeles.materiau(Color(0.30, 0.22, 0.16))
+			_piece(_coiffe, _rond(0.24, 0.20, 0.06), Vector3(0.02, 0.06, 0), false, feutre)
+			_anneau(0.17, 0.205, 0.01, feutre)
+			_piece(_coiffe, _boule(0.022), Vector3(0.02, 0.10, 0), false, feutre)
+		"tout":      # bandeau d'ouvrier
+			_anneau(0.185, 0.215, 0.0, Modeles.materiau(Color(0.70, 0.22, 0.14)))
 		"cueillette": # chapeau de paille
 			var paille := Modeles.materiau(Color(0.74, 0.62, 0.32))
 			_piece(_coiffe, _rond(0.33, 0.35, 0.018), Vector3(0, 0.02, 0), false, paille)

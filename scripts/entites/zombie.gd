@@ -347,6 +347,9 @@ func _physics_process(delta: float) -> void:
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
 		return
+	if _saut_t >= 0.0:
+		_en_l_air(delta)
+		return
 	if etourdi(delta):
 		return
 	_attaque -= delta
@@ -375,6 +378,9 @@ func _physics_process(delta: float) -> void:
 		avancer(global_position, 0.0, delta)
 		if donnees.has("ville"):
 			_but = _proie_en_ville()
+		elif donnees.has("horde"):
+			_but = monde.hordes.place(self)
+			return
 		if _but == Vector3.INF and randf() < delta * 0.15:
 			var centre := camp if camp != Vector3.INF else global_position
 			_but = centre + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
@@ -433,12 +439,15 @@ func menace(j: Joueur) -> int:
 
 
 func _attaquable(e: Entite) -> bool:
-	return not (e is Joueur and e.en_cage)
+	return not (e is Joueur and (e.en_cage or e.protege()))
 
 
-func oublier() -> void:
-	_cible = null
-	_but = Vector3.INF
+## Oublie sa proie, ou seulement ce joueur.
+func oublier(j: Joueur = null) -> void:
+	if j == null or _cible == j:
+		_cible = null
+		_but = Vector3.INF
+		_curieux = 0.0
 
 
 ## Distance à la cible, ou à la carrosserie si elle est dans un véhicule.
@@ -459,6 +468,8 @@ func _poursuivre(delta: float) -> void:
 			if is_instance_valid(_cible) and _ecart(_cible) < portee + 0.7 and atteint(_cible):
 				_cible.blesser(def["degats"], self, {"infection": def["infection"], "froid": def.get("froid", 0.0)}))
 		return
+	if _cible is Joueur and _cible.vehicule == null and _atteindre_perche(delta):
+		return
 	if def.has("crache") and _crachat <= 0.0 and d > 4.0 and d < def["crache"] and atteint(_cible):
 		_cracher()
 	etat = "course" if _attaque <= 0.35 else "marche"
@@ -468,6 +479,109 @@ func _poursuivre(delta: float) -> void:
 	var v: float = def["course"] * (1.15 if monde.ciel.nuit() else 1.0)
 	_aller(vers, v if _attaque <= 0.35 else 0.5, delta)
 	_casser_obstacle()
+
+
+# ============================================================ Sauter sur une voiture
+
+const SAUT_MIN := 0.6          # hauteur du perchoir, en mètres
+const SAUT_MAX := 2.7
+const SAUT_LOIN := 3.4
+const SAUT_DUREE := 0.55
+var _saut_t := -1.0            # secondes depuis le départ du saut, -1 s'il est au sol
+var _saut_de := Vector3.ZERO
+var _saut_vers := Vector3.ZERO
+var _saut_sur: Vehicule        # le véhicule visé, qui peut rouler
+var _saut_mobile := false      # le point d'arrivée est dans le repère de ce véhicule
+
+## Sa proie s'est perchée sur une voiture ou un gros objet : il saute dessus, ou griffe d'en bas faute de place. Vrai s'il s'en occupe.
+func _atteindre_perche(delta: float) -> bool:
+	var v := _cible.global_position - global_position
+	var plat := Vector2(v.x, v.z).length()
+	if v.y < SAUT_MIN or v.y > SAUT_MAX or plat > SAUT_LOIN or not is_on_floor():
+		return false
+	var perchoir := _perchoir(_cible.global_position)
+	if perchoir == null:
+		return false
+	var portee := 1.9 * maxf(def.get("largeur", 1.0), 1.0)
+	var peut := not def.has("rampe") and not def.has("boss")
+	var ou := _place_libre(perchoir) if peut and _attaque <= 0.0 else Vector3.INF
+	if ou != Vector3.INF:
+		_saut_de = global_position
+		_saut_mobile = perchoir is Vehicule
+		_saut_sur = perchoir as Vehicule
+		_saut_vers = _saut_sur.to_local(ou) if _saut_mobile else ou
+		_saut_t = 0.0
+		_attaque = SAUT_DUREE + 0.35
+		return true
+	if plat > portee:
+		return false
+	etat = "repos"
+	avancer(global_position, 0.0, delta)
+	tourner_vers(v, delta, 10.0)
+	_frapper(func():
+		if is_instance_valid(_cible) and Vector2(_cible.global_position.x - global_position.x, _cible.global_position.z - global_position.z).length() < portee + 0.3 and absf(_cible.global_position.y - global_position.y) < SAUT_MAX:
+			_cible.blesser(def["degats"], self, {"infection": def["infection"], "froid": def.get("froid", 0.0)}))
+	return true
+
+
+## Ce qui porte sa proie, si c'est une voiture, une épave ou un gros objet posé dehors. Ni le relief, ni une construction, ni une maison.
+func _perchoir(p: Vector3) -> Node3D:
+	var sauf: Array[RID] = [get_rid()]
+	for essai in 4:
+		var r := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.4, p + Vector3.DOWN * 0.7, 1 | 2 | 8, sauf))
+		if r.is_empty():
+			return null
+		var c: Node3D = r["collider"]
+		if c is Vehicule:
+			return c
+		if c is Entite:
+			sauf.append(c.get_rid())
+			continue
+		if c.has_meta("sid") or c.has_meta("porte_ville") or monde.ville_en(p) != null:
+			return null
+		var haut: float = r["position"].y - monde.gen.hauteur(p.x, p.z)
+		return c if haut > SAUT_MIN and haut < SAUT_MAX else null
+	return null
+
+
+## Un endroit où retomber sur ce perchoir, à côté de sa proie.
+func _place_libre(perchoir: Node3D) -> Vector3:
+	var c := _cible.global_position
+	var espace := get_world_3d().direct_space_state
+	var vers := ((global_position - c) * Vector3(1, 0, 1)).normalized()
+	for a: float in [0.0, 0.9, -0.9, 1.8, -1.8, PI]:
+		for d: float in [1.0, 0.75]:
+			var q := c + vers.rotated(Vector3.UP, a) * d
+			var r := espace.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.2, q + Vector3.DOWN * 0.9, 1 | 2 | 8, [get_rid(), _cible.get_rid()]))
+			if r.is_empty() or r["collider"] != perchoir or r["normal"].y < 0.7:
+				continue
+			var ou: Vector3 = r["position"] + Vector3.UP * 0.05
+			# Rien au-dessus de lui ni sur sa trajectoire
+			var haut := global_position + Vector3.UP * (ou.y - global_position.y + 1.2)
+			if espace.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP, haut, 1 | 2)).is_empty() \
+				and espace.intersect_ray(PhysicsRayQueryParameters3D.create(haut, ou + Vector3.UP * 1.2, 1 | 2)).is_empty():
+				return ou
+	return Vector3.INF
+
+
+func _en_l_air(delta: float) -> void:
+	_saut_t += delta
+	if _saut_mobile and not is_instance_valid(_saut_sur):
+		_saut_t = -1.0
+		return
+	var k := minf(_saut_t / SAUT_DUREE, 1.0)
+	var fin := _saut_sur.to_global(_saut_vers) if _saut_mobile else _saut_vers
+	# Il monte d'abord, puis passe au-dessus du bord
+	var p := _saut_de.lerp(fin, smoothstep(0.15, 1.0, k))
+	p.y = lerpf(_saut_de.y, fin.y, smoothstep(0.0, 0.55, k)) + sin(k * PI) * 0.45
+	etat = "course"
+	tourner_vers(fin - _saut_de, delta, 14.0)
+	global_position = p
+	velocity = Vector3.ZERO
+	if k >= 1.0:
+		_saut_t = -1.0
+		bloque = 0.0
+		_piste = PackedVector3Array()
 
 
 func _assaillir(delta: float) -> void:
@@ -517,7 +631,7 @@ func _cogner_porte(cle: String) -> void:
 		_coups_porte = 0
 		var v: Ville = monde.villes.get(cle.get_slice(":", 0))
 		if v:
-			v.forcer_porte(int(cle.get_slice(":", 1)))
+			v.forcer_porte(int(cle.get_slice(":", 1)), global_position)
 
 
 const COUPS_PORTE := 4

@@ -38,6 +38,7 @@ func battement() -> void:
 		_provoquer(j)
 	for r in _rencontres.duplicate():
 		_suivre_rencontre(r)
+	_renvoyer_pillards()
 	for j in monde.entites.joueurs():
 		var appel = null
 		for r in _rencontres:
@@ -230,15 +231,8 @@ func repondre(i: int) -> void:
 		"rappel":
 			if i == 1:
 				_abandonner(j, a["donneur"])
-		"suivre":
-			var s = monde.entites.liste.get(a["eid"])
-			if s is Survivant and not s.mort and s.maitre == "":
-				if i == 0:
-					monde.recrues._adopter(j, s)
-				else:
-					s.ordre = "partir"
-					monde.recrues.synchro(s)
-					monde.actions.montrer_dialogue(j, s.nom, ["Alors, bonne route. Je n'oublierai pas."])
+		"rescape", "embaucher":
+			monde.recrues.repondre(j, a, i)
 
 
 func _accepter(j: Joueur, q: Dictionary) -> void:
@@ -412,7 +406,7 @@ func bandit(p: Vector3, chef := false, d := {}) -> Bandit:
 func _provoquer(j: Joueur) -> void:
 	if not _prochaine.has(j.ident):
 		_prochaine[j.ident] = monde.temps_jeu + randf_range(PREMIERE[0], PREMIERE[1])
-	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.vehicule != null or monde.paysage.grotte_en(j.global_position) != null:
+	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.protege() or j.vehicule != null or monde.paysage.grotte_en(j.global_position) != null:
 		return
 	if monde.zone_sure(j.global_position) or _rencontres.any(func(r): return r["pos"].distance_to(j.global_position) < 300.0):
 		return
@@ -489,13 +483,23 @@ func _suivre_rencontre(r: Dictionary) -> void:
 		return
 	if r["genre"] == "piege" and not r["surgi"]:
 		for j in monde.entites.joueurs():
-			if not j.mort and not j.en_cage and (j.global_position.distance_to(r["pos"]) < 7.0 or r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(j.global_position) < 4.0)):
+			if not j.mort and not j.en_cage and not j.protege() and (j.global_position.distance_to(r["pos"]) < 7.0 or r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(j.global_position) < 4.0)):
 				_refermer(r, j)
 				return
 		if r["ids"].any(func(i): return not monde.entites.liste[i].cache):         # l'un d'eux a été repéré et frappé
 			var proies := monde.entites.joueurs().filter(func(j): return j.global_position.distance_to(r["pos"]) < ABANDON)
 			if not proies.is_empty():
 				_refermer(r, proies[0])
+
+
+## Un pillard ne suit pas sa proie à l'autre bout de la carte : il s'en va quand elle est tombée, capturée ou loin.
+func _renvoyer_pillards() -> void:
+	for b: Bandit in monde.entites.de_genre("bandit"):
+		if b.mort or b.proie == "":
+			continue
+		var j := monde.entites.joueur_par_id(b.proie)
+		if j == null or j.mort or not b.hait(j) or b.global_position.distance_to(j.global_position) > 130.0:
+			monde.entites.retirer(b.eid)
 
 
 ## Les pillards sortent de leur cachette.
@@ -509,7 +513,7 @@ func _refermer(r: Dictionary, j: Joueur) -> void:
 			var p: Vector3 = s.global_position
 			var d := {"apparence": s.fiche["apparence"], "taille": s.taille}
 			monde.entites.retirer(s.eid)
-			var b := bandit(p, false, d)
+			var b: Bandit = bandit(p, false, d)
 			b.surgir(j.ident)
 			r["ids"].append(b.eid)
 			r["fini"] = true
@@ -556,8 +560,7 @@ func aborder(j: Joueur, s: Survivant) -> bool:
 		monde.actions.donner(j, c[0], c[1])
 		j.fiche["argent"] += randi_range(20, 50)
 		monde.actions.salir(j)
-	_attente[j.ident] = {"genre": "suivre", "eid": s.eid}
-	monde.actions.montrer_dialogue(j, s.nom, ["Tu es venu pour de vrai. Personne ne vient jamais.", "Prends ça, c'est tout ce qui me reste. Je peux venir avec toi ?"], ["Viens avec moi", "Chacun sa route"])
+	monde.recrues.remercier(j, s, ["Tu es venu pour de vrai. Personne ne vient jamais.", "Prends ça, c'est tout ce qui me reste."])
 	return true
 
 

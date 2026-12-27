@@ -27,6 +27,8 @@ var sexe := "m"
 var race := 0              # rang dans les modèles de l'espèce
 var naissance := -1000.0
 var gestation := 0.0       # date de la mise bas, 0 = aucune
+var _repas := Vector3.INF  # où il est en train d'aller manger
+var _a_table := 0.0
 var repu := 0.0            # nourri jusqu'à cette date
 var soin := ""             # "", inconscient, convalescence
 var debut_soin := 0.0
@@ -323,14 +325,19 @@ static func apaise(e) -> bool:
 	return is_instance_valid(e) and e is Joueur and e.objet_main == "collier"
 
 
+func oublier(j: Joueur) -> void:
+	if _cible == j:
+		_cible = null
+
+
 func _reflechir_sauvage() -> void:
 	_peur -= 0.3
-	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and _cible.en_cage) or global_position.distance_to(_cible.global_position) > 32.0):
+	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and (_cible.en_cage or _cible.protege())) or global_position.distance_to(_cible.global_position) > 32.0):
 		_cible = null
 	if _cible:
 		return
 	for j: Joueur in monde.entites.joueurs():
-		if j.mort or j.en_cage:
+		if j.mort or j.en_cage or (j.protege() and def["caractere"] == "agressif"):
 			continue
 		var d := global_position.distance_to(j.global_position)
 		# Collier en main et sans courir, on approche même les plus craintifs
@@ -494,6 +501,9 @@ func _garder(delta: float) -> void:
 func _paitre(delta: float) -> void:
 	if ordre == "elevage" and _rentrer(delta):
 		return
+	if _repas != Vector3.INF:
+		_manger(delta)
+		return
 	if _but != Vector3.INF:
 		etat = "marche"
 		avancer(_but, def["vitesse"] * 0.8, delta)
@@ -502,10 +512,33 @@ func _paitre(delta: float) -> void:
 			_t = randf_range(4.0, 12.0)
 		return
 	_t -= delta
-	etat = "mange" if _t > 1.0 and (def["regime"] == "plantes" or global_position.distance_to(poste) < 2.5) else "repos"
+	etat = "mange" if _t > 1.0 and (def["regime"] != "viande" or global_position.distance_to(poste) < 2.5) else "repos"
 	avancer(global_position, 0.0, delta)
 	if _t <= 0.0 or global_position.distance_to(poste) > 9.0:
 		_but = poste + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(1.6, 4.8)
+
+
+## Elevage vient de le nourrir : il va jusqu'à la nourriture et mange, sous les yeux du joueur.
+func attabler(p: Vector3) -> void:
+	_repas = p
+	_a_table = 0.0
+	_but = Vector3.INF
+
+
+func _manger(delta: float) -> void:
+	_a_table += delta
+	var loin: bool = Vector2(global_position.x - _repas.x, global_position.z - _repas.z).length() > 1.5 + def.get("carrure", 0.4)
+	if loin and _a_table < 12.0 and bloque < 1.5:
+		etat = "marche"
+		avancer(_repas, def["vitesse"], delta)
+		return
+	_a_table = maxf(_a_table, 12.0)
+	etat = "mange"
+	avancer(global_position, 0.0, delta)
+	if not loin:
+		tourner_vers(_repas - global_position, delta, 5.0)
+	if _a_table > 18.0:
+		_repas = Vector3.INF
 
 
 ## Vrai tant qu'il n'est pas dans la clôture de son élevage : il passe par l'entrée.
@@ -673,8 +706,7 @@ func gagner_xp(n: float) -> void:
 		niveau += 1
 	if niveau == avant_:
 		return
-	_calculer_pv()
-	pv = pv_max
+	_calculer_pv()                 # plus de vie possible, mais ses blessures restent
 	monde.entites.synchro_animal(self)
 	if compagnon:
 		monde.entites.prevenir(maitre, "%s passe au niveau %d : plus de vie, de force et de vitesse." % [nom, niveau])

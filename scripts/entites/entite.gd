@@ -2,7 +2,7 @@ class_name Entite
 extends CharacterBody3D
 ## Base de tout ce qui bouge. L'hôte simule, les autres joueurs affichent.
 
-const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis", "roulade", "dort", "travaille"]
+const ETATS := ["repos", "marche", "course", "recul", "vise", "mort", "mange", "accroupi", "nage", "assis", "roulade", "dort", "travaille", "porte", "porte_eau"]
 const EN_BOUCLE := ["gauche", "droite", "salut"]
 const GRAVITE := 22.0
 # Vitesse au sol (m/s) pour laquelle les pas des personnages sont animés
@@ -33,6 +33,7 @@ var foulees := [PAS_MARCHE, PAS_COURSE]
 var posture: Posture
 var recul := Vector3.ZERO         # poussée reçue, côté hôte
 var sonne := 0.0                  # secondes à rester étourdi, côté hôte
+var entrave := 0.0                # secondes à avancer au ralenti (barbelés), côté hôte
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -133,7 +134,7 @@ func animer(delta: float) -> void:
 	if pas_cales:
 		var ref: float = foulees[1 if etat == "course" else 0]
 		var allure := Vector2(_vitesse.x, _vitesse.z).length()
-		anim.speed_scale = clampf(allure * 1.8 / (ref * taille), 0.5, 1.8) if etat in ["marche", "course"] else 1.0
+		anim.speed_scale = clampf(allure * 1.8 / (ref * taille), 0.5, 1.8) if etat in ["marche", "course", "porte", "porte_eau"] else 1.0
 	var c: String = clips.get(etat, clips.get("repos", ""))
 	if c != _clip and anim.has_animation(c):
 		_clip = c
@@ -275,6 +276,9 @@ var _cote := 1.0
 var bloque := 0.0          # secondes passées sans réussir à avancer
 
 func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
+	if entrave > 0.0:
+		entrave -= delta
+		vitesse *= 0.3
 	var dir := vers - global_position
 	dir.y = 0
 	var d := dir.length()

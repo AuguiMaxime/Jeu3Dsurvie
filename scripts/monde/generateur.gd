@@ -20,6 +20,8 @@ var ville: PlanVille                    # la grande ville, ajoutée après tout 
 var villes: Array[PlanVille] = []       # toutes les villes et tous les villages vivants
 var batiments: Array[Dictionary] = []   # maisons isolées où l'on peut entrer {t, pos, rot, etat}
 var grottes: Array[Dictionary] = []
+var presences: Array[Dictionary] = []        # créatures posées dans l'éditeur {type, nombre, pos, rot, source}, voir Presences
+var vehicules_poses: Array[Dictionary] = []  # véhicules posés dans l'éditeur {type, etat, pos, rot, source}
 var routes: Array[PackedVector3Array] = []
 var retouches: Retouches                # ce que l'éditeur de carte a changé, ou null
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)

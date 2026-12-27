@@ -11,6 +11,7 @@ var ville: Ville               # la ville qu'il attaque, ou null
 var proie := ""                # le joueur qu'il traque, ou ""
 var force := 14.0              # dégâts d'un coup
 var but := Vector3.INF         # où il va quand il ne voit personne
+var garde := Vector3.INF       # l'endroit qu'il garde : il ne poursuit pas trop loin
 var _ennemi: Entite
 var _penser := 0.0
 var _coup := 0.0
@@ -23,7 +24,8 @@ func initialiser() -> void:
 	faction = donnees["faction"]
 	ville = monde.villes.get(donnees.get("ville", ""))
 	proie = donnees.get("proie", "")
-	but = donnees.get("but", Vector3.INF)
+	garde = donnees.get("garde", Vector3.INF)
+	but = donnees.get("but", garde)
 	var f := _uniforme()
 	nom = f["soldat"]
 	pv_max = 85.0
@@ -95,10 +97,12 @@ func _a_plat(p: Vector3) -> float:
 
 ## À qui en veut-il ? Aux joueurs ennemis de sa faction, à leurs bêtes, à la ville assiégée, et aux zombies trop proches.
 func hait(e: Entite) -> bool:
+	if garde != Vector3.INF and e.global_position.distance_to(garde) > 60.0:
+		return false
 	if e is Joueur:
-		return not e.en_cage and monde.factions.hostile(e.ident, faction)
+		return not e.en_cage and not e.protege() and monde.factions.hostile(e.ident, faction)
 	if e is Citoyen:
-		return e.ville == ville
+		return e.ville == ville and not e.enfant()
 	if e is Animal:
 		return not e.sauvage() and monde.factions.hostile(e.maitre, faction)
 	return e is Zombie and global_position.distance_to(e.global_position) < 9.0
@@ -120,6 +124,16 @@ func _reflechir() -> void:
 	if _ennemi == null and proie != "":
 		var j := monde.entites.joueur_par_id(proie)
 		but = j.global_position if j and hait(j) and not j.mort else Vector3.INF
+
+
+## Ce joueur ne l'intéresse plus.
+func oublier(j: Joueur) -> void:
+	if _ennemi == j:
+		_ennemi = null
+	if proie == j.ident:
+		proie = ""
+	but = garde
+	_chemin = PackedVector3Array()
 
 
 func _combattre(delta: float) -> void:

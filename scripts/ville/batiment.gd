@@ -30,6 +30,8 @@ const PLANS := {
 		{"fond": ["etagere_acier", "etagere_acier", "bureau", "armoire", "cuisine"], "gauche": [["lit_soin", "chevet", "lit_soin", "chevet"], ["lit_soin", "lit_soin", "lit_soin"]], "droite": [["lit_soin", "chevet"], ["fauteuil", "plante"]]}]},
 	"caserne": {"nom": "Caserne", "l": [13.0, 13.0], "p": [9.4, 9.4], "etages": [2, 2], "etage": "dortoir", "variantes": [
 		{"fond": ["ratelier", "ratelier"], "gauche": [["ratelier", "armoire", "armoire"], ["table_longue"]], "droite": [["bureau", "armoire"], ["caisses"]]}]},
+	"dortoir": {"nom": "Dortoir", "l": [13.0, 13.0], "p": [9.4, 9.4], "etages": [2, 2], "etage": "dortoir", "variantes": [
+		{"fond": ["armoire", "poele", "armoire"], "gauche": [["superpose", "superpose", "superpose"], ["superpose", "superpose", "superpose"]], "droite": [["superpose", "superpose"], ["superpose", "superpose"]]}]},
 	"forge": {"nom": "Forge", "l": [11.0, 11.0], "p": [9.0, 9.0], "etages": [1, 1], "large": 2.4, "variantes": [
 		{"fond": ["forge", "etabli", "ratelier", "rayonnage"], "gauche": [["etabli", "etagere_haute"], ["enclume", "caisses"]], "droite": [["tonneaux"], ["enclume"]]}]},
 	"entrepot": {"nom": "Grenier de la ville", "l": [14.0, 14.0], "p": [10.0, 10.0], "etages": [1, 1], "large": 2.4, "variantes": [
@@ -398,6 +400,18 @@ func battants(racine: Node3D, visible: bool, cle := "") -> Array:
 	return r
 
 
+## Tourne les battants d'une porte {battants, angle de 0 à 1, cote}.
+static func tourner(p: Dictionary) -> void:
+	for b: Array in p["battants"]:
+		b[0].rotation.y = b[1] * p.get("cote", 1.0) * 1.75 * ease(p["angle"], 0.6)
+
+
+## Une porte fermée va s'ouvrir à l'opposé de celui qui arrive : 1 vers l'intérieur, -1 vers l'extérieur.
+static func cote_libre(p: Dictionary, qui: Vector3) -> float:
+	var racine: Node3D = (p["battants"][0][0] as Node3D).get_parent()
+	return 1.0 if (racine.global_transform.affine_inverse() * qui).z > (p["battants"][0][0] as Node3D).position.z else -1.0
+
+
 # ============================================================ Construction
 
 ## Renvoie {dehors, dedans, objets} : deux maillages avec leurs collisions, et les modèles à poser.
@@ -735,7 +749,7 @@ func _details(m: Maillage, objets: Array, etat: String) -> void:
 				m.polygone(style["toit"], [Vector3(cx, ch, 0) + b2 * Vector3(-1.6, 0, 1.6), Vector3(cx, ch, 0) + b2 * Vector3(1.6, 0, 1.6), Vector3(cx, ch + 3.6, 0)])
 			m.boite(bois, Vector3(0.1, 1.3, 0.1), Vector3(cx, ch + 4.1, 0))
 			m.boite(bois, Vector3(0.75, 0.1, 0.1), Vector3(cx, ch + 4.3, 0))
-		"taverne", "infirmerie", "forge", "ecole", "caserne", "entrepot", "grange":
+		"taverne", "infirmerie", "forge", "ecole", "caserne", "entrepot", "grange", "dortoir":
 			m.boite(["metal", Color(0.15, 0.15, 0.15)], Vector3(0.06, 0.06, 1.1), Vector3(porte.x - large / 2 - 0.6, 3.0, p / 2 + 0.55))
 			if type == "infirmerie":
 				m.boite(["bois_peint", Color(0.85, 0.83, 0.76)], Vector3(0.06, 0.8, 0.8), Vector3(porte.x - large / 2 - 0.6, 2.5, p / 2 + 0.65))

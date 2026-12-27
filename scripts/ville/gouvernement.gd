@@ -36,7 +36,7 @@ func _jour() -> int:
 
 ## Devant le registre, ou à côté du maire quand la ville n'est pas fâchée.
 func a_portee(j: Joueur) -> bool:
-	if ville.registre.distance_to(j.global_position) < PORTEE:
+	if ville.registre.distance_to(j.global_position) < PORTEE or ville.au_bureau(j.global_position):
 		return true
 	return not ville.ennemi_public(j) and ville._corps.values().any(func(c: Citoyen): return c.metier == "maire" and not c.mort and c.global_position.distance_to(j.global_position) < PORTEE)
 
@@ -72,6 +72,8 @@ func dossier(j: Joueur) -> Dictionary:
 	var d := _societe().dossier()
 	d.merge({"id": ville.plan.id, "a_moi": _societe().proprietaire == j.ident, "prix": prix(j.ident), "non_achat": empeche_achat(j.ident), "non_conquete": empeche_conquete(j.ident),
 		"noms": _gens(j), "ouvriers": _ouvriers(j) if _societe().proprietaire == j.ident else [], "maitre": ville.monde.fiches.get(_societe().proprietaire, {}).get("nom", ""), "assaut": not _assaut.is_empty()})
+	if d["a_moi"]:
+		d["commerce"] = _societe().dossier_commerce()
 	return d
 
 
@@ -195,11 +197,39 @@ func regler(cle: String, valeur: Variant) -> void:
 		"portion":
 			if valeur is int:
 				s.portion = clampi(valeur, 0, Societe.PORTIONS.size() - 1)
+		"naissances":
+			if valeur is int:
+				s.naissances = clampi(valeur, 0, Societe.NAISSANCES.size() - 1)
 		"partage":
 			s.partage = valeur == true
 		"commande":
 			if valeur is String and (valeur == "" or Societe.ATELIER.has(valeur)):
 				s.commande = valeur
+	ville.monde.factions.envoyer(j)
+
+
+## Ce qu'on sèmera dans ce champ, ou dans tous si le nom est vide. Un champ pas encore semé change tout de suite.
+@rpc("any_peer", "call_local", "reliable")
+func choisir_plante(cle: String, plante: String) -> void:
+	var j := _maitre()
+	var s := _societe()
+	if j == null or not Societe.PLANTES.has(plante):
+		return
+	for c: String in s.cultures:
+		if cle == "" or c == cle:
+			s.choix_plantes[c] = plante
+			if s.cultures[c]["phase"] == "semer" and s.cultures[c]["avance"] == 0.0:
+				s.cultures[c]["plante"] = plante
+	ville.monde.factions.envoyer(j)
+
+
+## Ce que les visiteurs peuvent acheter, ou ce que la ville garde.
+@rpc("any_peer", "call_local", "reliable")
+func mettre_en_vente(objet: String, oui: bool) -> void:
+	var j := _maitre()
+	if j == null or not DB.VALEURS.has(objet):
+		return
+	_societe().en_vente[objet] = oui
 	ville.monde.factions.envoyer(j)
 
 
@@ -222,7 +252,7 @@ func affecter(metier: String, n: int) -> void:
 func confier_tache(id: int, metier: String) -> void:
 	var j := _maitre()
 	var s := _societe()
-	if j == null or not s.gens.has(id) or (metier != "" and not metier in Societe.GOUTS):
+	if j == null or not s.gens.has(id) or (metier != "" and not metier in Societe.TACHES):
 		return
 	if s.gens[id].get("mission", false):
 		ville.monde.actions.prevenir(j, "Il est parti en expédition.")
@@ -384,6 +414,13 @@ func assaut(genre: String, n: int) -> void:
 				c.attaquer(chef)
 			elif genre != "zombies":
 				c.fuir()
+
+
+## Le seul joueur présent est tombé : les assaillants se retirent, avec leur butin si c'est une faction.
+func abreger_assaut() -> void:
+	if not _assaut.is_empty():
+		_assaut["t"] = DUREE_ASSAUT
+		_suivre_assaut(0.0)
 
 
 func _suivre_assaut(delta: float) -> void:

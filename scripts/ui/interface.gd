@@ -2,7 +2,8 @@ class_name Interface
 extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Royaume", "Carte"]
+const BAS_DIALOGUE := 118.0      # entre la barre de dialogue et le bas de l'écran
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Survivants", "Blobs", "Royaume", "Carte"]
 
 var monde: Monde
 var _racine: Control
@@ -44,10 +45,12 @@ var _boite_grille: GridContainer
 var _boite_titre: Label
 var _cle := ""
 var _detail: VBoxContainer
-var _equip := {}
+var _vestiaire: Vestiaire
+var _dehors: Control         # lâcher un objet là le jette au sol
 var carte: Carte
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
+var _page_survivants: PageSurvivants
 var page_royaume: PageRoyaume
 var _page_animaux: PageAnimaux
 var ordres: PanneauOrdres
@@ -343,6 +346,8 @@ func _process(delta: float) -> void:
 	if monde.local == null or monde.local.fiche.is_empty():
 		return
 	_t -= delta
+	if _dialogue.visible:
+		Style.centrer(_dialogue, BAS_DIALOGUE)
 	_boussole.queue_redraw()
 	var j := monde.local
 	_barres["souffle"][0].max_value = j.souffle_max
@@ -590,9 +595,9 @@ func jauge(v: float, texte := "") -> void:
 func aide_construction(nom: String) -> void:
 	_aide.visible = nom != ""
 	if nom == "Démolition":
-		_aide_txt.text = Commandes.texte("Démolition : vise une construction\n{frapper} : démolir (rend la moitié)      {viser} : quitter")
+		_aide_txt.text = Commandes.texte("Démolition : vise une construction\n{frapper}, ou {interagir} maintenu : démolir (rend la moitié)      {viser} : quitter")
 	else:
-		_aide_txt.text = nom + Commandes.texte("\n{frapper} : poser      {tourner} : tourner      {viser} : quitter")
+		_aide_txt.text = nom + Commandes.texte("\n{frapper} : poser      {tourner} : tourner      {interagir} maintenu : détruire      {viser} : quitter")
 
 
 func blessure(degats: float) -> void:
@@ -678,8 +683,14 @@ func conteneur_ouvert() -> String:
 
 
 func _creer_menu() -> void:
+	_dehors = Control.new()
+	_dehors.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dehors.visible = false
+	_racine.add_child(_dehors)
 	_menu = PanelContainer.new()
 	_racine.add_child(_menu)
+	for n: Control in [_dehors, _menu]:
+		n.set_drag_forwarding(Callable(), _peut_jeter, _jeter)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu.offset_left = 130
 	_menu.offset_right = -130
@@ -703,7 +714,7 @@ func _creer_menu() -> void:
 	h.add_child(vide)
 	h.add_child(_suivre_touches(Style.bouton("", fermer_menu), "Fermer ({menu})"))
 	for o: String in ONGLETS:
-		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux"] else HBoxContainer.new()
+		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux", "Survivants"] else HBoxContainer.new()
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		p.add_theme_constant_override("separation", 22)
 		p.visible = false
@@ -714,6 +725,8 @@ func _creer_menu() -> void:
 		_creer_catalogue(o)
 	_page_animaux = PageAnimaux.new(monde)
 	_pages["Animaux"].add_child(_page_animaux)
+	_page_survivants = PageSurvivants.new(monde)
+	_pages["Survivants"].add_child(_page_survivants)
 	_page_blobs = PageBlobs.new(monde)
 	_pages["Blobs"].add_child(_page_blobs)
 	page_royaume = PageRoyaume.new(monde)
@@ -722,6 +735,18 @@ func _creer_menu() -> void:
 	carte.monde = monde
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pages["Carte"].add_child(carte)
+
+
+## Lâché hors des cases, un objet tombe au sol.
+func _peut_jeter(_p: Vector2, d: Variant) -> bool:
+	return _onglet == "Sac" and d is Dictionary and d.has("cle")
+
+
+func _jeter(_p: Vector2, d: Variant) -> void:
+	if d["cle"] == CaseTenue.CLE:
+		monde.actions.jeter_equipement.rpc_id(1, d["emplacement"])
+	else:
+		monde.actions.jeter.rpc_id(1, d["cle"], d["i"], Input.is_key_pressed(KEY_CTRL))
 
 
 func _creer_sac(p: Container) -> void:
@@ -735,6 +760,7 @@ func _creer_sac(p: Container) -> void:
 	_boite.add_child(th)
 	_boite_grille = GridContainer.new()
 	_boite_grille.columns = 6
+	_boite_grille.mouse_filter = Control.MOUSE_FILTER_STOP      # lâcher entre deux cases ne jette rien
 	_boite.add_child(_boite_grille)
 	_boite_actions = HBoxContainer.new()
 	_boite_actions.add_theme_constant_override("separation", 8)
@@ -753,6 +779,7 @@ func _creer_sac(p: Container) -> void:
 	sac.add_child(Style.label("Sac à dos", 24, Style.TEXTE, true))
 	var g := GridContainer.new()
 	g.columns = 8
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
 	for i in DB.TAILLE_INVENTAIRE:
 		var c := Case.new(monde, "inv", i, 72, str(i + 1) if i < DB.TAILLE_BARRE else "")
 		if i < DB.TAILLE_BARRE:
@@ -761,19 +788,14 @@ func _creer_sac(p: Container) -> void:
 		_cases_sac.append(c)
 		g.add_child(c)
 	sac.add_child(g)
-	sac.add_child(_suivre_touches(Style.label("", 15, Style.DOUX), "Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nLa première rangée est ta barre rapide ({case_1} à {case_8})."))
+	sac.add_child(_suivre_touches(Style.label("", 15, Style.DOUX), "Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nGlisser hors des cases : jeter au sol.   La première rangée est ta barre rapide ({case_1} à {case_8})."))
 	p.add_child(sac)
 	var droite := VBoxContainer.new()
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	droite.add_theme_constant_override("separation", 10)
-	droite.add_child(Style.label("Équipement", 24, Style.TEXTE, true))
-	for e in [["corps", "Vêtement"], ["armure", "Armure"]]:
-		var b := Style.bouton("", func(): monde.actions.retirer_equipement.rpc_id(1, e[0]))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.expand_icon = true
-		b.custom_minimum_size.y = 52
-		droite.add_child(b)
-		_equip[e[0]] = [b, e[1]]
+	_vestiaire = Vestiaire.new(monde)
+	_vestiaire.survol.connect(_montrer_objet)
+	droite.add_child(_vestiaire)
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 6)
 	droite.add_child(_detail)
@@ -792,6 +814,8 @@ func _montrer_objet(id: String) -> void:
 			if k[0] == "degats" and o[k[0]] == 0:
 				continue
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
+	if o["type"] == "equip":
+		infos.append("%s : coups réduits de %d %%" % [DB.EMPLACEMENTS[o["emplacement"]], roundi(o.get("armure", 0.0) * 100.0)])
 	if o.has("gorgees"):
 		infos.append("Pleine, elle sert %d fois (effets d'une fois ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
@@ -824,16 +848,14 @@ var _details := {}
 func _creer_catalogue(o: String) -> void:
 	var p: Container = _pages[o]
 	var gauche := VBoxContainer.new()
-	gauche.custom_minimum_size.x = 170
+	gauche.custom_minimum_size.x = 228
 	p.add_child(gauche)
 	_cat_boutons[o] = {}
 	for c: String in (DB.CATEGORIES_CRAFT if o == "Fabrication" else DB.CATEGORIES_CONSTRUCTION):
-		var b := Style.bouton(c, func():
+		var b := Style.onglet(c, DB.icone_categorie(c), func():
 			_cat[o] = c
 			_choix[o] = ""
 			_maj_page())
-		b.toggle_mode = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		gauche.add_child(b)
 		_cat_boutons[o][c] = b
 	if o == "Construction":
@@ -886,6 +908,8 @@ func _maj_catalogue(o: String) -> void:
 		_choix[o] = ids[0]
 	for c: String in _cat_boutons[o]:
 		_cat_boutons[o][c].set_pressed_no_signal(c == _cat[o])
+		var tous := _fiches(o)
+		Style.compter(_cat_boutons[o][c], tous.keys().filter(func(k): return tous[k]["cat"] == c and _possible(o, k)).size())
 	# La grille n'est refaite que si la catégorie change
 	var g: GridContainer = _grilles[o]
 	if g.get_meta("cat", "") != _cat[o]:
@@ -933,7 +957,7 @@ func _maj_catalogue(o: String) -> void:
 	if def.get("nb", 1) > 1:
 		titre += "  x%d" % def["nb"]
 	d.add_child(Style.label(titre, 26, Style.ACCENT, true))
-	d.add_child(_paragraphe(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"]))
+	d.add_child(_paragraphe(Commandes.texte(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"])))
 	if o == "Fabrication" and def.get("station", "") != "":
 		var ok: bool = def["station"] in f.get("stations", [])
 		d.add_child(Style.label("%s : %s" % [DB.CONSTRUCTIONS[def["station"]]["nom"], "à portée" if ok else "trop loin ou à construire"], 17, Style.VERT if ok else Style.ROUGE))
@@ -1017,12 +1041,14 @@ func ouvrir_menu(o: String) -> void:
 		_fermer_boite()
 	_onglet = o
 	_menu.visible = true
+	_dehors.visible = true
 	_hud.visible = false
 	for k: String in ONGLETS:
 		_pages[k].visible = k == o
 		_boutons_onglets[k].set_pressed_no_signal(k == o)
 	_boite.visible = _cle != ""
 	_page_animaux.oublier()
+	_page_survivants.oublier()
 	_page_blobs.oublier()
 	page_royaume.oublier()
 	_maj_page()
@@ -1034,17 +1060,16 @@ func _maj_page() -> void:
 		"Sac":
 			for i in _cases_sac.size():
 				_cases_sac[i].maj(f["inv"][i], i == f["main"])
-			for e: String in _equip:
-				var b: Button = _equip[e][0]
-				var id: String = f[e]
-				b.text = "%s : %s" % [_equip[e][1], DB.nom_objet(id) if id != "" else "aucun"]
-				b.icon = DB.icone(id) if id != "" else null
+			_vestiaire.visible = _cle == ""      # un coffre ouvert prend sa place
+			_vestiaire.maj()
 		"Fabrication", "Construction":
 			_maj_catalogue(_onglet)
 		"Compétences":
 			_maj_competences()
 		"Animaux":
 			_page_animaux.maj()
+		"Survivants":
+			_page_survivants.maj()
 		"Blobs":
 			_page_blobs.maj()
 
@@ -1054,6 +1079,7 @@ func fermer_menu() -> void:
 		return
 	_onglet = ""
 	_menu.visible = false
+	_dehors.visible = false
 	_hud.visible = true
 	_fermer_boite()
 
@@ -1089,12 +1115,7 @@ func montrer_conteneur(cle: String, titre: String, cases: Array) -> void:
 func _creer_dialogue() -> void:
 	_dialogue = PanelContainer.new()
 	_racine.add_child(_dialogue)
-	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_dialogue.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_dialogue.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dialogue.custom_minimum_size = Vector2(860, 0)
-	_dialogue.offset_bottom = -60
-	_dialogue.offset_top = -60
 	_dialogue.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -1137,6 +1158,7 @@ func _dialogue_suivant() -> void:
 	var au_choix := _dialogue_suite.is_empty() and not _reponses.is_empty()
 	_dialogue_choix.visible = au_choix
 	_dialogue_b.visible = not au_choix
+	Style.centrer(_dialogue, BAS_DIALOGUE)
 
 
 func _repondre(i: int) -> void:
@@ -1214,7 +1236,7 @@ func _input(ev: InputEvent) -> void:
 		return
 	if not monde.charge or monde.local == null:
 		return
-	if _onglet == "Animaux" and _page_animaux.en_saisie():
+	if (_onglet == "Animaux" and _page_animaux.en_saisie()) or ordres.en_saisie():
 		if ev.is_action_pressed("echap"):
 			get_viewport().gui_release_focus()
 			get_viewport().set_input_as_handled()

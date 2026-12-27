@@ -78,18 +78,12 @@ func _vivre(a: Animal, h: float, dt: float) -> void:
 		monde.entites.synchro_animal(a)
 	if a.gestation > 0.0 and h >= a.gestation:
 		_mettre_bas(a, h)
+	if a.ordre != "suivre" and a.repu <= h + REPAS:
+		_se_nourrir(a, h)
 	if a.ordre != "elevage":
 		return
 	var sid := monde.structures.mangeoire_proche(a.poste, RAYON)
-	if sid < 0:
-		return
-	if a.repu <= h:
-		var pris := _manger(a, sid)
-		if pris == "":
-			return
-		a.repu = h + REPAS
-		monde.entites.synchro_animal(a)
-	if not a.adulte():
+	if sid < 0 or a.repu <= h or not a.adulte():
 		return
 	a.production += dt
 	if a.production >= 24.0:
@@ -126,13 +120,52 @@ func naissances(betes: Array) -> Array:
 	return r
 
 
-func _manger(a: Animal, sid: int) -> String:
-	for o: String in DB.REGIMES[a.def["regime"]]:
-		if Inventaire.compter(monde.structures.pieces[sid]["contenu"], o) > 0:
-			Inventaire.retirer(monde.structures.pieces[sid]["contenu"], o, 1)
-			monde.actions.conteneur_change("s:%d" % sid)
-			return o
-	return ""
+## Toute bête apprivoisée qui vit près d'un élevage ou d'une mangeoire s'y sert seule, même simple gardienne de la base.
+func _se_nourrir(a: Animal, h: float) -> void:
+	var ou := a.poste if a.ordre == "elevage" else a.global_position
+	for g: Array in _garde_manger(ou):
+		var mange := false
+		for o: String in DB.REGIMES[a.def["regime"]]:
+			while a.repu <= h + REPAS and Inventaire.retirer(g[1], o, 1) == 0:
+				a.repu = maxf(a.repu, h) + REPAS
+				mange = true
+		if mange:
+			a.attabler(g[2])
+			monde.actions.conteneur_change(g[0])
+			monde.entites.synchro_animal(a)
+			var s = monde.entites.liste.get(int(g[0].substr(2))) if g[0].begins_with("e:") else null
+			if s is Sac and Inventaire.est_vide(s.contenu):
+				monde.entites.retirer(s.eid)
+		if a.repu > h + REPAS:
+			return
+
+
+## Où manger près d'ici, le plus proche d'abord : mangeoires, et tout coffre ou sac posé dans la clôture d'un élevage.
+## Chacun : clé du conteneur, cases, position.
+func _garde_manger(p: Vector3) -> Array:
+	var r := []
+	var clos := []
+	var pieces := monde.structures.pieces
+	for sid: int in pieces:
+		var s: Dictionary = pieces[sid]
+		if s["type"] in Structures.MANGEOIRES and s["t"].origin.distance_to(p) < RAYON:
+			r.append(["s:%d" % sid, s["contenu"], s["t"].origin])
+			if s["type"] == "elevage":
+				clos.append(s["t"].affine_inverse())
+	r.sort_custom(func(x, y): return x[2].distance_squared_to(p) < y[2].distance_squared_to(p))
+	if clos.is_empty():
+		return r
+	var dedans := func(q: Vector3) -> bool:
+		return clos.any(func(t: Transform3D):
+			var l := t * q
+			return absf(l.x) < Structures.DEMI_ELEVAGE and absf(l.z) < Structures.DEMI_ELEVAGE and absf(l.y) < 3.0)
+	for sid: int in pieces:
+		if pieces[sid].has("contenu") and not pieces[sid]["type"] in Structures.MANGEOIRES and dedans.call(pieces[sid]["t"].origin):
+			r.append(["s:%d" % sid, pieces[sid]["contenu"], pieces[sid]["t"].origin])
+	for s: Sac in monde.entites.de_genre("sac"):
+		if not s.donnees.get("joueur", false) and dedans.call(s.global_position):
+			r.append(["e:%d" % s.eid, s.contenu, s.global_position])
+	return r
 
 
 ## Range la production dans le coffre le plus proche, sinon dans la mangeoire.
@@ -221,7 +254,7 @@ func base_de(ident: String, de: Vector3) -> Vector3:
 	var note := 0.0
 	var tout := monde.structures.pieces.values()
 	for s: Dictionary in tout:
-		if not s["type"] in ["coffre", "lit", "etabli", "four", "feu", "mangeoire", "elevage"]:
+		if not s["type"] in ["coffre", "lit", "etabli", "couture", "four", "feu", "mangeoire", "elevage"]:
 			continue
 		var p: Vector3 = s["t"].origin
 		var n := 0
@@ -434,9 +467,15 @@ func usage(a: Animal, objet: String) -> String:
 		return ""
 	if objet == "bandage":
 		return "Soigner" if a.pv < a.pv_max - 1.0 else ""
-	if objet in DB.REGIMES[a.def["regime"]] and (a.pv < a.pv_max - 1.0 or a.repu < heure() + REPU_MAX - REPAS):
+	if objet in DB.REGIMES[a.def["regime"]] and a.repu < heure() + REPU_MAX - REPAS:
 		return "Nourrir"
 	return ""
+
+
+## Un bandage rend la moitié de la vie.
+func panser(a: Animal) -> void:
+	a.pv = minf(a.pv + a.pv_max * 0.5, a.pv_max)
+	monde.entites.synchro_animal(a)
 
 
 func donner(j: Joueur, a: Animal, objet: String) -> void:
@@ -445,14 +484,13 @@ func donner(j: Joueur, a: Animal, objet: String) -> void:
 		return
 	Inventaire.retirer(j.fiche["inv"], objet, 1)
 	if quoi == "Soigner":
-		a.pv = minf(a.pv + a.pv_max * 0.5, a.pv_max)
+		panser(a)
 	else:
-		a.pv = minf(a.pv + a.pv_max * 0.12, a.pv_max)
 		a.repu = minf(maxf(a.repu, heure()) + REPAS, heure() + REPU_MAX)
 	monde.entites.montrer_action(j, "utiliser")
 	monde.entites.synchro_animal(a)
 	monde.effets.chiffre.rpc(a.global_position + Vector3.UP * 1.4, "+", Color(0.5, 1.0, 0.55))
-	monde.actions.prevenir(j, "%s : %d / %d points de vie." % [a.nom, roundi(a.pv), roundi(a.pv_max)])
+	monde.actions.prevenir(j, "%s : %d / %d points de vie." % [a.nom, roundi(a.pv), roundi(a.pv_max)] if quoi == "Soigner" else "%s a bien mangé : sa vie remonte plus vite." % a.nom)
 	monde.actions.gagner(j, "dressage", 1.0)
 	monde.actions.maj_main(j)
 	monde.actions.salir(j)

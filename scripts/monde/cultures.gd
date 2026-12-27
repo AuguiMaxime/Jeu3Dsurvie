@@ -24,7 +24,7 @@ func heure() -> float:
 ## Potagers et récupérateurs gardent leur état dans leur fiche de construction.
 static func installer(s: Dictionary) -> void:
 	match s["type"]:
-		"potager": s["culture"] = {"plante": "", "pousse": 0.0, "eau": 50.0}
+		"potager": s["culture"] = {"plante": "", "pousse": 0.0, "eau": 50.0, "avant": ""}
 		"recuperateur": s["eau"] = 0.0
 
 
@@ -113,11 +113,54 @@ func semer(sid: int, plante: String) -> void:
 		monde.actions.prevenir(j, "Il te faut : %s." % DB.nom_objet(DB.CULTURES[plante]["graine"]))
 		return
 	monde.actions._payer(j, cout)
+	planter(sid, plante)
+	_geste(j, "ramasser")
+
+
+## « avant » retient ce qu'on y cultive : un blob jardinier ressème la même chose.
+func planter(sid: int, plante: String) -> void:
 	var c: Dictionary = monde.structures.pieces[sid]["culture"]
 	c["plante"] = plante
+	c["avant"] = plante
 	c["pousse"] = 0.0
-	_geste(j, "ramasser")
 	_synchro([sid])
+
+
+## Vide un potager mûr et renvoie ce qu'il a donné.
+func cueillir(sid: int) -> Dictionary:
+	var c: Dictionary = monde.structures.pieces[sid]["culture"]
+	var rend: Dictionary = DB.CULTURES[c["plante"]]["rend"]
+	c["avant"] = c["plante"]
+	c["plante"] = ""
+	c["pousse"] = 0.0
+	var butin := {}
+	for o: String in rend:
+		butin[o] = randi_range(rend[o][0], rend[o][1])
+	_synchro([sid])
+	return butin
+
+
+## Le récupérateur qui peut arroser ce potager, ou -1.
+func source(sid: int) -> int:
+	for r: int in _autour(monde.structures.pieces[sid]["t"].origin, "recuperateur"):
+		if monde.structures.pieces[r]["eau"] >= 1.0:
+			return r
+	return -1
+
+
+func mouiller(sid: int) -> void:
+	var c: Dictionary = monde.structures.pieces[sid]["culture"]
+	c["eau"] = minf(c["eau"] + ARROSAGE, 100.0)
+	_synchro([sid])
+
+
+## Tire de l'eau d'un récupérateur. Faux s'il n'en reste pas assez.
+func tirer(sid: int, n: float) -> bool:
+	if sid < 0 or monde.structures.pieces[sid]["eau"] < n:
+		return false
+	monde.structures.pieces[sid]["eau"] -= n
+	_synchro([sid])
+	return true
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -125,17 +168,11 @@ func recolter(sid: int) -> void:
 	var j := _joueur_devant(sid, "potager")
 	if j == null or not mure(monde.structures.pieces[sid]):
 		return
-	var c: Dictionary = monde.structures.pieces[sid]["culture"]
-	var rend: Dictionary = DB.CULTURES[c["plante"]]["rend"]
-	c["plante"] = ""
-	c["pousse"] = 0.0
-	for o: String in rend:
-		var n := randi_range(rend[o][0], rend[o][1])
-		if n > 0:
-			monde.actions.donner(j, o, n)
+	var butin := cueillir(sid)
+	for o: String in butin:
+		monde.actions.donner(j, o, butin[o])
 	monde.actions.gagner(j, "recolte", 4.0)
 	_geste(j, "ramasser")
-	_synchro([sid])
 
 
 ## Arrose un potager, ou tous ceux des environs. L'eau vient des récupérateurs proches, puis des gourdes du sac.
