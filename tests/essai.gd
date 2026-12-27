@@ -47,11 +47,12 @@ const GROUPES := {
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
 	"rencontres": ["_vie_piege", "_vie_appel"],
 	"services": ["_vie_services", "_voisins"],
+	"refuge": ["_refuge_couvert"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_reveil"],
 	"editeur": [],
 }
-const SANS_MONDE := ["generation", "economie", "editeur"]
+const SANS_MONDE := ["generation", "economie", "editeur", "refuge"]
 var echecs := 0
 var m: Monde
 
@@ -70,6 +71,8 @@ func _ready() -> void:
 		await _generation()
 	if "editeur" in choix:
 		await _editeur()
+	if "refuge" in choix:
+		await _refuge_couvert()
 	if "economie" in choix:
 		_economie()
 		_finances()
@@ -4365,6 +4368,71 @@ func _commerces_partout() -> void:
 			manque.append("plus de place pour la prison")
 		ok(manque.is_empty(), "%s (%s, %d hab.) : %s, %d lits %s" % [v.plan.nom, v.plan.modele, v.societe.population(), ", ".join(ouverts.keys()), lits, manque if not manque.is_empty() else ""])
 	ok(nombre["ville"].min() > nombre["village"].max(), "plus de marchands dans les grandes villes : %s" % nombre)
+
+
+## Une boulangerie posée dans l'éditeur sur la boutique de blobs du refuge, comme dans une partie de Max.
+func _refuge_couvert() -> void:
+	print("Refuge : un bâtiment posé sur la boutique")
+	var nom := "essai auto refuge"
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	var g := GenerateurMonde.new()
+	g.version = 4
+	g.generer(42)
+	g.refuge = Refuge.choisir(g, [])
+	var c: Vector3 = g.lieu_id("refuge")["pos"]
+	for h: Dictionary in Histoire.HABITANTS:
+		if h["role"] != "zora" and Vector2(g.refuge[h["role"]][0].x - c.x, g.refuge[h["role"]][0].z - c.z).distance_to(h["pos"]) > 0.01:
+			ok(false, "%s a bougé sans raison" % h["nom"])
+	ok(g.refuge["boutique"][0].distance_to(g.enclos) < 0.1 and g.refuge["boutique"][1] == 0.0, "sans rien de posé, la boutique est à sa place")
+	var r := Retouches.new()
+	r.graine = 42
+	r.nom = nom
+	r.generation = 4
+	var p := g.enclos + Vector3(0.9, 0, 7.7)
+	p.y = g.hauteur(p.x, p.z)
+	r.objets.append({"genre": "maison", "modele": "boulangerie", "pos": p, "rot": -2.09})
+	for tour in 2:
+		Reseau.petite_ile = false
+		Reseau.carte = r
+		Reseau.jouer_solo(nom, 42)
+		await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 90)
+		m = get_tree().current_scene
+		m.hordes.maximum = 0
+		await attendre(1.0)
+		var b: Dictionary = m.gen.batiments.filter(func(x): return x.has("source"))[0]
+		ok(b["pos"].distance_to(p) < 0.1 and absf(b["rot"] + 2.09) < 0.001, "la boulangerie n'a pas bougé")
+		var murs := Refuge._coins(Rect2(-5.5, -4.7, 11.0, 9.4), Vector2(p.x, p.z), -2.09)
+		var t := m._repere_boutique()
+		var sol := Refuge._coins(Refuge._avec_devant(Refuge.SOL_BOUTIQUE), Vector2(t.origin.x, t.origin.z), t.basis.get_euler().y)
+		ok(not Refuge._touche(sol, [murs]), "la boutique et son entrée sont dégagées (à %.1f m de sa place)" % t.origin.distance_to(g.enclos))
+		var decor: Dictionary = m.gen.decors.filter(func(d): return d["modele"] == "#enclos_blobs")[0]
+		ok(decor["pos"].distance_to(t.origin) < 0.1, "le bâtiment dessiné est bien là")
+		var dedans := []
+		for x: Pnj in m.entites.de_genre("pnj"):
+			if Geometry2D.is_point_in_polygon(Vector2(x.global_position.x, x.global_position.z), murs):
+				dedans.append(x.nom)
+		ok(dedans.is_empty(), "aucun habitant dans la boulangerie %s" % [dedans])
+		var nour: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.nom == "Nour")[0]
+		ok(m.elevage.soigneurs["village"]["pos"].distance_to(nour.global_position) < 1.0, "Nour soigne là où elle est")
+		# On entre à pied jusqu'au comptoir
+		m.actions.teleporter(j(), t * Vector3(0.6, 0.3, 4.6))
+		await attendre(0.5)
+		var vers := t.basis * Vector3(0, 0, -1)
+		j().lacet = atan2(-vers.x, -vers.z)
+		Input.action_press("avant")
+		await attendre(1.3)
+		Input.action_release("avant")
+		ok((t.affine_inverse() * j().global_position).z < 1.5, "on entre dans la boutique (%.1f m)" % (t.affine_inverse() * j().global_position).z)
+		var zora: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.nom == "Zora")[0]
+		m.actions.interagir("pnj", zora.eid)
+		var vendus := m.commerce.blobs_a_vendre("village")
+		ok(m.interface.commerce.visible and vendus.size() == Commerce.BLOBS_EN_VENTE and vendus.all(func(x): return (t.affine_inverse() * x.global_position).z < -1.0), "Zora sert, les blobs sont dans leurs cages")
+		m.interface.commerce.fermer()
+		m.enregistrer()
+		Reseau.retour_menu()
+		await attendre(0.5)
+	Reseau.carte = null
+	DirAccess.remove_absolute(Monde.chemin(nom))
 
 
 func _commerces_nuit() -> void:

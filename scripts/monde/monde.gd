@@ -166,7 +166,7 @@ func _demarrer_hote() -> void:
 	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
 	if grand:
 		gen.menagees = s["menagees"] if s.has("menagees") else _terrains_pris(s)
-	await _construire(g, s.get("fondees", []))
+	await _construire(g, s.get("fondees", []), s.get("structures", []).map(func(p): return p["t"].origin))
 	charge = true
 	if s.is_empty():
 		_peupler()
@@ -217,7 +217,7 @@ func _terrains_pris(s: Dictionary) -> Array:
 	return r
 
 
-func _construire(g: int, fondees := []) -> void:
+func _construire(g: int, fondees := [], pieces := []) -> void:
 	interface.chargement(0.05, "Création du monde...")
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -229,6 +229,10 @@ func _construire(g: int, fondees := []) -> void:
 	ciel.graine = gen.graine
 	for f: Dictionary in fondees:
 		gen.fonder(f)
+	if gen.refuge.is_empty():        # l'invité a déjà reçu le choix de l'hôte
+		gen.refuge = Refuge.choisir(gen, pieces)
+	if not edition:                  # l'éditeur montre la carte telle qu'elle est dessinée
+		Refuge.appliquer(gen)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
 	interface.chargement(0.75, "Plantation des forêts...")
 	await get_tree().process_frame
@@ -257,21 +261,24 @@ func _construire(g: int, fondees := []) -> void:
 
 ## Les étals du refuge ajoutés après coup : ils ne sont pas dans la carte, dont les numéros ne doivent pas bouger.
 func _dresser_refuge() -> void:
-	var c: Vector3 = lieu("village")["pos"]
 	for h: Dictionary in Histoire.HABITANTS:
 		if h.has("etal"):
 			var etal := StaticBody3D.new()
 			etal.collision_layer = 1
 			etal.collision_mask = 0
 			add_child(etal)
-			etal.rotation.y = h["rot"]
-			etal.position = c + Vector3(h["pos"].x, 0, h["pos"].y) + etal.basis * Vector3(0, 0, 0.9)
+			etal.rotation.y = gen.refuge[h["role"]][1]
+			etal.position = gen.refuge[h["role"]][0] + etal.basis * Vector3(0, 0, 0.9)
 			etal.position.y = gen.hauteur(etal.position.x, etal.position.z)
 			Structures._habiller(etal, "#etal")
 			if not headless:
 				Boutiques.ecrire(etal, h["etal"], Transform3D(Basis(), Vector3(0, 2.32, 1.12)))
 	if not headless:
-		Boutiques.eclairer_boutique(self, Transform3D(Basis(), gen.enclos))
+		Boutiques.eclairer_boutique(self, _repere_boutique())
+
+
+func _repere_boutique() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, gen.refuge["boutique"][1]), gen.enclos)
 
 
 func _construire_cages() -> void:
@@ -366,20 +373,18 @@ func _ouvrir_marches() -> void:
 		var a := Boutiques.arrivage(g, "village", "libres", false)
 		for o: String in a:
 			cibles[o] = maxi(cibles.get(o, 0), a[o])
-	commerce.creer_marche("village", "Marché du Refuge des Cendres", cibles, Transform3D(Basis(), gen.enclos))
+	commerce.creer_marche("village", "Marché du Refuge des Cendres", cibles, _repere_boutique())
 
 
 func _habitants() -> void:
-	var c: Vector3 = lieu("village")["pos"]
 	for h: Dictionary in Histoire.HABITANTS:
-		var p := c + Vector3(h["pos"].x, 0, h["pos"].y)
-		p.y = gen.hauteur(p.x, p.z)
+		var p: Vector3 = gen.refuge[h["role"]][0]
 		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
 		if h.has("soigneur"):
 			d["soigneur"] = h["soigneur"]
 		if h.get("diplomate", false):
 			d["diplomate"] = true
-		var rot: float = h["rot"]
+		var rot: float = gen.refuge[h["role"]][1]
 		if h.has("rayon"):
 			d.merge({"rayon": h["rayon"], "marche": "village", "genre": h.get("genre", "")})
 			if h.get("genre", "") == "auberge" and not auberges.comptoir().is_empty():
@@ -390,12 +395,9 @@ func _habitants() -> void:
 
 ## Ceux à qui confier un animal inconscient. Connus de tous les joueurs, pour l'invite à l'écran.
 func _declarer_soigneurs() -> void:
-	var c: Vector3 = lieu("village")["pos"]
 	for h: Dictionary in Histoire.HABITANTS:
 		if h.has("soigneur"):
-			var p := c + Vector3(h["pos"].x, 0, h["pos"].y)
-			p.y = gen.hauteur(p.x, p.z)
-			elevage.ajouter_soigneur(h["soigneur"], h["nom"], p)
+			elevage.ajouter_soigneur(h["soigneur"], h["nom"], gen.refuge[h["role"]][0])
 	for id: String in villes:
 		if villes[id].a_debout("infirmerie"):
 			elevage.ajouter_soigneur(id, "l'infirmerie", villes[id].devant_infirmerie())
@@ -981,16 +983,17 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [])
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [], gen.refuge)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array, refuge: Dictionary) -> void:
 	if gen.graine != 0:
 		return
 	_choisir_carte(version, Retouches.depuis_paquet(retouches))
 	gen.graine = g
 	gen.eviter = eviter
+	gen.refuge = refuge
 	if grand:
 		gen.menagees = menagees
 	await _construire(g, fondees)
