@@ -605,10 +605,25 @@ func _porter() -> void:
 		c = _cam(m.local.global_position + v[1] + Vector3.UP * 1.8, m.local.global_position + Vector3.UP * 1.1)
 		await photo(v[0], 4)
 		c.queue_free()
-	m.actions.interagir("confier", a.eid)
-	await get_tree().create_timer(0.8).timeout
-	c = _cam(nour.global_position + (a.global_position - nour.global_position).rotated(Vector3.UP, 1.0).normalized() * 4.2 + Vector3.UP * 2.0, (a.global_position + nour.global_position) / 2 + Vector3.UP * 0.5)
-	await photo("convalescence", 5)
+	m.local.fiche["pv"] = 35.0
+	m.elevage.proposer(m.local, "village", nour)
+	await photo("soin_offre", 5)
+	m.interface._repondre(0)
+	await get_tree().create_timer(2.2).timeout
+	await photo("soin_noir", 3)
+	await get_tree().create_timer(3.0).timeout
+	await photo("soin_apres", 5)
+	a.blesser(9999.0, null)
+	var q := _clairiere()
+	m.structures.poser("lit", Transform3D(Basis(Vector3.UP, 0.4), q))
+	m.elevage._poser(a.eid, q + Vector3(0, 0.3, 1.5), 0.0)
+	aller(q + Vector3(1.5, 0, 1.0), q, -0.3)
+	m.elevage.porter(m.local, a)
+	await get_tree().create_timer(0.5).timeout
+	m.elevage.coucher(m.local)
+	await get_tree().create_timer(1.5).timeout
+	c = _cam(q + Vector3(2.0, 2.0, 2.6), q + Vector3(0, 0.5, 0))
+	await photo("alite", 5)
 	c.queue_free()
 
 

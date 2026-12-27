@@ -177,6 +177,9 @@ func maj_etiquette() -> void:
 	elif soin == "convalescence":
 		_etiquette.text = "%s\nse remet" % nom
 		_etiquette.modulate = Color(0.7, 0.9, 1.0)
+	elif soin == "alite":
+		_etiquette.text = "%s\nreprend ses esprits" % nom
+		_etiquette.modulate = Color(0.7, 0.9, 1.0)
 	var couche := soin == "convalescence"
 	if couche and _litiere == null:
 		_litiere = MeshInstance3D.new()

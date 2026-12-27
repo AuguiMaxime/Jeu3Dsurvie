@@ -294,7 +294,7 @@ const CONSTRUCTIONS := {
 	"fougasse": {"nom": "Baril incendiaire", "cat": "Défense", "accroche": "libre", "pv": 90, "piege": {"zone": Vector2(1.8, 1.8), "degats": 0, "brasier": [4.0, 12.0], "delai": 0.35, "unique": true}, "cout": {"essence": 1, "ferraille": 4, "corde": 1}, "desc": "S'enflamme dès qu'un zombie approche et brûle douze secondes. Ne sert qu'une fois. Ne reste pas à côté."},
 	"mine_sol": {"nom": "Mine enterrée", "cat": "Défense", "accroche": "libre", "pv": 260, "piege": {"zone": Vector2(1.2, 1.2), "degats": 0, "explosion": [5.5, 210], "delai": 0.12, "unique": true}, "cout": {"lingot_fer": 2, "poudre": 5, "ferraille": 2}, "desc": "Saute sous le premier zombie. Ne sert qu'une fois. Pose-la à plus de cinq mètres de tes murs."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
-	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
+	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir}). Un animal inconscient couché dedans se réveille en une minute."},
 }
 
 # Ce qui tient dans une maison achetée en ville : la moitié de sa largeur et de sa profondeur
@@ -332,7 +332,7 @@ const BATISSES := {
 	"forge": {"nom": "Forge", "cat": "Ville", "cout": {"bois": 35, "pierre": 50, "ferraille": 10}, "desc": "Les forgerons font des outils et des armes avec la ferraille des réserves."},
 	"boulangerie": {"nom": "Boulangerie", "cat": "Ville", "cout": {"bois": 45, "pierre": 40}, "desc": "Le pain nourrit deux fois mieux que les légumes."},
 	"caserne": {"nom": "Caserne", "cat": "Ville", "cout": {"bois": 60, "pierre": 50}, "desc": "Il en faut une pour avoir des gardes. Ils y dorment."},
-	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et un endroit où guérir tes animaux blessés."},
+	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et de quoi vous remettre sur pied, toi et tes animaux."},
 	"taverne": {"nom": "Auberge", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "Les habitants y passent leurs soirées et sont plus heureux. L'aubergiste y vend à manger et à boire, et loue ses lits."},
 	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Avec un instituteur, les enfants grandissent plus vite. Les habitants sont plus heureux."},
 	"chapelle": {"nom": "Chapelle", "cat": "Ville", "cout": {"bois": 40, "pierre": 60}, "desc": "Un lieu calme, près des tombes. Les habitants sont plus heureux."},

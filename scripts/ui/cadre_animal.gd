@@ -83,9 +83,11 @@ func _process(delta: float) -> void:
 
 static func etat_court(a: Animal, m: Monde) -> String:
 	if a.soin == "inconscient":
-		return "Inconscient, à porter chez un soigneur" if a.porteur == 0 else "Inconscient, sur des épaules"
+		return "Inconscient, à coucher dans un lit" if a.porteur == 0 else "Inconscient, sur des épaules"
 	if a.soin == "convalescence":
 		return "Se remet : encore %d h" % ceili(maxf(a.echeance - m.elevage.heure(), 0.0))
+	if a.soin == "alite":
+		return "Couché : réveil dans %d s" % ceili(maxf(a.echeance - m.elevage.heure(), 0.0) * 60.0)
 	var r: String = "%d / %d   " % [roundi(a.pv), roundi(a.pv_max)]
 	if a.pv < a.pv_max * 0.25:
 		return r + "Trop blessé pour se battre"

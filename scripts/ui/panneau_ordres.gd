@@ -199,7 +199,7 @@ func _animal(a: Animal, refaire: bool) -> void:
 	if not refaire:
 		return
 	if a.soin != "":
-		_corps.add_child(_texte("Il ne peut pas t'obéir pour l'instant. Porte-le à Nour, au village, ou à l'infirmerie de la ville." if a.soin == "inconscient" else "Laisse-le se reposer. Dormir fait passer le temps.", Style.TEXTE))
+		_corps.add_child(_texte("Il ne peut pas t'obéir pour l'instant. Couche-le une minute dans un lit, ou porte-le à l'infirmerie d'une ville ou à Nour, au village." if a.soin == "inconscient" else "Il se réveillera dans quelques instants." if a.soin == "alite" else "Laisse-le se reposer. Dormir fait passer le temps.", Style.TEXTE))
 		return
 	if a.compagnon and a.adulte():
 		var att := Style.bouton("Attaquer l'ennemi le plus proche", func():
