@@ -39,7 +39,8 @@ var _t_filet := 0.0
 var _chasseur: Joueur
 var _curieux: Joueur
 var _tache := -1                 # ressource naturelle visée
-var _corvee := {}                # tâche d'atelier ou d'entretien en cours
+var _corvee := {}                # tâche d'atelier, de jardin, d'élevage ou d'entretien en cours
+var _fait := ""                  # métier exercé en ce moment : son ordre, ou celui que « tout faire » a choisi
 var _coup := 0.0
 var _galere := 0.0               # temps passé sans réussir à arriver
 var _detour := Vector3.INF
@@ -50,7 +51,7 @@ var _sieste := 0.0
 ## Un blob neuf, avec ses particularités tirées au sort.
 static func neuf() -> Dictionary:
 	return {"nom": LangueBlob.nom(), "teinte": CorpsBlob.COULEURS.keys().pick_random(), "yeux": [1, 1, 2, 2, 3].pick_random(),
-		"antennes": randi_range(1, 2), "taille": randf_range(0.88, 1.12), "don": DB.METIERS.keys().pick_random()}
+		"antennes": randi_range(1, 2), "taille": randf_range(0.88, 1.12), "don": DB.METIERS.keys().filter(func(m): return m != "tout").pick_random()}
 
 
 func initialiser() -> void:
@@ -581,7 +582,7 @@ func _citadin(delta: float) -> void:
 # --- Travail ---
 
 func rythme() -> float:
-	return (1.0 + 0.08 * (niveau - 1)) * (1.4 if don == ordre else 1.0)
+	return (1.0 + 0.08 * (niveau - 1)) * (1.4 if don == (_fait if ordre == "tout" else ordre) else 1.0)
 
 
 func quantite() -> int:
@@ -606,7 +607,7 @@ func _travailler(delta: float) -> void:
 		_recolter(delta)
 	elif not _corvee.is_empty():
 		_faire_corvee(delta)
-	elif quantite() >= (5 if ordre == "atelier" else 14):
+	elif quantite() >= (5 if _fait == "atelier" else 14):
 		_livrer(delta)
 	elif _t <= 0.0:
 		if not _chercher():
@@ -623,11 +624,22 @@ func _chercher() -> bool:
 		_sieste = randf_range(12.0, 25.0)
 		crier("dodo")
 		return true
-	match ordre:
-		"atelier": _corvee = _chercher_atelier()
-		"entretien": _corvee = _chercher_entretien()
-		_: _tache = _chercher_ressource()
-	return _tache >= 0 or not _corvee.is_empty()
+	var essais := [ordre]
+	if ordre == "tout":
+		var dehors := ["bois", "mine", "cueillette"]
+		dehors.shuffle()
+		essais = ["elevage", "jardin", "entretien", "atelier"] + dehors
+	for m: String in essais:
+		_fait = m
+		match m:
+			"atelier": _corvee = _chercher_atelier()
+			"entretien": _corvee = _chercher_entretien()
+			"jardin": _corvee = _chercher_jardin()
+			"elevage": _corvee = _chercher_elevage()
+			_: _tache = _chercher_ressource()
+		if _tache >= 0 or not _corvee.is_empty():
+			return true
+	return false
 
 
 func _collegues() -> Array:
@@ -640,7 +652,7 @@ func _chercher_ressource() -> int:
 		prises[b._tache] = true
 	var meilleur := -1
 	var dmin := INF
-	for i in monde.nature.autour(poste, PORTEE_TRAVAIL, DB.METIERS[ordre]["sources"]):
+	for i in monde.nature.autour(poste, PORTEE_TRAVAIL, DB.METIERS[_fait]["sources"]):
 		var d := global_position.distance_to(monde.gen.nat_pos[i])
 		if d < dmin and not prises.has(i):
 			dmin = d
@@ -779,12 +791,89 @@ func _chercher_entretien() -> Dictionary:
 	return {}
 
 
+## Vrai si un collègue s'occupe déjà de cette construction ou de cette bête.
+func _pris(cle: String, id: int) -> bool:
+	return _collegues().any(func(b): return b._corvee.get(cle, 0) == id)
+
+
+func _pieces_de(types: Array) -> Array:
+	return monde.structures.pieces.keys().filter(func(sid): return monde.structures.pieces[sid]["type"] in types and monde.structures.pieces[sid]["t"].origin.distance_to(poste) < PORTEE_TRAVAIL)
+
+
+# --- Jardin ---
+
+## Récolter ce qui est mûr, arroser ce qui sèche, ressemer, puis remplir les gourdes vides des coffres.
+func _chercher_jardin() -> Dictionary:
+	var potagers := _pieces_de(["potager"]).filter(func(sid): return not _pris("sid", sid))
+	potagers.sort_custom(func(a, b): return monde.structures.pieces[a]["t"].origin.distance_squared_to(global_position) < monde.structures.pieces[b]["t"].origin.distance_squared_to(global_position))
+	for sid: int in potagers:
+		if Cultures.mure(monde.structures.pieces[sid]):
+			return {"genre": "moisson", "sid": sid, "reste": 3.0}
+	for sid: int in potagers:
+		var c: Dictionary = monde.structures.pieces[sid]["culture"]
+		if c["plante"] != "" and c["eau"] <= 100.0 - Cultures.ARROSAGE and (monde.cultures.source(sid) >= 0 or _stock("eau_sale") > 0):
+			return {"genre": "arroser", "sid": sid, "reste": 2.0}
+	for sid: int in potagers:
+		if monde.structures.pieces[sid]["culture"]["plante"] == "" and _a_semer(sid) != "":
+			return {"genre": "semer", "sid": sid, "reste": 2.5}
+	if _stock("gourde_vide") > 0 and _stock("eau_propre") < DB.CORVEES_ATELIER["eau_propre"]:
+		for sid: int in _pieces_de(["recuperateur"]):
+			if monde.structures.pieces[sid]["eau"] >= DB.OBJETS["eau_propre"]["gorgees"] and not _pris("sid", sid):
+				return {"genre": "puiser", "sid": sid, "reste": 2.0}
+	return {}
+
+
+## Ce qu'il sèmera : la même plante qu'avant, sinon n'importe quelles graines. Jamais les baies ou les fleurs sans exemple.
+func _a_semer(sid: int) -> String:
+	var avant: String = monde.structures.pieces[sid]["culture"].get("avant", "")
+	for k: String in ([avant] if avant != "" else []) + DB.CULTURES.keys():
+		var g: String = DB.CULTURES[k]["graine"]
+		if (k == avant or g.begins_with("graines_")) and _stock(g) + Inventaire.compter(contenu, g) > 0:
+			return k
+	return ""
+
+
+# --- Élevage ---
+
+const RATION := 6                # ce qu'il laisse dans une mangeoire pour chaque régime
+
+## Soigner les bêtes blessées, garnir les mangeoires, y ramasser ce qui ne se mange pas.
+func _chercher_elevage() -> Dictionary:
+	var betes := monde.entites.de_genre("animal").filter(func(a): return not a.sauvage() and not a.mort and a.soin == "" and a.global_position.distance_to(poste) < PORTEE_TRAVAIL)
+	if _stock("bandage") > 0:
+		for a: Animal in betes:
+			if a.maitre == maitre and a.ordre != "suivre" and a.pv < a.pv_max * 0.6 and not _pris("bete", a.eid):
+				return {"genre": "soigner", "bete": a.eid, "reste": 2.0}
+	for sid: int in _pieces_de(Structures.MANGEOIRES):
+		if _pris("sid", sid):
+			continue
+		var auge: Array = monde.structures.pieces[sid]["contenu"]
+		for a: Animal in betes:
+			if a.ordre != "elevage" or monde.structures.mangeoire_proche(a.poste, Elevage.RAYON) != sid:
+				continue
+			var regime: Array = DB.REGIMES[a.def["regime"]]
+			var dedans := 0
+			for o: String in regime:
+				dedans += Inventaire.compter(auge, o)
+			var choix := regime.filter(func(o): return _stock(o) > 0 and Inventaire.place(auge, o) > 0)
+			if dedans < RATION and not choix.is_empty():      # de ce qu'il y a le plus en réserve
+				choix.sort_custom(func(x, y): return _stock(x) > _stock(y))
+				return {"genre": "nourrir", "sid": sid, "objet": choix[0], "nb": RATION - dedans, "reste": 2.0}
+		if quantite() < 14 and auge.any(func(c): return c != null and not DB.REGIMES.values().any(func(l): return c["id"] in l)):
+			return {"genre": "vider_auge", "sid": sid, "reste": 1.5}
+	return {}
+
+
 func _faire_corvee(delta: float) -> void:
 	var but := Vector3.INF
 	if _corvee.has("sac"):
 		var s = monde.entites.liste.get(_corvee["sac"])
 		if s is Sac:
 			but = s.global_position
+	elif _corvee.has("bete"):
+		var a = monde.entites.liste.get(_corvee["bete"])
+		if a is Animal and not a.mort:
+			but = a.global_position
 	elif monde.structures.pieces.has(_corvee["sid"]):
 		but = monde.structures.pieces[_corvee["sid"]]["t"].origin
 	if but == Vector3.INF:
@@ -816,6 +905,54 @@ func _faire_corvee(delta: float) -> void:
 				if monde.structures.reparer(c["sid"], 60.0):
 					_corvee = {"genre": "reparer", "sid": c["sid"], "reste": 1.0}
 				gagner_xp(1.0)
+		"moisson":
+			if Cultures.mure(monde.structures.pieces[c["sid"]]):
+				prendre(monde.cultures.cueillir(c["sid"]))
+				Sons.jouer("ramasser", global_position)
+				gagner_xp(3.0)
+		"semer":
+			var k := _a_semer(c["sid"])
+			if k != "" and monde.structures.pieces[c["sid"]]["culture"]["plante"] == "":
+				var g: String = DB.CULTURES[k]["graine"]
+				if Inventaire.retirer(contenu, g, 1) == 0 or _preleve({g: 1}):
+					monde.cultures.planter(c["sid"], k)
+					contenu_change()
+					gagner_xp(1.0)
+		"arroser":
+			if monde.cultures.tirer(monde.cultures.source(c["sid"]), 1.0):
+				monde.cultures.mouiller(c["sid"])
+			elif _preleve({"eau_sale": 1}):          # toute la gourde y passe
+				monde.cultures.mouiller(c["sid"])
+				monde.cultures.mouiller(c["sid"])
+				prendre({"gourde_vide": 1})
+			Sons.jouer("eau", global_position)
+			gagner_xp(1.0)
+		"puiser":
+			var plein: int = DB.OBJETS["eau_propre"]["gorgees"]
+			if monde.structures.pieces[c["sid"]]["eau"] >= plein and _preleve({"gourde_vide": 1}):
+				monde.cultures.tirer(c["sid"], plein)
+				prendre({"eau_propre": 1})
+				Sons.jouer("eau", global_position)
+				gagner_xp(1.0)
+		"soigner":
+			var a: Animal = monde.entites.liste[c["bete"]]
+			if monde.elevage.usage(a, "bandage") != "" and _preleve({"bandage": 1}):
+				monde.elevage.panser(a)
+				gagner_xp(2.0)
+		"nourrir":
+			var auge: Array = monde.structures.pieces[c["sid"]]["contenu"]
+			var n := mini(mini(c["nb"], _stock(c["objet"])), Inventaire.place(auge, c["objet"]))
+			if n > 0 and _preleve({c["objet"]: n}):
+				Inventaire.ajouter(auge, c["objet"], n)
+				monde.actions.conteneur_change("s:%d" % c["sid"])
+				gagner_xp(1.0)
+		"vider_auge":
+			var auge: Array = monde.structures.pieces[c["sid"]]["contenu"]
+			for i in auge.size():
+				if auge[i] != null and not DB.REGIMES.values().any(func(l): return auge[i]["id"] in l):
+					Inventaire.transferer(auge, i, contenu)
+			monde.actions.conteneur_change("s:%d" % c["sid"])
+			contenu_change()
 		"recette":
 			var r: Dictionary = DB.RECETTES[c["objet"]]
 			if _preleve(r["cout"]):

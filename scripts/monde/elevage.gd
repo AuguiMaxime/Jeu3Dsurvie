@@ -439,13 +439,19 @@ func usage(a: Animal, objet: String) -> String:
 	return ""
 
 
+## Un bandage rend la moitié de la vie.
+func panser(a: Animal) -> void:
+	a.pv = minf(a.pv + a.pv_max * 0.5, a.pv_max)
+	monde.entites.synchro_animal(a)
+
+
 func donner(j: Joueur, a: Animal, objet: String) -> void:
 	var quoi := usage(a, objet)
 	if quoi == "" or a.maitre != j.ident or a.global_position.distance_to(j.global_position) > 7.0 or Inventaire.compter(j.fiche["inv"], objet) <= 0:
 		return
 	Inventaire.retirer(j.fiche["inv"], objet, 1)
 	if quoi == "Soigner":
-		a.pv = minf(a.pv + a.pv_max * 0.5, a.pv_max)
+		panser(a)
 	else:
 		a.pv = minf(a.pv + a.pv_max * 0.12, a.pv_max)
 		a.repu = minf(maxf(a.repu, heure()) + REPAS, heure() + REPU_MAX)

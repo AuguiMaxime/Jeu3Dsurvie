@@ -1196,10 +1196,10 @@ func _travail() -> void:
 			m.entites.retirer(b.eid)
 	var p := m.local.global_position + m.local.avant_camera() * 5.0
 	var i := 0
-	for x: Array in [["orange", 1, "bois", "frappe", 0], ["bleu", 2, "mine", "frappe", 0], ["jaune", 3, "cueillette", "cueille", 1], ["gris", 1, "atelier", "repos", 0], ["vert", 2, "entretien", "salue", 2], ["violet", 1, "bois", "dort", 0]]:
-		var b := _exemple(x[0], x[1], p + Vector3((i - 2.5) * 1.25, 0, 0.4 * (i % 2)), {"maitre": m.local.ident, "ordre": x[2]})
+	for x: Array in [["orange", 1, "bois", "frappe", 0], ["bleu", 2, "mine", "frappe", 0], ["jaune", 3, "cueillette", "cueille", 1], ["gris", 1, "atelier", "repos", 0], ["vert", 2, "entretien", "salue", 2], ["violet", 1, "jardin", "cueille", 1], ["rose", 2, "elevage", "repos", 0], ["orange", 3, "tout", "repos", 0]]:
+		var b := _exemple(x[0], x[1], p + Vector3((i - 3.5) * 1.1, 0, 0.4 * (i % 2)), {"maitre": m.local.ident, "ordre": x[2]})
 		b.set_physics_process(false)
-		b.rotation.y = 0.5 - i * 0.2
+		b.rotation.y = 0.5 - i * 0.14
 		for k in 70:
 			b.corps.animer(1.0 / 60.0, x[3], 1.4, x[4])
 		i += 1
@@ -1211,6 +1211,9 @@ func _travail() -> void:
 	m.interface.ouvrir_menu("Blobs")
 	await photo("page_blobs", 5)
 	m.interface.fermer_menu()
+	m.interface.ordres.ouvrir(m.entites.blobs_de(m.local.ident)[0])
+	await photo("ordres_blob", 5)
+	m.interface.ordres.fermer()
 
 
 func _commerce() -> void:

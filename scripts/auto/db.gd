@@ -366,10 +366,13 @@ const METIERS := {
 	"mine": {"nom": "Mineur", "desc": "casse les rochers et le minerai", "sources": ["rocher", "filon_fer", "gravats"]},
 	"cueillette": {"nom": "Cueilleur", "desc": "ramasse baies, fibre, fleurs, branches", "sources": ["buisson", "herbe", "champignon", "fleur", "branche", "caillou"]},
 	"atelier": {"nom": "Atelier", "desc": "scie, fond et cuit ce qu'il y a dans les coffres"},
+	"jardin": {"nom": "Jardinier", "desc": "sème, arrose et récolte les potagers"},
+	"elevage": {"nom": "Éleveur", "desc": "remplit les mangeoires et soigne les animaux avec ce qu'il y a dans les coffres"},
 	"entretien": {"nom": "Entretien", "desc": "ramasse les sacs oubliés et répare les murs avec du bois"},
+	"tout": {"nom": "Tout faire", "desc": "fait lui-même la corvée la plus utile : bêtes, potagers, réparations, atelier, puis récolte"},
 }
 # Ce qu'un blob d'atelier fabrique, et la quantité en réserve à partir de laquelle il s'arrête
-const CORVEES_ATELIER := {"viande_cuite": 20, "eau_propre": 8, "lingot_fer": 40, "planche": 40}
+const CORVEES_ATELIER := {"viande_cuite": 20, "pain": 20, "eau_propre": 8, "lingot_fer": 40, "planche": 40}
 
 # --- Commerce ---
 const MONNAIE := "éclats"        # éclats de vaisseau : ils brillent dans le noir, impossible à imiter

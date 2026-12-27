@@ -88,7 +88,11 @@ func _ligne(b: Blob, moi: Vector3) -> Control:
 	return p
 
 
-func _ordres(parent: Container, actuel: String, blobs: Array) -> void:
+func _ordres(boite: Container, actuel: String, blobs: Array) -> void:
+	var parent := HFlowContainer.new()
+	parent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	boite.add_child(parent)
 	var choix := {"suivre": "Suivre", "rester": "Rester"}
 	for k: String in DB.METIERS:
 		choix[k] = DB.METIERS[k]["nom"]

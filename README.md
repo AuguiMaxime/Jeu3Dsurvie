@@ -45,6 +45,7 @@ Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/proje
 - La terre garde l'eau une journée de jeu, moitié moins au désert. Sèche, la plante attend sans mourir. Dans la neige, elle pousse deux fois moins vite.
 - Récupérateur d'eau de pluie : eau potable pour dix gourdes, à poser à ciel ouvert. Il sert aussi à arroser à moins de 15 m.
 - Il pleut environ un jour sur deux, plus au marais, rarement au désert.
+- Un blob « Jardinier » sème, arrose et récolte ; il ressème la dernière plante de chaque potager, ou les graines des coffres. « Éleveur » garnit les mangeoires et soigne les bêtes. « Tout faire » choisit lui-même.
 Code : `scripts/monde/cultures.gd` (réglages en haut du fichier), plantes dans `DB.CULTURES`, pluie dans `scripts/monde/ciel.gd`.
 
 ## Véhicules

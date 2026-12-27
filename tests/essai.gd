@@ -17,7 +17,7 @@ const GROUPES := {
 	"defense": ["_ville_defense", "_ville_reveil"],
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
-	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_marche", "_blob_sauvegarde"],
+	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme"],
 	"ordres": ["_compagnon", "_collier", "_especes", "_a_la_base", "_panneau", "_aguerri", "_ordres_sauvegarde"],
@@ -1959,6 +1959,79 @@ func _blob_atelier() -> void:
 	var fait := await jusqua(func(): return Inventaire.compter(contenu, "viande_cuite") == 3 and Inventaire.compter(contenu, "planche") == 6, 900)
 	Engine.time_scale = 1.0
 	ok(fait, "métier atelier : viande cuite et planches sciées")
+
+
+## Le coffre du blob, vidé.
+func _coffre_vide() -> Array:
+	var contenu: Array = m.structures.pieces[m.structures.plus_proche(base + Vector3(2, 0, 4), 1.5, "coffre")]["contenu"]
+	contenu.fill(null)
+	mien.contenu.fill(null)
+	return contenu
+
+
+## Le temps du jeu est arrêté pour les plantes : seul le blob travaille.
+func _boulot(f: Callable, max_s := 900.0) -> bool:
+	Engine.time_scale = 6.0
+	var r := await jusqua(f, max_s)
+	Engine.time_scale = 1.0
+	return r
+
+
+func _blob_jardin() -> void:
+	print("Blobs : jardinier")
+	sans_zombies()
+	var contenu := _coffre_vide()
+	var q := base + Vector3(-5, 0, -3)
+	q.y = m.gen.hauteur(q.x, q.z)
+	var carre := m.structures.poser("potager", Transform3D(Basis(), q))
+	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(), q + Vector3(3, 0, 0)))
+	var c: Dictionary = m.structures.pieces[carre]["culture"]
+	c["eau"] = 0.0
+	m.structures.pieces[cuve]["eau"] = 30.0
+	Inventaire.ajouter(contenu, "graines_mais", 1)
+	Inventaire.ajouter(contenu, "gourde_vide", 1)
+	Inventaire.ajouter(contenu, "baies", 5)
+	m.actions.ordonner_blob(mien.eid, "jardin")
+	ok(await _boulot(func(): return c["plante"] == "mais" and c["eau"] > 60.0), "il sème et arrose (%s, terre à %d %%)" % [c["plante"], c["eau"]])
+	ok(await _boulot(func(): return Inventaire.compter(contenu, "eau_propre") == 1), "il remplit la gourde vide du coffre")
+	c["pousse"] = 1.0
+	ok(await _boulot(func(): return Inventaire.compter(contenu, "mais") >= 7), "il récolte et range (%d maïs)" % Inventaire.compter(contenu, "mais"))
+	ok(await _boulot(func(): return c["plante"] == "mais" and c["pousse"] < 1.0), "il ressème la même plante")
+	ok(Inventaire.compter(contenu, "baies") == 5, "il ne sème pas les baies de la réserve")
+
+
+func _blob_elevage() -> void:
+	print("Blobs : éleveur")
+	sans_zombies()
+	var contenu := _coffre_vide()
+	var q := base + Vector3(6, 0, -4)
+	q.y = m.gen.hauteur(q.x, q.z)
+	var auge: Array = m.structures.pieces[m.structures.poser("mangeoire", Transform3D(Basis(), q))]["contenu"]
+	var a := animal("biche", q + Vector3(2, 0, 0), {"ordre": "elevage"})
+	a.pv = a.pv_max * 0.3
+	Inventaire.ajouter(contenu, "legumes", 10)
+	Inventaire.ajouter(contenu, "bandage", 1)
+	Inventaire.ajouter(auge, "lait", 2)
+	m.actions.ordonner_blob(mien.eid, "elevage")
+	ok(await _boulot(func(): return a.pv > a.pv_max * 0.7), "il soigne la biche avec un bandage du coffre")
+	ok(await _boulot(func(): return Inventaire.compter(auge, "legumes") >= 5), "il garnit la mangeoire (%d légumes)" % Inventaire.compter(auge, "legumes"))
+	ok(await _boulot(func(): return Inventaire.compter(contenu, "lait") == 2), "il range le lait resté dans la mangeoire")
+	ok(Inventaire.compter(contenu, "legumes") >= 3, "il ne vide pas la réserve")
+	m.entites.retirer(a.eid)
+
+
+func _blob_tout() -> void:
+	print("Blobs : tout faire")
+	sans_zombies()
+	var contenu := _coffre_vide()
+	var c: Dictionary = m.structures.pieces[m.structures.plus_proche(base + Vector3(-5, 0, -3), 2.0, "potager")]["culture"]
+	c["plante"] = "legumes"
+	c["pousse"] = 1.0
+	Inventaire.ajouter(contenu, "ble", 3)
+	m.actions.ordonner_blob(mien.eid, "tout")
+	ok(await _boulot(func(): return Inventaire.compter(contenu, "legumes") >= 6 and Inventaire.compter(contenu, "pain") >= 1), "il récolte le potager et cuit le pain")
+	ok(await _boulot(func(): return ["bois", "pierre", "branche", "fibre"].any(func(o): return Inventaire.compter(contenu, o) > 0), 1500), "puis il va chercher des matériaux")
+	ok(mien.ordre == "tout", "et garde son ordre")
 
 
 func _marche() -> void:
