@@ -220,6 +220,9 @@ func repondre(i: int) -> void:
 		return
 	var a: Dictionary = _attente[j.ident]
 	_attente.erase(j.ident)
+	if a["genre"] == "geole" and not j.mort:
+		monde.villes[a["ville"]].prison.repondre(j, a, i)
+		return
 	if j.mort or j.en_cage:
 		return
 	match a["genre"]:
@@ -231,6 +234,8 @@ func repondre(i: int) -> void:
 		"rappel":
 			if i == 1:
 				_abandonner(j, a["donneur"])
+		"boite":
+			monde.villes[a["ville"]].prison.repondre_boite(j, i)
 		"rescape", "embaucher":
 			monde.recrues.repondre(j, a, i)
 

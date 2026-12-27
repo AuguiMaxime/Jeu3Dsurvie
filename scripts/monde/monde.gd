@@ -919,6 +919,11 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "tenue": Tenue.portee(f), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
 	j.pv = f["pv"]
+	if f.get("geole", "") != "":     # il purge encore sa peine
+		if villes.has(f["geole"]):
+			villes[f["geole"]].prison.revenir(j)
+		else:
+			f["geole"] = ""
 	if f["pos"] is Vector3:           # il reprend sa partie : le temps de voir où il est
 		j.repit = temps_jeu + 15.0
 	actions.salir(j)

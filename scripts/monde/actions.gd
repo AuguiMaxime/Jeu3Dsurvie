@@ -23,7 +23,7 @@ const INFECTION_GRAVE := 85.0
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
 		"pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
-		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "argent": DB.ARGENT_DEPART}
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "geole": "", "pos": null, "argent": DB.ARGENT_DEPART}
 	for e: String in DB.EMPLACEMENTS:
 		f[e] = ""
 	for c in DB.COMPETENCES:
@@ -261,6 +261,8 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
+	if source:
+		frappe_par(j, source.ville if source is Citoyen else null)
 	var f := j.fiche
 	degats *= 1.0 - protection(f)
 	f["pv"] -= degats
@@ -292,6 +294,22 @@ func _coup_recu(degats: float) -> void:
 	Sons.jouer("joueur_blesse")
 
 
+var _agresseurs := {}          # joueur -> [ville dont les gardes l'ont frappé en dernier, quand]
+
+func frappe_par(j: Joueur, v: Ville) -> void:
+	_agresseurs[j.ident] = [v, monde.temps_jeu]
+
+
+## La ville dont les gardes viennent de l'abattre, ou celle où il est déjà enfermé.
+func _geoliers(j: Joueur) -> Ville:
+	var v: Ville = monde.villes.get(j.fiche.get("geole", ""))
+	var a: Array = _agresseurs.get(j.ident, [null, 0.0])
+	if v == null and a[0] != null and monde.temps_jeu - a[1] < 30.0:
+		v = a[0]
+	_agresseurs.erase(j.ident)
+	return v if v and v.prison.existe() else null
+
+
 const REPIT := 40.0            # secondes où personne ne s'en prend à celui qui vient de se relever, sauf s'il attaque
 
 ## À zéro, on ne meurt pas : une ville proche le recueille, sinon les zombies le ramènent dans leur camp.
@@ -304,8 +322,9 @@ func _mourir(j: Joueur) -> void:
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
+	var geole := _geoliers(j)
 	var refuge := monde.refuge_de(j)
-	_ecran_capture(j, "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
+	_ecran_capture(j, "Les gardes te traînent par les pieds..." if geole else "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
@@ -317,7 +336,10 @@ func _mourir(j: Joueur) -> void:
 	j.pv = 1.0
 	var ou: Vector3
 	var texte: String
-	if refuge.is_empty():
+	if geole:
+		ou = geole.prison.enfermer(j)
+		texte = "Tu es dans la prison de %s. Tes affaires sont dans le coffre, devant la grille." % geole.plan.nom
+	elif refuge.is_empty():
 		var camp := monde.camp_de(j.global_position)
 		if not Inventaire.est_vide(f["inv"]):
 			# Près des cages, du côté de la sortie : on peut le reprendre en passant
@@ -339,6 +361,9 @@ func _mourir(j: Joueur) -> void:
 	maj_main(j)
 	salir(j)
 	prevenir(j, texte)
+	if geole:
+		prevenir(j, "Près de la grille, maintiens {interagir} pour forcer la serrure, quand aucun garde ne regarde.")
+		prevenir(j, "Au fond de la cellule, {interagir} pour payer ou attendre la nuit.")
 	if j.protege():
 		prevenir(j, "Personne ne t'attaquera pendant %d secondes, sauf si tu frappes." % REPIT)
 
@@ -532,6 +557,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		return {"genre": "poser", "id": j.porte, "texte": "Poser " + nom}
 	if j.fiche.get("prison", -1) >= 0 and monde.cages_fermees[j.fiche["prison"]]:
 		return {"genre": "cage", "id": j.fiche["prison"], "texte": "Maintenir pour forcer la cage", "maintenir": 3.5}
+	if j.fiche.get("geole", "") != "":
+		return monde.villes[j.fiche["geole"]].prison.cible(p, dir, j)
 	if j.objet_main == "collier":
 		var a := monde.entites.animal_vise(j, dir)
 		if a:
@@ -633,9 +660,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
 		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
-		var v := monde.ville_en(p)
+		var v := monde.ville_en(p, 30.0)
 		if v:
-			meilleur = v.cible(p, dir)
+			meilleur = v.prison.cible(p, dir, j)
+			if meilleur.is_empty():
+				meilleur = v.cible(p, dir)
 	if meilleur.is_empty():
 		meilleur = monde.fouille.cible(p, dir, j)
 	if not meilleur.is_empty():
@@ -880,6 +909,9 @@ func interagir(genre: String, id: Variant) -> void:
 					salir(j)
 				monde.entites.montrer_action(j, "ramasser")
 				Sons.jouer("eau", p)
+		"serrure", "geole", "saisie", "offrande":
+			if id is String and monde.villes.has(id):
+				monde.villes[id].prison.utiliser(j, genre)
 		"cage":
 			if id is int and id == j.fiche["prison"]:
 				monde.ouvrir_cage(id, false)

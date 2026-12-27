@@ -328,6 +328,13 @@ func _hote_ville() -> void:
 	m.recrues.apparaitre(inv.global_position + Vector3(1, 0.3, 0), "faim")
 	ok(await jusqua(func(): return v.societe.gens.size() == 1, 20), "il y installe un rescapé")
 	ok(await jusqua(func(): return v.societe.gens.values()[0].get("tache", "") == "macon", 20), "il lui donne une tâche")
+	# Les gardes de l'hôte l'abattent : prison, puis évasion
+	v = m.villes["fondee_1"]
+	m.actions.frappe_par(inv, v)
+	m.actions.blesser_joueur(inv, 999.0, null, {})
+	ok(await jusqua(func(): return v.prison.detenu(inv), 8), "l'invité est en prison chez l'hôte")
+	ok(await jusqua(func(): return not inv.en_cage, 15), "il force la serrure")
+	ok(await jusqua(func(): return not v.prison.saisies.has(inv.ident) and Inventaire.compter(inv.fiche["inv"], "bois") > 0, 10), "il reprend ses affaires")
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 25), "il quitte, l'hôte continue")
 
 
@@ -370,3 +377,17 @@ func _invite_ville() -> void:
 	ok(await jusqua(gens, 8), "je le vois dans la page Royaume")
 	v.mairie.confier_tache.rpc_id(1, page._d["villes"]["fondee_2"]["noms"][0]["id"], "macon")
 	await attendre(1.5)
+	# En prison chez l'hôte
+	var p: Prison = m.villes["fondee_1"].prison
+	ok(p.existe() and p.boites.size() == 2, "je connais la prison de l'hôte")
+	ok(await jusqua(func(): return p.fermee and j.fiche.get("geole", "") == "fondee_1" and p.dans_cellule(j.global_position), 15), "je me réveille derrière la grille")
+	ok(j.ident in p.affaires, "mes affaires sont au coffre")
+	j.global_position = p._repere() * Vector3(0, 0.1, 0.2)
+	await attendre(0.5)
+	ok(m.actions.trouver_cible(j).get("genre", "") == "serrure", "la serrure se force")
+	m.actions.interagir.rpc_id(1, "serrure", "fondee_1")
+	ok(await jusqua(func(): return not p.fermee, 5), "la porte s'ouvre")
+	j.global_position = p._repere() * (Prison.COFFRE + Vector3(-1.2, 0.1, 0.3))
+	await attendre(0.6)
+	m.actions.interagir.rpc_id(1, "saisie", "fondee_1")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") > 0, 5), "tout est revenu")

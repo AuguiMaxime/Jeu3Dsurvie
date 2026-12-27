@@ -27,6 +27,7 @@ var _peur_de := Vector3.INF
 var _ennemi: Entite
 var _coup := 0.0
 var _piste := 0.0
+var _perdu := 0.0              # secondes sans voir le joueur qu'il poursuit
 var _sortie := 0.0             # secondes à garder l'arme en main après un coup
 var _t_geste := 0.0            # avant le prochain geste de travail
 var _assise: Assise
@@ -243,12 +244,35 @@ func attaquer(e: Entite) -> void:
 		return
 	if sort != "combat":
 		_piste = 0.0
+		_perdu = 0.0
 		chemin = PackedVector3Array()
 	_ennemi = e
 	sort = "combat"
 	if etat in ["dort", "assis"]:
 		position.y = ville.sol(global_position) if etat == "assis" else maxf(position.y - 0.5, ville.sol(global_position))
 	etat = "course"
+
+
+## Tourné vers lui ?
+func fait_face(e: Entite) -> bool:
+	return avant().dot((e.global_position - global_position).normalized()) > Zombie.CHAMP
+
+
+## Voit-il ce joueur ? Comme les zombies : accroupi, on passe dans leur dos ; la nuit, ils voient moins loin.
+func remarque(j: Joueur) -> bool:
+	var d := global_position.distance_to(j.global_position)
+	var portee := (18.0 if monde.ciel.nuit() else 26.0) * minf(j.visibilite(), 1.0)
+	if not fait_face(j):
+		portee = Zombie.DOS_ACCROUPI if j.accroupi else 8.0
+	return d < portee and voit(j)
+
+
+## Pour l'affichage chez le joueur : 0 caché, 1 regardé de près, 2 poursuivi.
+func menace(j: Joueur) -> int:
+	var d := global_position.distance_to(j.global_position)
+	if metier == "garde" and etat == "course" and d < 20.0 and fait_face(j):
+		return 2
+	return 1 if etat != "dort" and d < 26.0 * j.visibilite() * 1.4 and fait_face(j) and voit(j) else 0
 
 
 func brave() -> bool:
@@ -264,7 +288,7 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi) or (metier != "garde" and (not brave() or not ville.contient(_ennemi.global_position, 12.0))):
+	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi) or (_ennemi is Joueur and (_perdu > 12.0 or not ville.contient(_ennemi.global_position, 45.0))) or (metier != "garde" and (not brave() or not ville.contient(_ennemi.global_position, 12.0))):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0
@@ -290,6 +314,7 @@ func _se_battre(delta: float) -> void:
 	if _piste <= 0.0:
 		_piste = randf_range(0.8, 1.2)
 		var p := _ennemi.global_position
+		_perdu = 0.0 if d < 3.0 or not _ennemi is Joueur or voit(_ennemi) else _perdu + 1.0      # caché assez longtemps, il s'en tire
 		if d < 14.0 and voit(_ennemi):      # droit dessus s'il le voit
 			chemin = PackedVector3Array()
 		elif pas >= chemin.size() or chemin[-1].distance_to(p) > 3.0:      # sinon par les rues et les portes

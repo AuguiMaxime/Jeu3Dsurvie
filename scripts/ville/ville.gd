@@ -49,6 +49,7 @@ var _compte := 0             # objets en réserve avant le mouvement en cours
 var _valeur := 0             # et leur valeur
 var mairie := Gouvernement.new()     # propriétaire, réglages, défenses
 var chantiers := Chantiers.new()     # ce que le propriétaire bâtit lui-même
+var prison := Prison.new()           # cellule, affaires saisies, boîtes aux lettres
 var _mur: Node3D              # palissade
 var _objets := {}             # numéro de décor -> ses noeuds
 var _tex_sol: ImageTexture
@@ -61,6 +62,9 @@ func _ready() -> void:
 	chantiers.name = "Chantiers"
 	chantiers.ville = self
 	add_child(chantiers)
+	prison.name = "Prison"
+	prison.ville = self
+	add_child(prison)
 
 
 # ============================================================ Construction (chez tout le monde)
@@ -797,6 +801,8 @@ func _tracer_trajets() -> void:
 	for e in plan.etals:
 		_boucher(Rect2(e["pos"] + Vector2(sin(e["rot"]), cos(e["rot"])) * 0.95 - Vector2(0.5, 1.6), Vector2(1.0, 3.2)))
 	_boucher(plan.cimetiere)
+	for r in prison.emprises():
+		_boucher(r)
 	for q in plan.citernes:
 		_boucher(Rect2(q - Vector2.ONE * 1.4, Vector2.ONE * 2.8))
 	if plan.modele == "fondee":
@@ -1004,7 +1010,7 @@ func reveil(j: Joueur) -> Vector3:
 ## Une maison habitée protège du froid.
 func abri(p: Vector3) -> bool:
 	var i := batiment_a(p)
-	return i >= 0 and etats[i][0] == "habitee"
+	return (i >= 0 and etats[i][0] == "habitee") or prison.dans_cellule(p)
 
 
 func sol(p: Vector3) -> float:
@@ -1034,6 +1040,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	for i in societe.lots.size():
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
+	prison.demarrer(sauvegarde.get("prison", {}))
 	var cibles := {"legumes": 260, "pain": 40, "baies": 40, "viande_cuite": 15, "viande_crue": 15, "bois": 110, "pierre": 80, "ferraille": 45, "minerai_fer": 20, "fibre": 30}
 	for t: Dictionary in [Societe.ATELIER, Societe.IMPORTS]:
 		for o: String in t:
@@ -1047,7 +1054,7 @@ func exporter() -> Dictionary:
 	for id: int in _corps:
 		if societe.gens.has(id):
 			societe.gens[id]["pv"] = _corps[id].pv
-	return {"societe": societe.exporter(), "ennemis": ennemis, "chantiers": chantiers.exporter()}
+	return {"societe": societe.exporter(), "ennemis": ennemis, "chantiers": chantiers.exporter(), "prison": prison.exporter()}
 
 
 func _incarner(id: int) -> Citoyen:
@@ -1141,6 +1148,7 @@ func _physics_process(delta: float) -> void:
 			monde.actions.conteneur_change("v:%s:%d" % [plan.id, i])
 	_reveiller()
 	mairie.battement(1.0)
+	prison.battement()
 	_suivre_champs(int(societe.fait - avant))
 	_appliquer()
 	var proche := monde.joueur_proche(plan.centre, VUE)
@@ -1265,6 +1273,8 @@ var _t_pres := 0.0
 
 ## Ce que fait un habitant à cette heure : dort, travaille, mange ou se promène.
 func activite(c: Citoyen) -> String:
+	if c.id == prison.gardien:
+		return "travail"
 	var g: Dictionary = societe.qui(c.id)
 	if g["metier"] == "enfant":
 		var hc := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 200.0, 24.0)
@@ -1489,12 +1499,14 @@ func poste_dehors(id: int, ou: String) -> Dictionary:
 			var e: Dictionary = plan.etals[rang % plan.etals.size()]
 			return _point(e["pos"], e["rot"], "repos", 90.0)
 		"caserne":
+			if id == prison.gardien:
+				return prison.poste()
 			var poste := id / 2 % 9
 			if poste < 6:
 				var p: Dictionary = plan.portes[poste % plan.portes.size()]
 				var lateral := Vector2(cos(p["rot"]), -sin(p["rot"])) * (2.3 if poste < 3 else -2.3)
 				var b := _point(p["pos"] + lateral - (p["pos"] as Vector2).normalized() * 0.5, p["rot"], "repos", 60.0)
-				if randf() < 0.75:
+				if randf() < (0.4 if monde.ciel.nuit() else 0.75):      # la nuit, les portes sont moins gardées
 					return b
 			# Ronde le long des rues
 			return _point(plan.rondes.pick_random() + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)), randf() * TAU, "repos", 6.0)
@@ -1675,6 +1687,8 @@ func prelever(objet: String, n: int) -> int:
 func empeche_piece(p: Vector3, j: Joueur) -> String:
 	if plan == null or not contient(p, 2.0):
 		return ""
+	if plan.prison.has_area() and plan.prison.grow(2.0).has_point(plan.local(p)):
+		return "Laisse la prison dégagée."
 	if not est_chez_lui(j):
 		return "On ne bâtit pas dans les murs d'une ville qui n'est pas à toi."
 	var q := plan.local(p)
@@ -1738,16 +1752,33 @@ func reserve_changee(j: Joueur) -> void:
 		vol(j, maxi(_valeur - _valeur_reserves(), 0))
 
 
-## Se servir sans être chez soi : grave seulement si quelqu'un le voit.
-func vol(j: Joueur, valeur: int) -> void:
-	if not est_chez_lui(j):
-		for c: Citoyen in _corps.values():
-			if not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
-				monde.actions.prevenir(j, "%s t'a vu voler la ville !" % c.nom)
-				_declarer_ennemi(j)
-				if societe.proprietaire == "":
-					monde.factions.crime(j, societe.faction, "vol", valeur)
-				return
+## Se servir sans être chez soi. Renvoie vrai si quelqu'un l'a vu.
+func vol(j: Joueur, valeur: int) -> bool:
+	if est_chez_lui(j):
+		return false
+	if delit(j, "vol", valeur):
+		return true
+	if not ennemi_public(j):
+		monde.actions.prevenir(j, "Personne ne t'a vu te servir.")
+	return false
+
+
+## Un mauvais coup dans la ville : si quelqu'un le voit, il crie, et les gardes accourent. Renvoie le témoin, ou null.
+## genre : voir Factions.CRIMES ; victime : elle ne compte pas comme témoin.
+func delit(j: Joueur, genre: String, valeur := 0, cri := "Au voleur !", victime: Entite = null) -> Citoyen:
+	if est_chez_lui(j):
+		return null
+	for c: Citoyen in _corps.values():
+		if c != victime and not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.remarque(j):
+			monde.actions.prevenir(j, "« %s » %s t'a vu." % [cri, c.nom])
+			if societe.proprietaire == "":
+				monde.factions.crime(j, societe.faction, genre, valeur)
+			prison.rompre_treve(j)
+			_declarer_ennemi(j)
+			_alerter(j.global_position, j)
+			_appeler_gardes(j)
+			return c
+	return null
 
 
 ## Ce marchand est-il derrière son étal ?
@@ -1817,7 +1848,7 @@ func ennemi_public(j: Joueur) -> bool:
 
 
 func est_ennemi(e: Entite) -> bool:
-	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege())
+	return e is Zombie or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege() and not prison.treve(e))
 
 
 func _declarer_ennemi(j: Joueur) -> void:
@@ -1832,6 +1863,7 @@ func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 	if j and societe.proprietaire == j.ident:
 		societe.humeur = maxf(societe.humeur - 0.04, 0.0)      # le maître frappe les siens
 	elif j:
+		prison.rompre_treve(j)
 		_torts[j.ident] = _torts.get(j.ident, 0.0) + degats
 		if _torts[j.ident] > 30.0:
 			if not ennemi_public(j) and societe.proprietaire == "":
@@ -1911,7 +1943,7 @@ func _monter_la_garde() -> void:
 		for e: Entite in menaces:
 			var d := c.global_position.distance_to(e.global_position)
 			if c.metier == "garde":
-				if d < 26.0 and (d < 8.0 or c.voit(e)):
+				if c.remarque(e) if e is Joueur else (d < 26.0 and (d < 8.0 or c.voit(e))):
 					c.attaquer(e)
 					break
 			elif e is Zombie and c.brave():
@@ -1921,7 +1953,7 @@ func _monter_la_garde() -> void:
 					contre[e] = contre.get(e, 0) + 1
 					c.attaquer(e)
 					break
-			elif d < 18.0 and c.etat != "dort" and c.voit(e):
+			elif d < 18.0 and c.etat != "dort" and (c.remarque(e) if e is Joueur else c.voit(e)):
 				signales[e] = true
 				if d < 9.0:
 					c.fuir()
@@ -1997,7 +2029,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat(), "prison": prison.etat_pour_invite()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -2011,6 +2043,7 @@ func recevoir_etat(d: Dictionary) -> void:
 	_montrer_champs(d["champs"])
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
+	prison.recevoir_etat(d["prison"])
 
 
 ## Nouveau nom, choisi par le propriétaire.
