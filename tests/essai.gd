@@ -3859,14 +3859,15 @@ func _expedition() -> void:
 	f.envoyer_expedition("vase", "hauteroche", 10)
 	ok(s.gardes_presents().size() == s.effectif("garde") - 10, "dix gardes partent")
 	await attendre(1.0)
-	ok(m.ville._corps.size() == s.gens.size() - 10, "on ne les voit plus en ville")
+	var adultes := func() -> int: return m.ville._corps.values().filter(func(c): return not c.enfant()).size()
+	ok(adultes.call() == s.gens.size() - 10, "on ne les voit plus en ville")
 	var x: Dictionary = f.guerres.values()[0]
 	x["expedition"]["retour"] = 0.0
 	var avant: int = f.etats["vase"]["force"]
 	f.battement()
 	ok(x["expedition"].is_empty() and f.etats["vase"]["force"] < avant, "ils se battent : %s" % s.journal[-1][1])
 	await attendre(1.5)
-	ok(s.gens.values().all(func(g): return not g.get("mission", false)) and m.ville._corps.size() == s.gens.size(), "les survivants sont rentrés")
+	ok(s.gens.values().all(func(g): return not g.get("mission", false)) and adultes.call() == s.gens.size(), "les survivants sont rentrés")
 
 
 func _roi() -> void:
@@ -5238,10 +5239,18 @@ func _ville_vivante() -> void:
 	s.fait = m.ciel.jour * 24.0 + 1.0
 	b._geste_ville = "repos"
 	b._t = 0.0
+	sans_zombies()
+	await attendre(1.2)          # le temps que les nouveaux venus passent la porte
+	for c: Citoyen in cite._corps.values():
+		c.sort = "routine"
 	cite._placer_tous()
-	await attendre(0.5)
-	var dorment: int = cite._corps.values().filter(func(c): return c.etat == "dort").size()
-	ok(dorment == cite._corps.size() - s.sans_lit(), "%d dorment sur %d, %d sans lit" % [dorment, cite._corps.size(), s.sans_lit()])
+	# Chacun dans son lit ; un enfant né trop vite pour en avoir un dort où il peut
+	var couches := cite._corps.values().filter(func(c): return s.qui(c.id).get("logis", -1) >= 0)
+	await jusqua(func():
+		sans_zombies()
+		return couches.all(func(c): return is_instance_valid(c) and c.etat == "dort"), 30)
+	var debout := couches.filter(func(c): return not is_instance_valid(c) or c.etat != "dort")
+	ok(couches.size() > 0 and debout.is_empty(), "%d ont un lit et y dorment, %d debout" % [couches.size() - debout.size(), debout.size()])
 	ok(await jusqua(func(): return b.etat == "dort" and cite.batiment_a(b.global_position) >= 0, 45.0), "le blob aussi, dans un lit")
 	# Le bureau de la mairie
 	m.ciel.heure = 10.0

@@ -354,7 +354,10 @@ func _invite_ville() -> void:
 	v.chantiers.batir.rpc_id(1, "maison", q.x, q.y, 0)
 	ok(await jusqua(func(): return v.etats.size() == 2 and v.etats[1][0] == "habitee", 10), "je vois ma maison finie")
 	ok(await jusqua(func(): return m.entites.de_genre("survivant").any(func(s): return s.besoin == "faim"), 10), "je vois un affamé")
-	var s: Survivant = m.entites.de_genre("survivant").filter(func(x): return x.besoin == "faim")[0]
+	var affames := m.entites.de_genre("survivant").filter(func(x): return x.besoin == "faim")
+	print("    affamés à %s m" % [affames.map(func(x): return roundf(x.global_position.distance_to(j.global_position)))])
+	affames.sort_custom(func(a, b): return a.global_position.distance_to(j.global_position) < b.global_position.distance_to(j.global_position))
+	var s: Survivant = affames[0]          # d'autres ont faim ailleurs dans le monde
 	m.actions.interagir.rpc_id(1, "survivant", s.eid)
 	ok(await jusqua(func(): return s.maitre == j.ident, 5), "je le nourris, il me suit")
 	await attendre(0.5)
