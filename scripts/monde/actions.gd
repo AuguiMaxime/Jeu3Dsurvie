@@ -823,6 +823,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"chantier":
 			if id is String and monde.villes.has(id.get_slice(":", 0)):
 				monde.villes[id.get_slice(":", 0)].chantiers.aider(j, int(id.get_slice(":", 1)))
+		"maison":
+			if id is String and monde.villes.has(id.get_slice(":", 0)):
+				monde.villes[id.get_slice(":", 0)].acheter_maison(j, int(id.get_slice(":", 1)))
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
@@ -1592,6 +1595,23 @@ func fabriquer(id: String, fois: int) -> void:
 	Sons.jouer("fabriquer", j.global_position)
 
 
+## Pourquoi on ne bâtit pas là, ou "" : les villes ont leurs règles. Sert aussi à l'aperçu chez le joueur.
+func refus_piece(type: String, t: Transform3D, j: Joueur) -> String:
+	var points := [t.origin]
+	if type == "garage":
+		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+			points.append(t * (c * Structures.GARAGE_X))
+	for q: Vector3 in points:
+		var v := monde.ville_en(q, 2.0)
+		var non := v.empeche_piece(type, t, q, j) if v else ""
+		if non != "":
+			return non
+		var refuge := monde.gen.lieux.filter(func(l): return l.get("id", "") == "refuge")
+		if not refuge.is_empty() and Vector2(q.x - refuge[0]["pos"].x, q.z - refuge[0]["pos"].z).length() < refuge[0]["rayon"]:
+			return "On ne bâtit pas dans %s : installe-toi un peu plus loin." % refuge[0]["nom"]
+	return ""
+
+
 @rpc("any_peer", "call_local", "reliable")
 func construire(type: String, t: Transform3D) -> void:
 	var j := _joueur()
@@ -1599,14 +1619,7 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	if t.origin.distance_to(j.global_position) > 16.0 or not monde.structures.placement_valide(type, t):
 		return
-	var v := monde.ville_en(t.origin, 2.0)
-	var non := v.empeche_piece(t.origin, j) if v else ""
-	if type == "garage" and non == "":
-		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
-			var q := t * (c * Structures.GARAGE_X)
-			v = monde.ville_en(q, 2.0)
-			if v and non == "":
-				non = v.empeche_piece(q, j)
+	var non := refus_piece(type, t, j)
 	if non != "":
 		prevenir(j, non)
 		return
@@ -1628,6 +1641,12 @@ func construire(type: String, t: Transform3D) -> void:
 func demolir(sid: int) -> void:
 	var j := _joueur()
 	if j == null or j.mort or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
+		return
+	var ou: Vector3 = monde.structures.pieces[sid]["t"].origin
+	var v := monde.ville_en(ou)
+	var ici := v.batiment_a(ou) if v else -1
+	if ici >= 0 and v.maitres.has(ici) and v.maitres[ici][0] != j.ident:
+		prevenir(j, "Cette maison est à %s." % v.maitres[ici][1])
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[monde.structures.pieces[sid]["type"]]["cout"]
 	monde.structures.detruire(sid)

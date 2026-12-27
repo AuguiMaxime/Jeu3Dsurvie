@@ -30,7 +30,7 @@ func montrer(d: Dictionary, gouverner := Callable()) -> void:
 	var vivres: float = d["vivres"]
 	for c: Array in [["Habitants", str(d["habitants"]), "dont %d enfants" % d["enfants"], Style.TEXTE],
 		["Vivres", "%.1f jours" % vivres, "%d repas en réserve" % d["rations"], Style.ROUGE if vivres < 1.5 else (Style.ACCENT if vivres < 4.0 else Style.VERT)],
-		["Lits libres", str(d["lits"]), "%d maisons abandonnées" % d["maisons"].get("abandonnee", 0), Style.TEXTE],
+		["Lits libres", str(d["lits"]), "%d maisons à vendre" % d["maisons"].get("vente", 0) if d["maisons"].get("vente", 0) > 0 else "%d maisons abandonnées" % d["maisons"].get("abandonnee", 0), Style.TEXTE],
 		["Morts", str(d["morts"]), "leur nom est derrière la chapelle", Style.TEXTE],
 		["Peur", ["aucune", "un peu", "forte", "panique"][clampi(int(d["peur"] * 4.0 + 0.4), 0, 3)], "elle fait fuir les arrivants", Style.VERT if d["peur"] < 0.15 else Style.ROUGE]]:
 		var v := VBoxContainer.new()

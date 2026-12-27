@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"styles", "panneaux", "autour", "fuite", "perche", "potager",
 			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -1398,6 +1398,35 @@ func _ville_nuit() -> void:
 	await _entrer_en_ville(20.5)
 	await _vue_ville("nuit_place", 20.5, Vector3(16, 1.8, 13), Vector3(-6, 3.0, -8))
 	await _vue_ville("nuit_rue", 20.6, Vector3(66, 1.8, 1.5), Vector3(20, 3.0, -1))
+
+
+## Une maison à vendre, puis achetée et meublée.
+func _logis() -> void:
+	await _entrer_en_ville(11.0)
+	var v := m.ville
+	var i: int = range(v.etats.size()).filter(func(x): return v.etats[x][0] == "vente" and v.plan.terrains[x]["type"] == "petite_maison")[0]
+	var b: Batiment = v._plans[i]
+	var r := v.plan.repere(v.plan.terrains[i])
+	m.interface._hud.visible = true
+	m.local.fiche["argent"] = 2500
+	m.actions.teleporter(m.local, r * Vector3(b.porte.x + 0.4, 0.2, b.p / 2 + 1.9))
+	var face := r * Vector3(b.porte.x, 0, 0)
+	m.local.lacet = atan2(-(face.x - m.local.global_position.x), -(face.z - m.local.global_position.z))
+	m.local.rotation.y = m.local.lacet + PI
+	await get_tree().create_timer(2.0).timeout
+	await photo("logis_vente", 9)
+	v.acheter_maison(m.local, i)
+	await get_tree().create_timer(1.0).timeout
+	await photo("logis_achete", 9)
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	var k := 0
+	for o: String in ["bois", "pierre", "planche", "fibre", "corde", "ferraille", "branche"]:
+		m.local.fiche["inv"][k] = {"id": o, "n": 200}
+		k += 1
+	m.actions.teleporter(m.local, r * Vector3(b.porte.x, 0.2, b.p / 2 - 1.6))
+	for x: Array in [["lit", -9, -9, 0.0], ["coffre", 9, -9, 0.0], ["etabli", 1, -9, 0.0], ["couture", 9, 0.5, -PI / 2]]:
+		m.actions.construire(x[0], v.caler(i, x[0], r * Transform3D(Basis(Vector3.UP, x[3]), Vector3(x[1], 0, x[2]))))
+	await _vue_ville("logis_dedans", 11.0, r * Vector3(-b.l / 2 + 0.7, 2.2, b.p / 2 - 0.7) - m.gen.ville.centre, r * Vector3(b.l / 4, 0.4, -b.p / 4) - m.gen.ville.centre, 8)
 
 
 func _registre() -> void:

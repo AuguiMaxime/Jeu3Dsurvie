@@ -702,12 +702,18 @@ func _point_autour(c: Vector3, rmin: float, rmax: float) -> Vector3:
 	return Vector3.INF
 
 
+## Dans une maison achetée en ville : ce n'est pas une base à assiéger.
+func _en_maison(p: Vector3) -> bool:
+	var v := ville_en(p)
+	return v != null and v.maitres.has(v.batiment_a(p))
+
+
 func _lancer_raid() -> void:
 	for j in entites.joueurs():
 		var n := 0
 		var centre := Vector3.ZERO
 		for s in structures.pieces.values():
-			if s["t"].origin.distance_to(j.global_position) < 70.0:
+			if s["t"].origin.distance_to(j.global_position) < 70.0 and not _en_maison(s["t"].origin):
 				centre += s["t"].origin
 				n += 1
 		if n < 5:

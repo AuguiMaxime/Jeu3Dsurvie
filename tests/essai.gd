@@ -29,7 +29,7 @@ const GROUPES := {
 	"gardes": ["_ville_violence"],
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
-	"batir": ["_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
+	"batir": ["_batir_logis", "_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
 	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_ville_vivante", "_palissade", "_fonder_sauvegarde"],
 	"acheteurs": ["_acheteurs"],
 	"rescapes": ["_rescapes"],
@@ -4896,6 +4896,70 @@ func batir(v: Ville, type: String) -> int:
 	return v.plan.terrains.size() - 1
 
 
+var logis := -1
+
+## Une maison achetée dans une ville qui n'est pas à moi.
+func _batir_logis() -> void:
+	print("Bâtir : une maison achetée en ville")
+	calmer()
+	materiaux()
+	donner("branche", 40)
+	donner("corde", 10)
+	var v := m.ville
+	var ventes := range(v.etats.size()).filter(func(i): return v.etats[i][0] == "vente")
+	ok(ventes.size() == 4 and v.societe.gens.values().all(func(g): return not g["logis"] in ventes), "%d maisons à vendre, personne dedans" % ventes.size())
+	logis = ventes.filter(func(i): return v.plan.terrains[i]["type"] == "maison")[0]
+	var b: Batiment = v._plans[logis]
+	var repere := v.plan.repere(v.plan.terrains[logis])
+	var avant := m.structures.pieces.size()
+	m.actions.teleporter(j(), repere * Vector3(b.porte.x, 0.3, b.p / 2 - 0.9))
+	await attendre(0.5)
+	var essayer := func(type: String, q: Vector3) -> bool:
+		var n := m.structures.pieces.size()
+		m.actions.construire(type, v.caler(logis, type, Transform3D(Basis(), repere * q)) if DB.PETITES.has(type) else Transform3D(Basis(), repere * q))
+		return m.structures.pieces.size() == n + 1
+	ok(not essayer.call("coffre", Vector3(b.l, 0, b.p)), "rien ne se pose avant l'achat")
+	var c := v.cible(j().global_position, j().avant())
+	ok(c.get("genre", "") == "maison", "à la porte, on me propose de l'acheter : %s" % c.get("texte", ""))
+	j().fiche["argent"] = 10
+	m.actions.interagir("maison", c["id"])
+	ok(v.etats[logis][0] == "vente", "pas sans argent")
+	j().fiche["argent"] = 2000
+	m.actions.interagir("maison", c["id"])
+	ok(v.etats[logis] == ["vendue", 1.0] and j().fiche["argent"] == 2000 - v.prix_maison(logis), "je l'achète")
+	var poses := 0
+	for type: String in DB.PETITES:
+		var fait := false
+		for x in range(-4, 5):
+			for z in range(-4, 5):
+				if not fait and essayer.call(type, Vector3(x, 3.1 if type == "lit" else 0.0, z)):
+					fait = true
+		poses += int(fait)
+	ok(poses == DB.PETITES.size(), "%d petites structures sur %d s'y posent" % [poses, DB.PETITES.size()])
+	var n := m.structures.pieces.size()
+	for type in ["fondation", "palissade", "garage", "potager"]:
+		m.actions.construire(type, Transform3D(Basis(), repere * Vector3(0, 0.05, 0)))
+	for q in [Vector3(b.porte.x, 0.05, b.p / 2 - 0.8), Vector3(b.l / 2, 0.05, 0), Vector3(0, 1.5, 1)]:
+		m.actions.construire("coffre", Transform3D(Basis(), repere * q))
+	ok(m.structures.pieces.size() == n, "ni les grandes, ni dans la porte, dans un mur ou en l'air")
+	aller(v.plan.monde(Vector2(0, 8)))
+	m.actions.construire("coffre", Transform3D(Basis(), v.plan.monde(Vector2(2, 8), 0.05)))
+	ok(m.structures.pieces.size() == n, "ni ailleurs dans la ville")
+	v.maitres[logis][0] = "autre"
+	m.actions.teleporter(j(), repere * Vector3(b.porte.x, 0.3, b.p / 2 - 0.9))
+	m.actions.demolir(m.structures.pieces.keys()[-1])
+	ok(m.structures.pieces.size() == n, "personne d'autre n'y démolit")
+	v.maitres[logis][0] = j().ident
+	for k in 5:
+		v.societe._nouveau_jour(m.ciel.jour)
+	ok(v.societe.lots[logis]["etat"] == "vendue" and v.societe.gens.values().all(func(g): return g["logis"] != logis), "la ville n'y touche pas")
+	await _recharger()
+	ok(m.ville.etats[logis][0] == "vendue" and m.ville.maison_de(j(), repere * Vector3(0, 0.3, 1)) == logis and m.structures.pieces.size() == n, "elle est toujours à moi après une sauvegarde, meubles compris")
+	m.actions.teleporter(j(), m.lieu("village")["pos"] + Vector3(6, 0.5, 6))
+	m.actions.construire("coffre", Transform3D(Basis(), j().global_position))
+	ok(m.structures.pieces.size() == n, "rien ne se bâtit dans le Refuge")
+
+
 func _batir_achat() -> void:
 	print("Bâtir : dans la ville que l'on possède")
 	calmer()
@@ -4906,6 +4970,7 @@ func _batir_achat() -> void:
 	m.ville.chantiers.batir("maison", 0.0, 0.0, 0)
 	ok(m.ville.plan.terrains.size() == n, "impossible tant que la ville n'est pas à moi")
 	m.ville.mairie.prendre(j().ident, "Essai.")
+	ok(m.ville.etats[logis][0] == "vendue" and not m.ville.etats.any(func(e): return e[0] == "vente"), "la ville prise, ses maisons à vendre servent à ses habitants")
 
 
 func _batir_piece() -> void:

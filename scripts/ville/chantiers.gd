@@ -164,6 +164,9 @@ func demolir(genre: String, id: int) -> void:
 		if type == "mairie":
 			a.prevenir(j, "La mairie ne se démolit pas : sans elle, plus de ville.")
 			return
+		if ville.maitres.has(id) and ville.maitres[id][0] != j.ident:
+			a.prevenir(j, "Cette maison est à %s." % ville.maitres[id][1])
+			return
 		if ville.batiment_a(j.global_position) == id:
 			a.prevenir(j, "Sors d'abord du bâtiment.")
 			return
