@@ -32,6 +32,8 @@ func _uniforme() -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	_nom_visible.visible = etat != "accroupi"
 	if posture:
 		posture.bas = lerpf(posture.bas, 1.0 if etat == "accroupi" else 0.0, 1.0 - exp(-8.0 * delta))
@@ -53,6 +55,11 @@ func surgir(proie_: String) -> void:
 	_penser = randf_range(0.0, 0.3)
 
 
+func suivre(p: Vector3) -> void:
+	super(p)
+	_poste = p
+
+
 func hait(e: Entite) -> bool:
 	if _poste != Vector3.INF and e.global_position.distance_to(_poste) > LAISSE:
 		return false
@@ -62,7 +69,9 @@ func hait(e: Entite) -> bool:
 		return not e.sauvage() and not e.a_vendre()
 	if e is Survivant:
 		return e.maitre != "" and not e.a_terre()
-	return e is Zombie and global_position.distance_to(e.global_position) < 9.0
+	if e is Voyageur:
+		return true
+	return e is Zombie and global_position.distance_to(e.global_position) < (14.0 if allure > 0.0 else 9.0)
 
 
 func _reflechir() -> void:

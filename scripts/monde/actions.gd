@@ -550,11 +550,14 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				# Dans un garage, on regarde toujours un mur : seul son établi compte
 				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure" and (s["type"] != "garage" or r["position"].distance_to(s["t"] * Vector3(Structures.GARAGE_X - 0.4, 1.0, 0.3)) < 1.7):
 					return _usage_piece(sid)
+	var surpris := monde.assommades.viser(j, dir)
+	if not surpris.is_empty():
+		return surpris
 	# Personnages, animaux et sacs
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Soldat or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
+		if e == j or e is Zombie or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -567,6 +570,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
 					meilleur = u
+			elif e is Voyageur:
+				if not e.mort:
+					meilleur = {"genre": "voyageur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Acheteur:
 				if not e.mort:
 					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
@@ -666,7 +672,7 @@ func destructible(j: Joueur, portee: float) -> Dictionary:
 			nom = DB.CONSTRUCTIONS[monde.structures.pieces[quoi]["type"]]["nom"]
 	else:
 		var v := monde.ville_en(r["position"])
-		if v and v.societe.proprietaire == j.ident and v.batiment_a(j.global_position) < 0:
+		if v and v.appartient(j) and v.batiment_a(j.global_position) < 0:
 			var x := v.chantiers.vise(r["position"])
 			if not x.is_empty() and (x["genre"] == "parcelle" or (r["normal"].y < 0.5 and v.plan.terrains[x["id"]]["type"] != "mairie")):
 				quoi = [v.plan.id, x["genre"], x["id"]]
@@ -771,7 +777,12 @@ func interagir(genre: String, id: Variant) -> void:
 		if genre == "descendre":
 			monde.garage.descendre(j)
 		return
+	if genre in ["citoyen", "discuter", "survivant", "acheteur"] and id is int and monde.entites.liste.has(id) and monde.entites.liste[id].assomme > 0.0:
+		return
 	match genre:
+		"assommer":
+			if id is int and monde.entites.liste.has(id):
+				monde.assommades.tenter(j, monde.entites.liste[id])
 		"conduire", "plein", "reparer":
 			if id is int and monde.entites.liste.get(id) is Vehicule:
 				var v: Vehicule = monde.entites.liste[id]
@@ -815,6 +826,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"acheteur":
 			if id is int and monde.entites.liste.get(id) is Acheteur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				monde.negoce.parler(j, monde.entites.liste[id])
+		"voyageur":
+			if id is int and monde.entites.liste.get(id) is Voyageur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
+				monde.convois.parler(j, monde.entites.liste[id])
 		"captif":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.porter(j, monde.entites.liste[id])
@@ -824,6 +838,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"chantier":
 			if id is String and monde.villes.has(id.get_slice(":", 0)):
 				monde.villes[id.get_slice(":", 0)].chantiers.aider(j, int(id.get_slice(":", 1)))
+		"maison":
+			if id is String and monde.villes.has(id.get_slice(":", 0)):
+				monde.villes[id.get_slice(":", 0)].acheter_maison(j, int(id.get_slice(":", 1)))
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
@@ -1230,6 +1247,8 @@ func cases(j: Joueur, cle: String) -> Variant:
 			var e = monde.entites.liste.get(id)
 			if e is Sac and e.global_position.distance_to(j.global_position) < 6.0:
 				return e.contenu
+			if e is Entite and e.assomme > 0.0 and e.global_position.distance_to(j.global_position) < 5.0:
+				return e.poches
 			if e is Vehicule and e.def["coffre"] > 0 and e.distance(j.global_position) < Garage.PORTEE + 1.0:
 				return e.contenu
 		"v:":
@@ -1253,7 +1272,7 @@ func _titre(cle: String) -> String:
 		"b:": return "Baluchon de " + monde.entites.liste[int(cle.substr(2))].nom
 		"e:":
 			var e: Entite = monde.entites.liste[int(cle.substr(2))]
-			return ("Panier : " if e.def.get("coffre_devant", false) else "Coffre : ") + e.nom if e is Vehicule else e.nom
+			return ("Panier : " if e.def.get("coffre_devant", false) else "Coffre : ") + e.nom if e is Vehicule else (("Poches : " if e.assomme > 0.0 else "") + e.nom)
 	return ""
 
 
@@ -1368,6 +1387,8 @@ func _apres_mouvement(j: Joueur, cles: Array) -> void:
 			ville_de(c).reserve_changee(j)
 		elif c.begins_with("f:"):
 			monde.fouille.change(j, c.substr(2))
+		elif c.begins_with("e:") and monde.entites.liste.has(int(c.substr(2))) and monde.entites.liste[int(c.substr(2))].assomme > 0.0:
+			monde.assommades.change(j, monde.entites.liste[int(c.substr(2))])
 		if c != "inv":
 			conteneur_change(c)
 	maj_main(j)
@@ -1579,6 +1600,23 @@ func fabriquer(id: String, fois: int) -> void:
 	Sons.jouer("fabriquer", j.global_position)
 
 
+## Pourquoi on ne bâtit pas là, ou "" : les villes ont leurs règles. Sert aussi à l'aperçu chez le joueur.
+func refus_piece(type: String, t: Transform3D, j: Joueur) -> String:
+	var points := [t.origin]
+	if type == "garage":
+		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+			points.append(t * (c * Structures.GARAGE_X))
+	for q: Vector3 in points:
+		var v := monde.ville_en(q, 2.0)
+		var non := v.empeche_piece(type, t, q, j) if v else ""
+		if non != "":
+			return non
+		var refuge := monde.gen.lieux.filter(func(l): return l.get("id", "") == "refuge")
+		if not refuge.is_empty() and Vector2(q.x - refuge[0]["pos"].x, q.z - refuge[0]["pos"].z).length() < refuge[0]["rayon"]:
+			return "On ne bâtit pas dans %s : installe-toi un peu plus loin." % refuge[0]["nom"]
+	return ""
+
+
 @rpc("any_peer", "call_local", "reliable")
 func construire(type: String, t: Transform3D) -> void:
 	var j := _joueur()
@@ -1586,14 +1624,7 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	if t.origin.distance_to(j.global_position) > 16.0 or not monde.structures.placement_valide(type, t):
 		return
-	var v := monde.ville_en(t.origin, 2.0)
-	var non := v.empeche_piece(t.origin, j) if v else ""
-	if type == "garage" and non == "":
-		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
-			var q := t * (c * Structures.GARAGE_X)
-			v = monde.ville_en(q, 2.0)
-			if v and non == "":
-				non = v.empeche_piece(q, j)
+	var non := refus_piece(type, t, j)
 	if non != "":
 		prevenir(j, non)
 		return
@@ -1615,6 +1646,12 @@ func construire(type: String, t: Transform3D) -> void:
 func demolir(sid: int) -> void:
 	var j := _joueur()
 	if j == null or j.mort or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
+		return
+	var ou: Vector3 = monde.structures.pieces[sid]["t"].origin
+	var v := monde.ville_en(ou)
+	var ici := v.batiment_a(ou) if v else -1
+	if ici >= 0 and v.maitres.has(ici) and v.maitres[ici][0] != j.ident:
+		prevenir(j, "Cette maison est à %s." % v.maitres[ici][1])
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[monde.structures.pieces[sid]["type"]]["cout"]
 	monde.structures.detruire(sid)

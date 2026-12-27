@@ -128,7 +128,9 @@ func maj(delta: float) -> void:
 		_maj_batisse(delta)
 		return
 	if Input.is_action_just_pressed("tourner"):
-		_rot += PI / 2 if DB.CONSTRUCTIONS[type]["accroche"] in ["toit", "escalier", "mur"] else PI / 8
+		var chez := joueur.monde.ville_en(joueur.global_position)
+		var droit := chez != null and chez.maison_de(joueur, joueur.global_position) >= 0      # le long des murs
+		_rot += PI / 2 if droit or DB.CONSTRUCTIONS[type]["accroche"] in ["toit", "escalier", "mur"] else PI / 8
 	var cam := joueur.camera
 	var de := cam.global_position
 	var vers := -cam.global_basis.z
@@ -138,11 +140,22 @@ func maj(delta: float) -> void:
 	if r.is_empty() and DB.CONSTRUCTIONS[type]["accroche"] in ["libre", "fondation"]:
 		p.y = joueur.monde.gen.hauteur(p.x, p.z)
 	_pose = joueur.monde.structures.accrocher(type, p, joueur.lacet * float(DB.CONSTRUCTIONS[type]["accroche"] in ["libre", "fondation"]) + _rot)
+	var v := joueur.monde.ville_en(p)
+	var maison := v.maison_de(joueur, p) if v and DB.PETITES.has(type) else -1
+	if maison >= 0:
+		var t := v.caler(maison, type, Transform3D(Basis(Vector3.UP, joueur.lacet + _rot), p))
+		_pose = {"t": t, "ok": joueur.monde.structures.placement_valide(type, t)}
+	_verif -= delta
+	if _verif <= 0.0:
+		_verif = 0.12
+		_refus = joueur.monde.actions.refus_piece(type, _pose["t"], joueur)
 	_fantome.global_transform = _pose["t"]
-	_fantome.material_override = _vert if _pose["ok"] else _rouge
+	_fantome.material_override = _vert if _pose["ok"] and _refus == "" else _rouge
 	if Input.is_action_pressed("frapper") and _attente <= 0.0:
 		_attente = 0.35
-		if _pose["ok"]:
+		if _refus != "":
+			joueur.monde.interface.message(_refus)
+		elif _pose["ok"]:
 			joueur.monde.actions.construire.rpc_id(1, type, _pose["t"])
 		else:
 			joueur.monde.interface.message("Impossible de poser ici." if type != "garage" else "Il faut un terrain dégagé et presque plat, sans arbre ni véhicule.")

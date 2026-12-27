@@ -27,7 +27,9 @@ var recrues: Recrues
 var presences: Presences
 var annexes: Annexes
 var hordes: Hordes
+var convois: Convois
 var negoce: Negoce
+var assommades: Assommades
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -81,7 +83,9 @@ func _ready() -> void:
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
 	hordes = _enfant(Hordes.new(), "Hordes")
+	convois = _enfant(Convois.new(), "Convois")
 	negoce = _enfant(Negoce.new(), "Negoce")
+	assommades = _enfant(Assommades.new(), "Assommades")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
@@ -668,6 +672,7 @@ func _battement() -> void:
 	factions.battement()
 	recrues.battement()
 	annexes.battement()
+	convois.battement()
 	hordes.battement()
 	negoce.battement()
 	_peupler_camps()
@@ -705,12 +710,18 @@ func _point_autour(c: Vector3, rmin: float, rmax: float) -> Vector3:
 	return Vector3.INF
 
 
+## Dans une maison achetée en ville : ce n'est pas une base à assiéger.
+func _en_maison(p: Vector3) -> bool:
+	var v := ville_en(p)
+	return v != null and v.maitres.has(v.batiment_a(p))
+
+
 func _lancer_raid() -> void:
 	for j in entites.joueurs():
 		var n := 0
 		var centre := Vector3.ZERO
 		for s in structures.pieces.values():
-			if s["t"].origin.distance_to(j.global_position) < 70.0:
+			if s["t"].origin.distance_to(j.global_position) < 70.0 and not _en_maison(s["t"].origin):
 				centre += s["t"].origin
 				n += 1
 		if n < 5:
@@ -753,6 +764,7 @@ const LARGE := 90.0            # mètres sans ennemi autour de celui qui se rel�
 ## Ceux d'un camp ou d'un repaire voisin reviendront quand il se repeuplera. Près d'un autre joueur, on les repousse seulement.
 func degager(j: Joueur, ou: Vector3) -> void:
 	hordes.eloigner(ou, 120.0)
+	convois.eloigner(ou, 120.0)
 	var temoin := func(p: Vector3) -> bool:
 		return entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(p) < 60.0)
 	var v := ville_en(ou, 60.0)
@@ -1082,7 +1094,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "convois": convois.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()
@@ -1132,4 +1144,5 @@ func _restaurer(s: Dictionary) -> void:
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))
+	convois.importer(s.get("convois", []))
 	_ouvrir_marches()

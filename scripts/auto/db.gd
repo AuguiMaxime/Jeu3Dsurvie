@@ -297,6 +297,9 @@ const CONSTRUCTIONS := {
 	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
 }
 
+# Ce qui tient dans une maison achetée en ville : la moitié de sa largeur et de sa profondeur
+const PETITES := {"lit": Vector2(0.61, 1.1), "coffre": Vector2(0.63, 0.43), "etabli": Vector2(1.0, 0.48), "couture": Vector2(0.75, 0.31), "four": Vector2(0.75, 0.73), "feu": Vector2(0.77, 0.77), "torchere": Vector2(0.13, 0.13)}
+
 # Plantes d'un potager. heures : de jeu, terre humide ; rend : récolte, graines comprises ; rang : plantes par côté
 # etapes : modèle, taille et parfois teinte, au semis, jeune pousse, presque prête, mûre
 const CULTURES := {

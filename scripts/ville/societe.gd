@@ -99,7 +99,8 @@ var produit_hier := {}
 var meteo := func(_h: float) -> float: return 0.0       # force de la pluie à une heure donnée ; voir Ville
 var champs_origine := 0
 var pieces_eau := 0         # récupérateurs posés en ville par les joueurs
-var lots: Array = []        # un par terrain : {etat, avance, vide}
+var lots: Array = []        # un par terrain : {etat, avance, vide}, et {maitre, nom} pour une maison achetée par un joueur
+var maisons_a_vendre := 0           # maisons que la ville propose aux joueurs, celles déjà achetées comprises
 var coffres: Array = []     # réserves : trois coffres de vivres, deux de matériaux, deux pour l'arrière-boutique du marché
 var journal: Array = []     # [jour, texte]
 var histoire: Array = []    # [jour, habitants, jours de vivres]
@@ -126,6 +127,7 @@ var _logement: Array = []
 func preparer(plan: PlanVille) -> void:
 	nb_portes = plan.portes.size()
 	fondee = plan.modele == "fondee"
+	maisons_a_vendre = {"ville": 4, "village": 2}.get(plan.modele, 0)
 	champs_origine = plan.champs.size()
 	reprendre_comptoirs(plan)
 	for t in plan.terrains:
@@ -967,6 +969,8 @@ func changer_de_mains(ident: String, jour: int, texte: String) -> void:
 	impot = 2
 	portion = 1
 	noter(jour, texte)
+	mettre_en_vente()
+	_loger()
 	_embaucher()
 
 
@@ -1061,6 +1065,7 @@ func _nouveau_jour(jour: int) -> void:
 	_finances(jour)
 	_juger(jour)
 	_batir(jour)
+	mettre_en_vente()
 	_caracteres(jour)
 	_garnir_etals()
 	_loger()
@@ -1237,6 +1242,40 @@ func _batir(jour: int) -> void:
 					changes.append(i)
 					noter(jour, cas[3])
 				return
+
+
+# ============================================================ Maisons à vendre
+
+## Une ville libre garde quelques maisons vides à vendre. Si elle a un maître, elles servent à loger ses habitants.
+func mettre_en_vente() -> void:
+	if proprietaire != "":
+		for i in lots.size():
+			if lots[i]["etat"] == "vente":
+				lots[i]["etat"] = "habitee"
+				changes.append(i)
+		return
+	var deja := []
+	for i in lots.size():
+		if lots[i]["etat"] in Batiment.EN_VENTE:
+			deja.append(_types[i])
+	while deja.size() < maisons_a_vendre:
+		var choix := []
+		for i in lots.size():
+			if not _types[i] in ["petite_maison", "maison"] or not lots[i]["etat"] in ["habitee", "abandonnee"]:
+				continue
+			var gens_ici := _lits_pris(i).size()
+			if lots[i]["etat"] == "habitee" and lits_libres() - (_lits[i] - gens_ici) < gens_ici:
+				continue          # ses habitants n'auraient plus où aller
+			# Un peu de chaque taille, les maisons abandonnées d'abord, puis les moins habitées
+			choix.append([deja.count(_types[i]) * 100 + int(lots[i]["etat"] == "habitee") * 50 + gens_ici, i])
+		if choix.is_empty():
+			return
+		choix.sort()
+		var elu: int = choix[0][1]
+		lots[elu] = {"etat": "vente", "avance": 1.0, "vide": 0}
+		deja.append(_types[elu])
+		changes.append(elu)
+		_loger()
 
 
 # ============================================================ Sauvegarde

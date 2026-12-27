@@ -151,6 +151,7 @@ func conquerir() -> void:
 func prendre(ident: String, texte: String) -> void:
 	var ancien := _societe().proprietaire
 	_societe().changer_de_mains(ident, _jour(), texte)
+	ville._appliquer()
 	ville.ennemis.clear()
 	ville._torts.clear()
 	_assaut = {}
@@ -177,6 +178,7 @@ func renoncer() -> void:
 func liberer(texte: String) -> void:
 	var ancien := _societe().proprietaire
 	_societe().changer_de_mains("", _jour(), texte)
+	ville._appliquer()
 	maj()
 	ville.monde.actions.annoncer("%s : %s" % [ville.plan.nom, texte])
 	ville.monde.factions.prevenir_perte(ancien, ville)

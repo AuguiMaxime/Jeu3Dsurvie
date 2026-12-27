@@ -66,6 +66,10 @@ func _hote() -> void:
 	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(9, 0, 0)))
 	m.pieges._bouger(m.structures.poser("machoires", Transform3D(Basis(), p + Vector3(0, 0, 9))), true, true)
 	m.structures.pieces[cuve]["eau"] = 20.0
+	for i in m.ville.etats.size():
+		if m.ville.etats[i][0] == "vente" and m.ville.maitres.is_empty():
+			m.ville.societe.lots[i].merge({"etat": "vendue", "maitre": "hote", "nom": "Hote"}, true)
+			m.ville._changer_lot(i)
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
 	ok(inv.nom == "Invite", "son pseudo est connu")
@@ -149,6 +153,7 @@ func _invite() -> void:
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
 	ok(m.elevage.soigneurs.size() == 2, "les soigneurs du village et de la ville sont connus")
 	ok(m.ville.etats.any(func(e): return e[0] == "abandonnee"), "l'état de la ville est connu")
+	ok(m.ville.maitres.size() == 1 and m.ville.maitres.values()[0][0] == "hote" and m.ville.maison_de(j, m.ville.plan.repere(m.ville.plan.terrains[m.ville.maitres.keys()[0]]) * Vector3(0, 0.3, 1)) < 0, "la maison achetée par l'hôte est à lui")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
 	Input.action_press("avant")
 	var depart := j.global_position
@@ -344,6 +349,7 @@ func _invite_ville() -> void:
 		return
 	v = m.villes["fondee_2"]
 	await attendre(1.0)
+	ok(v.appartient(j) and not m.villes["fondee_1"].appartient(j), "je sais laquelle est à moi")
 	ok(absf(j.global_position.y - v.plan.centre.y) < 1.0, "je suis debout sur le nouveau sol")
 	var q := Vector2(20, 14)
 	for r in range(8, 22):

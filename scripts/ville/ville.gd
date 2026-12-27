@@ -16,6 +16,7 @@ var plan: PlanVille
 var societe: Societe         # seulement chez l'hôte
 var etals: Array[Transform3D] = []    # places des marchands sous la halle
 var etats: Array = []        # état affiché de chaque terrain : [etat, avance]
+var maitres := {}           # maison achetée par un joueur -> [identité, nom]
 var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
 var coffres := {}            # numéro de réserve -> position de sa caisse
 var registre := Vector3.INF
@@ -240,7 +241,9 @@ func _poser(i: int) -> void:
 		_modele(racine, o[0], o[1], 3, 28.0, o[2] if o.size() > 2 else 0.0, false)
 	if etat != "chantier":
 		_porte(i, b, racine, etat)
-	if etat == "habitee" and not monde.headless:
+	if etat in Batiment.EN_VENTE:
+		_enseigne_maison(i, b, racine)
+	if etat in ["habitee", "vente", "vendue"] and not monde.headless:
 		for e in b.etages:
 			for x: float in [0.0] if b.l < 9.5 else [-b.l / 4, b.l / 4]:
 				var l := OmniLight3D.new()
@@ -267,6 +270,31 @@ func _poser(i: int) -> void:
 		n.outline_size = 14
 		n.visibility_range_end = 60.0
 		n.position = Vector3(b.porte.x, 2.5 if t["type"] != "mairie" else 2.62, b.p / 2 + (0.16 if t["type"] != "mairie" else 1.32))
+		racine.add_child(n)
+
+
+## Devant une maison à vendre, un écriteau avec son prix ; devant une maison achetée, le nom de son maître.
+func _enseigne_maison(i: int, b: Batiment, racine: Node3D) -> void:
+	if monde.headless:
+		return
+	var o := Vector3(b.porte.x + b.large / 2 + 1.35, 0, b.p / 2 + 0.75)
+	var a_vendre: bool = etats[i][0] == "vente"
+	var m := Maillage.new()
+	m.dehors = 1.0
+	m.boite(Meubles.BOIS_FONCE, Vector3(0.09, 1.75, 0.09), o + Vector3(0, 0.87, 0))
+	m.boite(Meubles.BOIS, Vector3(1.3, 0.66, 0.05), o + Vector3(0, 1.45, 0.06))
+	_ajouter(m, racine)
+	for l: Array in ([["À VENDRE", 54, 1.58], ["%d %s" % [prix_maison(i), DB.MONNAIE], 38, 1.33]] if a_vendre else [["Chez", 34, 1.61], [maitres.get(i, ["", "?"])[1].left(16), 50, 1.39]]):
+		var n := Label3D.new()
+		n.text = l[0]
+		n.font = Style.police(700, true)
+		n.font_size = l[1]
+		n.pixel_size = 0.0045
+		n.modulate = Color(0.97, 0.90, 0.72)
+		n.outline_modulate = Color(0.10, 0.08, 0.06)
+		n.outline_size = 12
+		n.visibility_range_end = 60.0
+		n.position = o + Vector3(0, l[2], 0.1)
 		racine.add_child(n)
 
 
@@ -1060,6 +1088,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 		ennemis = sauvegarde.get("ennemis", {})
 		societe.installer_marchands(monde.ciel.jour)
 	societe.agrandir_reserves(plan.terrains)
+	societe.mettre_en_vente()
 	for i in societe.lots.size():
 		_changer_lot(i)
 	_enterrer.rpc(societe.tombes)
@@ -1123,13 +1152,16 @@ func _changer_lot(i: int) -> void:
 	var l: Dictionary = societe.lots[i]
 	var avance: float = snappedf(l["avance"], 0.25) if l["etat"] == "chantier" else 1.0
 	if etats[i] != [l["etat"], avance]:
-		_lot.rpc(i, l["etat"], avance)
+		_lot.rpc(i, l["etat"], avance, [l["maitre"], l["nom"]] if l["etat"] == "vendue" else [])
 
 
 @rpc("authority", "call_local", "reliable")
-func _lot(i: int, etat: String, avance: float) -> void:
+func _lot(i: int, etat: String, avance: float, maitre := []) -> void:
 	if plan == null or etats[i] == [etat, avance]:
 		return
+	maitres.erase(i)
+	if not maitre.is_empty():
+		maitres[i] = maitre
 	var avant: String = etats[i][0]
 	etats[i] = [etat, avance]
 	if avant != etat:
@@ -1187,7 +1219,7 @@ func _physics_process(delta: float) -> void:
 		if proche:
 			_placer_tous()
 		for c: Citoyen in _corps.values():
-			c.set_physics_process(proche)
+			c.set_physics_process(proche or c.assomme > 0.0)
 	if _eveillee:
 		_monter_la_garde()
 		_reconnaitre()
@@ -1293,7 +1325,7 @@ func _placer_tous() -> void:
 
 
 func _placer(c: Citoyen) -> void:
-	if not c.mort and c.sort != "combat":
+	if not c.mort and c.assomme <= 0.0 and c.sort != "combat":
 		c.sort = "routine"
 		var b := _choisir(c)
 		if not b.is_empty():
@@ -1687,6 +1719,10 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 	for b in bureaux:
 		if b.distance_to(p) < 1.6:
 			meilleur = {"genre": "registre", "id": plan.id, "texte": "Bureau de la mairie : diriger la ville"}
+	if meilleur.is_empty():
+		for i in etats.size():
+			if etats[i][0] == "vente" and _devant_maison(i, p):
+				return {"genre": "maison", "id": "%s:%d" % [plan.id, i], "maintenir": 1.2, "texte": "Maintenir pour acheter cette maison : %d %s" % [prix_maison(i), DB.MONNAIE]}
 	return meilleur
 
 
@@ -1712,11 +1748,19 @@ func prelever(objet: String, n: int) -> int:
 
 
 ## Ce qui empêche ce joueur de poser une pièce ici, ou "". Seuls le maître des lieux et ses compagnons bâtissent en ville.
-func empeche_piece(p: Vector3, j: Joueur) -> String:
+## Tourne aussi chez l'invité, qui ne sait pas à qui est la ville : l'hôte tranchera.
+func empeche_piece(type: String, t: Transform3D, p: Vector3, j: Joueur) -> String:
 	if plan == null or not contient(p, 2.0):
 		return ""
-	if not est_chez_lui(j):
-		return "On ne bâtit pas dans les murs d'une ville qui n'est pas à toi."
+	var ici := batiment_a(p)
+	if maitres.has(ici):
+		if maitres[ici][0] != j.ident:
+			return "Cette maison est à %s." % maitres[ici][1]
+		if not DB.PETITES.has(type):
+			return "Dans une maison de ville, il n'y a de place que pour les petites structures : %s." % ", ".join(DB.PETITES.keys().map(func(x): return DB.CONSTRUCTIONS[x]["nom"].to_lower()))
+		return _plans[ici].empeche_meuble(plan.repere(plan.terrains[ici]).affine_inverse() * t, DB.PETITES[type])
+	if societe and not est_chez_lui(j):
+		return "On ne bâtit pas dans une ville qui n'est pas à toi. Achète une maison à vendre, ou la ville entière."
 	var q := plan.local(p)
 	for i in plan.terrains.size():
 		if etats[i][0] in ["rien", "libre"]:
@@ -1728,6 +1772,52 @@ func empeche_piece(p: Vector3, j: Joueur) -> String:
 		if g["pos"].distance_to(q) < plan.ouverture / 2:
 			return "Laisse la porte de la ville libre."
 	return ""
+
+
+# ============================================================ Maisons achetées par les joueurs
+
+func prix_maison(i: int) -> int:
+	return roundi((1000 if plan.terrains[i]["type"] == "maison" else 600) * (0.75 if plan.modele == "village" else 1.0) / 10.0) * 10
+
+
+## Devant la porte ou à l'intérieur.
+func _devant_maison(i: int, p: Vector3) -> bool:
+	var q := plan.repere(plan.terrains[i]).affine_inverse() * p
+	var b := _plans[i]
+	return absf(q.y) < b.hauteur_totale() and ((absf(q.x) < b.l / 2 and absf(q.z) < b.p / 2) or Vector2(q.x - b.porte.x, q.z - b.p / 2).length() < 2.6)
+
+
+## Numéro de la maison de ce joueur où se trouve ce point, ou -1.
+func maison_de(j: Joueur, p: Vector3) -> int:
+	var i := batiment_a(p) if not maitres.is_empty() else -1
+	return i if maitres.has(i) and maitres[i][0] == j.ident else -1
+
+
+## Dans sa maison, un petit meuble se range tout seul d'aplomb, contre les murs s'il le faut.
+func caler(i: int, type: String, t: Transform3D) -> Transform3D:
+	var repere := plan.repere(plan.terrains[i])
+	return repere * _plans[i].caler(repere.affine_inverse() * t, DB.PETITES[type])
+
+
+## Hôte : un joueur achète une maison à vendre.
+func acheter_maison(j: Joueur, i: int) -> void:
+	if plan == null or i < 0 or i >= etats.size() or etats[i][0] != "vente" or not _devant_maison(i, j.global_position):
+		return
+	var a := monde.actions
+	var prix := prix_maison(i)
+	if ennemi_public(j) or monde.factions.hostile(j.ident, societe.faction):
+		a.prevenir(j, "On ne vend pas de maison à un ennemi de la ville.")
+		return
+	if j.fiche["argent"] < prix:
+		a.prevenir(j, "Il te manque %d %s pour acheter cette maison." % [prix - j.fiche["argent"], DB.MONNAIE])
+		return
+	monde.commerce._payer(j, -prix)
+	societe.tresor += prix
+	societe.lots[i].merge({"etat": "vendue", "maitre": j.ident, "nom": j.nom}, true)
+	societe.noter(monde.ciel.jour, "%s achète une maison en ville." % j.nom)
+	_changer_lot(i)
+	Sons.jouer("achat", j.global_position)
+	a.prevenir(j, "La maison est à toi ! Elle est vide : pose un lit, un coffre, un établi... ({menu}, Construction)")
 
 
 func largeur_porte() -> float:
@@ -1763,6 +1853,13 @@ func batiment(i: int) -> Batiment:
 	return _plans[i]
 
 
+## Est-ce sa ville ? Un invité, qui n'a pas la société, ne reconnaît que celles qu'il a fondées ; l'hôte tranche.
+func appartient(j: Joueur) -> bool:
+	if societe:
+		return societe.proprietaire == j.ident
+	return monde.gen.fondees.any(func(f): return f["id"] == plan.id and f["par"] == j.ident)
+
+
 ## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
 func est_chez_lui(j: Joueur) -> bool:
 	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
@@ -1782,7 +1879,7 @@ func reserve_changee(j: Joueur) -> void:
 func vol(j: Joueur, valeur: int) -> void:
 	if not est_chez_lui(j):
 		for c: Citoyen in _corps.values():
-			if not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
+			if not c.mort and c.assomme <= 0.0 and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.voit(j):
 				monde.actions.prevenir(j, "%s t'a vu voler la ville !" % c.nom)
 				_declarer_ennemi(j)
 				if societe.proprietaire == "":
@@ -1792,7 +1889,7 @@ func vol(j: Joueur, valeur: int) -> void:
 
 ## Le commerce que tient cet habitant en ce moment (voir Boutiques), ou "" : un marchand à sa place, l'aubergiste dans son auberge.
 func commerce_de(c: Citoyen) -> String:
-	if c.mort or c.etat == "dort":
+	if c.mort or c.assomme > 0.0 or c.etat == "dort":
 		return ""
 	if c.metier == "aubergiste":
 		var i := batiment_a(c.global_position)
@@ -1825,7 +1922,7 @@ func pourquoi_ferme(j: Joueur, genre: String) -> String:
 
 
 func parler(j: Joueur, c: Citoyen) -> void:
-	if c.mort or societe.qui(c.id).is_empty():
+	if c.mort or c.assomme > 0.0 or societe.qui(c.id).is_empty():
 		return
 	var hostile := ennemi_public(j)
 	if not hostile and not c.enfant() and activite(c) != "dort" and monde.recrues.retrouver(j, c):
@@ -1932,10 +2029,7 @@ func mort_habitant(c: Citoyen, source: Entite) -> void:
 	_corps.erase(c.id)
 	_liberer(c)
 	monde.entites._mourir.rpc(c.eid)
-	var poches := {"baies": [0, 3], "tissu": [0, 2], "bandage": [0, 1]}
-	if c.metier == "garde":
-		poches = {"viande_cuite": [0, 2], ["lance", "machette", "epee", "sabre"][c.id % 4]: [0, 1], "bandage": [0, 2]}
-	monde.entites._butin(c, poches)
+	monde.entites._butin(c)
 	monde.entites._enlever_plus_tard(c.eid, 90.0)
 	_enterrer.rpc(societe.tombes)
 	if j and societe.proprietaire == j.ident:
@@ -2054,21 +2148,21 @@ func _process(_delta: float) -> void:
 		else:
 			# Les maisons s'éteignent quand on dort ; la taverne reste allumée plus tard
 			var tard := h > 22.3 + (i * 13 % 10) * 0.12 or h < 5.6
-			var veille: bool = plan.terrains[i]["type"] in ["taverne", "caserne", "infirmerie"]
+			var veille: bool = plan.terrains[i]["type"] in ["taverne", "caserne", "infirmerie"] or etats[i][0] == "vendue"
 			l[0].light_energy = 1.7 + nuit * (0.6 if not tard or veille else -1.65)
 
 
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "maitres": maitres, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "champs": vus, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
 	chantiers.importer(d["chantiers"])
 	renommer(d["nom"])
 	for i in d["lots"].size():
-		_lot(i, d["lots"][i][0], d["lots"][i][1])
+		_lot(i, d["lots"][i][0], d["lots"][i][1], d["maitres"].get(i, []))
 		if portes[i]:
 			portes[i]["ouverte"] = d["portes"][i] != 0.0
 			portes[i]["cote"] = d["portes"][i] if d["portes"][i] != 0.0 else 1.0

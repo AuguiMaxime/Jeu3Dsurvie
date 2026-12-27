@@ -52,6 +52,7 @@ const PIECES := {
 }
 
 ## Ni feu ni réserve de la ville dans une maison vide.
+const EN_VENTE := ["vente", "vendue"]        # maison à vendre ou achetée par un joueur : saine, mais vide
 const ALLUMES := ["forge", "four_pain", "poele", "cheminee", "reserve", "registre"]
 
 var type := ""
@@ -92,6 +93,42 @@ static func connu(d: Dictionary) -> Batiment:
 	if not _connus.has(cle):
 		_connus[cle] = creer(d)
 	return _connus[cle]
+
+
+## Range un petit meuble de joueur dans une maison vide : d'aplomb sur le plancher, au plus près sans entrer dans les murs. Repère du bâtiment.
+func caler(t: Transform3D, demi: Vector2) -> Transform3D:
+	var quart := snappedf(t.basis.get_euler().y, PI / 2)
+	var d := demi if absf(sin(quart)) < 0.5 else Vector2(demi.y, demi.x)
+	var o := t.origin
+	var bx := l / 2 - EP - d.x - 0.03
+	var bz := p / 2 - EP - d.y - 0.03
+	return Transform3D(Basis(Vector3.UP, quart), Vector3(clampf(o.x, -bx, bx), y_etage(clampi(floori((o.y + 0.3) / haut), 0, etages - 1)), clampf(o.z, -bz, bz)))
+
+
+## Ce qui empêche de poser là un meuble de cette taille, ou "". Repère du bâtiment.
+func empeche_meuble(t: Transform3D, demi: Vector2) -> String:
+	var e := floori((t.origin.y + 0.3) / haut)
+	if e < 0 or e >= etages or absf(t.origin.y - y_etage(e)) > 0.2:
+		return "Pose-le sur le plancher."
+	var u := t.basis.x.abs()
+	var v := t.basis.z.abs()
+	var d := Vector2(u.x * demi.x + v.x * demi.y, u.z * demi.x + v.z * demi.y)
+	var r := Rect2(Vector2(t.origin.x, t.origin.z) - d, d * 2.0)
+	var dedans := Rect2(-l / 2 + EP, -p / 2 + EP, l - EP * 2, p - EP * 2)
+	if not dedans.encloses(r):
+		return "Il n'y a pas la place contre ce mur."
+	if e == 0 and Rect2(porte.x - large / 2, p / 2 - EP - 1.1, large, 1.2).intersects(r):
+		return "Tu boucherais la porte."
+	if etages > 1 and Rect2(esc_x - 0.9, -p / 2 + EP, ESC_L + 1.7, ESC_P).intersects(r):
+		return "Laisse l'escalier libre."
+	for m in murs:
+		if m["ext"] or absf(m["y"] - e * haut) > 1.0:
+			continue
+		var a: Vector2 = m["a"]
+		var b: Vector2 = m["b"]
+		if Rect2(a.min(b), (b - a).abs()).grow(m["ep"] / 2).intersects(r):
+			return "Une cloison ou un passage est dans le chemin."
+	return ""
 
 
 ## Numéros des meubles en place selon l'état. À l'abandon, il en reste une bonne partie, toujours la même.
@@ -445,7 +482,9 @@ func batir(etat: String, avancement := 1.0) -> Dictionary:
 	else:
 		_toit(ext)
 		_details(ext, objets, etat)
-		if etat == "habitee":
+		if etat in EN_VENTE:
+			pass          # rien que les murs : l'acheteur s'installe
+		elif etat == "habitee":
 			for m in meubles:
 				Meubles.poser(m["nom"], m["t"], inte, objets, alea)
 			_tapis(inte)

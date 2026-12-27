@@ -369,7 +369,7 @@ func ligoter(j: Joueur, c: Citoyen) -> void:
 	Inventaire.retirer(j.fiche["inv"], "corde", 1)
 	var temoin: Citoyen = null
 	for x: Citoyen in v._corps.values():
-		if x != c and not x.mort and x.etat != "dort" and x.global_position.distance_to(j.global_position) < 20.0 and x.voit(j):
+		if x != c and not x.mort and x.assomme <= 0.0 and x.etat != "dort" and x.global_position.distance_to(j.global_position) < 20.0 and x.voit(j):
 			temoin = x
 	var fiche: Dictionary = v.societe.gens[c.id].duplicate(true)
 	var p := c.global_position

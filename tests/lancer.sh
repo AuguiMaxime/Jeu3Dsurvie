@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
 D=$(mktemp -d)
-for g in ${@:-generation base survie detruire cultures combat styles zombies hordes defense armes tir pieges animaux elevage ordres survivant tenue vehicules vol blobs economie ville factions gouverner guerre acheteurs rescapes batir fonder monde aerodromes vie rencontres services commerces editeur}; do
+for g in ${@:-generation base survie detruire cultures combat styles zombies assommer hordes defense armes tir pieges animaux elevage ordres survivant tenue vehicules vol blobs economie ville factions gouverner guerre acheteurs rescapes batir fonder monde aerodromes vie rencontres services commerces convois editeur}; do
 	[[ $g == coop* ]] && continue
 	XDG_DATA_HOME=$D/$g timeout 170 $GODOT --headless --path . res://tests/essai.tscn -- $g > $D/$g.txt 2>&1 &
 	P[$!]=$g
