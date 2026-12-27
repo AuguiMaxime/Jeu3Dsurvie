@@ -31,6 +31,7 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | zombie_hurlement, zombie_acide | Cri de la hurleuse, jet acide et gonflé qui éclate |
 | loup_attaque, chien_attaque, cerf_attaque, biche_attaque, renard_attaque, sanglier_attaque, puma_attaque, panthere_attaque, tigre_attaque, ours_attaque, ours_blanc_attaque, cheval_attaque, ane_attaque, vache_attaque, taureau_attaque, alpaga_attaque, chien_alerte (il grogne), animal_mort, apprivoise | Animaux |
 | blob | Un blob dit « blob » (prévois plusieurs variantes, c'est le son qu'on entendra le plus) |
+| blobage | Bruits absurdes derrière la porte fermée à clé quand un habitant « blobe » (casserole, canard, ressort... jamais rien d'explicite) |
 | blob_frappe, blob_capture | Blob qui prend un coup, blob capturé ou acheté |
 | vente, achat | Marché |
 | clic, objectif | Interface |

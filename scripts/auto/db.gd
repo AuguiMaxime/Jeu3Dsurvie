@@ -19,6 +19,7 @@ const RAYON_BASE := 30.0
 const EMPLACEMENTS := {"tete": "Tête", "armure": "Torse", "corps": "Manteau", "gants": "Mains", "jambes": "Jambes", "pieds": "Pieds"}
 const OBJETS := {
 	# --- Ressources ---
+	"eclats": {"nom": "Éclats", "type": "ressource", "pile": 500, "modele": "ressources/iron-nuggets", "teinte": Color(0.45, 0.85, 0.95, 1.0), "desc": "La monnaie. Prends-les : ils rejoignent ta bourse."},
 	"bois": {"nom": "Bois", "type": "ressource", "pile": 50, "modele": "ressources/wood-log-a", "desc": "Une bûche. La base de toute construction."},
 	"branche": {"nom": "Branche", "type": "ressource", "pile": 50, "modele": "armes/wand-stick", "desc": "Se ramasse au sol ou en coupant des arbres."},
 	"pierre": {"nom": "Pierre", "type": "ressource", "pile": 50, "modele": "ressources/stone-chunks-small", "desc": "Se ramasse au sol ou se mine."},
@@ -420,6 +421,7 @@ const METIERS := {
 	"jardin": {"nom": "Jardinier", "desc": "sème, arrose et récolte les potagers"},
 	"elevage": {"nom": "Éleveur", "desc": "remplit les mangeoires et soigne les animaux avec ce qu'il y a dans les coffres"},
 	"entretien": {"nom": "Entretien", "desc": "ramasse les sacs oubliés et répare les murs avec du bois"},
+	"blober": {"nom": "Blober", "desc": "flâne en ville, maquillé, et rapporte des éclats. Ce que c'est, blober ? Personne ne sait"},
 	"tout": {"nom": "Tout faire", "desc": "fait lui-même la corvée la plus utile : bêtes, potagers, réparations, atelier, puis récolte"},
 }
 # Ce qu'un blob d'atelier fabrique, et la quantité en réserve à partir de laquelle il s'arrête

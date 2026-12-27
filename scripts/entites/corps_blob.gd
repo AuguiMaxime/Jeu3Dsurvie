@@ -286,6 +286,28 @@ func equiper(metier: String) -> void:
 			_piece(_coiffe, _rond(0.24, 0.20, 0.06), Vector3(0.02, 0.06, 0), false, feutre)
 			_anneau(0.17, 0.205, 0.01, feutre)
 			_piece(_coiffe, _boule(0.022), Vector3(0.02, 0.10, 0), false, feutre)
+		"blober":    # maquillé en clown : perruque frisée, petit chapeau, nez rouge, joues rondes et collerette
+			var frises := [Color(0.90, 0.35, 0.12), Color(0.95, 0.70, 0.15), Color(0.20, 0.55, 0.75)]
+			for c: int in [-1, 1]:
+				for k in 5:
+					_piece(_coiffe, _boule(0.085 - 0.006 * (k % 2)), Vector3(c * (0.20 + 0.035 * sin(k * 1.3)), 0.075 - k * 0.055, 0.06 - k * 0.05), false, Modeles.materiau(frises[k % 3]))
+				var joue := _piece(_coiffe, _boule(0.05), Vector3(c * 0.165, 0.475 - 0.80, 0.0), false, Modeles.materiau(Color(0.92, 0.40, 0.45)))
+				joue.position.z = sqrt(maxf(pow(rayon(0.475), 2) - 0.165 * 0.165, 0.0)) - 0.008
+				joue.scale.z = 0.45
+			var nez := _piece(_coiffe, _boule(0.052), Vector3(0, 0.515 - 0.80, rayon(0.515) + 0.025), false, Modeles.materiau(Color(0.88, 0.08, 0.08), 0.25))
+			nez.scale = Vector3.ONE
+			var feutre := Modeles.materiau(Color(0.22, 0.50, 0.28))
+			var chapeau := Node3D.new()
+			chapeau.position = Vector3(0.05, 0.10, 0)
+			chapeau.rotation.z = -0.22
+			_coiffe.add_child(chapeau)
+			_piece(chapeau, _rond(0.13, 0.13, 0.014), Vector3.ZERO, false, feutre)
+			_piece(chapeau, _rond(0.075, 0.085, 0.12), Vector3(0, 0.06, 0), false, feutre)
+			_piece(chapeau, _rond(0.088, 0.088, 0.025), Vector3(0, 0.02, 0), false, Modeles.materiau(frises[1]))
+			var plis := Modeles.materiau(Color(0.94, 0.92, 0.86))
+			for k in 14:
+				var a := k * TAU / 14
+				_piece(_coiffe, _boule(0.055), Vector3(sin(a) * 0.262, 0.30 - 0.80 + 0.018 * (k % 2), cos(a) * 0.262), false, plis if k % 2 == 0 else Modeles.materiau(frises[(k / 2) % 3]))
 		"tout":      # bandeau d'ouvrier
 			_anneau(0.185, 0.215, 0.0, Modeles.materiau(Color(0.70, 0.22, 0.14)))
 		"cueillette": # chapeau de paille

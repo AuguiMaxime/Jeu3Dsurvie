@@ -37,6 +37,12 @@ static func fiche_neuve(id: String, nom: String) -> Dictionary:
 
 
 func salir(j: Joueur) -> void:
+	# Les éclats sortis d'un coffre vont droit dans la bourse
+	var n := Inventaire.compter(j.fiche["inv"], "eclats")
+	if n > 0:
+		Inventaire.retirer(j.fiche["inv"], "eclats", n)
+		j.fiche["argent"] += n
+		prevenir(j, "+%d %s" % [n, DB.MONNAIE])
 	_sales[j.pair] = true
 
 
@@ -565,7 +571,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var r := j.get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty() and r["collider"].has_meta("porte_ville") and r["position"].distance_to(p + Vector3.UP) < 2.6:
 		var cle: String = r["collider"].get_meta("porte_ville")
-		return {"genre": "porte_ville", "id": cle, "texte": "Fermer la porte" if porte_ville(cle)[0].portes[porte_ville(cle)[1]]["ouverte"] else "Ouvrir la porte"}
+		return {"genre": "porte_ville", "id": cle, "texte": "Porte fermée à clé" if porte_ville(cle)[0].verrous.has(porte_ville(cle)[1]) else "Fermer la porte" if porte_ville(cle)[0].portes[porte_ville(cle)[1]]["ouverte"] else "Ouvrir la porte"}
 	if not r.is_empty() and r["collider"].has_meta("sid") and r["position"].distance_to(p + Vector3.UP) < 3.6:
 		var sid: int = r["collider"].get_meta("sid")
 		var s: Dictionary = monde.structures.pieces.get(sid, {})
@@ -845,7 +851,10 @@ func interagir(genre: String, id: Variant) -> void:
 		"porte_ville":
 			var q := porte_ville(id)
 			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
-				q[0].basculer_porte(q[1], p)
+				if q[0].verrous.has(q[1]):
+					prevenir(j, "C'est fermé à clé. Derrière, on entend : « %s »" % Blobage.BRUITS.pick_random())
+				else:
+					q[0].basculer_porte(q[1], p)
 		"citoyen", "discuter":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				var c: Citoyen = monde.entites.liste[id]
@@ -1103,6 +1112,15 @@ func ordonner_blob(eid: int, ordre: String) -> void:
 			monde.factions.envoyer(j)
 		return
 	if not (ordre in ["suivre", "rester"] or DB.METIERS.has(ordre)):
+		return
+	if ordre == "blober":
+		var v := monde.blobage.embaucher(b, j)
+		if v == null:
+			prevenir(j, "Blober, ça ne se fait qu'en ville. Emmène %s dans une ville ou un village." % b.nom)
+			return
+		b.crier("fier")
+		evenement(j, "employer", "", 1)
+		prevenir(j, "%s se maquille et part blober à %s." % [b.nom, v.plan.nom] + ("" if monde.blobage._coffre(b, v) >= 0 else " Sans coffre à toi tout près, il gardera ses éclats dans son baluchon."))
 		return
 	# Changer de métier un blob resté loin ne déplace pas son lieu de travail
 	var loin: bool = b.global_position.distance_to(j.global_position) > 50.0

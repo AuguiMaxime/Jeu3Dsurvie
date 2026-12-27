@@ -44,11 +44,17 @@ var _detour := Vector3.INF
 var _t_detour := 0.0
 var _sieste := 0.0
 
+# Métier « blober », côté hôte (voir Blobage)
+var client_dans := 20.0          # secondes avant qu'un passant puisse l'emporter
+var a_ranger := -1               # coffre où il va poser sa paie
+var route_faite := false
+var coffre_absent := -1          # jour où il a prévenu qu'il n'a pas de coffre
+
 
 ## Un blob neuf, avec ses particularités tirées au sort.
 static func neuf() -> Dictionary:
 	return {"nom": LangueBlob.nom(), "teinte": CorpsBlob.COULEURS.keys().pick_random(), "yeux": [1, 1, 2, 2, 3].pick_random(),
-		"antennes": randi_range(1, 2), "taille": randf_range(0.88, 1.12), "don": DB.METIERS.keys().filter(func(m): return m != "tout").pick_random()}
+		"antennes": randi_range(1, 2), "taille": randf_range(0.88, 1.12), "don": DB.METIERS.keys().filter(func(m): return not m in ["tout", "blober"]).pick_random()}
 
 
 func initialiser() -> void:
@@ -202,7 +208,7 @@ func _physics_process(delta: float) -> void:
 	if not simule():
 		suivre_reseau(delta)
 		return
-	if ordre != "cite" or _pas >= _chemin.size():      # sur un trajet, il passe : repoussé par un joueur immobile, il n'arriverait jamais
+	if not monde.blobage.scenes.has(eid) and (not ordre in ["cite", "blober"] or _pas >= _chemin.size()):      # sur un trajet, il passe : repoussé par un joueur immobile, il n'arriverait jamais
 		_s_ecarter(delta)
 	if etat == "vole" or _sonne > 0.0:
 		_culbute(delta)
@@ -223,6 +229,8 @@ func _physics_process(delta: float) -> void:
 		_au_poste(delta)
 	elif ordre == "cite":
 		_citadin(delta)
+	elif ordre == "blober":
+		monde.blobage.agir(self, delta)
 	else:
 		_travailler(delta)
 
@@ -343,6 +351,8 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 
 
 func valser(v: Vector3) -> void:
+	if not monde.blobage.rompre(self):
+		return
 	velocity = v
 	etat = "vole"
 	_sonne = 1.5
@@ -431,6 +441,9 @@ func changer_ordre(o: String, p: Vector3) -> void:
 	_pas = 0
 	_but = Vector3.INF
 	_sieste = 0.0
+	a_ranger = -1
+	route_faite = false
+	monde.blobage.rompre(self)
 	oublier_tache()
 	monde.entites.synchro_blob(self)
 
@@ -462,19 +475,30 @@ func force_en_ville() -> float:
 	return 0.6 * (1.0 + 0.08 * (niveau - 1))
 
 
+func prendre_chemin(c: PackedVector3Array) -> void:
+	_chemin = c
+	_pas = 0
+
+
+## Avance d'un pas sur son trajet en ville. Faux s'il est arrivé.
+func suivre_chemin(delta: float) -> bool:
+	if _pas >= _chemin.size():
+		return false
+	etat = "marche"
+	tourner_vers((_chemin[_pas] - global_position) * Vector3(1, 0, 1), delta, 8.0)
+	global_position = global_position.move_toward(_chemin[_pas], MARCHE * 1.35 * delta)
+	if global_position.distance_squared_to(_chemin[_pas]) < 0.01:
+		_pas += 1
+	return true
+
+
 ## Il va d'un poste à l'autre par les rues, comme les habitants, et dort dans un lit s'il en reste.
 func _citadin(delta: float) -> void:
 	var v: Ville = monde.villes.get(cite)
 	if v == null:
 		changer_ordre("rester", global_position)
 		return
-	if _pas < _chemin.size():
-		etat = "marche"
-		var pas_ := (_chemin[_pas] - global_position) * Vector3(1, 0, 1)
-		tourner_vers(pas_, delta, 8.0)
-		global_position = global_position.move_toward(_chemin[_pas], MARCHE * 1.35 * delta)
-		if global_position.distance_squared_to(_chemin[_pas]) < 0.01:
-			_pas += 1
+	if suivre_chemin(delta):
 		if _pas >= _chemin.size():
 			charge = 0
 			rotation.y = but_ville.get("rot", rotation.y)

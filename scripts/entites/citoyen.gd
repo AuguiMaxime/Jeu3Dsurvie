@@ -15,12 +15,13 @@ const PORTEE := 110.0          # au-delà, on ne le dessine plus
 var ville: Ville
 var id := 0                    # numéro dans le registre de la ville
 var metier := ""
-var sort := "routine"          # routine, fuite, combat, depart
+var sort := "routine"          # routine, fuite, combat, depart, blobe (voir Blobage)
 var but := {}                  # {lieu, place, pos, rot, etat, cle}
 var lieu := -1                 # bâtiment où il se trouve ; -1 dehors
 var chemin := PackedVector3Array()
 var pas := 0
 var attente := 0.0
+var porte_blob := false        # il a un blob dans les bras
 var _penser := 0.0
 var _course := false
 var _peur_de := Vector3.INF
@@ -152,6 +153,10 @@ func _montrer(delta: float) -> void:
 			_t_geste = randf_range(1.5, 3.2)
 			_lancer(OUTILS[metier][1] if OUTILS.has(metier) else ["utiliser", "utiliser", "ramasser"].pick_random())
 	_animer_geste(delta)
+	posture.gauche = {}
+	if porte_blob:
+		posture.droite = {"poids": 1.0, "pos": Vector3(0.20, 0.98, 0.50)}
+		posture.gauche = {"poids": 1.0, "pos": Vector3(-0.20, 0.98, 0.50)}
 
 
 func geste(cle: String, vitesse := 1.0) -> void:
@@ -245,7 +250,7 @@ func _routine(delta: float) -> void:
 		attente -= delta
 		if etat in ["repos", "travaille"]:
 			rotation.y = lerp_angle(rotation.y, but.get("rot", rotation.y), clampf(delta * 5.0, 0.0, 1.0))
-	if _penser <= 0.0:
+	if _penser <= 0.0 and sort != "blobe":
 		_penser = randf_range(0.6, 1.2)
 		ville.decider(self)
 
