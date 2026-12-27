@@ -143,6 +143,7 @@ func _nouvelle(genre: String) -> Entite:
 		"citoyen": return Citoyen.new()
 		"soldat": return Soldat.new()
 		"bandit": return Bandit.new()
+		"voyageur": return Voyageur.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
 		"acheteur": return Acheteur.new()
@@ -451,6 +452,7 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 	if z.camp != Vector3.INF:
 		monde.mort_resident(z)
 	monde.annexes.mort(z, j)
+	monde.convois.secourus(z, j)
 	_enlever_plus_tard(z.eid, 12.0)
 
 
@@ -469,8 +471,16 @@ func mort_bandit(b: Bandit, source: Entite) -> void:
 		monde.actions.salir(j)
 		monde.actions.prevenir(j, "Dans ses poches : %d %s." % [prime, DB.MONNAIE])
 	monde.annexes.mort(b, j)
+	monde.convois.secourus(b, j)
 	_aguerrir(source, b)
 	_enlever_plus_tard(b.eid, 20.0)
+
+
+func mort_voyageur(v: Voyageur, source: Entite) -> void:
+	_mourir.rpc(v.eid)
+	_butin(v, {"viande_cuite": [0, 2], "bandage": [0, 2], v._objet: [0, 1], "tissu": [0, 3], "corde": [0, 1], "balle_pistolet": [0, 6]})
+	_aguerrir(source, v)
+	_enlever_plus_tard(v.eid, 20.0)
 
 
 func mort_soldat(s: Soldat, source: Entite) -> void:

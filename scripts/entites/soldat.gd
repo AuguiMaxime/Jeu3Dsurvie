@@ -12,6 +12,7 @@ var proie := ""                # le joueur qu'il traque, ou ""
 var force := 14.0              # dégâts d'un coup
 var but := Vector3.INF         # où il va quand il ne voit personne
 var garde := Vector3.INF       # l'endroit qu'il garde : il ne poursuit pas trop loin
+var allure := 0.0              # pas de marche quand rien ne presse, 0 = il court toujours
 var _ennemi: Entite
 var _penser := 0.0
 var _coup := 0.0
@@ -26,6 +27,7 @@ func initialiser() -> void:
 	proie = donnees.get("proie", "")
 	garde = donnees.get("garde", Vector3.INF)
 	but = donnees.get("but", garde)
+	allure = donnees.get("allure", 0.0)
 	var f := _uniforme()
 	nom = f["soldat"]
 	pv_max = 85.0
@@ -56,6 +58,17 @@ func initialiser() -> void:
 	l.modulate = (f["couleur"] as Color).lightened(0.35)
 	add_child(l)
 	menager(1.2, taille)
+
+
+## Un soldat est un ennemi pour tous ; un voyageur ne l'est que si on l'a cherché.
+func paisible() -> bool:
+	return false
+
+
+## Il marche avec son groupe (voir Convois).
+func suivre(p: Vector3) -> void:
+	garde = p
+	but = p
 
 
 func _uniforme() -> Dictionary:
@@ -113,7 +126,7 @@ func _reflechir() -> void:
 		_ennemi = null
 	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant) or not hait(e):
+		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant or e is Soldat) or e == self or not hait(e):
 			continue
 		var d := global_position.distance_to(e.global_position)
 		if e is Joueur:
@@ -157,7 +170,11 @@ func _combattre(delta: float) -> void:
 
 ## Droit devant en pleine nature ; par les rues et les portes dès qu'il approche d'une ville.
 func _aller(p: Vector3, delta: float) -> void:
+	var v_pas := VITESSE
 	etat = "course"
+	if allure > 0.0 and _ennemi == null and _a_plat(p) < 14.0:       # au-delà, il rattrape son groupe
+		v_pas = allure
+		etat = "marche"
 	if _piste <= 0.0:
 		_piste = randf_range(0.8, 1.3)
 		var v := monde.ville_en(global_position, 12.0)
@@ -172,11 +189,11 @@ func _aller(p: Vector3, delta: float) -> void:
 		velocity = Vector3.ZERO
 		bloque = 0.0
 		tourner_vers(_chemin[_pas] - position, delta, 9.0)
-		position = position.move_toward(_chemin[_pas], VITESSE * delta)
+		position = position.move_toward(_chemin[_pas], v_pas * delta)
 		if position.distance_squared_to(_chemin[_pas]) < 0.0025:
 			_pas += 1
 	else:
-		avancer(p, VITESSE, delta)
+		avancer(p, v_pas, delta)
 
 
 func blesser(degats: float, source: Entite, _infos := {}) -> void:
@@ -184,7 +201,7 @@ func blesser(degats: float, source: Entite, _infos := {}) -> void:
 		return
 	pv -= degats
 	monde.entites.montrer_coup(self, degats, source)
-	if source and not source is Soldat and hait(source):
+	if source and hait(source):
 		_ennemi = source
 	if pv <= 0.0:
 		mort = true

@@ -3,14 +3,16 @@ extends Node
 ## Hordes errantes : elles traversent la carte sans but précis. L'hôte décide.
 ## Loin des joueurs, une horde n'est qu'un point qui avance ; ses zombies n'existent que quand quelqu'un approche.
 
-const NOMBRE := 16                # sur la grande carte
+const NOMBRE := 34                # sur la grande carte
 const NOMBRE_ILE := 2
 const ALLURE := 0.8               # m/s, le pas traînant des rôdeurs
+const CHASSE := 1.8               # quand elle a flairé des marcheurs
 const APPARAIT := 160.0           # à cette distance d'un joueur, ses zombies prennent corps
 const DISPARAIT := 230.0
 const PREVIENT := 85.0
 const TAILLE := [8, 12]
 const TAILLE_MAX := 18
+const GRANDE := 0.15              # part des hordes moitié plus nombreuses
 const TRAINE := 14.0              # la tête de la horde attend les siens au-delà
 const PAS := 40.0                 # écart entre deux points vérifiés sur sa route
 
@@ -38,7 +40,8 @@ func _former() -> void:
 	for essai in 40:
 		var p := Vector3(randf_range(-bord, bord), 0, randf_range(-bord, bord))
 		if passe(p) and not monde.joueur_proche(p, DISPARAIT + 20.0):
-			ajouter(p, mini(randi_range(TAILLE[0], TAILLE[1]) + monde.ciel.jour / 3, TAILLE_MAX))
+			var n := mini(randi_range(TAILLE[0], TAILLE[1]) + monde.ciel.jour / 3, TAILLE_MAX)
+			ajouter(p, n * 3 / 2 if randf() < GRANDE else n)
 			return
 
 
@@ -90,13 +93,22 @@ func _avancer(h: Dictionary, dt: float) -> void:
 		var z: Entite = monde.entites.liste[i]
 		if Vector2(z.global_position.x - p.x, z.global_position.z - p.z).length() > TRAINE:
 			retard += 1
+	var pas := ALLURE
+	if not h["ids"].is_empty():          # elle sent les marcheurs du chemin voisin
+		var gibier: Vector3 = monde.convois.flairer(p)
+		if gibier != Vector3.INF and passe(gibier):
+			h["but"] = gibier
+			pas = CHASSE
+			retard = 0
+			for i: int in h["ids"]:
+				monde.entites.liste[i].entendre(gibier, Convois.ECART + 20.0)
 	if retard * 2 > h["ids"].size():
 		return
 	var v: Vector3 = (h["but"] - p) * Vector3(1, 0, 1)
 	if v.length() < 6.0 or not passe(p + v.normalized() * 5.0):
 		h["but"] = _destination(p)
 		return
-	p += v.normalized() * ALLURE * dt
+	p += v.normalized() * pas * dt
 	p.y = monde.gen.hauteur(p.x, p.z)
 	h["pos"] = p
 
@@ -167,4 +179,4 @@ func importer(l: Array) -> void:
 	liste.clear()
 	for h: Dictionary in l:
 		liste.append({"pos": h["pos"], "but": h["but"], "n": h["n"], "ids": [], "vue": false})
-	_remplie = not l.is_empty()
+	_remplie = l.size() * 3 > NOMBRE * 2       # une partie d'avant en a bien moins : on complète tout de suite

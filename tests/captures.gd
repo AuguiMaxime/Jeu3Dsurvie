@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"styles", "panneaux", "autour", "fuite", "perche", "potager",
-			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_convoi"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -246,6 +246,31 @@ func _vie_service() -> void:
 	m.interface._repondre(0)
 	await _laisser(2.5)
 	await photo("vie_service_pris", 5)
+
+
+## Des voyageurs sur un chemin, puis une horde qui leur tombe dessus.
+func _vie_convoi() -> void:
+	m.ciel.heure = 9.5
+	m.hordes.maximum = 0
+	m.hordes.liste.clear()
+	m.convois.actifs = false
+	m.convois.liste.clear()
+	var i := 0
+	while m.gen.routes[i].size() < 180:
+		i += 1
+	var r: PackedVector3Array = m.gen.routes[i]
+	var k := r.size() / 2
+	var c := m.convois.ajouter("voyageurs", i, k, 1, 5)
+	aller(r[k + 12], r[k])
+	await _laisser(6.0)
+	await photo("vie_convoi", 5)
+	var h := m.hordes.ajouter(c["pos"] + (r[k + 1] - r[k]).cross(Vector3.UP).normalized() * 22.0, 10)
+	await _laisser(9.0)
+	aller(c["pos"] + (r[k + 1] - r[k]).normalized() * 13.0, c["pos"])
+	m.local.en_cage = true
+	await _laisser(0.5)
+	await photo("vie_convoi_horde", 5)
+	print(h["n"], " zombies, ", m.convois._gens(c).size(), " voyageurs")
 
 
 func _vie_carte() -> void:
