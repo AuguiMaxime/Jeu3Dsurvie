@@ -53,7 +53,7 @@ const GROUPES := {
 	"blober": ["_blober", "_blober_derange", "_blober_loin"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
-	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_reveil"],
+	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur", "refuge"]
@@ -5299,6 +5299,41 @@ func _convois_brigands() -> void:
 	var z := m.entites.creer("zombie", {"type": "rodeur", "rencontre": true}, b.global_position + Vector3(6, 0.3, 0)) as Zombie
 	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort or z.pv < z.pv_max or b.pv < b.pv_max, 12.0), "zombies et brigands se battent")
 	j().en_cage = false
+
+
+func _convois_tues() -> void:
+	print("Un groupe tué ne revient pas")
+	for genre: String in ["brigands", "voyageurs"]:
+		var c := await _groupe(genre, 20.0)
+		var route: Vector3 = c["pos"]
+		for i: int in c["ids"].duplicate():
+			m.entites.liste[i].blesser(9999.0, null)
+		m.convois.actifs = true
+		var autour := func() -> int: return m.entites.liste.values().filter(func(e): return not e.mort and (e is Bandit or e is Voyageur) and e.global_position.distance_to(route) < 200.0).size()
+		var vus := 0
+		for i in 8:
+			await attendre(1.0)
+			vus = maxi(vus, autour.call())
+		ok(vus == 0 and not c in m.convois.liste, "%s : personne ne réapparaît (%d)" % [genre, vus])
+		m.convois.actifs = false
+		ok(m.convois._releves.filter(func(r): return r["genre"] == genre and r["date"] > m.convois._date() + 1.9).size() > 0, "%s : la relève n'est prévue que dans deux jours de jeu ou plus" % genre)
+	var s := m.convois.exporter()
+	m.convois.importer(bytes_to_var(var_to_bytes(s)))
+	ok(m.convois.exporter() == s and not m.convois._releves.is_empty(), "la sauvegarde retient les groupes perdus")
+	var id := ""
+	for l in m._repaires():
+		if l["type"] == "repaire":
+			id = l["id"]
+	aller(m.lieu_par_id(id)["pos"] + Vector3(30, 0, 0))
+	await attendre(2.5)
+	m._camps[id]["jour"] = m.ciel.jour - 10
+	var gens := m.entites.de_genre("bandit").filter(func(b): return b.donnees.get("lieu", "") == id)
+	for b in gens:
+		b.blesser(9999.0, null)
+	_nature_libre()
+	await attendre(2.5)
+	m._peupler_camps()
+	ok(gens.size() > 0 and m._camps[id]["vivants"].values().all(func(n): return n == 0), "un repaire vidé reste vide (%d pillards tués)" % gens.size())
 
 
 func _convois_reveil() -> void:

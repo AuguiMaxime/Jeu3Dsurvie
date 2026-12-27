@@ -498,7 +498,8 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 func mort_bandit(b: Bandit, source: Entite) -> void:
 	_mourir.rpc(b.eid)
 	_butin(b)
-	monde.mort_resident(b)
+	if b.donnees.has("lieu"):
+		monde.mort_resident(b)
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", "bandit", 1)

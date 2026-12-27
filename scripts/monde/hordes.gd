@@ -187,9 +187,12 @@ func eloigner(ou: Vector3, rayon: float) -> void:
 					monde.entites.liste[i].oublier()
 		if h["pos"].distance_to(ou) > rayon:
 			continue
-		h["ids"] = h["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)
 		if not h["ids"].is_empty():
+			h["ids"] = h["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)
 			h["n"] = h["ids"].size()
+			if h["n"] == 0:                  # tous morts : elle ne renaît pas ailleurs
+				liste.erase(h)
+				continue
 		dissoudre(h)
 		var trouve := false
 		for essai in 24:

@@ -11,6 +11,8 @@ const DISPARAIT := 220.0
 const TRAINE := 13.0              # la tête du groupe attend les siens au-delà
 const LONGUEUR := 280.0           # une route plus courte n'est pas empruntée
 const ECART := 80.0               # une horde les sent d'aussi loin (voir Hordes)
+const RELEVE := [2.0, 4.0]        # jours de jeu avant qu'un autre groupe, ailleurs, remplace un groupe perdu
+const RELEVE_LOIN := 900.0        # il se forme au moins à cette distance de tout joueur
 const ATTENTE := 40.0             # secondes à attendre des traînards avant de les reprendre en route
 const PAROLES := ["On marche de jour, on dort peu. Les chemins ne sont plus sûrs.", "On cherche un endroit où il reste des portes qui ferment.", "Si tu entends grogner derrière la colline, ne va pas voir.",
 	"Il y a des brigands sur les chemins. Ils prennent tout, même les chaussures.", "Bonne route. Et regarde derrière toi.", "On était neuf en partant."]
@@ -19,6 +21,7 @@ var monde: Monde
 var liste: Array[Dictionary] = []  # {genre, route, k: avancée en points, sens, pos, n, ids: ses gens s'ils sont là}
 var actifs := true                 # les essais automatiques l'éteignent pour ne pas être dérangés
 var _remplie := false
+var _releves: Array[Dictionary] = []   # groupes à remplacer : {genre, date en jours de jeu}
 var _voies: Array[int] = []
 
 
@@ -27,13 +30,23 @@ func battement() -> void:
 	if not monde.grand or not actifs:
 		return
 	for t: Array in [["voyageurs", VOYAGEURS], ["brigands", BRIGANDS]]:
-		var manque: int = t[1] - liste.filter(func(c): return c["genre"] == t[0]).size()
+		var du_genre := func(c): return c["genre"] == t[0]
+		var manque: int = t[1] - liste.filter(du_genre).size() - _releves.filter(du_genre).size()
 		for i in manque:
-			if not _remplie or randf() < 0.004:       # un groupe perdu est remplacé ailleurs, plus tard
+			if _remplie:
+				_releves.append({"genre": t[0], "date": _date() + randf_range(RELEVE[0], RELEVE[1])})
+			else:
 				former(t[0])
 	_remplie = true
+	for r in _releves.duplicate():
+		if _date() >= r["date"] and not former(r["genre"], RELEVE_LOIN).is_empty():
+			_releves.erase(r)
 	for c in liste.duplicate():
 		_avancer(c, 2.0)
+
+
+func _date() -> float:
+	return monde.ciel.jour + monde.ciel.heure / 24.0
 
 
 func _trace(c: Dictionary) -> PackedVector3Array:
@@ -92,8 +105,9 @@ func _point(c: Dictionary, k: float) -> Vector3:
 
 
 func _avancer(c: Dictionary, dt: float) -> void:
+	var presents: bool = not c["ids"].is_empty()      # à lire avant _gens, qui oublie les morts
 	var gens := _gens(c)
-	if not c["ids"].is_empty():
+	if presents:
 		c["n"] = gens.size()
 		if gens.is_empty():
 			liste.erase(c)
@@ -278,20 +292,30 @@ func eloigner(ou: Vector3, rayon: float) -> void:
 	for c in liste.duplicate():
 		if c["pos"].distance_to(ou) > rayon or c["genre"] != "brigands":
 			continue
+		var tous_morts: bool = not c["ids"].is_empty() and _gens(c).is_empty()
 		dissoudre(c)
 		liste.erase(c)
-		former("brigands")
+		if not tous_morts:
+			former("brigands")
 
 
 func exporter() -> Array:
-	return liste.map(func(c): return {"genre": c["genre"], "route": c["route"], "k": c["k"], "sens": c["sens"], "n": c["n"]})
+	var l := []
+	for c in liste:
+		var n: int = c["n"] if c["ids"].is_empty() else _gens(c).size()
+		if n > 0:
+			l.append({"genre": c["genre"], "route": c["route"], "k": c["k"], "sens": c["sens"], "n": n})
+	return l + _releves.duplicate(true)
 
 
 func importer(l: Array) -> void:
 	liste.clear()
+	_releves.clear()
 	if not monde.grand:
 		return
 	for c: Dictionary in l:
-		if c["route"] < monde.gen.routes.size() and c["k"] < monde.gen.routes[c["route"]].size():
+		if c.has("date"):
+			_releves.append(c.duplicate())
+		elif c["route"] < monde.gen.routes.size() and c["k"] < monde.gen.routes[c["route"]].size():
 			ajouter(c["genre"], c["route"], c["k"], c["sens"], c["n"])
 	_remplie = not l.is_empty()

@@ -447,7 +447,7 @@ func _peupler_camps() -> void:
 		elif c["la"] and grand and not joueur_proche(l["pos"], 270.0):
 			_vider_camp(id)
 		# On se repeuple quand personne ne regarde
-		if ciel.jour >= c["jour"] + int(REPEUPLE[l["type"]]) and not joueur_proche(l["pos"], 120.0):
+		if ciel.jour >= c["jour"] + int(REPEUPLE[l["type"]]) and not joueur_proche(l["pos"], 215.0 if l["type"] == "repaire" else 120.0):
 			_vider_camp(id)
 			c["jour"] = ciel.jour
 			c["vivants"] = _effectif(l)
@@ -521,6 +521,7 @@ func mort_resident(z: Entite) -> void:
 	if not c.is_empty() and not z.donnees.has("renfort"):
 		var t: String = z.donnees.get("compte", z.type) if z is Zombie else ("chef_pillard" if z.chef else "pillard")
 		c["vivants"][t] = maxi(c["vivants"].get(t, 0) - 1, 0)
+		c["jour"] = ciel.jour               # le délai avant le retour des siens part du dernier mort
 
 
 ## Le monstre qui garde cette grotte est-il encore debout ?
