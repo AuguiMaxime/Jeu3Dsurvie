@@ -33,7 +33,7 @@ const GROUPES := {
 	"rescapes": ["_rescapes"],
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
-	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
+	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser", "_atelier"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
@@ -3882,6 +3882,58 @@ func _garage() -> void:
 	await attendre(1.5)
 	ok(m.garage.vehicules().all(func(v): return v.arrete), "garés, ils ne coûtent plus rien")
 	sans_zombies()
+
+
+func _atelier() -> void:
+	print("Véhicules : le garage")
+	sans_zombies()
+	var ou := piste()
+	var t := Transform3D()
+	for k in 60:
+		var p: Vector3 = ou[0] + Vector3(randf_range(-40, 40), 0, randf_range(-40, 40)) * minf(k / 10.0, 1.0)
+		t = Transform3D(Basis(), p)
+		t.origin.y = m.structures._sol_garage(t).y + 0.06
+		if m.structures.placement_valide("garage", t):
+			break
+	m.actions.teleporter(j(), t * Vector3(0, 0.3, 9.0))
+	await attendre(0.3)
+	m.illimite = true
+	m.actions.construire("garage", t)
+	var sid := m.structures.plus_proche(t.origin, 1.0, "garage")
+	ok(sid >= 0, "le garage est posé")
+	ok(not m.structures.placement_valide("garage", t), "pas deux au même endroit")
+	m.actions.teleporter(j(), t * (Structures.POSTE_GARAGE + Vector3.UP * 0.2))
+	await attendre(0.3)
+	for type: String in DB.COUT_VEHICULES:
+		var avant := m.garage.vehicules().size()
+		m.garage.construire_vehicule(sid, type)
+		await attendre(1.2)
+		var v: Vehicule = m.garage.vehicules().back()
+		ok(m.garage.vehicules().size() == avant + 1 and v.type == type and v in m.garage.a_l_atelier(sid), "%s construit, à %d m" % [v.nom, v.position.distance_to(t.origin)])
+		if type != "voiture":        # on laisse la place au suivant
+			m.entites.retirer(v.eid)
+			await get_tree().physics_frame
+	m.illimite = false
+	var v: Vehicule = m.garage.a_l_atelier(sid).filter(func(x): return x.type == "voiture")[0]
+	v.pv = 0.0
+	j().fiche["inv"].fill(null)
+	m.garage.reparer_au_garage(sid, v.eid)
+	ok(v.pv <= 0.0, "sans matériaux, pas de réparation")
+	for o: String in Garage.cout_reparation(v):
+		Inventaire.ajouter(j().fiche["inv"], o, Garage.cout_reparation(v)[o])
+	m.garage.reparer_au_garage(sid, v.eid)
+	ok(v.pv == v.pv_max and Inventaire.est_vide(j().fiche["inv"]), "réparée, et payée au juste prix")
+	m.garage.peindre(sid, v.eid, 6)
+	ok(v.peinture() == DB.PEINTURES[6][1] and v.exporter()["peinture"] == DB.PEINTURES[6][1], "repeinte, et la couleur s'enregistre")
+	await a_bord(v)
+	v.carburant = 10.0
+	v.forcer = {"gaz": 1.0}
+	await attendre(2.5)
+	ok(v.position.distance_to(t.origin) > 7.0, "elle sort du garage (%.1f m)" % v.position.distance_to(t.origin))
+	m.garage.liberer(j())
+	m.structures.detruire(sid)
+	await attendre(2.0)
+	ok(m.garage.vehicules().all(func(x): return x.en_air or absf(x.position.y - m.gen.hauteur(x.position.x, x.position.z)) < 0.6), "garage détruit : tout retombe au sol")
 
 
 func _conduite() -> void:

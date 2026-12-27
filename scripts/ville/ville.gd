@@ -729,6 +729,11 @@ func boucher_piece(type: String, t: Transform3D) -> void:
 		return
 	if type == "potager":      # on marche dessus
 		return
+	if type == "garage":       # trois murs, ouvert devant
+		for k in range(-8, 9):
+			for q: Vector3 in [Vector3(k * 0.5, 0, -Structures.GARAGE_Z), Vector3(Structures.GARAGE_X, 0, k * 0.48), Vector3(-Structures.GARAGE_X, 0, k * 0.48)]:
+				_grille.set_point_solid(_case(plan.local(t * q)))
+		return
 	match DB.CONSTRUCTIONS[type]["accroche"]:
 		"sol", "toit":
 			return

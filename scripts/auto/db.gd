@@ -29,6 +29,7 @@ const OBJETS := {
 	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
 	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},
 	"ramure": {"nom": "Ramure", "type": "ressource", "pile": 20, "modele": "decor/ramure", "desc": "Bois tombés d'un cerf bien nourri. Pour l'épieu, ou à vendre."},
+	"pieces_moteur": {"nom": "Pièces de moteur", "type": "ressource", "pile": 20, "modele": "ressources/parts-pile-medium", "desc": "Pistons, bougies, engrenages. Se trouvent dans les épaves de voiture ou se forgent à l'établi. Pour construire un véhicule au garage."},
 	"poudre": {"nom": "Poudre", "type": "ressource", "pile": 50, "modele": "armurerie/poudre", "desc": "Charbon et salpêtre broyés. Pour les munitions et les explosifs."},
 	"mecanisme": {"nom": "Pièces d'arme", "type": "ressource", "pile": 20, "modele": "armurerie/mecanisme", "desc": "Ressort, culasse, percuteur. Se trouve dans les camps et les villes, ou se forge."},
 	# --- Nourriture et soins ---
@@ -149,6 +150,7 @@ const RECETTES := {
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
 	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
 	"trousse_outils": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 5, "lingot_fer": 1, "tissu": 1}},
+	"pieces_moteur": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 6, "lingot_fer": 2}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
 	"lance": {"cat": "Corps à corps", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
@@ -240,6 +242,7 @@ const CONSTRUCTIONS := {
 	"feu": {"nom": "Feu de camp", "cat": "Production", "accroche": "libre", "pv": 80, "station": "feu", "cout": {"branche": 5, "pierre": 4}, "desc": "Cuit, fait bouillir, réchauffe et éclaire. {interagir} devant lui : eau, nourriture et remèdes."},
 	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
 	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
+	"garage": {"nom": "Garage", "cat": "Production", "accroche": "libre", "pv": 700, "cout": {"bois": 20, "planche": 12, "ferraille": 15, "lingot_fer": 4}, "desc": "Répare, repeins et construis tes véhicules. Deux voitures y tiennent, avions et hélicoptères restent devant. {interagir} près de l'atelier. À poser sur un terrain dégagé et presque plat."},
 	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
 	"potager": {"nom": "Potager", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 4, "fibre": 4}, "desc": "Sème des graines, garde la terre humide, récolte. {interagir} devant lui. S'accroche aux autres potagers. La pluie l'arrose."},
 	"recuperateur": {"nom": "Récupérateur d'eau de pluie", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 8, "planche": 4, "tissu": 1}, "desc": "La pluie le remplit d'eau potable : dix gourdes. Il sert aussi à arroser les potagers à moins de 15 m. À poser à ciel ouvert."},
@@ -390,7 +393,7 @@ const VALEURS := {
 	"graines_legumes": 6, "graines_ble": 6, "graines_mais": 8, "graines_citrouille": 10,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"poing_americain": 60, "couteau": 62, "poele": 62, "tuyau": 62, "batte": 45, "batte_barbelee": 120, "pied_de_biche": 88, "pelle": 70, "fourche": 72, "matraque_electrique": 210, "sabre": 180, "epee": 205, "rapiere": 175, "katana": 350, "masse": 185, "hache_guerre": 290, "espadon": 345, "tronconneuse": 540, "fronde": 36, "arc_long": 110, "arbalete_poing": 100, "arbalete": 185, "pistolet": 350, "pistolet_silencieux": 480, "revolver": 440, "canon_scie": 300, "fusil_double": 390, "mitraillette": 720, "fusil_assaut": 1050, "carabine": 560, "fusil_precision": 1250, "mitrailleuse": 1900, "lance_flammes": 880, "lance_grenades": 980, "lance_roquettes": 1600, "couteau_lancer": 11, "tomahawk": 22, "javelot": 14, "grenade": 62, "bombe_tuyau": 60, "molotov": 20, "fumigene": 20, "leurre": 45, "mine": 105, "fleche_feu": 8, "fleche_explosive": 14, "carreau": 4, "balle_pistolet": 3, "balle_fusil": 4, "obus": 36, "roquette": 170, "poudre": 5, "mecanisme": 78,
-	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,
+	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95, "pieces_moteur": 110,
 }
 
 # --- Véhicules ---
@@ -418,6 +421,22 @@ const VEHICULES := {
 	"helico": {"nom": "Hélicoptère", "genre": "helico", "ferme": true, "nb_places": 4, "vitesse": 30.0, "accel": 6.0, "frein": 6.0, "hors_route": 1.0, "adherence": 6.0, "braque": 0.5, "reservoir": 60.0, "conso": 4.0, "conso_h": 2.0, "pv": 320.0, "masse": 1.6, "bruit": 100.0, "coffre": 12, "camera": 13.0,
 		"boite": Vector3(1.7, 2.0, 5.0), "boite_z": 2.6, "garde": 0.6, "queue": true, "essieux": [4.6, 1.8], "voie": 2.2, "rayon": 0.2, "phares": [Vector3(0, 0.85, 5.2)], "couleurs": [Color(0.42, 0.07, 0.06), Color(0.16, 0.22, 0.12), Color(0.45, 0.34, 0.06)]},
 }
+
+# Ce qu'il faut pour construire un véhicule au garage. Réparer en demande une petite part.
+const COUT_VEHICULES := {
+	"velo": {"ferraille": 6, "lingot_fer": 2, "cuir": 1},
+	"scooter": {"pieces_moteur": 1, "ferraille": 14, "lingot_fer": 4, "cuir": 1},
+	"moto": {"pieces_moteur": 2, "ferraille": 20, "lingot_fer": 8, "cuir": 2},
+	"voiture": {"pieces_moteur": 4, "ferraille": 36, "lingot_fer": 12, "tissu": 4},
+	"pickup": {"pieces_moteur": 5, "ferraille": 48, "lingot_fer": 16, "tissu": 4},
+	"avion": {"pieces_moteur": 7, "ferraille": 45, "lingot_fer": 22, "tissu": 12, "planche": 12},
+	"helico": {"pieces_moteur": 9, "ferraille": 60, "lingot_fer": 30, "tissu": 6},
+}
+
+# Pots de peinture du garage
+const PEINTURES := [["Rouge", Color(0.45, 0.05, 0.04)], ["Orange", Color(0.62, 0.22, 0.03)], ["Jaune", Color(0.64, 0.46, 0.05)], ["Kaki", Color(0.17, 0.20, 0.08)], ["Vert", Color(0.05, 0.27, 0.10)],
+	["Turquoise", Color(0.09, 0.37, 0.35)], ["Bleu nuit", Color(0.04, 0.12, 0.34)], ["Bleu ciel", Color(0.22, 0.43, 0.60)], ["Violet", Color(0.24, 0.08, 0.36)], ["Rose", Color(0.68, 0.24, 0.38)],
+	["Blanc", Color(0.74, 0.74, 0.70)], ["Gris", Color(0.28, 0.29, 0.30)], ["Noir", Color(0.03, 0.03, 0.035)], ["Sable", Color(0.50, 0.42, 0.28)]]
 
 const COMPETENCES := {
 	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
@@ -462,6 +481,7 @@ const QUETES := [
 	{"titre": "Décoller en avion ou en hélicoptère (il y en a sur les aérodromes)", "evt": "voler", "cible": "", "nb": 1},
 	{"titre": "Bâtir dans ta ville ({menu}, Construction, Ville)", "evt": "batir_ville", "cible": "", "nb": 1},
 	{"titre": "Aider un survivant perdu : ils se cachent dans les hameaux en ruine", "evt": "aider", "cible": "", "nb": 1},
+	{"titre": "Construire un véhicule dans ton garage ({menu}, Construction)", "evt": "construire_vehicule", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]

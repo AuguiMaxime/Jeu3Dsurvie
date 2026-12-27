@@ -107,6 +107,106 @@ func _poteaux() -> void:
 		_rondin(0.15, H, Vector3(x, H / 2, 0), BOIS3)
 
 
+## Atelier ouvert devant : dalle, ossature en bois, tôles rouillées, établi mécanique le long du mur de droite.
+func _garage() -> void:
+	var dx := Structures.GARAGE_X
+	var dz := Structures.GARAGE_Z
+	var beton := Color(0.36, 0.355, 0.34)
+	var tole := Color(0.33, 0.36, 0.37)
+	var rouille := Color(0.36, 0.20, 0.12)
+	var acier := Color(0.20, 0.21, 0.22)
+	var pneu := Color(0.055, 0.055, 0.06)
+	# Dalle et rampe : elles descendent assez pour rattraper le terrain
+	_boite(Vector3(dx * 2 + 0.3, 1.2, dz * 2 + 0.3), Vector3(0, -0.6, 0), beton)
+	_solide(Vector3(dx * 2 + 0.3, 1.2, dz * 2 + 0.3), Vector3(0, -0.6, 0))
+	var long := Vector2(Structures.GARAGE_RAMPE, 0.95).length()
+	var pente := atan2(0.95, Structures.GARAGE_RAMPE)
+	var ou := Vector3(0, -0.475, dz + 0.15 + Structures.GARAGE_RAMPE / 2.0) - Vector3(0, cos(pente), sin(pente)) * 0.15
+	_boite(Vector3(dx * 2 - 0.7, 0.3, long), ou, beton.darkened(0.12), Vector3(pente, 0, 0))
+	_solide(Vector3(dx * 2 - 0.7, 0.3, long), ou, Vector3(pente, 0, 0))
+	for x: float in [-2.6, 0.0, 2.6]:
+		_boite(Vector3(0.03, 0.004, dz * 2), Vector3(x, 0.003, 0), beton.darkened(0.35))
+	for q: Array in [[-2.3, 0.6, 0.55], [0.5, -0.5, 0.42], [-1.9, -1.2, 0.3]]:      # vieilles taches d'huile
+		var rond := CylinderMesh.new()
+		rond.top_radius = q[2]
+		rond.bottom_radius = q[2]
+		rond.height = 0.006
+		_ajout(rond, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.7)), Vector3(q[0], 0.004, q[1])), beton.darkened(0.55))
+	# Poteaux et poutres
+	for x: float in [-dx, dx]:
+		for z: float in [-dz, 0.0, dz]:
+			var h := 3.0 + (z + dz) / (dz * 2) * 0.6
+			_boite(Vector3(0.22, h, 0.22), Vector3(x, h / 2, z), BOIS3)
+		_solide(Vector3(0.26, 3.3, 0.26), Vector3(x, 1.65, dz))
+	_boite(Vector3(dx * 2 + 0.3, 0.5, 0.2), Vector3(0, 3.27, dz + 0.1), BOIS)
+	_boite(Vector3(dx * 2 + 0.2, 0.2, 0.2), Vector3(0, 2.92, -dz), BOIS3)
+	for x: float in [-2.0, 0.0, 2.0]:
+		_boite(Vector3(0.14, 0.2, dz * 2 + 0.3), Vector3(x, 3.2, 0), BOIS3, Vector3(-0.077, 0, 0))
+	# Murs de planches ; une rangée de moins au fond laisse entrer le jour
+	for k in 9:
+		var y := 0.17 + k * 0.325
+		var c := [BOIS, BOIS2, BOIS2.darkened(0.1)][k % 3] as Color
+		for cote: float in [-1.0, 1.0]:
+			_boite(Vector3(0.07, 0.31, dz * 2), Vector3(cote * (dx - 0.04), y, 0), c.darkened(0.04 * ((k * 5) % 3)))
+		if k != 6:
+			_boite(Vector3(dx * 2, 0.31, 0.07), Vector3(0, y, -dz + 0.04), c)
+	for cote: float in [-1.0, 1.0]:
+		_boite(Vector3(0.05, 0.36, dz * 2), Vector3(cote * (dx - 0.04), 3.1, 0), BOIS, Vector3(-0.077, 0, 0))
+		_solide(Vector3(0.2, 3.1, dz * 2), Vector3(cote * dx, 1.55, 0))
+	_solide(Vector3(dx * 2, 3.0, 0.2), Vector3(0, 1.5, -dz))
+	# Toit de tôle ondulée, quelques plaques rouillées
+	for k in 9:
+		var x := -4.0 + k * 1.0
+		var c := rouille if k in [2, 7] else (tole.darkened(0.12) if k % 2 else tole)
+		_boite(Vector3(1.04, 0.03, dz * 2 + 1.0), Vector3(x, 3.36 + 0.012 * (k % 2), 0.1), c, Vector3(-0.077, 0, 0))
+		for o: float in [-0.35, -0.12, 0.12, 0.35]:
+			_boite(Vector3(0.08, 0.05, dz * 2 + 1.0), Vector3(x + o, 3.385 + 0.012 * (k % 2), 0.1), c.lightened(0.05), Vector3(-0.077, 0, 0))
+	_solide(Vector3(dx * 2 + 1.0, 0.15, dz * 2 + 1.0), Vector3(0, 3.36, 0.1), Vector3(-0.077, 0, 0))
+	# Établi mécanique : plateau, étau, moteur démonté, outils au mur
+	_boite(Vector3(0.75, 0.08, 2.6), Vector3(dx - 0.47, 0.92, 0.3), BOIS2)
+	for z: float in [-0.9, 0.3, 1.5]:
+		_boite(Vector3(0.66, 0.88, 0.09), Vector3(dx - 0.47, 0.44, z), BOIS3)
+	_boite(Vector3(0.7, 0.05, 2.4), Vector3(dx - 0.47, 0.3, 0.3), BOIS)
+	_solide(Vector3(0.8, 0.96, 2.6), Vector3(dx - 0.47, 0.48, 0.3))
+	_boite(Vector3(0.3, 0.14, 0.12), Vector3(dx - 0.62, 1.03, 1.2), acier)
+	_boite(Vector3(0.06, 0.16, 0.2), Vector3(dx - 0.74, 1.12, 1.2), acier.lightened(0.1))
+	_boite(Vector3(0.06, 0.16, 0.2), Vector3(dx - 0.62, 1.12, 1.2), acier.lightened(0.1))
+	_rondin(0.018, 0.24, Vector3(dx - 0.84, 1.08, 1.2), acier.lightened(0.25))
+	_boite(Vector3(0.36, 0.3, 0.46), Vector3(dx - 0.42, 1.11, -0.35), acier.lightened(0.04))
+	for k in 4:
+		_rondin(0.045, 0.14, Vector3(dx - 0.42, 1.32, -0.52 + k * 0.115), acier.lightened(0.2))
+	_rondin(0.12, 0.05, Vector3(dx - 0.42, 1.1, -0.08), rouille, Vector3(PI / 2, 0, 0))
+	_boite(Vector3(0.03, 0.9, 2.2), Vector3(dx - 0.1, 1.75, 0.3), BOIS3)
+	for k in 8:
+		var h := 0.24 + 0.05 * ((k * 3) % 5)
+		_boite(Vector3(0.025, h, 0.035), Vector3(dx - 0.13, 2.05 - h / 2, -0.6 + k * 0.25), acier.lightened(0.18))
+		_boite(Vector3(0.03, 0.06, 0.085), Vector3(dx - 0.13, 2.05, -0.6 + k * 0.25), acier.lightened(0.18) if k % 3 else Color(0.45, 0.07, 0.05))
+	# Servante rouge, pots de peinture, pneus, jerricans
+	_boite(Vector3(0.6, 0.95, 0.8), Vector3(dx - 0.5, 0.53, -2.0), Color(0.42, 0.05, 0.04))
+	for k in 5:
+		_boite(Vector3(0.02, 0.02, 0.6), Vector3(dx - 0.81, 0.24 + k * 0.17, -2.0), acier.lightened(0.3))
+	_solide(Vector3(0.6, 1.0, 0.8), Vector3(dx - 0.5, 0.5, -2.0))
+	for k in 5:
+		var c: Color = DB.PEINTURES[[0, 2, 4, 7, 10][k]][1]
+		_rondin(0.09, 0.2, Vector3(dx - 0.42 - 0.05 * (k % 2), 0.43, -0.6 + k * 0.42), acier.lightened(0.35))
+		_rondin(0.093, 0.05, Vector3(dx - 0.42 - 0.05 * (k % 2), 0.545, -0.6 + k * 0.42), c)
+	for k in 4:
+		var tore := TorusMesh.new()
+		tore.inner_radius = 0.17
+		tore.outer_radius = 0.34
+		tore.rings = 20
+		tore.ring_segments = 8
+		_ajout(tore, Transform3D(Basis().scaled(Vector3(1, 1.15, 1)), Vector3(dx - 0.55 - 0.03 * (k % 2), 0.1 + k * 0.19, -3.25)), pneu)
+	_solide(Vector3(0.68, 0.8, 0.68), Vector3(dx - 0.55, 0.4, -3.25))
+	for k in 2:
+		_boite(Vector3(0.36, 0.46, 0.17), Vector3(dx - 0.45, 0.23, 2.1 + k * 0.28), Color(0.40, 0.08, 0.05) if k else Color(0.16, 0.20, 0.12), Vector3(0, 0.12 * k, 0))
+		_boite(Vector3(0.14, 0.04, 0.04), Vector3(dx - 0.45, 0.5, 2.1 + k * 0.28), acier, Vector3(0, 0.12 * k, 0))
+	# Lampe suspendue
+	_rondin(0.012, 0.35, Vector3(0, 3.1, 0.2), acier)
+	_rondin(0.19, 0.12, Vector3(0, 2.9, 0.2), acier)
+	_rondin(0.06, 0.05, Vector3(0, 2.83, 0.2), Color(1.0, 0.86, 0.6))
+
+
 func _construire(type: String) -> void:
 	match type:
 		"fondation":
@@ -291,6 +391,8 @@ func _construire(type: String) -> void:
 						_ajout_rondin(t * Transform3D(Basis(), Vector3(x, 0.55, 0)), 0.07, 1.25, BOIS3)
 					for y in [0.42, 0.88]:
 						_ajout_rondin(t * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, y, 0.05)), 0.045, 3.1, BOIS2)
+		"garage":
+			_garage()
 		"mangeoire":
 			# Auge en planches, garnie de paille, sur deux chevalets
 			_boite(Vector3(2.0, 0.07, 0.5), Vector3(0, 0.36, 0), BOIS)
