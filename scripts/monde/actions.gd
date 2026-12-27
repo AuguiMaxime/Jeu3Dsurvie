@@ -889,6 +889,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"maison":
 			if id is String and monde.villes.has(id.get_slice(":", 0)):
 				monde.villes[id.get_slice(":", 0)].acheter_maison(j, int(id.get_slice(":", 1)))
+		"ecriteau":
+			if id is String and monde.villes.has(id.get_slice(":", 0)):
+				monde.villes[id.get_slice(":", 0)].ouvrir_panneau(j, int(id.get_slice(":", 1)))
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
