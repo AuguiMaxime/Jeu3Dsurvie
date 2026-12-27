@@ -3947,7 +3947,7 @@ func _editeur() -> void:
 	var r := Retouches.new()
 	r.graine = 42
 	r.nom = "essai_auto_carte"
-	r.generation = 4
+	r.generation = 4              # comme une carte neuve du menu
 	Reseau.editer(r)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 60)
 	var w: Monde = get_tree().current_scene
@@ -4009,6 +4009,7 @@ func _editeur() -> void:
 	ok(e.enregistrer(), "carte enregistrée")
 	var g := GenerateurMonde.new()
 	g.retouches = Retouches.lire("essai_auto_carte")
+	g.version = g.retouches.generation
 	g.generer(42)
 	ok(absf(g.hauteur(p.x, p.z) - w.gen.hauteur(p.x, p.z)) < 0.02 and g.milieu_en(p.x, p.z) == "neige" and g.batiments.size() == maisons + 1, "carte relue à l'identique")
 	ok(g.caisses.size() == w.gen.caisses.size() and g.presences.size() == 4 and g.vehicules_poses.size() == 1, "caisses, créatures et véhicule relus (%d caisses, %d dans l'éditeur)" % [g.caisses.size(), w.gen.caisses.size()])

@@ -396,12 +396,8 @@ func _effectif(l: Dictionary) -> Dictionary:
 		return {"rodeur": 5 + ciel.jour / 4, "coureur": 2 + ciel.jour / 5, l["boss"]: 1}
 	if l["type"] == "repaire":
 		return {"pillard": mini(4 + ciel.jour / 5, 8), "chef_pillard": 1}
-	if l["type"] in ["nid", "infeste"]:       # de tous les styles, une brute au moins
-		var r := {"brute": 1 + ciel.jour / 12}
-		for i in mini((16 if l["type"] == "nid" else 13) + ciel.jour / 3, 22):
-			var t := _type_zombie()
-			r[t] = r.get(t, 0) + 1
-		return r
+	if l["type"] in ["nid", "infeste"]:       # les rôdeurs y prennent tous les styles de la région (voir _peupler_camp)
+		return {"rodeur": mini((12 if l["type"] == "nid" else 10) + ciel.jour / 4, 16), "coureur": mini(4 + ciel.jour / 6, 6), "brute": 1 + ciel.jour / 12}
 	return {"rodeur": mini(4 + ciel.jour / 4, 8), "coureur": mini(1 + ciel.jour / 6, 3), "brute": 1}
 
 
