@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -723,6 +723,25 @@ func _grand_fouille() -> void:
 					await photo("fouille_ouvert")
 					m.interface.fermer_menu()
 				break
+
+
+## Appui long devant un établi : l'invite, puis la jauge.
+func _detruire() -> void:
+	m.ciel.heure = 12.0
+	var p := m.local.global_position + Vector3(0, 0, -2.4)
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.structures.poser("etabli", Transform3D(Basis(), p))
+	aller(m.local.global_position, p, -0.25)
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(1.0).timeout
+	RenderingServer.render_loop_enabled = true
+	await photo("detruire_invite", 4)
+	Input.action_press("interagir")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	m.local.maintien = 0.8
+	await photo("detruire_jauge", 2)
+	Input.action_release("interagir")
 
 
 func _craft() -> void:

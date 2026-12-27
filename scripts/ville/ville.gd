@@ -1365,6 +1365,8 @@ func _ouvrir_devant() -> void:
 		if e is Citoyen and e.ville == self and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course"]:
 			for i in portes.size():
 				if portes[i] and e.global_position.distance_squared_to(portes[i]["centre"]) < 3.2:
+					if portes[i]["angle"] == 0.0 and not portes[i]["passage"]:
+						portes[i]["cote"] = Batiment.cote_libre(portes[i], e.global_position)
 					portes[i]["passage"] = true
 
 
@@ -1376,24 +1378,26 @@ func _battre_portes(delta: float) -> void:
 		if absf(p["angle"] - voulu) < 0.001:
 			continue
 		p["angle"] = move_toward(p["angle"], voulu, delta * 2.6)
-		for b: Array in p["battants"]:
-			b[0].rotation.y = b[1] * 1.75 * ease(p["angle"], 0.6)
+		Batiment.tourner(p)
 
 
-func basculer_porte(i: int) -> void:
+## La porte s'ouvre à l'opposé de celui qui la pousse.
+func basculer_porte(i: int, qui: Vector3) -> void:
 	if i >= 0 and i < portes.size() and portes[i]:
-		_porte_ouverte.rpc(i, not portes[i]["ouverte"])
+		_porte_ouverte.rpc(i, not portes[i]["ouverte"], Batiment.cote_libre(portes[i], qui))
 
 
-func forcer_porte(i: int) -> void:
+func forcer_porte(i: int, qui: Vector3) -> void:
 	if i >= 0 and i < portes.size() and portes[i] and not portes[i]["ouverte"]:
-		_porte_ouverte.rpc(i, true)
+		_porte_ouverte.rpc(i, true, Batiment.cote_libre(portes[i], qui))
 
 
 @rpc("authority", "call_local", "reliable")
-func _porte_ouverte(i: int, ouverte: bool) -> void:
+func _porte_ouverte(i: int, ouverte: bool, cote: float) -> void:
 	if plan and portes[i]:
 		portes[i]["ouverte"] = ouverte
+		if ouverte and portes[i]["angle"] == 0.0:
+			portes[i]["cote"] = cote
 		Sons.jouer("porte", portes[i]["centre"])
 
 
@@ -1757,7 +1761,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -1766,7 +1770,8 @@ func recevoir_etat(d: Dictionary) -> void:
 	for i in d["lots"].size():
 		_lot(i, d["lots"][i][0], d["lots"][i][1])
 		if portes[i]:
-			portes[i]["ouverte"] = d["portes"][i]
+			portes[i]["ouverte"] = d["portes"][i] != 0.0
+			portes[i]["cote"] = d["portes"][i] if d["portes"][i] != 0.0 else 1.0
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
 

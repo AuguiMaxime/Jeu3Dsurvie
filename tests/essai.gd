@@ -8,8 +8,9 @@ const NOM := "essai_auto"
 const GROUPES := {
 	"generation": [],
 	"base": ["_sol", "_bouger", "_recolte", "_craft", "_construction", "_conteneurs", "_commandes"],
-	"survie": ["_construction", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite", "_fouilles", "_mondes"],
+	"survie": ["_construction", "_detruire", "_portes_sens", "_gourde", "_infection", "_panneaux", "_autour", "_loot_revient", "_jour_et_nuit", "_illimite", "_fouilles", "_mondes"],
 	"cultures": ["_potager", "_eau_de_pluie", "_cultures_sauvegarde"],
+	"detruire": ["_construction", "_detruire", "_portes_sens"],
 	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
@@ -307,7 +308,7 @@ func _construction() -> void:
 	ok(s.pieces.size() == 6, "6 pièces posées (%d)" % s.pieces.size())
 	ok(not s.accrocher("mur", t1 * Vector3(0, 1.1, -1.5), 0.0)["t"].origin.is_equal_approx(t1 * Vector3(0, 0, -1.5)), "pas deux murs au même endroit")
 	var porte := s.plus_proche(t1 * Vector3(0, 0, 1.5), 1.0, "mur_porte")
-	m.structures.basculer_porte(porte)
+	m.structures.basculer_porte(porte, j().global_position)
 	ok(s.pieces[porte]["ouverte"], "la porte s'ouvre")
 	# On casse la première fondation : tout ce qu'elle portait tombe, pas le reste
 	var sid := s.plus_proche(t1.origin, 0.5, "fondation")
@@ -315,6 +316,89 @@ func _construction() -> void:
 	ok(s.pieces.size() < 5 and s.plus_proche(f2["t"].origin, 0.5, "fondation") > 0, "effondrement sans la fondation (reste %d)" % s.pieces.size())
 	for x in s.pieces.keys():
 		s.detruire(x)
+
+
+func _tenir_e(duree: float) -> void:
+	Input.action_press("interagir")
+	await attendre(duree)
+	Input.action_release("interagir")
+	await attendre(0.2)
+
+
+func _regarder(q: Vector3) -> void:
+	var d := q - (j().global_position + Vector3.UP * 1.6)
+	j().lacet = atan2(-d.x, -d.z)
+	j().tangage = atan2(d.y, Vector2(d.x, d.z).length())
+	await attendre(0.3)
+
+
+func _detruire() -> void:
+	print("Détruire une structure")
+	sans_zombies()
+	vider_sac()
+	var p := plat()
+	var s := m.structures
+	var e := s.poser("etabli", Transform3D(Basis(), p))
+	var mur := s.poser("palissade", Transform3D(Basis(), p + Vector3(6, 0, 0)))
+	await _devant(e)
+	j().tangage = 0.5
+	await attendre(0.2)
+	ok(j().cible.get("detruire", -1) == e and "détruire" in j().cible["texte"], "l'établi : %s" % j().cible.get("texte", "rien"))
+	await _tenir_e(0.1)
+	ok(m.interface.panneau.visible and s.pieces.has(e), "un appui court ouvre toujours son panneau")
+	m.interface.panneau.fermer()
+	await attendre(0.2)
+	await _tenir_e(0.8)
+	ok(not m.interface.panneau.visible and s.pieces.has(e), "relâcher trop tôt ne fait rien")
+	await _tenir_e(1.8)
+	ok(not s.pieces.has(e) and _compte("bois") > 0, "rester appuyé le détruit et rend la moitié")
+	# En mode construction, sans changer d'outil
+	aller(p + Vector3(6, 0, 3))
+	await attendre(0.3)
+	await _regarder(p + Vector3(6, 0.9, 0))
+	j().construction.commencer("mur")
+	await attendre(0.2)
+	await _tenir_e(1.8)
+	ok(not s.pieces.has(mur) and j().construction.active(), "pareil pendant qu'on construit")
+	j().construction.arreter()
+	# Un appui ne détruit qu'une chose
+	var a := s.poser("palissade", Transform3D(Basis(), p + Vector3(6, 0, 0)))
+	var b := s.poser("palissade", Transform3D(Basis(), p + Vector3(6, 0, -0.7)))
+	await attendre(0.2)
+	await _tenir_e(3.6)
+	ok(int(s.pieces.has(a)) + int(s.pieces.has(b)) == 1, "un appui ne détruit qu'une chose à la fois")
+	for x in [a, b]:
+		s.detruire(x)
+
+
+func _portes_sens() -> void:
+	print("Portes à double sens")
+	var p := plat()
+	var s := m.structures
+	for cote: float in [1.0, -1.0]:
+		var sid := s.poser("mur_porte", Transform3D(Basis(Vector3.UP, 0.7), p))
+		var ici: Vector3 = s.pieces[sid]["t"] * Vector3(0, 0, 1.2 * cote)
+		aller(ici)
+		m.actions.interagir("porte", sid)
+		await attendre(0.5)
+		var bout: Vector3 = s.pieces[sid]["t"].affine_inverse() * (s.pieces[sid]["noeud"].get_node("Porte").global_transform * Vector3(1.1, 0, 0))
+		ok(bout.z * cote < -0.8, "porte posée : elle s'ouvre à l'opposé (%.1f)" % bout.z)
+		s.detruire(sid)
+	var v := m.ville
+	for i in v.portes.size():
+		if v.portes[i] == null or v.etats[i][0] != "habitee":
+			continue
+		for cote: float in [1.0, -1.0]:
+			v.portes[i]["ouverte"] = false
+			v.portes[i]["passage"] = false
+			aller(v.portes[i]["centre"] + v.plan.repere(v.plan.terrains[i]).basis.z * 1.3 * cote)
+			await jusqua(func(): return v.portes[i]["angle"] == 0.0, 3.0)
+			m.actions.interagir("porte_ville", "hauteroche:%d" % i)
+			await jusqua(func(): return v.portes[i]["angle"] == 1.0, 3.0)
+			var corps: Node3D = v.portes[i]["battants"][0][0]
+			var bout := corps.transform * Vector3(0.9 * v.portes[i]["battants"][0][1], 0, 0)
+			ok((bout.z - corps.position.z) * cote < -0.6, "porte de maison : pareil (%.1f)" % (bout.z - corps.position.z))
+		return
 
 
 func _conteneurs() -> void:
@@ -4152,8 +4236,14 @@ func _batir_maison() -> void:
 	ok(dedans.get_point_count() > 0 and m.ville.portes[i] != null, "elle a une porte et un intérieur")
 	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), -1, m.ville._but(i, 0))
 	ok(chemin.size() > 2, "un habitant sait y aller")
-	m.ville.chantiers.demolir("lot", i)
-	ok(m.ville.etats[i][0] == "rien", "elle se démolit")
+	var face := m.ville.plan.repere(m.ville.plan.terrains[i]) * Vector3(-1.5, 0.2, m.ville._plans[i].p / 2 + 2.6)
+	aller(face)
+	await attendre(0.3)
+	await _regarder(m.ville.plan.repere(m.ville.plan.terrains[i]) * Vector3(-1.5, 1.0, m.ville._plans[i].p / 2))
+	var visee := m.actions.destructible(j(), 3.6)
+	ok(visee.get("detruire") is Array and visee["detruire"] == [m.ville.plan.id, "lot", i], "devant son mur, on peut la détruire : %s" % visee.get("texte", "rien"))
+	await _tenir_e(3.4)
+	ok(m.ville.etats[i][0] == "rien", "elle se démolit en restant appuyé")
 	var mairie := range(m.ville.plan.terrains.size()).filter(func(k): return m.ville.plan.terrains[k]["type"] == "mairie")[0] as int
 	m.ville.chantiers.demolir("lot", mairie)
 	ok(m.ville.etats[mairie][0] == "habitee", "la mairie, non")

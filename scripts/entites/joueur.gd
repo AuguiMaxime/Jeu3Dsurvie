@@ -182,6 +182,7 @@ func prendre_place(v: Vehicule, place: int) -> void:
 		_sans_souris = 2.0
 		cible = {}
 		maintien = 0.0
+		_tenu = null
 		monde.interface.jauge(-1.0)
 		monde.interface.tableau_de_bord(v)
 
@@ -879,10 +880,15 @@ func _actions(delta: float) -> void:
 	if Input.is_action_just_released("frapper"):
 		monde.interface.jauge(-1.0)
 	cible = monde.ramassage.grouper(self, monde.actions.trouver_cible(self))
-	if cible.is_empty():
-		cible = _cible_ordres(delta)
+	if cible.get("genre", "") == "":
+		var au_loin := _cible_ordres(delta)
+		if not au_loin.is_empty():
+			cible = au_loin
 	monde.interface.invite(cible)
-	if cible.has("maintenir"):
+	if cible.has("detruire"):
+		if appui_long(cible, delta) and cible["genre"] != "":
+			monde.actions.interagir.rpc_id(1, cible["genre"], cible["id"])
+	elif cible.has("maintenir"):
 		if Input.is_action_pressed("interagir"):
 			maintien += delta
 			monde.interface.jauge(maintien / cible["maintenir"])
@@ -900,6 +906,42 @@ func _actions(delta: float) -> void:
 	_commander()
 	if Input.is_action_just_pressed("jeter"):
 		monde.actions.jeter.rpc_id(1, "inv", fiche["main"])
+
+
+const APPUI_COURT := 0.35
+var _tenu: Variant = null      # ce que l'appui en cours détruira ; il faut relâcher entre deux
+
+## Touche d'action sur une construction : tenue, elle détruit ; relâchée vite, renvoie vrai.
+func appui_long(c: Dictionary, delta: float) -> bool:
+	if Input.is_action_just_pressed("interagir"):
+		_tenu = c.get("detruire")
+		maintien = 0.0
+	if _tenu == null:
+		return false
+	if typeof(_tenu) != typeof(c.get("detruire")) or _tenu != c["detruire"]:
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+		return false
+	if not Input.is_action_pressed("interagir"):
+		var court := maintien < APPUI_COURT
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+		return court
+	maintien += delta
+	var duree := 3.0 if _tenu is Array else 1.5      # un bâtiment entier demande d'insister
+	if maintien > APPUI_COURT:
+		monde.interface.jauge((maintien - APPUI_COURT) / (duree - APPUI_COURT), "Détruire...")
+	if maintien >= duree:
+		if _tenu is Array:
+			monde.villes[_tenu[0]].chantiers.demolir.rpc_id(1, _tenu[1], _tenu[2])
+		else:
+			monde.actions.demolir.rpc_id(1, _tenu)
+		_tenu = null
+		maintien = 0.0
+		monde.interface.jauge(-1.0)
+	return false
 
 
 ## Ordre rapide : le compagnon attaque l'ennemi visé ; sinon, celui qu'on regarde attend ou suit.

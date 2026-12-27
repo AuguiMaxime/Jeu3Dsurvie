@@ -392,9 +392,11 @@ func _effondrer() -> void:
 			_retirer.rpc(sid)
 
 
-func basculer_porte(sid: int) -> void:
+## La porte s'ouvre à l'opposé de celui qui la pousse.
+func basculer_porte(sid: int, qui := Vector3.INF) -> void:
 	if pieces.has(sid) and pieces[sid]["type"] == "mur_porte":
-		_porte.rpc(sid, not pieces[sid]["ouverte"])
+		var devant: bool = qui.is_finite() and (pieces[sid]["t"].affine_inverse() * qui).z > 0.0
+		_porte.rpc(sid, not pieces[sid]["ouverte"], 1.0 if devant else -1.0)
 
 
 # --- Chez tout le monde ---
@@ -511,13 +513,14 @@ func _trembler(n: Node3D) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _porte(sid: int, ouverte: bool) -> void:
+func _porte(sid: int, ouverte: bool, cote: float) -> void:
 	if not pieces.has(sid):
 		return
 	pieces[sid]["ouverte"] = ouverte
+	pieces[sid]["cote"] = cote
 	var porte: Node3D = pieces[sid]["noeud"].get_node("Porte")
 	Sons.jouer("porte", porte.global_position)
-	create_tween().tween_property(porte, "rotation:y", -1.7 if ouverte else 0.0, 0.3)
+	create_tween().tween_property(porte, "rotation:y", 1.7 * cote if ouverte else 0.0, 0.3)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -536,6 +539,7 @@ func exporter(avec_contenu: bool) -> Array:
 		var e := {"sid": sid, "type": s["type"], "t": s["t"], "pv": s["pv"]}
 		if s.has("ouverte"):
 			e["ouverte"] = s["ouverte"]
+			e["cote"] = s.get("cote", -1.0)
 		if not allume(s):
 			e["eteint"] = true
 		for k in ["culture", "eau"]:
@@ -558,6 +562,6 @@ func importer(liste: Array) -> void:
 					pieces[e["sid"]][k] = e[k]
 			monde.cultures.montrer(pieces[e["sid"]])
 		if e.get("ouverte", false):
-			_porte(e["sid"], true)
+			_porte(e["sid"], true, e.get("cote", -1.0))
 		if e.get("eteint", false):
 			_flamme(e["sid"], false)

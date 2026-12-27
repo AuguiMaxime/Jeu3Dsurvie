@@ -590,9 +590,9 @@ func jauge(v: float, texte := "") -> void:
 func aide_construction(nom: String) -> void:
 	_aide.visible = nom != ""
 	if nom == "Démolition":
-		_aide_txt.text = Commandes.texte("Démolition : vise une construction\n{frapper} : démolir (rend la moitié)      {viser} : quitter")
+		_aide_txt.text = Commandes.texte("Démolition : vise une construction\n{frapper}, ou {interagir} maintenu : démolir (rend la moitié)      {viser} : quitter")
 	else:
-		_aide_txt.text = nom + Commandes.texte("\n{frapper} : poser      {tourner} : tourner      {viser} : quitter")
+		_aide_txt.text = nom + Commandes.texte("\n{frapper} : poser      {tourner} : tourner      {interagir} maintenu : détruire      {viser} : quitter")
 
 
 func blessure(degats: float) -> void:

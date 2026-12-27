@@ -475,8 +475,11 @@ func _ouvrir_devant() -> void:
 			continue
 		for p: Dictionary in _portes.values():
 			if e.global_position.distance_squared_to(p["centre"]) < 5.0:
-				if not p["passage"] and p["angle"] == 0.0:
-					Sons.jouer("porte", p["centre"])
+				if p["angle"] == 0.0:
+					if not p["passage"]:
+						Sons.jouer("porte", p["centre"])
+					if not p["passage"] or e is Joueur:
+						p["cote"] = Batiment.cote_libre(p, e.global_position)
 				p["passage"] = true
 
 
@@ -486,8 +489,7 @@ func _battre(delta: float) -> void:
 		var voulu := 1.0 if p["t"] > 0.0 else 0.0
 		if p["angle"] != voulu:
 			p["angle"] = move_toward(p["angle"], voulu, delta * 2.6)
-			for b: Array in p["battants"]:
-				b[0].rotation.y = b[1] * 1.75 * ease(p["angle"], 0.6)
+			Batiment.tourner(p)
 
 
 # --- Renseignements ---

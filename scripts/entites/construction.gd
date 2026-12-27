@@ -111,9 +111,13 @@ func arreter() -> void:
 
 func maj(delta: float) -> void:
 	_attente -= delta
-	joueur.monde.interface.invite({})
 	if Input.is_action_just_pressed("viser"):
 		arreter()
+		return
+	var vise := joueur.monde.actions.destructible(joueur, 9.0)
+	joueur.monde.interface.invite(vise if demolition or joueur.maintien > 0.0 else {})
+	joueur.appui_long(vise, delta)
+	if joueur.maintien > 0.0:
 		return
 	if demolition:
 		_maj_demolition()
