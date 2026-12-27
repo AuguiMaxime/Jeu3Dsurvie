@@ -1356,7 +1356,7 @@ func _assommer_zombie() -> void:
 	Inventaire.ajouter(z.poches, "tissu", 3)
 	var ou := z.global_position
 	await attendre(3.0)
-	ok(z.global_position.distance_to(ou) < 0.5 and f["pv"] >= 99.0, "il reste au sol, sans mordre")
+	ok(z.global_position.distance_to(ou) < 0.5 and f["pv"] >= 99.0, "il reste au sol, sans mordre (%.2f m, %d pv, %d zombies)" % [z.global_position.distance_to(ou), f["pv"], m.entites.de_genre("zombie").size()])
 	c = m.actions.trouver_cible(j())
 	ok(c.get("genre", "") == "conteneur" and c["id"] == "e:%d" % z.eid, "on propose de le fouiller : %s" % c.get("texte", ""))
 	m.actions.interagir("conteneur", c["id"])
