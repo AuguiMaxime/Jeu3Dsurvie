@@ -6,7 +6,10 @@ extends PanelContainer
 const FEU := [["Eau", ["eau_propre"]], ["Nourriture", ["viande_cuite", "pain", "soupe"]], ["Remèdes", ["antidote"]]]
 const VERBES := {"eau_propre": "Faire bouillir", "viande_cuite": "Cuire", "soupe": "Cuisiner", "pain": "Cuire", "antidote": "Préparer", "lingot_fer": "Fondre"}
 
+const HAUTEUR := 520.0
+
 var monde: Monde
+var _large: VBoxContainer
 var _id: Variant = -1          # numéro de la construction, ou place d'un feu de village
 var _type := ""
 var _icone: TextureRect
@@ -17,6 +20,10 @@ var _corps: VBoxContainer
 var _etat: EtatConstruction
 var _fermer: Button
 var _hash := 0
+var _colonne: VBoxContainer    # onglets de l'établi
+var _onglets := {}             # catégorie -> bouton
+var _onglet := "Corps à corps" # gardé d'une ouverture à l'autre
+var _faisables: Button
 var _ordre := []               # recettes de la station, les faisables d'abord
 
 
@@ -30,7 +37,7 @@ func _ready() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 720
+	_large = v
 	v.add_theme_constant_override("separation", 12)
 	add_child(v)
 	var tete := HBoxContainer.new()
@@ -53,7 +60,23 @@ func _ready() -> void:
 	tete.add_child(_fermer)
 	_defile = ScrollContainer.new()
 	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(_defile)
+	_defile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var milieu := HBoxContainer.new()
+	milieu.add_theme_constant_override("separation", 16)
+	v.add_child(milieu)
+	_colonne = VBoxContainer.new()
+	milieu.add_child(_colonne)
+	for c: String in DB.CATEGORIES_CRAFT:
+		if DB.RECETTES.keys().any(func(o): return DB.RECETTES[o]["cat"] == c and _a_l_etabli(o)):
+			_onglets[c] = Style.onglet(c, DB.icone_categorie(c), _choisir_onglet.bind(c))
+			_colonne.add_child(_onglets[c])
+	var vide := Control.new()
+	vide.custom_minimum_size.y = 10
+	_colonne.add_child(vide)
+	_faisables = Style.bouton("Seulement le faisable", func(): _choisir_onglet(_onglet), 16)
+	_faisables.toggle_mode = true
+	_colonne.add_child(_faisables)
+	milieu.add_child(_defile)
 	_corps = VBoxContainer.new()
 	_corps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_corps.add_theme_constant_override("separation", 8)
@@ -77,11 +100,31 @@ func montrer(id: Variant) -> void:
 	_etat.montrer(id if id is int else -1)
 	_hash = 0
 	var f := monde.local.fiche
-	_ordre = DB.RECETTES.keys().filter(func(o): return DB.RECETTES[o].get("station", "") == _type)
+	_colonne.visible = _type == "etabli"
+	_large.custom_minimum_size.x = 980 if _type == "etabli" else 720
+	_ranger()
+	visible = true
+	maj()
+
+
+## À l'établi, on fait aussi tout ce qui se fait à la main : tout est au même endroit.
+static func _a_l_etabli(o: String) -> bool:
+	return DB.RECETTES[o].get("station", "") in ["", "etabli"]
+
+
+## Les recettes à montrer, celles qu'on peut payer en premier.
+func _ranger() -> void:
+	var f := monde.local.fiche
+	_ordre = DB.RECETTES.keys().filter(func(o): return _a_l_etabli(o) and DB.RECETTES[o]["cat"] == _onglet if _type == "etabli" else DB.RECETTES[o].get("station", "") == _type)
 	var faisables := _ordre.filter(func(o): return Actions.payable(f, DB.RECETTES[o]["cout"]))
 	_ordre = faisables + _ordre.filter(func(o): return not o in faisables)
 	_defile.scroll_vertical = 0
-	visible = true
+
+
+func _choisir_onglet(c: String) -> void:
+	_onglet = c
+	_ranger()
+	_hash = 0
 	maj()
 
 
@@ -121,9 +164,11 @@ func maj() -> void:
 			_flamme(allume)
 		"torchere":
 			_flamme(allume)
-		"etabli", "four":
+		"four":
 			for o: String in _ordre:
 				_recette(o)
+		"etabli":
+			_etabli()
 		"potager":
 			_potager(piece["culture"])
 		"recuperateur":
@@ -136,10 +181,22 @@ func maj() -> void:
 				fermer()
 				monde.actions.interagir.rpc_id(1, "lit", _id))
 	_defile.visible = _corps.get_child_count() > 0
-	_defile.custom_minimum_size.y = minf(_corps.get_combined_minimum_size().y, 520.0)
+	_defile.custom_minimum_size.y = minf(_corps.get_combined_minimum_size().y, HAUTEUR) if _type != "etabli" else HAUTEUR
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_defile.set_deferred("scroll_vertical", haut)
+
+
+func _etabli() -> void:
+	var f := monde.local.fiche
+	for c: String in _onglets:
+		_onglets[c].set_pressed_no_signal(c == _onglet)
+		Style.compter(_onglets[c], DB.RECETTES.keys().filter(func(o): return DB.RECETTES[o]["cat"] == c and _a_l_etabli(o) and Actions.payable(f, DB.RECETTES[o]["cout"])).size())
+	var vus := _ordre.filter(func(o): return not _faisables.button_pressed or Actions.payable(f, DB.RECETTES[o]["cout"]))
+	for o: String in vus:
+		_recette(o, true)
+	if vus.is_empty():
+		_corps.add_child(Style.label("Il te manque des ressources pour tout ce qui est ici.", 17, Style.DOUX))
 
 
 # --- Élevage ---
@@ -217,10 +274,14 @@ func _ligne(icone: Texture2D, titre: String) -> Array:
 	return [h, v]
 
 
-func _recette(o: String) -> void:
+func _recette(o: String, decrire := false) -> void:
 	var r: Dictionary = DB.RECETTES[o]
 	var f := monde.local.fiche
 	var l := _ligne(DB.icone(o), DB.nom_objet(o) + ("  x%d" % r["nb"] if r.get("nb", 1) > 1 else ""))
+	if decrire:
+		var d := Style.label(Commandes.texte(DB.OBJETS[o]["desc"]), 14, Style.DOUX)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l[1].add_child(d)
 	var cout := HBoxContainer.new()
 	cout.add_theme_constant_override("separation", 14)
 	l[1].add_child(cout)

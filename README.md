@@ -39,6 +39,12 @@ Une soixantaine, à fabriquer (Tab), à trouver dans les caisses et sur les mort
 - À lancer : couteaux, haches et javelots se récupèrent en passant dessus ; grenades, cocktails Molotov, fumigènes, réveil qui attire les zombies, mines. Clic droit montre où ça tombera.
 Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/projectile.gd`, `scripts/auto/armurerie.gd` (modèles faits par le code). Les réglages de chaque arme sont dans `DB.OBJETS`, avec leur légende.
 
+### Pièges de la base
+
+Construction, Défense : barbelés, tapis de pointes, mâchoires, tronc balancier, alarme, baril incendiaire, mine enterrée. Ils visent zombies et ennemis (le gibier aussi pour barbelés, pointes et mâchoires), jamais les joueurs ni leurs alliés ; seul le feu du baril brûle tout le monde. Les mâchoires et le tronc se retendent avec E.
+
+Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUCTIONS`. Essais : `tests/lancer.sh pieges`. Images : `etabli pieges` avec `--fixed-fps 60`.
+
 ## Potager et eau de pluie
 
 - Construction, onglet « Cultures ». Potager : E pour semer (carottes, blé, maïs, citrouilles, baies, fleurs médicinales), arroser et récolter. Une graine suffit par potager ; la récolte en rend. On en trouve dans les hautes herbes et chez Basile.

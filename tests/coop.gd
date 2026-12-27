@@ -64,6 +64,7 @@ func _hote() -> void:
 	var carre := m.structures.poser("potager", Transform3D(Basis(), p + Vector3(6, 0, 0)))
 	m.structures.pieces[carre]["culture"] = {"plante": "mais", "pousse": 1.0, "eau": 100.0}
 	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(9, 0, 0)))
+	m.pieges._bouger(m.structures.poser("machoires", Transform3D(Basis(), p + Vector3(0, 0, 9))), true, true)
 	m.structures.pieces[cuve]["eau"] = 20.0
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
@@ -129,6 +130,7 @@ func _invite() -> void:
 	var j := m.local
 	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
 	ok(m.structures.pieces.size() >= 1, "constructions de l'hôte visibles")
+	ok(m.structures.pieces.values().any(func(s): return s["type"] == "machoires" and Pieges.a_retendre(s)), "un piège déjà refermé l'est aussi chez l'invité")
 	ok(m.nature.vides.has(3), "arbre déjà coupé absent")
 	var carres := m.structures.pieces.values().filter(func(s): return s["type"] == "potager")
 	ok(carres.size() == 1 and Cultures.mure(carres[0]) and carres[0]["noeud"].has_node("Culture"), "le maïs de l'hôte est mûr chez moi")

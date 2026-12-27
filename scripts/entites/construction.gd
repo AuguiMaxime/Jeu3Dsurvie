@@ -201,7 +201,7 @@ func _maj_demolition() -> void:
 		return
 	var cam := joueur.camera
 	var de := cam.global_position
-	var q := PhysicsRayQueryParameters3D.create(de, de - cam.global_basis.z * 12.0, 1 | 2, [joueur.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(de, de - cam.global_basis.z * 12.0, 1 | 2 | Pieges.COUCHE, [joueur.get_rid()])
 	var r := joueur.get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty() and r["collider"].has_meta("sid"):
 		joueur.monde.actions.demolir.rpc_id(1, r["collider"].get_meta("sid"))
