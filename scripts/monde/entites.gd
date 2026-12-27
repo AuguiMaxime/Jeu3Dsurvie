@@ -44,8 +44,9 @@ func _endormir() -> void:
 	for e: Entite in liste.values():
 		if e is Zombie or e is Animal or e is Blob or e is Soldat or e is Survivant or e is Acheteur:
 			var pres := false
+			var portee := 220.0 if e is Zombie and e.alerte() else 120.0      # un bruit l'a mis en marche
 			for j in js:
-				if j.global_position.distance_squared_to(e.global_position) < 120.0 * 120.0:
+				if j.global_position.distance_squared_to(e.global_position) < portee * portee:
 					pres = true
 					break
 			if e is Animal and not e.sauvage() and (e.ordre == "travailler" or (e.compagnon and e.ordre == "suivre" and joueur_par_id(e.maitre) != null)):

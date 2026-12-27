@@ -114,6 +114,8 @@ func _changer_fleches(j: Joueur, id: String, sortes: Array) -> void:
 
 # ============================================================ Tirer
 
+const COUP_DE_FEU := 50         # bruit à partir duquel un tir s'entend de très loin
+
 func tirer(j: Joueur, id: String, dir: Vector3) -> void:
 	var a: Dictionary = DB.OBJETS[id]
 	if recharge_en_cours(j) or prets(j.fiche, id) <= 0:
@@ -121,7 +123,10 @@ func tirer(j: Joueur, id: String, dir: Vector3) -> void:
 	var m := munition(j.fiche, id)
 	user(j.fiche, id)
 	monde.actions.salir(j)
-	monde.bruit(j.global_position, a["bruit"])
+	if a["bruit"] >= COUP_DE_FEU and not a.has("silence"):
+		monde.detonation(j.global_position, a["bruit"] * 1.3, a["bruit"] * 2.0, a["bruit"] * 3.0, 0.25)
+	else:
+		monde.bruit(j.global_position, a["bruit"])
 	if a.has("jet_feu"):
 		monde.entites.montrer_action(j, "tir")
 		_cracher(j, a, dir)
@@ -360,7 +365,7 @@ func declenche_mine(p: Projectile, rayon: float) -> bool:
 
 func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> void:
 	_explosion.rpc(ou, rayon)
-	monde.bruit(ou, 130.0)
+	monde.detonation(ou, 300.0, 350.0, 700.0, 0.7)
 	var centre := ou + Vector3.UP * 0.4
 	for e: Entite in monde.entites.liste.values():
 		if not is_instance_valid(e) or e.mort or e is Sac:

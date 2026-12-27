@@ -50,6 +50,7 @@ const GROUPES := {
 	"services": ["_vie_services", "_voisins"],
 	"refuge": ["_refuge_couvert"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
+	"bruit": ["_errants", "_detonations", "_errants_reveil"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_reveil"],
 	"editeur": [],
 }
@@ -201,7 +202,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -210,6 +211,7 @@ func _lancer() -> void:
 		m.hordes.liste.clear()
 		m.convois.actifs = false
 		m.convois.liste.clear()
+		m.errants.actifs = false
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	if not m.grand:
 		ok(m.entites.de_genre("zombie").size() >= 6, "camp de zombies peuplé")
@@ -4666,6 +4668,7 @@ func _refuge_couvert() -> void:
 		await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 90)
 		m = get_tree().current_scene
 		m.hordes.maximum = 0
+		m.errants.actifs = false
 		await attendre(1.0)
 		var b: Dictionary = m.gen.batiments.filter(func(x): return x.has("source"))[0]
 		ok(b["pos"].distance_to(p) < 0.1 and absf(b["rot"] + 2.09) < 0.001, "la boulangerie n'a pas bougé")
@@ -6548,3 +6551,105 @@ func _surveiller(c: Citoyen, avant: Dictionary, murs: Dictionary, airs: Dictiona
 	var bas := espace.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p + Vector3.DOWN * 0.45, 1 | 2))
 	if bas.is_empty() and not airs.has(c.id):
 		airs[c.id] = "%s %s en %s, %.1f m au-dessus" % [c.nom, c.sort, c.ville.plan.local(p), p.y - c.ville.sol(p)]
+
+
+func _epars() -> Array:
+	return m.entites.de_genre("zombie").filter(func(z): return z.donnees.has("errant") and not z.mort)
+
+
+func _errants() -> void:
+	print("Zombies épars")
+	j().fiche["pv_max"] = 1000000.0
+	j().fiche["pv"] = 1000000.0
+	j().repit = 0.0
+	m.ciel.heure = 12.0
+	var total := 0
+	var bord := int(m.gen.demi / Errants.COTE)
+	var t0 := Time.get_ticks_msec()
+	for x in range(-bord, bord):
+		for z in range(-bord, bord):
+			total += m.errants.reste(Vector2i(x, z))
+	ok(total > 1500, "%d zombies épars sur la carte en plein jour (%d ms pour tout tirer)" % [total, Time.get_ticks_msec() - t0])
+	m.errants.actifs = true
+	var sommes := []
+	for k in 8:
+		sans_zombies()
+		_nature_libre()
+		await attendre(2.6)
+		sommes.append(_epars().size())
+		ok(_epars().size() <= Errants.PLAFOND and _epars().all(func(z): return z.global_position.distance_to(j().global_position) > 40.0), "lieu %d : %d zombies, aucun tout près" % [k, sommes[-1]])
+	ok(sommes.reduce(func(a, b): return a + b) > 60, "en moyenne %.1f autour du joueur" % (sommes.reduce(func(a, b): return a + b) / 8.0))
+	while _epars().is_empty():
+		_nature_libre()
+		await attendre(2.6)
+	m.errants.actifs = false
+	var g: Dictionary = m.errants.liste.filter(func(x): return x["ids"].size() > 0)[0]
+	var avant := m.errants.reste(g["cle"])
+	m.entites.liste[g["ids"][0]].blesser(9999.0, null)
+	m.errants._suivre(g, 2.0)
+	ok(m.errants.reste(g["cle"]) == avant - 1, "un mort manque à son carré")
+	m.errants.importer(bytes_to_var(var_to_bytes(m.errants.exporter())))
+	ok(m.errants.reste(g["cle"]) == avant - 1, "et la sauvegarde s'en souvient")
+	m.ciel.jour += 1
+	ok(m.errants.reste(g["cle"]) >= avant, "un jour plus tard, d'autres sont venus")
+	sans_zombies()
+
+
+func _detonations() -> void:
+	print("Le bruit attire")
+	var ou := j().global_position
+	for essai in 60:
+		_nature_libre()
+		ou = j().global_position
+		if range(1, 9).all(func(k): return m.hordes.passe(ou + Vector3(k * 40, 0, 0))):
+			break
+	sans_zombies()
+	m.errants.liste.clear()
+	m.errants.actifs = true
+	m.errants._derniere[j().eid] = ou
+	j().en_cage = true                 # personne ne le voit : seul le bruit les guide
+	var z := m.entites.creer("zombie", {"type": "rodeur", "errant": true}, ou + Vector3(80, 0.3, 0)) as Zombie
+	z.global_position.y = m.gen.hauteur(z.global_position.x, z.global_position.z) + 0.2
+	m.hordes.liste.clear()
+	var h := m.hordes.ajouter(ou + Vector3(300, 0, 0), 6)
+	await attendre(1.0)
+	m.detonation(ou, 100.0, 200.0, 280.0, 1.0)
+	ok(z.alerte() and h.get("appel", 0.0) == 0.0, "un coup de feu : le zombie à 80 m vient, la horde à 300 m n'entend pas")
+	var d0 := z.global_position.distance_to(ou)
+	await attendre(12.0)
+	ok(is_instance_valid(z) and z.global_position.distance_to(ou) < d0 - 10.0, "il a avancé de %.0f m vers le bruit" % (d0 - z.global_position.distance_to(ou)))
+	m.detonation(ou + Vector3(3, 0, 0), 100.0, 200.0, 1000.0, 1.0)
+	ok(h.get("appel", 0.0) == 0.0, "une rafale ne compte qu'une fois")
+	m.errants.liste.clear()
+	sans_zombies()
+	m.detonation(ou, 300.0, 350.0, 700.0, 1.0)
+	var venus := m.errants.liste.filter(func(g): return g["but"] == ou)
+	ok(h["but"] == ou and h["appel"] > m.temps_jeu, "une explosion : la horde se met en marche")
+	ok(venus.size() > 0, "%d groupes épars aussi" % venus.size())
+	var e0: float = h["pos"].distance_to(ou)
+	for i in 40:
+		m.hordes._avancer(h, 2.0)
+		for g in m.errants.liste.duplicate():
+			m.errants._suivre(g, 2.0)
+		await attendre(0.25)
+	ok(h["pos"].distance_to(ou) < e0 - 100.0, "la horde est passée de %d à %d m" % [e0, h["pos"].distance_to(ou)])
+	print("    présents : %d, dont horde %d" % [m.errants.presents(ou), h["ids"].size()])
+	j().en_cage = false
+
+
+func _errants_reveil() -> void:
+	print("Réveil après du bruit")
+	var ou := j().global_position
+	j().repit = m.temps_jeu + 40.0
+	m.degager(j(), ou)
+	var pres := func() -> int: return m.entites.de_genre("zombie").filter(func(z): return not z.mort and z.global_position.distance_to(ou) < 90.0).size()
+	await attendre(12.0)
+	for z in m.entites.de_genre("zombie"):
+		if not z.mort and z.global_position.distance_to(ou) < 90.0:
+			print("    reste ", z.donnees, " à ", z.global_position.distance_to(ou), " but ", z._but)
+	ok(pres.call() == 0, "aucun zombie à 90 m après douze secondes (%d)" % pres.call())
+	ok(m.hordes.liste.all(func(h): return h["but"].distance_to(ou) > 100.0) and m.errants.liste.all(func(g): return g["but"] != ou), "plus personne en chemin vers lui")
+	m.errants.actifs = false
+	m.hordes.maximum = 0
+	m.hordes.liste.clear()
+	sans_zombies()

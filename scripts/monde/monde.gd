@@ -27,6 +27,7 @@ var recrues: Recrues
 var presences: Presences
 var annexes: Annexes
 var hordes: Hordes
+var errants: Errants
 var convois: Convois
 var negoce: Negoce
 var assommades: Assommades
@@ -84,6 +85,7 @@ func _ready() -> void:
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
 	hordes = _enfant(Hordes.new(), "Hordes")
+	errants = _enfant(Errants.new(), "Errants")
 	convois = _enfant(Convois.new(), "Convois")
 	negoce = _enfant(Negoce.new(), "Negoce")
 	captifs = _enfant(Captifs.new(), "Captifs")
@@ -592,6 +594,20 @@ func bruit(p: Vector3, rayon: float) -> void:
 			z.entendre(p, rayon)
 
 
+## Un coup de feu ou une explosion. `loin` : jusqu'où des zombies épars se mettent en marche.
+## `hordes_loin` et `chance` : jusqu'où une horde peut l'entendre, et si elle vient.
+var _echos: Array[Dictionary] = []
+func detonation(p: Vector3, rayon: float, loin: float, hordes_loin: float, chance: float) -> void:
+	bruit(p, rayon)
+	# Une rafale ne compte qu'une fois, sinon toute la carte finirait par venir
+	_echos = _echos.filter(func(e): return e["fin"] > temps_jeu)
+	if _echos.any(func(e): return e["loin"] >= loin and e["pos"].distance_to(p) < 60.0):
+		return
+	_echos.append({"pos": p, "loin": loin, "fin": temps_jeu + 25.0})
+	errants.appeler(p, loin)
+	hordes.appeler(p, hordes_loin, chance)
+
+
 func _process(delta: float) -> void:
 	if headless or not _genere:
 		return
@@ -636,7 +652,7 @@ func _battement() -> void:
 	var nuit := ciel.nuit()
 	var zs := entites.de_genre("zombie")
 	for z: Zombie in zs:
-		if z.camp == Vector3.INF and not z.mort and not z.captif and z.repu <= 0.0 and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not z.donnees.has("horde") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
+		if z.camp == Vector3.INF and not z.mort and not z.captif and z.repu <= 0.0 and not z.donnees.has("ville") and not z.donnees.has("rencontre") and not z.donnees.has("horde") and not z.donnees.has("errant") and not joueur_proche(z.global_position, 70.0 if not nuit else 115.0):
 			entites.retirer(z.eid)
 	for j in entites.joueurs():
 		var autour := 0
@@ -679,6 +695,7 @@ func _battement() -> void:
 	annexes.battement()
 	convois.battement()
 	hordes.battement()
+	errants.battement()
 	negoce.battement()
 	_peupler_camps()
 
@@ -769,6 +786,7 @@ const LARGE := 90.0            # mètres sans ennemi autour de celui qui se rel�
 ## Ceux d'un camp ou d'un repaire voisin reviendront quand il se repeuplera. Près d'un autre joueur, on les repousse seulement.
 func degager(j: Joueur, ou: Vector3) -> void:
 	hordes.eloigner(ou, 120.0)
+	errants.eloigner(ou, 120.0)
 	convois.eloigner(ou, 120.0)
 	var temoin := func(p: Vector3) -> bool:
 		return entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(p) < 60.0)
@@ -780,6 +798,8 @@ func degager(j: Joueur, ou: Vector3) -> void:
 			continue
 		var chasseur: bool = e is Soldat and e.proie == j.ident
 		e.oublier(j)
+		if e is Zombie and e.alerte() and e._but.distance_to(ou) < 150.0:
+			e.oublier()                      # un bruit l'attirait par ici
 		if chasseur and not temoin.call(e.global_position):
 			entites.retirer(e.eid)            # il a eu ce qu'il voulait
 			continue
@@ -1105,7 +1125,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "convois": convois.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()
@@ -1156,5 +1176,6 @@ func _restaurer(s: Dictionary) -> void:
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))
+	errants.importer(s.get("errants", {}))
 	convois.importer(s.get("convois", []))
 	_ouvrir_marches()

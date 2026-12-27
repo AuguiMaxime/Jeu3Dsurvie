@@ -856,7 +856,7 @@ func _montrer_objet(id: String) -> void:
 	if o.has("chargeur"):
 		infos.append("Chargeur : %d" % o["chargeur"])
 	if o.has("bruit") and o["type"] in ["arme", "tir"]:
-		infos.append("Entendu à %d m" % o["bruit"])
+		infos.append("Entendu à %d m" % roundi(o["bruit"] * (1.3 if o["bruit"] >= Combat.COUP_DE_FEU and o["type"] == "tir" and not o.has("jet_feu") else 1.0)))
 	if not infos.is_empty():
 		_detail.add_child(_paragraphe("\n".join(infos), Style.TEXTE))
 

@@ -94,6 +94,10 @@ func _avancer(h: Dictionary, dt: float) -> void:
 		if Vector2(z.global_position.x - p.x, z.global_position.z - p.z).length() > TRAINE:
 			retard += 1
 	var pas := ALLURE
+	var appel: bool = h.get("appel", 0.0) > monde.temps_jeu
+	if appel:                            # un bruit l'attire
+		pas = CHASSE
+		retard = 0
 	if not h["ids"].is_empty():          # elle sent les marcheurs du chemin voisin
 		var gibier: Vector3 = monde.convois.flairer(p)
 		if gibier != Vector3.INF and passe(gibier):
@@ -105,6 +109,14 @@ func _avancer(h: Dictionary, dt: float) -> void:
 	if retard * 2 > h["ids"].size():
 		return
 	var v: Vector3 = (h["but"] - p) * Vector3(1, 0, 1)
+	if appel and v.length() >= 6.0:
+		var cap := v.normalized()
+		for a: float in [0.0, 0.6, -0.6, 1.2, -1.2]:      # elle contourne une grotte, un lac, un village
+			if passe(p + cap.rotated(Vector3.UP, a) * 12.0):
+				v = cap.rotated(Vector3.UP, a) * v.length()
+				break
+		for i: int in h["ids"]:
+			monde.entites.liste[i].entendre(p + v.normalized() * minf(18.0, v.length()), DISPARAIT)
 	if v.length() < 6.0 or not passe(p + v.normalized() * 5.0):
 		h["but"] = _destination(p)
 		return
@@ -139,6 +151,18 @@ func _annoncer(h: Dictionary) -> void:
 			monde.actions.prevenir(j, "Une horde de zombies traverse les environs. Fais-toi discret.")
 
 
+## Un bruit fort : chaque horde à portée peut décider de venir voir.
+func appeler(ou: Vector3, rayon: float, chance: float) -> int:
+	var nb := 0
+	for h in liste:
+		var d: float = h["pos"].distance_to(ou)
+		if d < rayon and randf() < chance:
+			h["but"] = ou
+			h["appel"] = monde.temps_jeu + d / CHASSE * 1.4 + 20.0
+			nb += 1
+	return nb
+
+
 ## La place d'un zombie dans sa horde, ou rien s'il y est déjà.
 func place(z: Zombie) -> Vector3:
 	for h in liste:
@@ -152,6 +176,15 @@ func place(z: Zombie) -> Vector3:
 ## Un joueur se relève ici : les hordes voisines sont déjà passées.
 func eloigner(ou: Vector3, rayon: float) -> void:
 	for h in liste.duplicate():
+		if h["but"].distance_to(ou) < rayon * 1.5:
+			h["appel"] = 0.0                 # elle venait par ici
+			for essai in 6:
+				h["but"] = _destination(h["pos"])
+				if h["but"].distance_to(ou) > rayon * 1.5:
+					break
+			for i: int in h["ids"]:
+				if monde.entites.liste.has(i):
+					monde.entites.liste[i].oublier()
 		if h["pos"].distance_to(ou) > rayon:
 			continue
 		h["ids"] = h["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)

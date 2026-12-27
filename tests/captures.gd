@@ -255,6 +255,7 @@ func _vie_convoi() -> void:
 	m.hordes.liste.clear()
 	m.convois._remplie = true
 	m.convois.liste.clear()
+	m.errants.actifs = false
 	var i := 0
 	while m.gen.routes[i].size() < 180:
 		i += 1
