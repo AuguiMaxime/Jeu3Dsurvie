@@ -417,6 +417,27 @@ func _ordres() -> void:
 	await get_tree().create_timer(0.6).timeout
 	await photo("ordres_blob", 6)
 	m.interface.ordres.fermer()
+	var amis := []
+	for k in 3:
+		amis.append(m.recrues.apparaitre(p + f * 3.0 + Vector3(k * 1.2 - 1.2, 0.1, 0), ""))
+		amis[k].maitre = m.local.ident
+	m.interface.dialogue(amis[0].nom, ["Merci. Sans toi, je n'aurais pas passé la nuit. Dis-moi ce que je peux faire."])
+	await photo("ordres_dialogue", 6)
+	m.interface._dialogue.visible = false
+	m.interface.ordres.ouvrir(amis[1])
+	await get_tree().create_timer(0.4).timeout
+	await photo("ordres_recrue", 6)
+	m.interface.ordres.fermer()
+	m.recrues.ordonner(amis[2].eid, "rester")
+	var ma: Ville = m.villes.values()[0]
+	ma.societe.proprietaire = m.local.ident
+	m.interface.ouvrir_menu("Survivants")
+	await get_tree().create_timer(1.0).timeout
+	await photo("ordres_survivants", 6)
+	m.interface.fermer_menu()
+	ma.societe.proprietaire = ""
+	for s in amis:
+		m.entites.retirer(s.eid)
 	m.entites.retirer(b.eid)
 	for i in m.local.fiche["inv"].size():
 		if m.local.fiche["inv"][i] != null and m.local.fiche["inv"][i]["id"] == "collier":

@@ -19,8 +19,8 @@ const GROUPES := {
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
-	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme"],
-	"ordres": ["_compagnon", "_collier", "_especes", "_a_la_base", "_panneau", "_aguerri", "_ordres_sauvegarde"],
+	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
+	"ordres": ["_compagnon", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
@@ -1485,6 +1485,38 @@ func _naissance() -> void:
 
 
 ## La construction toute faite, avec une autre espèce : un couple, un petit, qui grandit peu à peu.
+func _repas_seuls() -> void:
+	print("Ils se nourrissent seuls")
+	var q := j().global_position
+	donner("bois", 30)
+	donner("fibre", 30)
+	var sid := -1
+	for k in 200:
+		var p := q + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+		p.y = m.gen.hauteur(p.x, p.z)
+		if m.structures.placement_valide("mangeoire", Transform3D(Basis(), p)):
+			m.actions.construire("mangeoire", Transform3D(Basis(), p))
+			sid = m.structures.plus_proche(p, 1.0, "mangeoire")
+			break
+	ok(sid > 0, "mangeoire posée")
+	var o: Vector3 = m.structures.pieces[sid]["t"].origin
+	var auge: Array = m.structures.pieces[sid]["contenu"]
+	var garde := animal("loup", o + Vector3(5, 0.4, 0), {"ordre": "base", "poste": o + Vector3(4, 0, 0)})
+	var ours := animal("ours", o + Vector3(-5, 0.4, 0), {"ordre": "elevage", "poste": o})
+	garde.pv = 20.0
+	Inventaire.ajouter(auge, "citrouille", 5)
+	m.elevage.battement()
+	ok(ours.repu > m.elevage.heure() and garde.repu <= m.elevage.heure(), "l'ours mange la citrouille, pas le loup")
+	Inventaire.ajouter(auge, "viande_crue", 5)
+	m.elevage.battement()
+	ok(garde.repu > m.elevage.heure() and Inventaire.compter(auge, "viande_crue") == 3, "un simple gardien de la base se sert aussi")
+	ok(garde.pv < 22.0, "manger ne soigne pas d'un coup")
+	ok(await jusqua(func(): return garde.etat == "mange" and garde.global_position.distance_to(o) < 3.0, 12.0), "on le voit aller manger")
+	for a in [garde, ours]:
+		m.entites.retirer(a.eid)
+	m.structures.detruire(sid)
+
+
 func _ferme() -> void:
 	print("Élevage tout fait")
 	for a in m.entites.de_genre("animal"):
@@ -1810,6 +1842,85 @@ func _panneau() -> void:
 	ok(m.jeu_actif(), "puis le jeu reprend")
 
 
+func _au_centre(c: Control, bas := false) -> bool:
+	var e := c.get_viewport_rect().size
+	var r := c.get_global_rect()
+	return absf(r.get_center().x - e.x / 2.0) < 2.0 and (bas or absf(r.get_center().y - e.y / 2.0) < 2.0) and r.position.y >= 0.0 and r.end.y <= e.y
+
+
+func _centres() -> void:
+	print("Fenêtres fixes et centrées")
+	var p := m.interface.ordres
+	var bl := creer_blob(j().global_position + Vector3(-2, 0, 0), {"maitre": j().ident, "ordre": "rester"})
+	var s := m.recrues.apparaitre(j().global_position + Vector3(0, 0.2, 2.5), "")
+	s.maitre = j().ident
+	for e: Entite in [rex, bl, s]:
+		p.ouvrir(e)
+		await attendre(0.3)
+		var r := p.get_global_rect()
+		await attendre(0.7)
+		ok(_au_centre(p) and p.get_global_rect() == r and p.modulate.a == 1.0, "ordres de %s : %s" % [e.nom, r])
+	p.ouvrir(rex)
+	await attendre(0.2)
+	p._saisir()
+	p._nom.text = "E Tab"
+	await _appuyer("interagir", 0.1)
+	ok(p.visible and p.en_saisie(), "les touches ne ferment pas pendant qu'on tape un nom")
+	p._nom.text_submitted.emit("E Tab")
+	await attendre(0.3)
+	ok(rex.nom == "E Tab" and not p.en_saisie() and p._titre.text.begins_with("E Tab"), "renommé : %s" % rex.nom)
+	m.elevage.renommer(rex.eid, "Rex")
+	p.fermer()
+	for t: Array in [["Bien."], ["Une phrase bien plus longue. ".repeat(14)]]:
+		m.interface.dialogue("Quelqu'un", t, [] if t[0].length() < 9 else ["Oui", "Non"])
+		await attendre(0.2)
+		ok(_au_centre(m.interface._dialogue, true), "dialogue : %s" % m.interface._dialogue.get_global_rect())
+	m.interface._dialogue.visible = false
+	m.interface._reponses = []
+	m.entites.retirer(bl.eid)
+	m.entites.retirer(s.eid)
+
+
+func _survivants() -> void:
+	print("Onglet Survivants")
+	var l := []
+	for k in 2:
+		var s := m.recrues.apparaitre(j().global_position + Vector3(k * 2 - 1, 0.2, 2.5), "")
+		s.maitre = j().ident
+		l.append(s)
+	m.ville.societe.proprietaire = j().ident
+	m.interface.ouvrir_menu("Survivants")
+	var page := m.interface._page_survivants
+	await attendre(0.8)
+	var cliquer := func(texte: String) -> bool:
+		for b: Button in page.find_children("*", "Button", true, false):
+			if b.text == texte and not b.disabled:
+				b.pressed.emit()
+				return true
+		return false
+	var dit := page.find_children("*", "Label", true, false).map(func(x): return x.text)
+	ok(l.all(func(s): return dit.has(s.nom)) and dit.has("Avec moi (2)"), "mes deux survivants y sont")
+	ok(page.find_children("*", "OptionButton", true, false).size() == m.ville.societe.gens.size(), "et les %d habitants de ma ville, avec leur tâche" % m.ville.societe.gens.size())
+	ok(cliquer.call("Tous : attendre ici") and l.all(func(s): return s.ordre == "rester"), "tous attendent")
+	await attendre(0.4)
+	cliquer.call("Me suivre")
+	ok(l.filter(func(s): return s.ordre == "suivre").size() == 1, "un seul me suit")
+	await attendre(0.4)
+	cliquer.call("Va-t'en")
+	await attendre(0.4)
+	ok(l.all(func(s): return s.maitre != "") and cliquer.call("Sûr ? Clique encore"), "s'en aller demande un second clic")
+	ok(l.filter(func(s): return s.maitre == "").size() == 1, "et il s'en va")
+	var id: int = m.ville.societe.gens.keys()[0]
+	var choix: OptionButton = page.find_children("*", "OptionButton", true, false)[0]
+	choix.item_selected.emit(2)
+	await attendre(0.3)
+	ok(m.ville.societe.gens.values().any(func(g): return g.get("tache", "") == Societe.GOUTS[1]), "un habitant reçoit une tâche (%s)" % m.ville.societe.gens[id]["nom"])
+	m.interface.fermer_menu()
+	m.ville.societe.proprietaire = ""
+	for s: Survivant in l:
+		m.entites.retirer(s.eid)
+
+
 func _aguerri() -> void:
 	print("Il s'endurcit")
 	var avant := [rex.niveau, rex.pv_max, rex.degats(), rex.allure()]
@@ -1817,7 +1928,9 @@ func _aguerri() -> void:
 	var z := m.entites.creer("zombie", {"type": "rodeur"}, rex.global_position + Vector3(2, 0.3, 0)) as Zombie
 	z.blesser(9999.0, rex)
 	ok(rex.victoires == v + 1 and rex.xp > 0.0, "une victoire de plus (expérience %.0f)" % rex.xp)
+	rex.pv = 30.0
 	rex.gagner_xp(400.0)
+	ok(is_equal_approx(rex.pv, 30.0), "monter de niveau ne le soigne pas (%.1f)" % rex.pv)
 	ok(rex.niveau > avant[0] + 2 and rex.pv_max > avant[1] and rex.degats() > avant[2] and rex.allure() > avant[3], "niveau %d : vie %d, morsure %d" % [rex.niveau, rex.pv_max, rex.degats()])
 	var pv := rex.pv
 	rex.blesser(20.0, null)
@@ -2009,7 +2122,7 @@ func _blob_elevage() -> void:
 	var auge: Array = m.structures.pieces[m.structures.poser("mangeoire", Transform3D(Basis(), q))]["contenu"]
 	var a := animal("biche", q + Vector3(2, 0, 0), {"ordre": "elevage"})
 	a.pv = a.pv_max * 0.3
-	Inventaire.ajouter(contenu, "legumes", 10)
+	Inventaire.ajouter(contenu, "legumes", 12)      # la biche mange deux rations dès le début
 	Inventaire.ajouter(contenu, "bandage", 1)
 	Inventaire.ajouter(auge, "lait", 2)
 	m.actions.ordonner_blob(mien.eid, "elevage")

@@ -68,7 +68,7 @@ func maj() -> void:
 
 ## Objets du sac qui soignent ou nourrissent.
 func _soins() -> Array:
-	return ["bandage", "viande_crue", "viande_cuite", "baies", "champignon", "fibre", "fleur"].filter(func(o): return Inventaire.compter(monde.local.fiche["inv"], o) > 0)
+	return (["bandage"] + DB.nourritures()).filter(func(o): return Inventaire.compter(monde.local.fiche["inv"], o) > 0)
 
 
 func _etat(a: Animal) -> String:
@@ -110,7 +110,14 @@ func _ligne(a: Animal, moi: Vector3) -> Control:
 		oublier()
 	nom.text_submitted.connect(func(_t): nom.release_focus())
 	nom.focus_exited.connect(valider)
-	h.add_child(nom)
+	var gauche := VBoxContainer.new()
+	gauche.alignment = BoxContainer.ALIGNMENT_CENTER
+	gauche.add_theme_constant_override("separation", 2)
+	gauche.add_child(nom)
+	gauche.add_child(Style.bouton("Renommer", func():
+		nom.grab_focus()
+		nom.select_all(), 14))
+	h.add_child(gauche)
 	var t := VBoxContainer.new()
 	t.custom_minimum_size.x = 330
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL

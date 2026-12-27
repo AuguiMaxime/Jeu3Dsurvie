@@ -102,3 +102,17 @@ static func image(t: Texture2D, cote: float) -> TextureRect:
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
+
+
+## Tient une fenêtre au milieu de l'écran, ou à « bas » pixels du bord inférieur. À appeler tant qu'elle est
+## visible : elle reste en place même si son contenu change de taille.
+static func centrer(c: Control, bas := -1.0) -> void:
+	var t := c.get_combined_minimum_size().ceil()
+	c.anchor_left = 0.5
+	c.anchor_right = 0.5
+	c.anchor_top = 0.5 if bas < 0.0 else 1.0
+	c.anchor_bottom = c.anchor_top
+	c.offset_left = -floorf(t.x / 2.0)
+	c.offset_right = c.offset_left + t.x
+	c.offset_top = -floorf(t.y / 2.0) if bas < 0.0 else -bas - t.y
+	c.offset_bottom = c.offset_top + t.y
