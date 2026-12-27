@@ -590,7 +590,7 @@ func _citadin(delta: float) -> void:
 		global_position.y = v.sol(global_position)
 	v._reserver(self, b)
 	but_ville = b
-	_chemin = v.trajet(global_position, v.batiment_a(global_position), b)
+	_chemin = v.trajet(global_position, b)
 	_pas = 0
 
 

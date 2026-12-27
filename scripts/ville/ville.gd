@@ -868,7 +868,24 @@ func retracer() -> void:
 
 func _retracer() -> void:
 	_a_retracer = false
+	if not is_inside_tree():        # la partie vient de se fermer
+		return
 	_tracer_trajets()
+	# On vient de bâtir en travers de leur route : ceux-là cherchent un autre chemin
+	for c: Citoyen in _corps.values():
+		if c.pas < c.chemin.size() and _barre(c):
+			c.chemin = PackedVector3Array()
+			c.but = {}
+
+
+func _barre(c: Citoyen) -> bool:
+	var a := c.global_position
+	for k in range(c.pas, c.chemin.size()):
+		var b := c.chemin[k]
+		if batiment_a(a) < 0 and batiment_a(b) < 0 and not _voie_libre(a, b):
+			return true
+		a = b
+	return false
 
 
 ## Case libre la plus proche.
@@ -883,13 +900,44 @@ func _case_libre(q: Vector2) -> Vector2i:
 	return c
 
 
-func _dehors(a: Vector3, b: Vector3) -> PackedVector3Array:
+## Sol sous un point de la ville. Passé l'enceinte, c'est le relief, qui monte et descend.
+func _au_sol(q: Vector2) -> Vector3:
+	var p := plan.monde(q, 0.03)
+	if not plan.dedans(q):
+		p.y = maxf(monde.gen.hauteur(p.x, p.z), -0.9) + 0.03
+	return p
+
+
+## La case libre la plus proche d'où l'on voit p : jamais de l'autre côté d'un mur.
+func _case_en_vue(p: Vector3) -> Vector2i:
+	var c := _case(plan.local(p))
+	var essais := 0
+	for r in 5:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var k := c + Vector2i(dx, dz)
+				if maxi(absi(dx), absi(dz)) != r or not _grille.is_in_boundsv(k) or _grille.is_point_solid(k):
+					continue
+				essais += 1
+				if _voie_libre(p, _au_sol(Vector2(k) + Vector2(0.5, 0.5))):
+					return k
+				if essais > 24:
+					return _case_libre(plan.local(p))
+	return _case_libre(plan.local(p))
+
+
+var _coupe := false          # le dernier trajet dehors s'arrête avant le but
+
+## `du_mur` : on part de n'importe où, pas du pas d'une porte. `jusqu_au_but` : le but est dehors, pas une porte.
+func _dehors(a: Vector3, b: Vector3, du_mur := true, jusqu_au_but := true) -> PackedVector3Array:
 	var r := PackedVector3Array()
-	var cases := _grille.get_id_path(_case_libre(plan.local(a)), _case_libre(plan.local(b)), true)
+	var depart := _case_en_vue(a) if du_mur else _case_libre(plan.local(a))
+	var fin := _case_en_vue(b) if jusqu_au_but else _case_libre(plan.local(b))
+	var cases := _grille.get_id_path(depart, fin, true)
+	_coupe = cases.is_empty() or cases[-1] != fin
 	var i := 0
 	while i < cases.size():
-		var q := Vector2(cases[i]) + Vector2(0.5, 0.5)
-		r.append(plan.monde(q, 0.03))
+		r.append(_au_sol(Vector2(cases[i]) + Vector2(0.5, 0.5)))
 		if i == cases.size() - 1:
 			break
 		# On coupe tout droit tant que rien ne gêne
@@ -899,7 +947,11 @@ func _dehors(a: Vector3, b: Vector3) -> PackedVector3Array:
 				saut = k
 				break
 		i += saut
-	r.append(b)
+	if not _coupe:
+		if _voie_libre(r[-1], b):
+			r.append(b)
+		else:
+			_coupe = true
 	return r
 
 
@@ -928,25 +980,74 @@ func _reseau(i: int) -> AStar3D:
 
 
 ## Trajet complet : sortir du bâtiment, traverser la ville, entrer dans l'autre.
-func trajet(de: Vector3, lieu: int, vers: Dictionary) -> PackedVector3Array:
+## On part de là où il se trouve vraiment : surpris en route, il n'est plus là où il allait ni d'où il venait.
+## Si rien ne mène au but, `vers` devient l'endroit atteignable le plus proche.
+func trajet(de: Vector3, vers: Dictionary) -> PackedVector3Array:
 	var r := PackedVector3Array()
-	if lieu >= 0:
-		var a := _reseau(lieu)
-		var n := a.get_closest_point(de)
-		if lieu == vers["lieu"]:
-			r.append_array(a.get_point_path(n, vers["n"]))
-			r.append(vers["pos"])
+	var ici := batiment_a(de)
+	var la: int = vers["lieu"]
+	if la >= 0 and not vers.has("n"):
+		var fin := _entree(la, vers["pos"])
+		vers["n"] = fin[1].x
+		vers["entree"] = fin[0]
+	if ici >= 0:
+		r.append_array(_par_le_reseau(ici, de, vers["n"] if la == ici else 0))
+	if ici != la or ici < 0:
+		r.append_array(_dehors(r[-1] if ici >= 0 else de, _reseau(la).get_point_position(0) if la >= 0 else vers["pos"], ici < 0, la < 0))
+		if _coupe:
+			vers.merge({"lieu": -1, "pos": r[-1] if not r.is_empty() else de, "etat": "repos", "cle": ""}, true)
+			vers.erase("porte")
 			return r
-		r.append_array(a.get_point_path(n, 0))
-		de = a.get_point_position(0)
-	if vers["lieu"] >= 0:
-		var a := _reseau(vers["lieu"])
-		r.append_array(_dehors(de, a.get_point_position(0)))
-		r.append_array(a.get_point_path(0, vers["n"]))
+		if la >= 0:
+			r.append_array(_reseau(la).get_point_path(0, vers["n"]))
+	if la >= 0:
+		if vers.has("entree"):
+			r.append(vers["entree"])
 		r.append(vers["pos"])
-	else:
-		r.append_array(_dehors(de, vers["pos"]))
 	return r
+
+
+## Dans un bâtiment : rejoint l'allée ou l'escalier le plus proche sans couper un mur, puis va au point n.
+func _par_le_reseau(i: int, de: Vector3, n: int) -> PackedVector3Array:
+	var a := _reseau(i)
+	var e := _entree(i, de)
+	var mieux := PackedVector3Array()
+	var court := INF
+	for k: int in [e[1].x, e[1].y]:
+		var c := a.get_point_path(k, n)
+		if c.is_empty():
+			continue
+		var long := (e[0] as Vector3).distance_to(c[0])
+		for q in range(1, c.size()):
+			long += c[q].distance_to(c[q - 1])
+		if long < court:
+			court = long
+			mieux = c
+	var r := PackedVector3Array([e[0]])
+	r.append_array(mieux)
+	return r
+
+
+## [point, liaison] : là où l'on rejoint le réseau d'un bâtiment depuis p, au même étage et sans mur entre les deux.
+func _entree(i: int, p: Vector3) -> Array:
+	var a := _reseau(i)
+	var choix := []
+	for l in _plans[i].liens:
+		var q := Geometry3D.get_closest_point_to_segment(p, a.get_point_position(l.x), a.get_point_position(l.y))
+		choix.append([Vector2(q.x - p.x, q.z - p.z).length() + absf(q.y - p.y) * 6.0, q, l])
+	choix.sort_custom(func(x, y): return x[0] < y[0])
+	for c: Array in choix.slice(0, 10):
+		if _voie_libre(p, c[1]):
+			return [c[1], c[2]]
+	return [choix[0][1], choix[0][2]]
+
+
+## Aucun mur entre ces deux points ? À hauteur de tête : on passe au-dessus des meubles et sous les linteaux.
+func _voie_libre(a: Vector3, b: Vector3) -> bool:
+	if a.distance_squared_to(b) < 0.01:
+		return true
+	var q := PhysicsRayQueryParameters3D.create(a + Vector3.UP * 1.85, b + Vector3.UP * 1.85, 1 | 2)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Chemin d'un garde vers celui qu'il poursuit, même dans une maison.
@@ -958,8 +1059,9 @@ func piste_vers(c: Entite, p: Vector3) -> PackedVector3Array:
 	if _budget <= 0 or not _grille.is_in_boundsv(_case(plan.local(p))) or not _grille.is_in_boundsv(_case(plan.local(c.global_position))):
 		return PackedVector3Array()
 	_budget -= 1
-	var la := batiment_a(p)
-	return trajet(c.global_position, batiment_a(c.global_position), {"lieu": la, "pos": p, "n": _reseau(la).get_closest_point(p) if la >= 0 else 0})
+	# Le but est au sol, même si celui qu'on poursuit a sauté sur un toit ou une caisse
+	var but := Vector3(p.x, sol(p) if contient(p) else _au_sol(plan.local(p)).y, p.z)
+	return trajet(c.global_position, {"lieu": batiment_a(p), "pos": but})
 
 
 ## Bâtiment qui contient ce point, ou -1.
@@ -1190,7 +1292,7 @@ func _appliquer() -> void:
 			var c := _incarner(id)
 			var g: Dictionary = plan.portes.pick_random()
 			var q: Vector2 = g["pos"] + (g["pos"] as Vector2).normalized() * 9.0
-			c.placer(plan.monde(q, 0.03))
+			c.placer(_au_sol(q))
 			c.sort = "arrivee"
 	societe.arrives.clear()
 	for p: Array in societe.partants:
@@ -1297,9 +1399,8 @@ func decider(c: Citoyen) -> void:
 				return
 			_budget -= 1
 			var g: Dictionary = plan.portes.pick_random()
-			var fin := {"lieu": -1, "pos": plan.monde(g["pos"] + (g["pos"] as Vector2).normalized() * 12.0, 0.03), "rot": 0.0, "etat": "repos"}
-			c.aller(fin, trajet(c.global_position, c.lieu, fin))
-			c.lieu = -1
+			var fin := {"lieu": -1, "pos": _au_sol(g["pos"] + (g["pos"] as Vector2).normalized() * 12.0), "rot": 0.0, "etat": "repos"}
+			c.aller(fin, trajet(c.global_position, fin))
 		elif c.pas >= c.chemin.size():
 			monde.entites.retirer(c.eid)
 		return
@@ -1335,12 +1436,20 @@ func decider(c: Citoyen) -> void:
 		return
 	_budget -= 1
 	_reserver(c, b)
-	var de := c.global_position
 	if c.etat in ["dort", "assis"]:
-		de.y = sol(de)
-	c.aller(b, trajet(de, c.lieu, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
-	if c.lieu != b["lieu"]:
-		c.lieu = b["lieu"] if c.lieu < 0 else c.lieu
+		lever(c)
+	c.aller(b, trajet(c.global_position, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
+
+
+## Il se lève, au pied de son lit ou de sa chaise.
+func lever(c: Citoyen) -> void:
+	var p := c.global_position
+	p.y = sol(p)
+	var i := batiment_a(p)
+	if i >= 0 and c.etat == "dort":
+		p = _entree(i, p)[0]
+	c.placer(p, c.rotation.y)
+	c.etat = "repos"
 
 
 func _point_du_noeud(b: Dictionary) -> Vector3:
@@ -1441,7 +1550,7 @@ func _point(q: Vector2, rot: float, etat := "travaille", duree := 30.0) -> Dicti
 	var k := _case(q)
 	if _grille.is_in_boundsv(k) and _grille.is_point_solid(k):      # on a bâti ici depuis
 		q = Vector2(_case_libre(q)) + Vector2(0.5, 0.5)
-	return {"lieu": -1, "pos": plan.monde(q, 0.03), "rot": rot, "etat": etat, "duree": duree}
+	return {"lieu": -1, "pos": _au_sol(q), "rot": rot, "etat": etat, "duree": duree}
 
 
 ## Où travaille cet habitant ou ce blob : à son poste, puis à la réserve avec ce qu'il a récolté.
@@ -1844,7 +1953,7 @@ func agression(victime: Citoyen, source: Entite, degats: float) -> void:
 		victime.attaquer(source)
 	elif victime.metier != "garde" and victime.sort != "fuite" and victime.sort != "combat":
 		if victime.etat in ["dort", "assis"]:
-			victime.placer(Vector3(victime.position.x, sol(victime.position), victime.position.z), victime.rotation.y)
+			lever(victime)
 		victime.fuir()
 
 

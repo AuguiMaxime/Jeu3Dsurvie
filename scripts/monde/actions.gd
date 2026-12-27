@@ -563,23 +563,23 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		v.y = 0
 		var d := v.length()
 		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
-			note = d
+			var choix := {}
 			if e is Pnj:
-				meilleur = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
+				choix = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
 			elif e is Survivant:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
-					meilleur = u
+					choix = u
 			elif e is Acheteur:
 				if not e.mort:
-					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
+					choix = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
 				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
-					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
+					choix = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
 				elif not e.mort:
-					meilleur = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
+					choix = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else "Parler à ")) + e.nom}
 			elif e is Sac:
-				meilleur = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
+				choix = {"genre": "conteneur", "id": "e:%d" % e.eid, "texte": "Fouiller : " + e.nom}
 			elif e is Blob:
 				var texte := "Dire bonjour au blob"
 				var genre_blob := "blob"
@@ -590,17 +590,21 @@ func trouver_cible(j: Joueur) -> Dictionary:
 					genre_blob = "ordres"
 				elif not e.sauvage():
 					texte = "Dire bonjour à " + e.nom
-				meilleur = {"genre": genre_blob, "id": e.eid, "texte": texte}
+				choix = {"genre": genre_blob, "id": e.eid, "texte": texte}
 			elif e is Animal and e.soin == "inconscient":
-				meilleur = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
+				choix = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
 			elif e is Animal and e.soin == "convalescence":
-				meilleur = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
+				choix = {"genre": "repos", "id": e.eid, "texte": "%s se remet : encore %d h" % [e.nom, ceili(maxf(e.echeance - monde.elevage.heure(), 0.0))]}
 			elif e is Animal and not e.mort:
 				var usage := monde.elevage.usage(e, j.objet_main)
 				if usage != "":
-					meilleur = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
+					choix = {"genre": "soin", "id": e.eid, "texte": "%s %s (%s)" % [usage, e.nom, DB.nom_objet(j.objet_main).to_lower()]}
 				else:
-					meilleur = {"genre": "ordres", "id": e.eid, "texte": "Donner un ordre à " + e.nom}
+					choix = {"genre": "ordres", "id": e.eid, "texte": "Donner un ordre à " + e.nom}
+			# Un mort ou quelqu'un à qui on n'a rien à dire ne cache pas le butin tombé à ses pieds
+			if not choix.is_empty():
+				note = d
+				meilleur = choix
 	var engin := _vehicule_proche(p, dir, minf(note, Garage.PORTEE))
 	if engin:
 		note = engin.distance(p)
