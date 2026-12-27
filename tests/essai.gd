@@ -28,6 +28,8 @@ const GROUPES := {
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
+	"panique": ["_panique"],
+	"panique_monde": ["_panique"],     # tous les villages de la grande carte : à demander
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"batir": ["_batir_logis", "_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
@@ -193,7 +195,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "convois"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "convois", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -3578,6 +3580,8 @@ func _ville_violence() -> void:
 	var v := m.ville
 	calmer()
 	m.ciel.heure = 10.0
+	aller(v.plan.monde(Vector2(0, 9)))
+	await jusqua(func(): return v._corps.size() >= v.societe.gens.size(), 20)
 	v._placer_tous()
 	var c: Citoyen = m.entites.de_genre("citoyen").filter(func(e): return e.metier == "marchand")[0]
 	aller(c.global_position + Vector3(0, 0, 1.3))
@@ -3589,6 +3593,13 @@ func _ville_violence() -> void:
 	c.blesser(500.0, j())
 	ok(v.societe.gens.size() == nb - 1 and _mort in v.societe.tombes, "%s est mort et a sa tombe" % _mort)
 	ok(v.ennemi_public(j()), "la ville devient hostile")
+	for s: Sac in m.entites.de_genre("sac"):
+		m.entites.retirer(s.eid)
+	m.entites._butin(c, {"bandage": [2, 2]})
+	j().lacet = atan2(j().global_position.x - c.global_position.x, j().global_position.z - c.global_position.z)
+	await attendre(0.1)
+	var vu := m.actions.trouver_cible(j())
+	ok(vu.get("genre", "") == "conteneur" and vu["texte"].contains(c.nom), "le butin tombé près du corps se ramasse (%s)" % vu.get("texte", "rien"))
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(e): return e.metier == "garde" and e.sort == "combat"), 3), "les gardes attaquent")
 	j().fiche["pv"] = 100.0
 	var frappe: bool = await jusqua(func(): return j().fiche["pv"] < 99.0, 25)
@@ -5284,7 +5295,7 @@ func _batir_maison() -> void:
 	await attendre(0.4)
 	var dedans := m.ville._reseau(i)
 	ok(dedans.get_point_count() > 0 and m.ville.portes[i] != null, "elle a une porte et un intérieur")
-	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), -1, m.ville._but(i, 0))
+	var chemin := m.ville.trajet(m.ville.plan.monde(m.ville.plan.groupes[0]), m.ville._but(i, 0))
 	ok(chemin.size() > 2, "un habitant sait y aller")
 	var face := m.ville.plan.repere(m.ville.plan.terrains[i]) * Vector3(-1.5, 0.2, m.ville._plans[i].p / 2 + 2.6)
 	aller(face)
@@ -5797,3 +5808,56 @@ func _voisins() -> void:
 	m.annexes.repondre(0)
 	ok(not ailleurs.societe.gens.has(id) and v.societe.en_route.size() == n + 1, "il part travailler à %s" % v.societe.nom)
 	m.interface.fermer_menu()
+
+
+# ============================================================ Panique : personne ne traverse un mur ni ne marche dans les airs
+
+func _panique() -> void:
+	print("Panique dans chaque ville et chaque village")
+	Engine.time_scale = 3.0
+	Engine.max_physics_steps_per_frame = 24
+	for v: Ville in m.villes.values():
+		# Les grandes villes ont toutes le même plan : celle de l'île suffit, la grande carte montre les villages
+		if v.societe.gens.is_empty() or (m.grand and v.plan.modele != "village"):
+			continue
+		m.ciel.heure = 9.0
+		aller(v.plan.monde(Vector2(0, 9)))
+		await jusqua(func(): return v._corps.size() >= v.societe.gens.size() + v.societe.enfants.size(), 20)
+		var gens := m.entites.de_genre("citoyen").filter(func(c): return c.ville == v)
+		var avant := {}
+		var murs := {}
+		var airs := {}
+		for tour in 2 if m.grand else 3:
+			await attendre(2.0)
+			for c: Citoyen in gens:
+				if is_instance_valid(c) and (c.eid + tour) % 2 == 0:
+					c.fuir()
+			for k in 420:
+				await get_tree().physics_frame
+				for c: Citoyen in gens:
+					if is_instance_valid(c) and not c.mort:
+						_surveiller(c, avant, murs, airs)
+				if k == 200:
+					for c: Citoyen in gens:
+						if c.sort == "fuite" and c.eid % 3 == 0:      # le danger passe, il repart au travail en chemin
+							c.sort = "routine"
+							c.but = {}
+		ok(murs.is_empty(), "%s : %d habitants, aucun ne traverse un mur %s" % [v.plan.nom, gens.size(), murs.values().slice(0, 4)])
+		ok(airs.is_empty(), "%s : tous ont les pieds au sol %s" % [v.plan.nom, airs.values().slice(0, 4)])
+	Engine.time_scale = 1.0
+
+
+func _surveiller(c: Citoyen, avant: Dictionary, murs: Dictionary, airs: Dictionary) -> void:
+	var p := c.global_position
+	var q: Vector3 = avant.get(c, p)
+	avant[c] = p
+	if not c.etat in ["marche", "course", "porte", "porte_eau"] or p.distance_to(q) < 0.001 or p.distance_to(q) > 0.5:
+		return
+	var espace := c.get_world_3d().direct_space_state
+	var de := q + Vector3.UP * 1.85
+	var r := espace.intersect_ray(PhysicsRayQueryParameters3D.create(de, p + Vector3.UP * 1.85 + (p - q).normalized() * 0.05, 1 | 2))
+	if not r.is_empty() and not r["collider"].has_meta("porte_ville") and not murs.has(c.id):
+		murs[c.id] = "%s %s en %s vers %s" % [c.nom, c.sort, c.ville.plan.local(p), c.but.get("lieu")]
+	var bas := espace.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p + Vector3.DOWN * 0.45, 1 | 2))
+	if bas.is_empty() and not airs.has(c.id):
+		airs[c.id] = "%s %s en %s, %.1f m au-dessus" % [c.nom, c.sort, c.ville.plan.local(p), p.y - c.ville.sol(p)]

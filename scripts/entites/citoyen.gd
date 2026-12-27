@@ -270,7 +270,7 @@ func attaquer(e: Entite) -> void:
 	_ennemi = e
 	sort = "combat"
 	if etat in ["dort", "assis"]:
-		position.y = ville.sol(global_position) if etat == "assis" else maxf(position.y - 0.5, ville.sol(global_position))
+		ville.lever(self)
 	etat = "course"
 
 
