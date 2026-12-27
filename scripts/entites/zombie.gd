@@ -273,8 +273,9 @@ func animer(delta: float) -> void:
 		return
 	var allure := Vector2(_vitesse.x, _vitesse.z).length()
 	_phase += delta * (1.2 + allure * 1.6)
-	var vivant := 0.0 if mort else 1.0
-	posture.jambes = not mort and not def.has("rampe")
+	var inerte := mort or assomme > 0.0
+	var vivant := 0.0 if inerte else 1.0
+	posture.jambes = not inerte and not def.has("rampe")
 	var dos := {"rodeur": 0.3, "coureur": 0.38, "brute": 0.2}.get(type, 0.16 if def.has("boss") else 0.3) as float
 	posture.cote = sin(_phase) * 0.09 * clampf(allure, 0.0, 1.0) * vivant * (0.5 + absf(_boite))
 	posture.penche_tete = lerpf(posture.penche_tete, (_boite * 0.55 + sin(_phase * 0.4) * 0.12) * vivant, 0.1)
@@ -282,12 +283,12 @@ func animer(delta: float) -> void:
 	posture.torsion = sin(_phase * 0.5) * 0.12 * vivant
 	posture.buste = dos * vivant
 	_hurle -= delta
-	if _hurle > 0.0 and not mort:
+	if _hurle > 0.0 and not inerte:
 		posture.tete = Vector2(-0.8, sin(_hurle * 22.0) * 0.12)
 		posture.buste = -0.15
 	posture.droite = {}
 	posture.gauche = {}
-	if mort:
+	if inerte:
 		return
 	# Il tend les bras vers sa proie quand il la poursuit
 	_bras = move_toward(_bras, 1.0 if etat == "course" else 0.0, delta * 2.5)
@@ -331,12 +332,14 @@ func geste(cle: String, vitesse := 1.0) -> void:
 
 
 func entendre(pos: Vector3, rayon: float) -> void:
-	if _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
+	if assomme <= 0.0 and _cible == null and raid == Vector3.INF and global_position.distance_to(pos) < rayon:
 		_but = pos + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		_curieux = 14.0
 
 
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	if not simule():
 		suivre_reseau(delta)
 		animer(delta)
@@ -430,6 +433,8 @@ const DOS_ACCROUPI := 1.2
 
 ## Pour l'affichage chez le joueur : 0 caché, 1 regardé de près, 2 poursuivi.
 func menace(j: Joueur) -> int:
+	if assomme > 0.0:
+		return 0
 	var v := j.global_position - global_position
 	var d := v.length()
 	var face := avant().dot(v / maxf(d, 0.01))
@@ -745,7 +750,7 @@ func _cracher() -> void:
 	_attaque = 1.2
 	monde.entites.montrer_action(self, "hurler")
 	await get_tree().create_timer(0.35).timeout
-	if not is_inside_tree() or mort or sonne > 0.0 or not is_instance_valid(_cible):
+	if not is_inside_tree() or mort or sonne > 0.0 or assomme > 0.0 or not is_instance_valid(_cible):
 		return
 	var ou := _cible.global_position
 	monde.effets.crachat.rpc(global_position + Vector3.UP * taille * 0.85 + avant() * 0.3, ou, VOL_ACIDE)
@@ -779,7 +784,7 @@ func _frapper(effet: Callable) -> void:
 	_attaque = def["cadence"]
 	monde.entites.montrer_action(self, "attaque")
 	await get_tree().create_timer(0.4).timeout
-	if is_instance_valid(self) and not mort and is_inside_tree() and sonne <= 0.0:
+	if is_instance_valid(self) and not mort and is_inside_tree() and sonne <= 0.0 and assomme <= 0.0:
 		effet.call()
 
 

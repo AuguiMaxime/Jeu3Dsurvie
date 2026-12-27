@@ -28,6 +28,7 @@ var presences: Presences
 var annexes: Annexes
 var hordes: Hordes
 var negoce: Negoce
+var assommades: Assommades
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -81,6 +82,7 @@ func _ready() -> void:
 	annexes = _enfant(Annexes.new(), "Annexes")
 	hordes = _enfant(Hordes.new(), "Hordes")
 	negoce = _enfant(Negoce.new(), "Negoce")
+	assommades = _enfant(Assommades.new(), "Assommades")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")

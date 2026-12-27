@@ -52,7 +52,7 @@ func _endormir() -> void:
 				pres = true
 			if e is Blob and e.travaille():
 				pres = true
-			e.set_physics_process(pres)
+			e.set_physics_process(pres or e.assomme > 0.0)      # un assommé se réveille à l'heure, même seul
 
 
 func _diffuser() -> void:
@@ -173,6 +173,8 @@ func exporter() -> Array:
 		if e is Survivant:
 			d.merge(e.exporter(), true)
 			d["porteur"] = e.porteur
+		if e.assomme > 0.0:
+			d["assomme"] = e.assomme
 		if e is Blob:
 			d.merge(e.exporter(), true)
 			d.erase("contenu")
@@ -188,6 +190,8 @@ func exporter() -> Array:
 func importer(l: Array) -> void:
 	for e: Array in l:
 		_apparaitre(e[0], e[1], e[2], e[3], e[4])
+		if e[2].has("assomme") and liste.has(e[0]):
+			liste[e[0]].coucher(e[2]["assomme"])
 
 
 # --- Recherche ---
@@ -226,7 +230,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
+			if not e.mort and e.assomme <= 0.0 and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or e is Acheteur or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 
@@ -326,6 +330,8 @@ func _son(son: String, p: Vector3) -> void:
 
 
 func montrer_coup(e: Entite, degats: float, source: Entite = null) -> void:
+	if e.assomme > 0.0 and e.pv > 0.0:         # la douleur le réveille
+		monde.assommades.reveiller(e)
 	synchro_pv(e)
 	var h := 1.6
 	monde.effets.chiffre.rpc(e.global_position + Vector3.UP * h, str(roundi(degats)), Color(1, 0.9, 0.5))
@@ -372,6 +378,7 @@ func _mourir(id: int) -> void:
 	if liste.has(id):
 		var e: Entite = liste[id]
 		e.mort = true
+		e.assomme = 0.0
 		e.etat = "mort"
 		e.collision_layer = 0
 		Sons.jouer(e.genre + "_mort", e.global_position)
@@ -417,12 +424,39 @@ func _tueur(source: Entite) -> Joueur:
 	return null
 
 
-func _butin(e: Entite, table: Dictionary) -> void:
+## Ce que chacun a sur lui : objet -> [au moins, au plus].
+func _table_poches(e: Entite) -> Dictionary:
+	if e is Zombie or e is Animal:
+		return e.def["butin"]
+	if e is Bandit:
+		if e.chef:
+			return {"antidote": [1, 2], "bandage": [1, 3], e._objet: [1, 1], "mecanisme": [1, 3], "balle_fusil": [6, 16], "cartouche": [4, 10], "grenade": [0, 2]}
+		return {"viande_cuite": [0, 1], "bandage": [0, 1], e._objet: [0, 1], "ferraille": [0, 3], "balle_pistolet": [0, 8], "cartouche": [0, 3], "molotov": [0, 1]}
+	if e is Soldat:
+		return {"viande_cuite": [0, 2], "bandage": [0, 1], e._objet: [0, 1], "ferraille": [0, 2], "balle_pistolet": [0, 6], "mecanisme": [0, 1]}
+	if e is Citoyen:
+		if e.metier == "garde":
+			return {"viande_cuite": [0, 2], ["lance", "machette", "epee", "sabre"][e.id % 4]: [0, 1], "bandage": [0, 2]}
+		return {"baies": [0, 3], "tissu": [0, 2], "bandage": [0, 1]}
+	if e is Acheteur:
+		return {"tissu": [0, 2], "viande_cuite": [0, 1], "corde": [0, 1]}
+	return {"baies": [0, 2], "bandage": [0, 1], "tissu": [0, 1]}
+
+
+func tirer_poches(e: Entite) -> Array:
 	var cases := Inventaire.vide(8)
+	var table := _table_poches(e)
 	for o: String in table:
 		var n := randi_range(table[o][0], table[o][1])
 		if n > 0:
 			Inventaire.ajouter(cases, o, n)
+	return cases
+
+
+## Il lâche ce qu'il a sur lui ; ce qu'on lui a déjà pris pendant qu'il était assommé n'y est plus.
+func _butin(e: Entite) -> void:
+	var cases: Array = e.poches if e.poches != null else tirer_poches(e)
+	e.poches = null
 	if not Inventaire.est_vide(cases):
 		creer_sac(e.global_position, cases, "Butin : " + e.nom)
 
@@ -441,7 +475,7 @@ func _aguerrir(source: Entite, vaincu: Entite) -> void:
 
 func mort_zombie(z: Zombie, source: Entite) -> void:
 	_mourir.rpc(z.eid)
-	_butin(z, z.def["butin"])
+	_butin(z)
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", z.type, 1)
@@ -456,10 +490,7 @@ func mort_zombie(z: Zombie, source: Entite) -> void:
 
 func mort_bandit(b: Bandit, source: Entite) -> void:
 	_mourir.rpc(b.eid)
-	var butin := {"viande_cuite": [0, 1], "bandage": [0, 1], b._objet: [0, 1], "ferraille": [0, 3], "balle_pistolet": [0, 8], "cartouche": [0, 3], "molotov": [0, 1]}
-	if b.chef:
-		butin = {"antidote": [1, 2], "bandage": [1, 3], b._objet: [1, 1], "mecanisme": [1, 3], "balle_fusil": [6, 16], "cartouche": [4, 10], "grenade": [0, 2]}
-	_butin(b, butin)
+	_butin(b)
 	monde.mort_resident(b)
 	var j := _tueur(source)
 	if j:
@@ -475,7 +506,7 @@ func mort_bandit(b: Bandit, source: Entite) -> void:
 
 func mort_soldat(s: Soldat, source: Entite) -> void:
 	_mourir.rpc(s.eid)
-	_butin(s, {"viande_cuite": [0, 2], "bandage": [0, 1], s._objet: [0, 1], "ferraille": [0, 2], "balle_pistolet": [0, 6], "mecanisme": [0, 1]})
+	_butin(s)
 	monde.factions.pertes(s.faction, 1)
 	var j := _tueur(source)
 	if j:
@@ -487,7 +518,7 @@ func mort_soldat(s: Soldat, source: Entite) -> void:
 
 func mort_animal(a: Animal, source: Entite) -> void:
 	_mourir.rpc(a.eid)
-	_butin(a, a.def["butin"])
+	_butin(a)
 	var j := _tueur(source)
 	if j:
 		monde.actions.evenement(j, "tuer", a.type, 1)

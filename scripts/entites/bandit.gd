@@ -32,6 +32,8 @@ func _uniforme() -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	_nom_visible.visible = etat != "accroupi"
 	if posture:
 		posture.bas = lerpf(posture.bas, 1.0 if etat == "accroupi" else 0.0, 1.0 - exp(-8.0 * delta))

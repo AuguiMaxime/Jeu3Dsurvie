@@ -85,7 +85,30 @@ func enfant() -> bool:
 	return metier == "enfant"
 
 
+func se_montrer(delta: float) -> void:
+	_montrer(delta)
+
+
+## On l'assomme : il lâche ce qu'il faisait, et tombe de son lit ou de sa chaise.
+func interrompre() -> void:
+	if etat in ["dort", "assis"]:
+		position.y = ville.sol(global_position) + 0.05
+	_ennemi = null
+	sort = "routine"
+	chemin = PackedVector3Array()
+	pas = 0
+
+
+func reprendre_ses_esprits() -> void:
+	if not mort:
+		attente = 0.0
+		_penser = 0.0
+		ville.reprendre(self)
+
+
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	if not simule():
 		suivre_reseau(delta)
 		_montrer(delta)
@@ -163,7 +186,7 @@ func _charger_hotte() -> void:
 ## Il suit des yeux le joueur qui passe.
 func _regarder(delta: float) -> void:
 	var regard := Vector2.ZERO
-	if monde.local and not mort and etat != "dort":
+	if monde.local and not mort and assomme <= 0.0 and etat != "dort":
 		var vers := monde.local.global_position - global_position
 		if vers.length() < 5.0:
 			var ecart := angle_difference(rotation.y, atan2(vers.x, vers.z))
@@ -239,7 +262,7 @@ func ecouter(j: Joueur) -> void:
 # ============================================================ Danger
 
 func attaquer(e: Entite) -> void:
-	if mort or (metier != "garde" and not (e is Zombie and brave())):
+	if mort or assomme > 0.0 or (metier != "garde" and not (e is Zombie and brave())):
 		return
 	if sort != "combat":
 		_piste = 0.0
@@ -256,7 +279,7 @@ func brave() -> bool:
 
 
 func fuir() -> void:
-	if mort or sort in ["fuite", "combat"]:
+	if mort or assomme > 0.0 or sort in ["fuite", "combat"]:
 		return
 	sort = "fuite"
 	attente = 0.0

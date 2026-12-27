@@ -62,7 +62,14 @@ func _uniforme() -> Dictionary:
 	return Factions.FACTIONS[faction]
 
 
+func se_montrer(delta: float) -> void:
+	animer(delta)
+	_animer_geste(delta)
+
+
 func _physics_process(delta: float) -> void:
+	if gesir(delta):
+		return
 	if not simule():
 		suivre_reseau(delta)
 		animer(delta)
@@ -113,7 +120,7 @@ func _reflechir() -> void:
 		_ennemi = null
 	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant) or not hait(e):
+		if e.mort or e.assomme > 0.0 or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant) or not hait(e):
 			continue
 		var d := global_position.distance_to(e.global_position)
 		if e is Joueur:
@@ -126,11 +133,11 @@ func _reflechir() -> void:
 		but = j.global_position if j and hait(j) and not j.mort else Vector3.INF
 
 
-## Ce joueur ne l'intéresse plus.
-func oublier(j: Joueur) -> void:
-	if _ennemi == j:
+## Ce joueur ne l'intéresse plus ; sans joueur, plus personne.
+func oublier(j: Joueur = null) -> void:
+	if j == null or _ennemi == j:
 		_ennemi = null
-	if proie == j.ident:
+	if j == null or proie == j.ident:
 		proie = ""
 	but = garde
 	_chemin = PackedVector3Array()

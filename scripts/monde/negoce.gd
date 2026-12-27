@@ -137,7 +137,7 @@ func acheter(v: Ville, o: Dictionary) -> Dictionary:
 ## Un visiteur est tué : sa faction s'en souvient.
 func mort(a: Acheteur, source: Entite) -> void:
 	monde.entites._mourir.rpc(a.eid)
-	monde.entites._butin(a, {"tissu": [0, 2], "viande_cuite": [0, 1], "corde": [0, 1]})
+	monde.entites._butin(a)
 	var j := monde.entites._tueur(source)
 	if j:
 		monde.factions.crime(j, a.donnees["origine"]["faction"], "meurtre")
@@ -145,7 +145,7 @@ func mort(a: Acheteur, source: Entite) -> void:
 
 
 func parler(j: Joueur, a: Acheteur) -> void:
-	if a.mort:
+	if a.mort or a.assomme > 0.0:
 		return
 	a.ecouter(j)
 	var o: Dictionary = a.donnees["origine"]

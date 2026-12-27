@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
-			"styles", "panneaux", "autour", "fuite", "perche", "potager",
+			"assommer", "styles", "panneaux", "autour", "fuite", "perche", "potager",
 			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1852,6 +1852,41 @@ func _perche() -> void:
 	await photo("perche", 3)
 	m.entites.retirer(v.eid)
 	c.queue_free()
+
+
+func _assommer() -> void:
+	m.ciel.heure = 16.0
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	var p := Vector3.ZERO
+	for k in 3000:
+		p = Vector3(randf_range(-350, 350), 0, randf_range(-350, 350))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 3.0 and h < 25.0 and m.gen._libre(p.x, p.z, 30.0) and absf(m.gen.hauteur(p.x + 4, p.z) - h) < 0.3 and absf(m.gen.hauteur(p.x, p.z + 4) - h) < 0.3:
+			break
+	for i in m.nature.autour(p, 9.0):
+		m.nature.recolter(i)
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.actions.teleporter(m.local, p + Vector3.UP * 0.1)
+	m.local.fiche["pv"] = 100.0
+	m.local.accroupi = true
+	m.local.lacet = 0.0
+	m.local.rotation.y = PI
+	await get_tree().create_timer(1.0).timeout
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(0.25, 0.1, -1.4), PI) as Zombie
+	var b: Bandit = m.annexes.bandit(p + Vector3(-1.9, 0.1, -2.2))
+	b.rotation.y = PI
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	await get_tree().create_timer(0.6).timeout
+	await photo("assommer_avant", 3)
+	b.process_mode = Node.PROCESS_MODE_INHERIT
+	m.assommades.assommer(z)
+	m.assommades.assommer(b)
+	await get_tree().create_timer(2.5).timeout
+	await photo("assommer_apres", 3)
+	m.actions.interagir("conteneur", "e:%d" % z.eid)
+	await get_tree().create_timer(0.5).timeout
+	await photo("assommer_fouille", 3)
 
 
 func _styles() -> void:
