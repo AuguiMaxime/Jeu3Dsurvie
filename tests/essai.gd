@@ -27,7 +27,7 @@ const GROUPES := {
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"batir": ["_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
-	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_palissade", "_fonder_sauvegarde"],
+	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_ville_vivante", "_palissade", "_fonder_sauvegarde"],
 	"guerre": ["_declaration", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser"],
@@ -2677,7 +2677,7 @@ func _ville_vie() -> void:
 	m.ciel.heure = 10.0
 	await attendre(1.5)
 	var c := m.entites.de_genre("citoyen")
-	ok(c.size() == v.societe.gens.size() and c.size() > 40, "%d habitants présents" % c.size())
+	ok(c.size() == v.societe.population() and c.size() > 40, "%d habitants présents" % c.size())
 	var etats := {}
 	for x: Citoyen in c:
 		etats[x.etat] = etats.get(x.etat, 0) + 1
@@ -4336,7 +4336,7 @@ func _enlever() -> void:
 	await attendre(3.0)
 	var c: Citoyen = null
 	for x: Citoyen in h._corps.values():
-		if x.metier != "garde" and not x.mort:
+		if x.metier != "garde" and not x.mort and not x.enfant():
 			c = x
 			break
 	ok(c != null, "un habitant à enlever")
@@ -4388,6 +4388,95 @@ func _ouvriers() -> void:
 	ok(await jusqua(func(): return b.etat == "frappe", 40.0), "il va à son poste et travaille")
 	m.actions.ordonner_blob(b.eid, "cite:hauteroche:bucheron")
 	ok(b.cite == "fondee_1", "pas dans une ville qui n'est pas à moi")
+
+
+func _ville_vivante() -> void:
+	print("Ma ville : champs, lits, enfants, mairie")
+	var s := cite.societe
+	materiaux()
+	batir(cite, "citerne")
+	ok(s.citernes == 1 and s.eau_max() == Societe.CITERNE, "un récolteur d'eau")
+	materiaux()
+	var avant := s.lits_total()
+	s.batir_un_peu(batir(cite, "dortoir"), 9.0, 1)
+	ok(s.lits_total() - avant >= 10, "un dortoir : %d lits de plus" % (s.lits_total() - avant))
+	for k in 6:
+		var f := Societe.fiche_neuve()
+		f.merge({"femme": k % 2 == 0, "age": 25}, true)
+		var id := s.accueillir(f, m.ciel.jour)
+		if k < 3:
+			cite.mairie.confier_tache(id, "fermier")
+	ok(s.sans_lit() == 0, "un lit pour chacun")
+	cite.deposer("pain", 200)
+	s.humeur = 0.8
+	cite.mairie.regler("naissances", 2)
+	var phases := {}
+	var recolte := 0
+	var legumes := s.stock("legumes")
+	for jour in 7:
+		for h in 24:
+			s.avancer(0, s.fait + 1.0)
+			phases[s.cultures.values()[0]["phase"]] = true
+		recolte += s.produit_hier.get("legumes", 0)
+	ok(phases.size() == 3 and recolte > 25, "semé, poussé, récolté : %d légumes en 7 jours, %d en réserve de plus" % [recolte, s.stock("legumes") - legumes])
+	ok(s.enfants.size() + s.gens.values().filter(func(g): return g.has("parents")).size() > 0, "%d enfants, %d adultes : %s" % [s.enfants.size(), s.gens.size(), s.journal[-1][1]])
+	s._naitre(3, 1)
+	s.arrives.append(s.enfants.keys()[-1])
+	aller(cite.plan.centre + Vector3(3, 0, 6))
+	m.ciel.heure = 14.0
+	s.fait = m.ciel.jour * 24.0 + 14.0
+	ok(await jusqua(func(): return m.entites.de_genre("citoyen").any(func(c): return c.enfant()), 6.0), "un enfant se promène")
+	var petit: Citoyen = m.entites.de_genre("citoyen").filter(func(c): return c.enfant())[0]
+	petit.blesser(500.0, null)
+	ok(not petit.mort and petit.taille < 1.4, "petit (%.2f m), et personne ne lui fait de mal" % petit.taille)
+	m.actions.interagir("discuter", petit.eid)
+	await attendre(0.2)
+	m.interface._dialogue.visible = false
+	# La nuit, tout le monde au lit, blobs compris
+	var b: Blob = m.entites.de_genre("blob").filter(func(x): return x.cite == "fondee_1")[0]
+	m.ciel.heure = 1.0
+	m.ciel.jour += 1
+	s.fait = m.ciel.jour * 24.0 + 1.0
+	b._geste_ville = "repos"
+	b._t = 0.0
+	cite._placer_tous()
+	await attendre(0.5)
+	var dorment: int = cite._corps.values().filter(func(c): return c.etat == "dort").size()
+	ok(dorment == cite._corps.size() - s.sans_lit(), "%d dorment sur %d, %d sans lit" % [dorment, cite._corps.size(), s.sans_lit()])
+	ok(await jusqua(func(): return b.etat == "dort" and cite.batiment_a(b.global_position) >= 0, 45.0), "le blob aussi, dans un lit")
+	# Le bureau de la mairie
+	m.ciel.heure = 10.0
+	ok(not cite.bureaux.is_empty(), "un bureau à la mairie")
+	aller(cite.bureaux[0])
+	cite.lire_registre(j())
+	await attendre(0.3)
+	ok(m.interface.page_royaume.is_visible_in_tree() and m.interface.page_royaume._vue == "fondee_1", "s'y asseoir ouvre la gestion de la ville")
+	cite.mairie.choisir_plante("", "ble")
+	for r: String in PageRoyaume.RAYONS:
+		m.interface.page_royaume._rayon = r
+		m.interface.page_royaume._afficher()
+		await attendre(0.1)
+	ok(s.choix_plantes.values()[0] == "ble", "je choisis ce qu'on sème")
+	m.interface.fermer_menu()
+	await attendre(0.5)
+	var c: Citoyen = cite._corps.values().filter(func(x): return not x.enfant())[0]
+	aller(c.global_position + Vector3(0.5, 0, 0))
+	m.actions.aborder_habitant(c.eid)
+	await attendre(0.3)
+	ok(m.interface.ordres.visible, "je donne un métier à n'importe qui")
+	m.interface.ordres.fermer()
+	m.interface.ordres.ouvrir(b)
+	await attendre(0.3)
+	ok(not m.interface.ordres._infos.is_empty(), "et à n'importe quel blob")
+	m.interface.ordres.fermer()
+	# Une partie d'avant : les enfants n'étaient que des âges
+	var vieux := Societe.new()
+	vieux.preparer(cite.plan)
+	var d := s.exporter()
+	d["enfants"] = [2, 5]
+	d.erase("cultures")
+	vieux.importer(d)
+	ok(vieux.enfants.size() == 2 and vieux.enfants.values()[0].has("nom"), "les parties d'avant se relisent")
 
 
 func _palissade() -> void:

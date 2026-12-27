@@ -74,7 +74,16 @@ func ouvrir(e: Entite, infos := {}) -> void:
 	_infos = infos
 	_hash = 0
 	visible = true
+	if e is Blob:
+		monde.actions.ville_du_blob.rpc_id(1, e.eid)
 	_maj()
+
+
+## La ville où ce blob peut travailler, envoyée par l'hôte.
+func recevoir_ville(eid: int, d: Dictionary) -> void:
+	if visible and is_instance_valid(qui) and qui.eid == eid:
+		_infos = d
+		_maj()
 
 
 func fermer() -> void:
@@ -120,7 +129,7 @@ func _etat() -> Array:
 	if qui is Animal:
 		e.append_array([qui.attitude, qui.compagnon, qui.soin, qui.adulte(), _soins(qui)])
 	elif qui is Blob:
-		e.append_array([qui.cite, qui.global_position.distance_to(monde.local.global_position) < 8.0])
+		e.append_array([qui.cite, qui.tache, qui.global_position.distance_to(monde.local.global_position) < 8.0])
 	return e
 
 
@@ -190,6 +199,13 @@ func _blob(b: Blob, refaire: bool) -> void:
 	for m: String in DB.METIERS:
 		metiers[m] = [DB.METIERS[m]["nom"], "Il " + DB.METIERS[m]["desc"]]
 	_groupe("Travailler ici", metiers, b.ordre, donner)
+	if not _infos.is_empty():
+		var en_ville := {}
+		for m: String in _infos["possibles"]:
+			en_ville[m] = [_metier(m), ""]
+		_groupe("Travailler pour %s" % _infos["nom"], en_ville, b.tache if b.cite == _infos["ville"] else "", func(m: String):
+			monde.actions.ordonner_blob.rpc_id(1, b.eid, "cite:%s:%s" % [_infos["ville"], m])
+			fermer())
 	var f := HFlowContainer.new()
 	_corps.add_child(f)
 	if b.global_position.distance_to(monde.local.global_position) < 8.0:
@@ -216,16 +232,24 @@ func _habitant(refaire: bool) -> void:
 		return
 	var taches := {"": ["Libre de choisir", "Il fait ce dont la ville a besoin."]}
 	for m: String in _infos["possibles"]:
-		var n: String = Societe.METIERS[m][1 if qui.donnees.get("femme", false) else 0]
-		taches[m] = [n.left(1).to_upper() + n.substr(1), ""]
-	_groupe("Tâche", taches, _infos["tache"], func(m: String):
+		taches[m] = [_metier(m), "Le métier qu'il préfère : il y travaille mieux." if m == _infos["aime"] else ("Il déteste ça : il traînera les pieds." if m == _infos["deteste"] else "")]
+	_groupe("Métier", taches, _infos["tache"], func(m: String):
 		monde.villes[_infos["ville"]].mairie.confier_tache.rpc_id(1, _infos["id"], m)
 		fermer())
+	if not _infos["manque"].is_empty():
+		_corps.add_child(_texte("Pour d'autres métiers, bâtis : %s." % ", ".join(_infos["manque"].map(func(x): return x[1])), Style.DOUX))
+	if not _infos["lit"]:
+		_corps.add_child(_texte("Cette personne dort dehors : il manque des lits. Bâtis une maison ou un dortoir.", Style.ROUGE))
 	var eid := qui.eid
-	_corps.add_child(Style.bouton("Discuter", func():
+	_corps.add_child(Style.bouton("Acheter et vendre" if _infos["marche"] else ("Diriger la ville" if qui.metier == "maire" else "Discuter"), func():
 		fermer()
 		monde.actions.interagir.rpc_id(1, "discuter", eid), 16))
 	_congedier(func(): monde.villes[_infos["ville"]].mairie.laisser_partir.rpc_id(1, _infos["id"]))
+
+
+static func _metier(m: String) -> String:
+	var n: String = Societe.METIERS[m][0]
+	return n.left(1).to_upper() + n.substr(1)
 
 
 ## « Va-t'en » : un second clic confirme.

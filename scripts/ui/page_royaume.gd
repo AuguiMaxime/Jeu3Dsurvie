@@ -3,10 +3,11 @@ extends HBoxContainer
 ## Onglet « Royaume » : les factions, et les villes que l'on gouverne ou que l'on visite.
 ## Tout vient de l'hôte (voir Factions.page) ; ici, on affiche et on demande.
 
-const RAYONS := ["Vue d'ensemble", "Habitants", "Travail", "Vivres et impôts", "Défense"]
+const RAYONS := ["Vue d'ensemble", "Habitants", "Travail", "Vivres et impôts", "Défense", "Champs et eau", "Statistiques"]
 const STATUTS := {"guerre": ["En guerre", Style.ROUGE], "hostile": ["Hostile", Style.ROUGE], "neutre": ["Neutre", Style.TEXTE], "allié": ["Allié", Style.VERT]}
 const NOMS_POSTES := {"garde": ["Gardes", "défendent la ville"], "bucheron": ["Bûcherons", "bois"], "macon": ["Maçons", "pierre, maisons et défenses"], "ferrailleur": ["Ferrailleurs", "ferraille"],
 	"forgeron": ["Forgerons", "outils et armes"], "marchand": ["Marchands", "étals et tournées"], "boulanger": ["Boulangers", "pain"], "soignant": ["Soignants", "infirmerie"]}
+const PHASES := {"semer": "On sème", "pousse": "Ça pousse", "recolte": "On récolte"}
 
 var monde: Monde
 var _d := {}
@@ -15,6 +16,7 @@ var _faction := "libres"
 var _rayon := "Vue d'ensemble"
 var _confirme := ""              # action à confirmer d'un second clic
 var _envoi := 4                  # gardes de la prochaine expédition
+var _renomme := false
 var _hash := 0
 var _t := 0.0
 var _menu: VBoxContainer
@@ -53,6 +55,7 @@ func _process(delta: float) -> void:
 
 
 func oublier() -> void:
+	_renomme = false
 	_confirme = ""
 	_t = 0.0
 	_hash = 0
@@ -328,13 +331,24 @@ func _afficher_ville(v: Dictionary) -> void:
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
 	if v["a_moi"]:
-		var nom := LineEdit.new()
-		nom.placeholder_text = "Nouveau nom"
-		nom.max_length = 22
-		nom.custom_minimum_size.x = 170
-		nom.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		nom.text_submitted.connect(func(t: String): _mairie(v).renommer.rpc_id(1, t))
-		h.add_child(nom)
+		if _renomme:
+			var nom := LineEdit.new()
+			nom.text = v["nom"]
+			nom.max_length = 22
+			nom.custom_minimum_size.x = 230
+			nom.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var valider := func(_t := ""):
+				_renomme = false
+				_hash = 0
+				_mairie(v).renommer.rpc_id(1, nom.text)
+				nom.release_focus()
+			nom.text_submitted.connect(valider)
+			h.add_child(nom)
+			h.add_child(Style.bouton("Valider", valider, 17))
+			nom.grab_focus.call_deferred()
+			nom.select_all.call_deferred()
+		else:
+			h.add_child(Style.bouton("Changer le nom", _aller(func(): _renomme = true), 17))
 	if v["assaut"]:
 		h.add_child(Style.label("ATTAQUÉE !", 22, Style.ROUGE, true))
 	if not v["a_moi"]:
@@ -350,6 +364,8 @@ func _afficher_ville(v: Dictionary) -> void:
 		"Travail": _travail(v)
 		"Vivres et impôts": _vivres(v)
 		"Défense": _defense(v)
+		"Champs et eau": _champs(v)
+		"Statistiques": _statistiques(v)
 		_: _ensemble(v)
 
 
@@ -357,7 +373,8 @@ func _chiffres(v: Dictionary) -> void:
 	var h := _ligne(40)
 	_corps.add_child(h)
 	var vivres: float = v["vivres"]
-	for c: Array in [["Habitants", str(v["habitants"]), "%d lits libres" % v["lits"], Style.TEXTE],
+	for c: Array in [["Habitants", str(v["habitants"]), "%d enfants" % v["enfants"], Style.TEXTE],
+		["Lits", str(v["stats"]["lits"]), "%d dorment dehors" % v["stats"]["sans_lit"] if v["stats"]["sans_lit"] > 0 else "%d libres" % v["lits"], Style.ROUGE if v["stats"]["sans_lit"] > 0 else Style.TEXTE],
 		["Vivres", "%.1f jours" % vivres, "%d repas" % v["rations"], Style.ROUGE if vivres < 1.5 else (Style.ACCENT if vivres < 4.0 else Style.VERT)],
 		["Trésor", str(v["tresor"]), DB.MONNAIE, Style.ACCENT],
 		["Gardes", str(v["gardes"]), "force de défense %d" % v["force"], Style.TEXTE],
@@ -392,6 +409,8 @@ func _prendre(v: Dictionary) -> void:
 
 func _ensemble(v: Dictionary) -> void:
 	_chiffres(v)
+	if v["stats"]["sans_lit"] > 0:
+		_corps.add_child(_texte("Il manque %d lit%s : bâtis une maison ou un dortoir. Ceux qui dorment dehors travaillent moins bien." % [v["stats"]["sans_lit"], "s" if v["stats"]["sans_lit"] > 1 else ""], Style.ROUGE))
 	var hum: float = v["humeur"]
 	var h := _ligne(14)
 	_corps.add_child(h)
@@ -441,6 +460,18 @@ func _habitants(v: Dictionary) -> void:
 		p.add_child(_texte("Personne pour l'instant. Bâtis une maison et un champ, puis aide les rescapés des hameaux en ruine et les prisonniers des camps. Avec des vivres et des lits libres, des gens viendront aussi d'eux-mêmes.", Style.TEXTE, 18))
 	for g: Dictionary in v["noms"]:
 		p.add_child(_habitant(v, g))
+	if not v["stats"]["petits"].is_empty():
+		p.add_child(Style.label("Les enfants", 22, Style.TEXTE, true))
+	for e: Dictionary in v["stats"]["petits"]:
+		var c := _carte()
+		var l := _ligne(14)
+		c[1].add_child(l)
+		var n := Style.label(e["nom"] + (", nouveau-né" if e["age"] < 1.0 else ""), 19, Style.TEXTE, true)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(n)
+		l.add_child(Style.label("%sadulte dans %d jours" % ["parents : %s, " % e["parents"] if e["parents"] != "" else "", ceili(Societe.ADULTE - e["age"])], 16, Style.DOUX))
+		l.add_child(_barre(e["age"] / Societe.ADULTE, Style.VERT, 140))
+		p.add_child(c[0])
 	if not v["ouvriers"].is_empty():
 		p.add_child(Style.label("Tes blobs", 22, Style.TEXTE, true))
 	for b: Dictionary in v["ouvriers"]:
@@ -448,7 +479,7 @@ func _habitants(v: Dictionary) -> void:
 
 
 func _nom_metier(m: String) -> String:
-	return "Fermier" if m == "fermier" else NOMS_POSTES[m][0].trim_suffix("s")
+	return PanneauOrdres._metier(m)
 
 
 func _habitant(v: Dictionary, g: Dictionary) -> Control:
@@ -475,7 +506,9 @@ func _habitant(v: Dictionary, g: Dictionary) -> Control:
 	choix.focus_mode = Control.FOCUS_NONE
 	choix.custom_minimum_size.x = 210
 	choix.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var metiers: Array = [""] + Societe.GOUTS
+	var metiers: Array = [""] + v["stats"]["praticables"]
+	if not g["tache"] in metiers:
+		metiers.append(g["tache"])
 	for m: String in metiers:
 		choix.add_item("Libre de choisir" if m == "" else _nom_metier(m))
 	choix.select(metiers.find(g["tache"]))
@@ -494,12 +527,17 @@ func _ouvrier(v: Dictionary, b: Dictionary) -> Control:
 	var l := Style.label("%s   niv. %d" % [b["nom"], b["niveau"]], 19, Style.TEXTE, true)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	for x: Array in [["fermier", "Champs"], ["bucheron", "Bois"], ["macon", "Pierre et chantiers"], ["ferrailleur", "Ferraille"], ["", "Me suivre"]]:
-		var ordre: String = "suivre" if x[0] == "" else "cite:%s:%s" % [v["id"], x[0]]
-		var bouton := Style.bouton(x[1], func(): monde.actions.ordonner_blob.rpc_id(1, b["eid"], ordre), 16)
-		bouton.toggle_mode = true
-		bouton.set_pressed_no_signal(b["ici"] and b["tache"] == x[0] or not b["ici"] and x[0] == "")
-		h.add_child(bouton)
+	var metiers: Array = [""] + Societe.CORVEES.filter(func(m): return m in v["stats"]["praticables"])
+	if not b["tache"] in metiers:
+		metiers.append(b["tache"])
+	var choix := OptionButton.new()
+	choix.focus_mode = Control.FOCUS_NONE
+	choix.custom_minimum_size.x = 230
+	for m: String in metiers:
+		choix.add_item("Me suivre" if m == "" else _nom_metier(m))
+	choix.select(metiers.find(b["tache"] if b["ici"] else ""))
+	choix.item_selected.connect(func(i: int): monde.actions.ordonner_blob.rpc_id(1, b["eid"], "suivre" if metiers[i] == "" else "cite:%s:%s" % [v["id"], metiers[i]]))
+	h.add_child(choix)
 	return c[0]
 
 
@@ -537,7 +575,7 @@ func _travail(v: Dictionary) -> void:
 	c = _carte()
 	h.add_child(c[0])
 	c[1].add_child(Style.label("%d aux champs" % v["metiers"]["fermier"], 24, Style.VERT if v["vivres"] > 4.0 else Style.ACCENT, true))
-	c[1].add_child(_texte(("Un champ occupe huit fermiers ; les autres glanent des baies." if v["fondee"] else "Il en faut environ un pour deux habitants.") + " En réserve : %d bois, %d pierre, %d ferraille, %d planches. Tu peux te servir à l'entrepôt." % [v["produits"]["bois"], v["produits"]["pierre"], v["produits"]["ferraille"], v["produits"]["planche"]], Style.TEXTE))
+	c[1].add_child(_texte(("Ils sèment, arrosent, récoltent et rangent dans les réserves ; sans rien à faire aux champs, ils glanent des baies." if v["fondee"] else "Ils sèment, arrosent, récoltent et rangent dans les réserves.") + " En réserve : %d bois, %d pierre, %d ferraille, %d planches. Tu peux te servir à l'entrepôt." % [v["produits"]["bois"], v["produits"]["pierre"], v["produits"]["ferraille"], v["produits"]["planche"]], Style.TEXTE))
 	c[1].add_child(Style.label("La forge fabrique d'abord", 20, Style.TEXTE, true))
 	var choix := GridContainer.new()
 	choix.columns = 2
@@ -609,3 +647,134 @@ func _defense(v: Dictionary) -> void:
 	if v["fondee"] and v["defenses"].get("palissade", 0) == 0:
 		p.add_child(_texte("Il faut d'abord une palissade : sans elle, les zombies entrent comme chez eux, et tours et pieux n'ont rien à quoi s'accrocher.", Style.ACCENT))
 	p.add_child(_texte("Les maçons construisent pendant la journée : plus ils sont nombreux, plus ça va vite.", Style.DOUX, 16))
+
+
+# ============================================================ Champs, naissances et chiffres
+
+func _champs(v: Dictionary) -> void:
+	var s: Dictionary = v["stats"]
+	var bras: float = v["metiers"]["fermier"]
+	_corps.add_child(_texte("Les fermiers sèment, arrosent, récoltent et rapportent tout dans les réserves de la ville. Ils s'occupent aussi des potagers et récupérateurs que tu poses en ville.", Style.TEXTE))
+	var h := _ligne(14)
+	_corps.add_child(h)
+	h.add_child(Style.label("%d fermiers, %d blobs aux champs" % [bras, _blobs_a(v, "fermier")], 18, Style.TEXTE if bras + _blobs_a(v, "fermier") > 0 else Style.ROUGE))
+	if s["eau_max"] > 0:
+		h.add_child(Style.label("Eau en réserve : %d / %d" % [s["eau"], s["eau_max"]], 18))
+		h.add_child(_barre(float(s["eau"]) / s["eau_max"], Color(0.35, 0.60, 0.80), 220))
+	else:
+		h.add_child(Style.label("Aucun récolteur d'eau : les champs n'ont que la pluie.", 18, Style.ACCENT))
+	if s["champs"].is_empty():
+		_corps.add_child(_texte("Aucun champ. Bâtis-en un : Construction, Ville, Champ.", Style.ACCENT, 18))
+		return
+	var p := _defilant()
+	_corps.add_child(p.get_parent())
+	if s["champs"].size() > 1:
+		var tous := _ligne(8)
+		p.add_child(tous)
+		tous.add_child(Style.label("Semer partout :", 17, Style.DOUX))
+		for o: String in Societe.PLANTES:
+			tous.add_child(Style.bouton(DB.CULTURES[o]["nom"], func(): _mairie(v).choisir_plante.rpc_id(1, "", o), 16))
+	for k in s["champs"].size():
+		var x: Dictionary = s["champs"][k]
+		var c := _carte()
+		p.add_child(c[0])
+		var l := _ligne(14)
+		c[1].add_child(l)
+		l.add_child(Style.image(DB.icone(x["plante"]), 40))
+		var t := Style.label("Champ %d : %s" % [k + 1, DB.CULTURES[x["plante"]]["nom"].to_lower()], 19, Style.TEXTE, true)
+		t.custom_minimum_size.x = 210
+		l.add_child(t)
+		var e := Style.label("%s, %d %%" % [PHASES[x["phase"]], x["part"]], 17)
+		e.custom_minimum_size.x = 150
+		l.add_child(e)
+		l.add_child(_barre(x["part"] / 100.0, Style.VERT, 130))
+		var terre := Style.label("Terre humide" if x["eau"] > 45 else ("Terre sèche" if x["eau"] > 0 else "À sec, rien ne pousse"), 16, Style.TEXTE if x["eau"] > 45 else (Style.ACCENT if x["eau"] > 0 else Style.ROUGE))
+		terre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(terre)
+		var choix := OptionButton.new()
+		choix.focus_mode = Control.FOCUS_NONE
+		choix.custom_minimum_size.x = 190
+		var plantes: Array = Societe.PLANTES.keys()
+		for o: String in plantes:
+			choix.add_item("Semer : " + DB.CULTURES[o]["nom"].to_lower())
+		choix.select(plantes.find(x["voulue"]))
+		choix.item_selected.connect(func(i: int): _mairie(v).choisir_plante.rpc_id(1, x["cle"], plantes[i]))
+		l.add_child(choix)
+	p.add_child(_texte("Le blé ne se mange pas tel quel : il faut une boulangerie pour en faire du pain. Changer de plante prend effet au prochain semis.", Style.DOUX, 16))
+
+
+func _blobs_a(v: Dictionary, metier: String) -> int:
+	return v["ouvriers"].filter(func(b): return b["ici"] and b["tache"] == metier).size()
+
+
+func _statistiques(v: Dictionary) -> void:
+	var s: Dictionary = v["stats"]
+	_chiffres(v)
+	var h := _ligne(18)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_corps.add_child(h)
+	# Ce que la ville a et ce qu'elle produit
+	var gauche := _defilant()
+	h.add_child(gauche.get_parent())
+	gauche.add_child(Style.label("Production et réserves", 22, Style.TEXTE, true))
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 16)
+	gauche.add_child(g)
+	for t: String in ["", "", "En réserve", "Hier", "Aujourd'hui"]:
+		g.add_child(Style.label(t, 15, Style.DOUX))
+	var objets: Array = s["stocks"].keys()
+	for o: String in s["hier"].keys() + s["produit"].keys():
+		if not o in objets:
+			objets.append(o)
+	objets.sort_custom(func(a, b): return [s["hier"].get(a, 0) + s["produit"].get(a, 0), s["stocks"].get(a, 0)] > [s["hier"].get(b, 0) + s["produit"].get(b, 0), s["stocks"].get(b, 0)])
+	for o: String in objets:
+		g.add_child(Style.image(DB.icone(o), 26))
+		var n := Style.label(DB.nom_objet(o), 17)
+		n.custom_minimum_size.x = 170
+		g.add_child(n)
+		g.add_child(Style.label(str(s["stocks"].get(o, 0)), 17, Style.TEXTE, true))
+		for quand: String in ["hier", "produit"]:
+			var p: int = s[quand].get(o, 0)
+			g.add_child(Style.label("+%d" % p if p > 0 else "", 17, Style.VERT))
+	gauche.add_child(_texte("La ville mange %d repas par jour." % ceili(s["besoin"]), Style.DOUX, 16))
+	# Naissances, travail, population
+	var droite := _defilant()
+	h.add_child(droite.get_parent())
+	var c := _carte()
+	droite.add_child(c[0])
+	c[1].add_child(Style.label("Naissances", 22, Style.TEXTE, true))
+	c[1].add_child(_texte("%d couple%s possible%s. " % [s["couples"], "s" if s["couples"] > 1 else "", "s" if s["couples"] > 1 else ""] + (s["non_naissance"] if s["non_naissance"] != "" else "Environ %s naissance par jour." % str(snappedf(s["fecondite"], 0.1)).replace(".", ",")), Style.TEXTE))
+	var l := _ligne(6)
+	c[1].add_child(l)
+	for i in Societe.NAISSANCES.size():
+		_reglage(l, Societe.NAISSANCES[i][0], s["naissances"] == i, v, "naissances", i)
+	c = _carte()
+	droite.add_child(c[0])
+	c[1].add_child(Style.label("Qui fait quoi", 22, Style.TEXTE, true))
+	var q := GridContainer.new()
+	q.columns = 4
+	q.add_theme_constant_override("h_separation", 18)
+	c[1].add_child(q)
+	for m: String in v["metiers"]:
+		var blobs := _blobs_a(v, m)
+		if v["metiers"][m] + blobs > 0:
+			q.add_child(Style.label(PanneauOrdres._metier(m), 16, Style.DOUX))
+			q.add_child(Style.label("%d%s" % [v["metiers"][m], " + %d blob%s" % [blobs, "s" if blobs > 1 else ""] if blobs > 0 else ""], 16))
+	if v["histoire"].size() > 1:
+		c = _carte()
+		droite.add_child(c[0])
+		c[1].add_child(Style.label("Population, jour après jour", 22, Style.TEXTE, true))
+		var barres := _ligne(3)
+		barres.custom_minimum_size.y = 80
+		c[1].add_child(barres)
+		var haut := 1
+		for x: Array in v["histoire"]:
+			haut = maxi(haut, x[1])
+		for x: Array in v["histoire"]:
+			var b := Panel.new()
+			b.add_theme_stylebox_override("panel", Style.boite(Style.ACCENT, 2))
+			b.custom_minimum_size = Vector2(9, maxf(80.0 * x[1] / haut, 2.0))
+			b.size_flags_vertical = Control.SIZE_SHRINK_END
+			b.tooltip_text = "Jour %d : %d habitants, %.1f jours de vivres" % x
+			barres.add_child(b)

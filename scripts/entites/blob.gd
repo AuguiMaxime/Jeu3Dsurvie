@@ -115,7 +115,7 @@ func maj_infos() -> void:
 	else:
 		_etiquette.text = "%s  niv. %d" % [nom, niveau]
 		_etiquette.modulate = Color(0.80, 0.75, 1.0)
-	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine"}.get(tache, "") if cite != "" else (ordre if travaille() else ""))
+	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine", "forgeron": "atelier"}.get(tache, "") if cite != "" else (ordre if travaille() else ""))
 
 
 func infos() -> Dictionary:
@@ -525,7 +525,7 @@ func oublier_tache() -> void:
 
 # --- En ville ---
 
-const LIEUX_CORVEE := {"fermier": "champs", "bucheron": "bois", "macon": "chantier", "ferrailleur": "epaves"}
+var but_ville := {}              # où il va en ville, comme Citoyen.but
 var _chemin := PackedVector3Array()
 var _pas := 0
 var _geste_ville := "repos"
@@ -542,7 +542,7 @@ func force_en_ville() -> float:
 	return 0.6 * (1.0 + 0.08 * (niveau - 1))
 
 
-## Il va d'un poste à l'autre par les rues, comme les habitants, et dort sur la place.
+## Il va d'un poste à l'autre par les rues, comme les habitants, et dort dans un lit s'il en reste.
 func _citadin(delta: float) -> void:
 	var v: Ville = monde.villes.get(cite)
 	if v == null:
@@ -555,9 +555,16 @@ func _citadin(delta: float) -> void:
 		global_position = global_position.move_toward(_chemin[_pas], MARCHE * 1.35 * delta)
 		if global_position.distance_squared_to(_chemin[_pas]) < 0.01:
 			_pas += 1
+		if _pas >= _chemin.size():
+			charge = 0
+			rotation.y = but_ville.get("rot", rotation.y)
 		return
 	_t -= delta
-	_immobile(delta, _geste_ville)
+	if _geste_ville == "dort" and but_ville.get("cle", "") != "" and _arrive(but_ville["pos"], 0.3):
+		etat = "dort"               # dans son lit : ni gravité ni bousculade
+		global_position = but_ville["pos"] + Vector3(0, 0.05, 0)
+	else:
+		_immobile(delta, _geste_ville)
 	if _t > 0.0:
 		return
 	if not v.contient(global_position):
@@ -570,11 +577,19 @@ func _citadin(delta: float) -> void:
 	if not jour and _geste_ville == "dort":
 		_t = 10.0
 		return
+	var b := v._au_travail(self, tache) if jour else v.couche(self)
 	_t = randf_range(14.0, 26.0) if jour else 5.0
-	var b := v.poste_dehors(eid, LIEUX_CORVEE.get(tache, "champs")) if jour else v._point(v.plan.groupes[eid % v.plan.groupes.size()] + Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5)), 0.0)
-	_geste_ville = ("cueille" if tache == "fermier" else "frappe") if jour else "dort"
 	if b.is_empty():
+		_geste_ville = "repos"
 		return
+	if b.has("porte") or b.has("puise"):
+		_t = 4.0
+	_geste_ville = "dort" if not jour else ("repos" if b.has("porte") and b["porte"] == "porte" else ("cueille" if tache in ["fermier", "boulanger", "soignant", "aubergiste", "instituteur"] else "frappe"))
+	charge = 2 if b.has("porte") else 0
+	if _geste_ville != "dort" and global_position.y > v.sol(global_position) + 0.3:       # il descend de son lit
+		global_position.y = v.sol(global_position)
+	v._reserver(self, b)
+	but_ville = b
 	_chemin = v.trajet(global_position, v.batiment_a(global_position), b)
 	_pas = 0
 

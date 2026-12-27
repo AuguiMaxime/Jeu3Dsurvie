@@ -225,7 +225,7 @@ func proies() -> Array[Entite]:
 		_proies_image = Engine.get_physics_frames()
 		_proies.clear()
 		for e: Entite in liste.values():
-			if not e.mort and (e is Joueur or e is Citoyen or e is Soldat or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
+			if not e.mort and (e is Joueur or (e is Citoyen and not e.enfant()) or e is Soldat or (e is Survivant and not e.a_terre()) or (e is Animal and not e.sauvage())):
 				_proies.append(e)
 	return _proies
 

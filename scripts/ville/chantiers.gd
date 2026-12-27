@@ -6,7 +6,7 @@ extends Node3D
 const PORTEE := 26.0             # distance maximale pour poser
 const PRES := 2.6                # distance d'un mur pour aider au chantier
 const MAX_BATIMENTS := 40
-const MAX_PARCELLES := 16
+const MAX_PARCELLES := 24
 
 var ville: Ville
 var ajouts: Array = []           # bâtiments ajoutés, dans l'ordre : {type, x, z, rot, g}
@@ -133,7 +133,7 @@ func vise(p: Vector3) -> Dictionary:
 	var q := ville.plan.local(p)
 	for x: Dictionary in parcelles:
 		if PlanVille.rect_de(x["genre"], x["x"], x["z"], x["rot"]).grow(0.3).has_point(q):
-			return {"genre": "parcelle", "id": x["pid"], "nom": "Le champ" if x["genre"] == "champ" else "L'étal"}
+			return {"genre": "parcelle", "id": x["pid"], "nom": {"champ": "Le champ", "citerne": "Le récolteur d'eau"}.get(x["genre"], "L'étal")}
 	for i in ville.etats.size():
 		if ville.etats[i][0] != "rien" and ville.plan._emprise(ville.plan.terrains[i]).grow(0.5).has_point(q):
 			return {"genre": "lot", "id": i, "nom": ville.plan.terrains[i]["nom"]}
@@ -280,6 +280,7 @@ func _retirer_parcelle(pid: int) -> void:
 				_noeuds.erase(pid)
 			if x["genre"] == "champ":
 				ville.plan.rendre_a_la_terre(r)
+				ville.oublier_champ("p%d" % pid)
 			_regler()
 			_apres_travaux(r)
 			return
@@ -311,12 +312,32 @@ func _montrer(x: Dictionary) -> void:
 		m.boite(["tissu", [Color(0.55, 0.20, 0.14), Color(0.25, 0.36, 0.38), Color(0.55, 0.45, 0.22)][x["pid"] % 3]], Vector3(2.8, 0.04, 2.55), Vector3(0, 2.33, 0.5), Vector3(-0.18, 0, 0), false, t)
 		ville._ajouter(m, n)
 		return
-	var alea := RandomNumberGenerator.new()
-	alea.seed = x["pid"] * 7 + 3
-	var groupes := {}
-	for d in PlanVille.cultures(PlanVille.rect_de("champ", x["x"], x["z"], x["rot"]), x["pid"] % 4, alea):
-		groupes.get_or_add(d["modele"], []).append(Transform3D(Basis(Vector3.UP, d["rot"]).scaled(Vector3.ONE * d["ech"]), ville.plan.monde(Vector2(d["x"], d["z"]), 0.03)))
-	ville._semer(groupes, n)
+	if x["genre"] == "citerne":
+		var m := Maillage.new()
+		m.dehors = 1.0
+		_citerne(m, Transform3D(Basis(Vector3.UP, x["rot"]), ville.plan.monde(Vector2(x["x"], x["z"]), 0.03)))
+		ville._ajouter(m, n)
+		return
+	ville.planter("p%d" % x["pid"], PlanVille.rect_de("champ", x["x"], x["z"], x["rot"]))
+
+
+## Récolteur d'eau : une grande cuve de bois sous un entonnoir de toile, et un robinet.
+static func _citerne(m: Maillage, t: Transform3D) -> void:
+	for a: float in [-0.9, 0.9]:
+		for b: float in [-0.9, 0.9]:
+			m.boite(Meubles.BOIS_FONCE, Vector3(0.12, 2.7, 0.12), Vector3(a * 1.35, 1.35, b * 1.35), Vector3.ZERO, false, t)
+	m.cylindre(Meubles.BOIS, 0.95, 1.35, t * Vector3(0, 0.25, 0), true, 16, 0.88)
+	m.cylindre(["uni", Color(0.13, 0.25, 0.30)], 0.8, 0.02, t * Vector3(0, 1.5, 0), false, 16)
+	for y: float in [0.45, 1.3]:
+		m.cylindre(["metal", Color(0.22, 0.20, 0.18)], 0.975, 0.08, t * Vector3(0, y, 0), false, 16)
+	m.cylindre(Meubles.BOIS_FONCE, 1.0, 0.25, t * Vector3(0, 0, 0), false, 8)
+	m.boite(["metal", Color(0.45, 0.36, 0.16)], Vector3(0.07, 0.07, 0.25), Vector3(0, 0.55, 1.0), Vector3.ZERO, false, t)
+	for k in 4:
+		var b := t * Transform3D(Basis(Vector3.UP, k * PI / 2), Vector3.ZERO)
+		var coins := [b * Vector3(-1.25, 2.7, 1.25), b * Vector3(1.25, 2.7, 1.25), b * Vector3(0.12, 1.85, 0.12), b * Vector3(-0.12, 1.85, 0.12)]
+		m.polygone(["tissu", Color(0.42, 0.47, 0.44)], coins)
+		coins.reverse()
+		m.polygone(["tissu", Color(0.36, 0.40, 0.38)], coins)
 
 
 # ============================================================ Sauvegarde et arrivée d'un joueur

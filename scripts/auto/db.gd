@@ -275,7 +275,9 @@ const BATISSES := {
 	"petite_maison": {"nom": "Petite maison", "cat": "Ville", "cout": {"bois": 30, "pierre": 10}, "desc": "Un toit pour les premiers habitants. Sans lit, personne ne vient s'installer."},
 	"maison": {"nom": "Maison", "cat": "Ville", "cout": {"bois": 45, "pierre": 25}, "desc": "Deux étages, plus de lits."},
 	"immeuble": {"nom": "Immeuble", "cat": "Ville", "cout": {"bois": 80, "pierre": 60, "planche": 20}, "desc": "Trois étages de chambres."},
-	"champ": {"nom": "Champ", "cat": "Ville", "cout": {"bois": 8, "fibre": 10}, "desc": "Occupe huit fermiers. Sans champ, une ville neuve ne fait que glaner."},
+	"champ": {"nom": "Champ", "cat": "Ville", "cout": {"bois": 8, "fibre": 10}, "desc": "Les fermiers y sèment, arrosent, récoltent et rapportent tout dans les réserves. Tu choisis la plante à la mairie."},
+	"citerne": {"nom": "Récolteur d'eau", "cat": "Ville", "cout": {"bois": 18, "planche": 6, "tissu": 2}, "desc": "Garde l'eau de pluie et la rosée pour arroser les champs. Il en faut environ un par champ."},
+	"dortoir": {"nom": "Dortoir", "cat": "Ville", "cout": {"bois": 70, "pierre": 20}, "desc": "Deux étages de lits superposés : le moins cher pour coucher tout le monde, blobs compris."},
 	"grange": {"nom": "Grange", "cat": "Ville", "cout": {"bois": 45, "pierre": 8}, "desc": "Dans une ville fondée, chaque grange donne 15 % de récolte en plus."},
 	"entrepot": {"nom": "Grenier", "cat": "Ville", "cout": {"bois": 55, "pierre": 20}, "desc": "Cinq grandes caisses de plus pour les réserves de la ville."},
 	"etal": {"nom": "Étal de marché", "cat": "Ville", "cout": {"bois": 10, "tissu": 2}, "desc": "Un marchand s'y installe : tu peux acheter et vendre chez toi."},
@@ -284,7 +286,7 @@ const BATISSES := {
 	"caserne": {"nom": "Caserne", "cat": "Ville", "cout": {"bois": 60, "pierre": 50}, "desc": "Il en faut une pour avoir des gardes. Ils y dorment."},
 	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et un endroit où guérir tes animaux blessés."},
 	"taverne": {"nom": "Taverne", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "On y passe ses soirées. Les habitants sont plus heureux."},
-	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Pour les enfants. Les habitants sont plus heureux."},
+	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Avec un instituteur, les enfants grandissent plus vite. Les habitants sont plus heureux."},
 	"chapelle": {"nom": "Chapelle", "cat": "Ville", "cout": {"bois": 40, "pierre": 60}, "desc": "Un lieu calme, près des tombes. Les habitants sont plus heureux."},
 }
 

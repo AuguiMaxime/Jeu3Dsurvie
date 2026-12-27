@@ -51,6 +51,8 @@ static func maille_batisse(id: String) -> Mesh:
 			m.boite(["uni", Color(0.34, 0.24, 0.16)], Vector3(12, 0.12, 9), Vector3(0, 0.06, 0))
 			for k in 6:
 				m.boite(["uni", Color(0.30, 0.46, 0.20)], Vector3(11, 0.45, 0.5), Vector3(0, 0.3, -3.6 + k * 1.44))
+		elif genre == "citerne":
+			Chantiers._citerne(m, Transform3D())
 		elif genre == "etal":
 			m.boite(Meubles.BOIS_FONCE, Vector3(2.4, 0.9, 0.8), Vector3(0, 0.45, -0.3))
 			for x: float in [-1.3, 1.3]:

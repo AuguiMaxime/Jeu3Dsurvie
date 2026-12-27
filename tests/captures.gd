@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
 			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -1470,6 +1470,95 @@ func _fonder() -> void:
 	RenderingServer.render_loop_enabled = false
 	m.interface.fermer_menu()
 	RenderingServer.render_loop_enabled = true
+
+
+## Une ville qui tourne : champs à plusieurs stades, enfants, dortoir, bureau et pages de la mairie.
+func _ville_vivante() -> void:
+	var v: Ville = m.villes["fondee_1"]
+	var centre := v.plan.centre
+	var s := v.societe
+	RenderingServer.render_loop_enabled = false
+	for x: Array in [["champ", 0], ["champ", 0], ["citerne", 0], ["dortoir", 0], ["ecole", 0]]:
+		for r in range(10, 38):
+			var trouve := false
+			for k in 48:
+				var q := Vector2.from_angle(k * TAU / 48) * r
+				if v.chantiers.empeche(x[0], roundf(q.x), roundf(q.y), 0, m.local) == "":
+					aller(v.plan.monde(q), centre)
+					v.chantiers.batir(x[0], q.x, q.y, 0)
+					trouve = true
+					break
+			if trouve:
+				break
+		if not PlanVille.TAILLES.has(x[0]):
+			s.batir_un_peu(v.plan.terrains.size() - 1, 9.0, 1)
+	for age in [1, 3, 5, 6]:
+		s._naitre(age, 1)
+	s._loger()
+	v._presente = false
+	for id: int in v._corps:
+		m.entites.retirer(v._corps[id].eid)
+	v._corps.clear()
+	for o: String in ["legumes", "pain", "bois", "ble"]:
+		s.deposer(o, 60)
+	m.ciel.heure = 10.0
+	s.fait = m.ciel.jour * 24.0 + 10.0
+	var k := 0
+	for cle: String in s.cultures:
+		s.cultures[cle].merge([{"plante": "ble", "phase": "recolte", "avance": 0.4}, {"plante": "mais", "phase": "pousse", "pousse": 0.7, "eau": 30.0}, {"plante": "citrouille", "phase": "semer", "avance": 0.6}][k % 3], true)
+		k += 1
+	s.eau = 70.0
+	s.produit_hier = {"legumes": 26, "bois": 14, "pierre": 6, "pain": 8}
+	s.produit = {"ble": 12, "bois": 4}
+	for g: Dictionary in s.gens.values().slice(0, 6):
+		s.confier(g["id"], "fermier")
+	s.bras("fermier")
+	for i in 90:
+		await get_tree().process_frame
+	v._placer_tous()
+	for i in 1200:
+		await get_tree().process_frame
+	var portent := v._corps.values().filter(func(c): return c.etat in ["porte", "porte_eau"])
+	for i in 2400:
+		if not portent.is_empty():
+			break
+		await get_tree().process_frame
+		portent = v._corps.values().filter(func(c): return c.etat in ["porte", "porte_eau"])
+	if not portent.is_empty():
+		var c: Citoyen = portent[0]
+		await _vue_libre("v_hotte", c.global_position - c.global_basis.z * 2.6 + Vector3(1.2, 1.7, 0), c.global_position + Vector3(0, 1, 0))
+	m.ciel.heure = 17.0
+	s.fait = m.ciel.jour * 24.0 + 17.0
+	v._placer_tous()
+	for i in 200:
+		await get_tree().process_frame
+	for c: Citoyen in v._corps.values():
+		if c.enfant() and c.lieu < 0:
+			await _vue_libre("v_enfant", c.global_position + c.global_basis.z * 2.6 + Vector3(0.6, 1.1, 0), c.global_position + Vector3(0, 0.6, 0))
+			break
+	var c0 := v.plan.monde(v.plan.champs[0].get_center())
+	await _vue_libre("v_champ", c0 + Vector3(9, 5, 10), c0)
+	var c1 := v.plan.monde(v.plan.champs[1].get_center())
+	await _vue_libre("v_champ2", c1 + Vector3(10, 6, 11), c1)
+	var cit := v.plan.monde(v.plan.citernes[0])
+	await _vue_libre("v_citerne", cit + Vector3(4, 2.5, 5), cit + Vector3(0, 1, 0))
+	aller(v.bureaux[0], v.bureaux[0] + Vector3(0, 0, -1))
+	RenderingServer.render_loop_enabled = true
+	await photo("v_bureau", 30)
+	var page := m.interface.page_royaume
+	m.interface.ouvrir_menu("Royaume")
+	for r: String in ["Vue d'ensemble", "Habitants", "Champs et eau", "Statistiques"]:
+		m.factions.envoyer(m.local, "fondee_1")
+		page._rayon = r
+		page._hash = 0
+		await photo("v_page_%d" % PageRoyaume.RAYONS.find(r), 6)
+	m.interface.fermer_menu()
+	for c: Citoyen in v._corps.values():
+		if not c.enfant():
+			m.actions.aborder_habitant(c.eid)
+			break
+	await photo("v_ordres", 12)
+	m.interface.ordres.fermer()
 
 
 ## Un rescapé, puis un captif sur les épaules.

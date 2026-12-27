@@ -28,11 +28,17 @@ const MECONTENT := ["Les impôts nous étranglent. Tu devrais écouter les gens,
 const HOSTILE := ["Au secours ! C'est lui !", "Ne m'approche pas !"]
 
 
+const ENFANT := ["On joue à attrape-zombie. C'est toujours moi le zombie.", "Le blob du champ m'a dit « blob ». Je crois qu'il m'aime bien.", "Quand je serai grand, j'aurai une hache comme la tienne.", "Maman dit qu'avant, il y avait des glaces dans des camions.", "Tu as déjà vu la mer ? En vrai ?"]
+
+
 static func dire(g: Dictionary, s: Societe, nuit: bool, hostile: bool, jour: int, maitre := false) -> Array:
 	if hostile:
 		return [HOSTILE.pick_random()]
 	if nuit and g["metier"] != "garde":
 		return [NUIT.pick_random()]
+	if g["metier"] == "enfant":
+		var reste := ceili(Societe.ADULTE - g["age"])
+		return ["%s, %s." % [g["nom"], "l'enfant de " + g["parents"] if g.has("parents") else "un enfant de la ville"] + (" Bientôt adulte !" if reste <= 2 else ""), ENFANT.pick_random()]
 	var r := []
 	var ici: int = maxi(jour - g["depuis"], 0)
 	r.append("%s. %s, %s." % [g["nom"], s.metier_de(g).capitalize().replace(" De La Chapelle", " de la chapelle"), "ici depuis aujourd'hui" if ici == 0 else "ici depuis %d jour%s" % [ici, "s" if ici > 1 else ""]])
