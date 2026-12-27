@@ -72,7 +72,7 @@ func initialiser() -> void:
 	clips = {"repos": "Idle_Neutral", "marche": "Walk", "course": "Run", "recul": "Run_Back", "vise": "Idle_Gun_Pointing", "mort": "Death", "gauche": "Run_Left", "droite": "Run_Right", "nage": "Walk", "roulade": "Roll",
 		"attaque": "Sword_Slash", "poing": "Punch_Right", "poing_g": "Punch_Left", "tir": "Gun_Shoot", "prendre": "Interact", "touche": "HitRecieve"}
 	charger_modele(Apparence.MODELE, 1.8)
-	Apparence.habiller(modele, donnees.get("apparence", {}))
+	vetir(donnees.get("tenue", {}))
 	capsule(0.34, DEBOUT)
 	_forme = (get_child(get_child_count() - 1) as CollisionShape3D).shape
 	_creer_arbre()
@@ -634,6 +634,12 @@ func impact(force: float) -> void:
 
 
 var _ancien_objet := ""
+## tenue : {emplacement: objet}. Gardée dans les données pour ceux qui arrivent plus tard.
+func vetir(tenue: Dictionary) -> void:
+	donnees["tenue"] = tenue
+	Apparence.habiller(modele, donnees.get("apparence", {}), tenue)
+
+
 func tenir(id: String) -> void:
 	if id != objet_main:
 		_rech_t = _rech_d

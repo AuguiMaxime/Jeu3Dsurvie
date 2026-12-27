@@ -45,6 +45,12 @@ Construction, Défense : barbelés, tapis de pointes, mâchoires, tronc balancie
 
 Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUCTIONS`. Essais : `tests/lancer.sh pieges`. Images : `etabli pieges` avec `--fixed-fps 60`.
 
+## Tenues
+
+- Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.
+- Tab, « Sac » : glisse une pièce sur son emplacement ou sur le personnage, ou clic droit dessus. Un objet glissé hors des cases tombe au sol (Ctrl : la moitié).
+Code : `scripts/entites/tenue.gd` (dessin des pièces, taillées sur le corps par le code), `scripts/ui/vestiaire.gd`. Protection et chaleur dans `DB.OBJETS`, emplacements dans `DB.EMPLACEMENTS`.
+
 ## Potager et eau de pluie
 
 - Construction, onglet « Cultures ». Potager : E pour semer (carottes, blé, maïs, citrouilles, baies, fleurs médicinales), arroser et récolter. Une graine suffit par potager ; la récolte en rend. On en trouve dans les hautes herbes et chez Basile.

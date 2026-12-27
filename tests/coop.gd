@@ -70,6 +70,8 @@ func _hote() -> void:
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
 	ok(inv.nom == "Invite", "son pseudo est connu")
 	ok(inv.donnees["apparence"] == Apparence.FEMME, "son apparence est connue")
+	m.local.fiche["armure"] = "veste_cuir"
+	m.actions.maj_tenue(m.local)
 	# Une clairière dégagée, loin des tentes du village
 	var clairiere := inv.global_position
 	for k in 12000:
@@ -100,7 +102,9 @@ func _hote() -> void:
 		m.entites.retirer(z.eid)
 	else:
 		print("    zombie déjà disparu, heure %.1f" % m.ciel.heure)
-	m.actions.blesser_joueur(inv, 999.0, null, {})
+	m.actions.donner(inv, "casque_fer", 1)
+	ok(await jusqua(func(): return inv.fiche["tete"] == "casque_fer" and inv.donnees["tenue"].has("tete"), 10), "on le voit mettre son casque")
+	m.actions.blesser_joueur(inv, 9999.0, null, {})
 	ok(await jusqua(func(): return inv.en_cage, 10), "il est capturé")
 	ok(await jusqua(func(): return not inv.en_cage, 15), "il s'échappe")
 	# Il porte son chien inconscient, puis le repose
@@ -184,6 +188,10 @@ func _invite() -> void:
 			var d: Vector3 = (z.global_position - j.global_position).normalized()
 			m.actions.attaquer.rpc_id(1, d, d)
 		await attendre(0.7)
+	ok(m.entites.joueurs().any(func(x): return not x.local and x.donnees["tenue"] == {"armure": "veste_cuir"}), "je vois la veste de l'hôte")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "casque_fer") == 1, 8), "un casque m'arrive")
+	m.actions.equiper.rpc_id(1, "inv", j.fiche["inv"].find_custom(func(c): return c != null and c["id"] == "casque_fer"))
+	ok(await jusqua(func(): return j.fiche["tete"] == "casque_fer" and j.donnees["tenue"].has("tete"), 5), "je le mets")
 	ok(await jusqua(func(): return j.fiche.get("prison", -1) >= 0, 15), "me voilà en cage")
 	await attendre(0.5)
 	ok(j.global_position.distance_to(m.gen.cages[j.fiche["prison"]]) < 2.0 and not j.mort, "téléporté dans le camp, debout")

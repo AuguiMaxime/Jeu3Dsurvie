@@ -79,7 +79,8 @@ func _get_drag_data(_p: Vector2) -> Variant:
 	var c := Control.new()
 	c.add_child(r)
 	set_drag_preview(c)
-	return {"cle": cle, "i": indice}
+	var o: Dictionary = DB.OBJETS[contenu["id"]]
+	return {"cle": cle, "i": indice, "type": o["type"], "emplacement": o.get("emplacement", "")}
 
 
 func _can_drop_data(_p: Vector2, d: Variant) -> bool:
@@ -87,4 +88,7 @@ func _can_drop_data(_p: Vector2, d: Variant) -> bool:
 
 
 func _drop_data(_p: Vector2, d: Variant) -> void:
+	if d["cle"] == CaseTenue.CLE:
+		monde.actions.retirer_equipement.rpc_id(1, d["emplacement"], cle, indice)
+		return
 	monde.actions.deplacer.rpc_id(1, d["cle"], d["i"], cle, indice, Input.is_key_pressed(KEY_CTRL))

@@ -254,7 +254,7 @@ func base_de(ident: String, de: Vector3) -> Vector3:
 	var note := 0.0
 	var tout := monde.structures.pieces.values()
 	for s: Dictionary in tout:
-		if not s["type"] in ["coffre", "lit", "etabli", "four", "feu", "mangeoire", "elevage"]:
+		if not s["type"] in ["coffre", "lit", "etabli", "couture", "four", "feu", "mangeoire", "elevage"]:
 			continue
 		var p: Vector3 = s["t"].origin
 		var n := 0

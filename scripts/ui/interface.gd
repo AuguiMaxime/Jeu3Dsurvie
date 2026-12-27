@@ -45,7 +45,8 @@ var _boite_grille: GridContainer
 var _boite_titre: Label
 var _cle := ""
 var _detail: VBoxContainer
-var _equip := {}
+var _vestiaire: Vestiaire
+var _dehors: Control         # lâcher un objet là le jette au sol
 var carte: Carte
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
@@ -682,8 +683,14 @@ func conteneur_ouvert() -> String:
 
 
 func _creer_menu() -> void:
+	_dehors = Control.new()
+	_dehors.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dehors.visible = false
+	_racine.add_child(_dehors)
 	_menu = PanelContainer.new()
 	_racine.add_child(_menu)
+	for n: Control in [_dehors, _menu]:
+		n.set_drag_forwarding(Callable(), _peut_jeter, _jeter)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu.offset_left = 130
 	_menu.offset_right = -130
@@ -730,6 +737,18 @@ func _creer_menu() -> void:
 	_pages["Carte"].add_child(carte)
 
 
+## Lâché hors des cases, un objet tombe au sol.
+func _peut_jeter(_p: Vector2, d: Variant) -> bool:
+	return _onglet == "Sac" and d is Dictionary and d.has("cle")
+
+
+func _jeter(_p: Vector2, d: Variant) -> void:
+	if d["cle"] == CaseTenue.CLE:
+		monde.actions.jeter_equipement.rpc_id(1, d["emplacement"])
+	else:
+		monde.actions.jeter.rpc_id(1, d["cle"], d["i"], Input.is_key_pressed(KEY_CTRL))
+
+
 func _creer_sac(p: Container) -> void:
 	_boite = VBoxContainer.new()
 	_boite.add_theme_constant_override("separation", 10)
@@ -741,6 +760,7 @@ func _creer_sac(p: Container) -> void:
 	_boite.add_child(th)
 	_boite_grille = GridContainer.new()
 	_boite_grille.columns = 6
+	_boite_grille.mouse_filter = Control.MOUSE_FILTER_STOP      # lâcher entre deux cases ne jette rien
 	_boite.add_child(_boite_grille)
 	_boite_actions = HBoxContainer.new()
 	_boite_actions.add_theme_constant_override("separation", 8)
@@ -759,6 +779,7 @@ func _creer_sac(p: Container) -> void:
 	sac.add_child(Style.label("Sac à dos", 24, Style.TEXTE, true))
 	var g := GridContainer.new()
 	g.columns = 8
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
 	for i in DB.TAILLE_INVENTAIRE:
 		var c := Case.new(monde, "inv", i, 72, str(i + 1) if i < DB.TAILLE_BARRE else "")
 		if i < DB.TAILLE_BARRE:
@@ -767,19 +788,14 @@ func _creer_sac(p: Container) -> void:
 		_cases_sac.append(c)
 		g.add_child(c)
 	sac.add_child(g)
-	sac.add_child(_suivre_touches(Style.label("", 15, Style.DOUX), "Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nLa première rangée est ta barre rapide ({case_1} à {case_8})."))
+	sac.add_child(_suivre_touches(Style.label("", 15, Style.DOUX), "Clic droit : utiliser ou équiper.   Maj + clic : transférer.   Ctrl en déposant : la moitié.\nGlisser hors des cases : jeter au sol.   La première rangée est ta barre rapide ({case_1} à {case_8})."))
 	p.add_child(sac)
 	var droite := VBoxContainer.new()
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	droite.add_theme_constant_override("separation", 10)
-	droite.add_child(Style.label("Équipement", 24, Style.TEXTE, true))
-	for e in [["corps", "Vêtement"], ["armure", "Armure"]]:
-		var b := Style.bouton("", func(): monde.actions.retirer_equipement.rpc_id(1, e[0]))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.expand_icon = true
-		b.custom_minimum_size.y = 52
-		droite.add_child(b)
-		_equip[e[0]] = [b, e[1]]
+	_vestiaire = Vestiaire.new(monde)
+	_vestiaire.survol.connect(_montrer_objet)
+	droite.add_child(_vestiaire)
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 6)
 	droite.add_child(_detail)
@@ -798,6 +814,8 @@ func _montrer_objet(id: String) -> void:
 			if k[0] == "degats" and o[k[0]] == 0:
 				continue
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
+	if o["type"] == "equip":
+		infos.append("%s : coups réduits de %d %%" % [DB.EMPLACEMENTS[o["emplacement"]], roundi(o.get("armure", 0.0) * 100.0)])
 	if o.has("gorgees"):
 		infos.append("Pleine, elle sert %d fois (effets d'une fois ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
@@ -1023,6 +1041,7 @@ func ouvrir_menu(o: String) -> void:
 		_fermer_boite()
 	_onglet = o
 	_menu.visible = true
+	_dehors.visible = true
 	_hud.visible = false
 	for k: String in ONGLETS:
 		_pages[k].visible = k == o
@@ -1041,11 +1060,8 @@ func _maj_page() -> void:
 		"Sac":
 			for i in _cases_sac.size():
 				_cases_sac[i].maj(f["inv"][i], i == f["main"])
-			for e: String in _equip:
-				var b: Button = _equip[e][0]
-				var id: String = f[e]
-				b.text = "%s : %s" % [_equip[e][1], DB.nom_objet(id) if id != "" else "aucun"]
-				b.icon = DB.icone(id) if id != "" else null
+			_vestiaire.visible = _cle == ""      # un coffre ouvert prend sa place
+			_vestiaire.maj()
 		"Fabrication", "Construction":
 			_maj_catalogue(_onglet)
 		"Compétences":
@@ -1063,6 +1079,7 @@ func fermer_menu() -> void:
 		return
 	_onglet = ""
 	_menu.visible = false
+	_dehors.visible = false
 	_hud.visible = true
 	_fermer_boite()
 

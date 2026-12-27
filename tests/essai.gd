@@ -34,7 +34,8 @@ const GROUPES := {
 	"rescapes": ["_rescapes"],
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
-	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser", "_atelier"],
+	"tenue": ["_couture", "_vestiaire", "_glisser", "_tenue_sauvegarde"],
+	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
@@ -2660,6 +2661,161 @@ func _survivant() -> void:
 	ok(j().fiche["apparence"] == Apparence.FEMME, "apparence retrouvée après sauvegarde")
 
 
+func _couture() -> void:
+	print("Machine à coudre")
+	sans_zombies()
+	base = plat()
+	aller(base)
+	vider_sac()
+	donner("tissu", 2)
+	m.actions.fabriquer("bonnet", 1)
+	ok(_compte("bonnet") == 0, "pas de bonnet sans machine à coudre")
+	donner("planche", 4)
+	donner("ferraille", 6)
+	donner("corde", 2)
+	m.actions.construire("couture", Transform3D(Basis(), base + Vector3(0, 0, 3)))
+	var sid := m.structures.plus_proche(base + Vector3(0, 0, 3), 1.0, "couture")
+	ok(sid > 0 and _compte("planche") == 0, "machine à coudre construite")
+	m.actions.fabriquer("bonnet", 1)
+	ok(_compte("bonnet") == 1 and _compte("tissu") == 0, "bonnet cousu")
+	await _devant(sid)
+	m.actions.interagir("panneau", sid)
+	ok(m.interface.panneau.visible, "son panneau s'ouvre")
+	m.interface.panneau.fermer()
+	var montrees: Array = PanneauConstruction.COUTURE.reduce(func(t, s): return t + s[1], [])
+	var cousues := DB.RECETTES.keys().filter(func(o): return DB.RECETTES[o].get("station", "") == "couture")
+	ok(montrees.size() == cousues.size() and cousues.all(func(o): return o in montrees), "le panneau montre les %d pièces" % cousues.size())
+	for o: String in DB.OBJETS:
+		if DB.OBJETS[o]["type"] == "equip" and (not DB.EMPLACEMENTS.has(DB.OBJETS[o]["emplacement"]) or Tenue.maille(o).get_surface_count() == 0 or DB.icone(o) == null):
+			ok(false, "pièce incomplète : " + o)
+
+
+const FERRAILLE := {"tete": "casque_fer", "armure": "armure", "gants": "gantelets_fer", "jambes": "jambieres_fer", "pieds": "bottes_fer"}
+
+func _vestiaire() -> void:
+	print("Vestiaire")
+	vider_sac()
+	var f := j().fiche
+	var perdu := func() -> float:
+		f["pv"] = 100.0
+		m.actions.blesser_joueur(j(), 20.0, null, {})
+		return 100.0 - f["pv"]
+	var nu: float = perdu.call()
+	donner("casque_cuir", 1)
+	m.actions.utiliser(_case("casque_cuir"))
+	ok(f["tete"] == "casque_cuir" and _compte("casque_cuir") == 0, "le casque passe du sac à la tête")
+	donner("casque_fer", 1)
+	m.actions.equiper("inv", _case("casque_fer"))
+	ok(f["tete"] == "casque_fer" and _compte("casque_cuir") == 1, "un autre casque prend sa place, l'ancien revient au sac")
+	donner("bois", 1)
+	m.actions.equiper("inv", _case("bois"))
+	ok(_compte("bois") == 1, "une bûche ne se porte pas")
+	for e: String in FERRAILLE:
+		if e != "tete":
+			donner(FERRAILLE[e], 1)
+			m.actions.equiper("inv", _case(FERRAILLE[e]))
+	ok(Tenue.portee(f) == FERRAILLE and j().donnees["tenue"] == FERRAILLE, "tenue de ferraille complète, visible par tous")
+	var couvert: float = perdu.call()
+	ok(couvert < nu * 0.5, "un coup de 20 : %.1f sans rien, %.1f en ferraille" % [nu, couvert])
+	var peau := j().modele.find_children("*", "MeshInstance3D", true, false).filter(func(x): return x.mesh == Tenue.maille("armure"))
+	ok(peau.size() == 1, "le plastron est sur le personnage, une seule fois")
+	# Le froid
+	m.actions._survie(j(), 0.1)
+	var avant: float = f["ressenti"]
+	donner("manteau", 1)
+	m.actions.equiper("inv", _case("manteau"))
+	m.actions._survie(j(), 0.1)
+	ok(f["ressenti"] > avant + 5.0, "le manteau réchauffe : %.0f puis %.0f °C" % [avant, f["ressenti"]])
+	# Sac plein : on ne perd rien
+	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE).map(func(_c): return {"id": "hache_pierre", "n": 1})
+	m.actions.retirer_equipement("tete")
+	ok(f["tete"] == "casque_fer", "sac plein : le casque reste sur la tête")
+	vider_sac()
+	m.actions.retirer_equipement("tete", "inv", 12)
+	ok(f["tete"] == "" and f["inv"][12] != null and f["inv"][12]["id"] == "casque_fer", "le casque revient dans la case choisie")
+
+
+## Glisse à la souris d'un point de l'écran à un autre, comme Max.
+func _tirer_souris(de: Vector2, vers: Vector2) -> void:
+	var vue := get_viewport()
+	for e: Array in [[de, true, false], [de.lerp(vers, 0.3), true, true], [de.lerp(vers, 0.7), true, true], [vers, true, true], [vers, false, false]]:
+		var ev: InputEventMouse
+		if e[2]:
+			ev = InputEventMouseMotion.new()
+			ev.relative = (vers - de) * 0.3
+		else:
+			ev = InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = e[1]
+		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if e[1] else 0
+		ev.position = e[0]
+		ev.global_position = e[0]
+		vue.push_input(ev, true)
+		await get_tree().process_frame
+
+
+func _milieu(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+
+func _glisser() -> void:
+	print("Glisser-déposer")
+	var f := j().fiche
+	var ui := m.interface
+	for e: String in DB.EMPLACEMENTS:
+		f[e] = ""
+	vider_sac()
+	donner("bois", 10)
+	donner("casque_fer", 1)
+	donner("bottes_cuir", 1)
+	ui.ouvrir_menu("Sac")
+	await attendre(0.3)
+	var cases := ui._vestiaire._cases
+	await _tirer_souris(_milieu(ui._cases_sac[1]), _milieu(cases["pieds"]))
+	ok(f["pieds"] == "" and _compte("casque_fer") == 1, "un casque ne va pas aux pieds")
+	await _tirer_souris(_milieu(ui._cases_sac[1]), _milieu(cases["tete"]))
+	ok(f["tete"] == "casque_fer", "casque glissé sur la case Tête")
+	await _tirer_souris(_milieu(ui._cases_sac[2]), _milieu(ui._vestiaire._mannequin))
+	ok(f["pieds"] == "bottes_cuir", "bottes lâchées sur le personnage")
+	await attendre(0.3)
+	await _tirer_souris(_milieu(cases["tete"]), _milieu(ui._cases_sac[20]))
+	ok(f["tete"] == "" and f["inv"][20] != null, "casque remis dans le sac")
+	var sacs := func() -> Array: return m.entites.de_genre("sac")
+	var nb: int = sacs.call().size()
+	var ecart: Vector2 = (_milieu(ui._cases_sac[0]) + _milieu(ui._cases_sac[1])) / 2.0
+	await _tirer_souris(_milieu(ui._cases_sac[0]), ecart)
+	ok(_compte("bois") == 10 and sacs.call().size() == nb, "lâché entre deux cases, rien ne tombe")
+	await _tirer_souris(_milieu(ui._cases_sac[0]), Vector2(40, 400))
+	ok(_compte("bois") == 0 and sacs.call().size() == nb + 1 and Inventaire.compter(sacs.call()[-1].contenu, "bois") == 10, "bois glissé hors de l'inventaire : au sol")
+	await attendre(0.3)
+	await _tirer_souris(_milieu(cases["pieds"]), Vector2(40, 400))
+	ok(f["pieds"] == "" and Inventaire.compter(sacs.call()[-1].contenu, "bottes_cuir") == 1, "bottes glissées dehors : au sol aussi")
+	donner("pierre", 10)
+	m.actions.jeter("inv", _case("pierre"), true)
+	ok(_compte("pierre") == 5, "la moitié d'une pile")
+	ui.fermer_menu()
+
+
+func _tenue_sauvegarde() -> void:
+	print("Tenue et sauvegarde")
+	vider_sac()
+	donner("veste_cuir", 1)
+	m.actions.utiliser(_case("veste_cuir"))
+	# Une partie d'avant les tenues n'a que deux emplacements
+	for e in ["tete", "gants", "jambes", "pieds"]:
+		j().fiche.erase(e)
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	ok(j().fiche["armure"] == "veste_cuir" and j().donnees["tenue"] == {"armure": "veste_cuir"}, "la veste est toujours portée")
+	ok(DB.EMPLACEMENTS.keys().all(func(e): return j().fiche.has(e)), "les emplacements manquants sont ajoutés")
+
+
 func _touche(code: int, presse := true) -> void:
 	var e := InputEventKey.new()
 	e.physical_keycode = code as Key
@@ -4003,9 +4159,7 @@ func _garage() -> void:
 	sans_zombies()
 
 
-func _atelier() -> void:
-	print("Véhicules : le garage")
-	sans_zombies()
+func _place_garage() -> Transform3D:
 	var ou := piste()
 	var t := Transform3D()
 	for k in 60:
@@ -4014,6 +4168,13 @@ func _atelier() -> void:
 		t.origin.y = m.structures._sol_garage(t).y + 0.06
 		if m.structures.placement_valide("garage", t):
 			break
+	return t
+
+
+func _atelier() -> void:
+	print("Véhicules : le garage")
+	sans_zombies()
+	var t := _place_garage()
 	m.actions.teleporter(j(), t * Vector3(0, 0.3, 9.0))
 	await attendre(0.3)
 	m.illimite = true
@@ -4298,6 +4459,42 @@ func _vehicules_sauvegarde() -> void:
 	if l.size() == 1:
 		ok(absf(l[0].carburant - 21.0) < 0.2 and Inventaire.compter(l[0].contenu, "pierre") == 7 and l[0].proprio == j().ident, "essence, coffre et propriétaire aussi")
 		ok(l[0].global_position.distance_to(ou[0]) < 1.5 and j().global_position.distance_to(l[0].global_position) < 4.0 and j().vehicule == null, "le joueur se réveille à côté")
+
+
+## Un garage et la voiture garée dedans se retrouvent à leur place en rouvrant la partie.
+func _garage_sauvegarde() -> void:
+	print("Véhicules : garage et sauvegarde")
+	sans_zombies()
+	var t := _place_garage()
+	m.actions.teleporter(j(), t * Vector3(0, 0.3, 9.0))
+	await attendre(0.3)
+	m.illimite = true
+	m.actions.construire("garage", t)
+	var sid := m.structures.plus_proche(t.origin, 1.0, "garage")
+	m.actions.teleporter(j(), t * (Structures.POSTE_GARAGE + Vector3.UP * 0.2))
+	await attendre(0.3)
+	m.garage.construire_vehicule(sid, "voiture")
+	m.illimite = false
+	await attendre(1.5)
+	var v: Vehicule = m.garage.a_l_atelier(sid)[0]
+	m.garage.peindre(sid, v.eid, 6)
+	m.structures.pieces[sid]["pv"] = 512.0
+	var ou := v.global_position
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(2.0)
+	sid = m.structures.plus_proche(t.origin, 1.0, "garage")
+	ok(sid >= 0 and m.structures.pieces[sid]["pv"] == 512.0 and m.structures.pieces[sid]["t"].origin.distance_to(t.origin) < 0.01, "le garage est toujours là, avec ses dégâts")
+	if sid >= 0:
+		var l := m.garage.a_l_atelier(sid)
+		ok(l.size() == 1 and l[0].peinture() == DB.PEINTURES[6][1] and l[0].global_position.distance_to(ou) < 0.5, "la voiture aussi, repeinte et à sa place")
+		ok(j().global_position.distance_to(t * Structures.POSTE_GARAGE) < 1.5, "le joueur se réveille debout dans le garage")
+		m.structures.detruire(sid)
 
 
 func _grand_vehicules() -> void:

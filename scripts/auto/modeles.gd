@@ -32,6 +32,9 @@ func maille(nom: String) -> Mesh:
 	if nom.begins_with("armurerie/"):
 		_mailles[nom] = Armurerie.maille(nom.get_slice("/", 1))
 		return _mailles[nom]
+	if nom.begins_with("tenue/"):
+		_mailles[nom] = Tenue.posee(nom.get_slice("/", 1))
+		return _mailles[nom]
 	var m: Mesh = null
 	match nom:
 		"armes/wand-stick":

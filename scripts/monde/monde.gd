@@ -851,6 +851,9 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 		f["apparence"] = Apparence.nettoyer(apparence)
 	f["nom"] = pseudo
 	f["prison"] = -1
+	for e: String in DB.EMPLACEMENTS:      # sauvegarde d'avant les tenues
+		if not DB.OBJETS.has(f.get(e, "")):
+			f[e] = ""
 	if not f.has("argent"):          # sauvegarde d'avant le commerce
 		f["argent"] = DB.ARGENT_DEPART
 	if f["pv"] <= 0.0:
@@ -859,7 +862,7 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 	p.y = maxf(p.y, gen.hauteur(p.x, p.z)) + 0.3
 	preparer(p)
 	var c = f["inv"][f["main"]]
-	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
+	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "tenue": Tenue.portee(f), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
 	j.pv = f["pv"]
 	actions.salir(j)
