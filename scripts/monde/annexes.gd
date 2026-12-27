@@ -236,6 +236,8 @@ func repondre(i: int) -> void:
 				if i == 0:
 					monde.recrues._adopter(j, s)
 				else:
+					s.ordre = "partir"
+					monde.recrues.synchro(s)
 					monde.actions.montrer_dialogue(j, s.nom, ["Alors, bonne route. Je n'oublierai pas."])
 
 
@@ -334,7 +336,10 @@ func _suivre_services(j: Joueur) -> void:
 						continue
 			"escorte":
 				var s := _protege(j, q)
-				if s and pres < l["rayon"] + 4.0 and s.global_position.distance_to(j.global_position) < 30.0:
+				if s == null:                # congédié en chemin
+					_perdre(j, q)
+					continue
+				if pres < l["rayon"] + 4.0 and s.global_position.distance_to(j.global_position) < 30.0:
 					var v: Ville = monde.villes[q["cible"]]
 					v.societe.en_route.append([v.societe.fait + 0.5, s.fiche])
 					_payer(j, q)
@@ -385,10 +390,14 @@ func perdu(s: Survivant) -> void:
 		return
 	for q: Dictionary in _services(j).duplicate():
 		if q["genre"] == "escorte" and q["cible"] == s.donnees["escorte"]:
-			_services(j).erase(q)
-			_repos(j, q["donneur"], REPOS)
-			monde.actions.salir(j)
-			monde.actions.prevenir(j, "Tu avais promis de l'emmener vivant. Service perdu.")
+			_perdre(j, q)
+
+
+func _perdre(j: Joueur, q: Dictionary) -> void:
+	_services(j).erase(q)
+	_repos(j, q["donneur"], REPOS)
+	monde.actions.salir(j)
+	monde.actions.prevenir(j, "Tu avais promis de l'emmener vivant. Service perdu.")
 
 
 # ============================================================ Les rencontres
@@ -431,7 +440,7 @@ func rencontrer(j: Joueur, genre: String) -> bool:
 			for i in mini(3 + monde.ciel.jour / 4, 6):
 				var q := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 9.0)
 				q.y = monde.gen.hauteur(q.x, q.z) + 0.2
-				r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(), "rencontre": true}, q).eid)
+				r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(q), "rencontre": true}, q).eid)
 	_rencontres.append(r)
 	if genre == "voyageur":
 		monde.entites.montrer_action(s, "salut")

@@ -184,6 +184,7 @@ func diriger(j: Joueur, s: Survivant, ordre: String) -> void:
 	elif ordre == "partir":
 		s.maitre = ""
 		s.ordre = "partir"
+		s.donnees.erase("escorte")
 		synchro(s)
 		monde.entites.montrer_action(s, "salut")
 		monde.actions.prevenir(j, "%s s'en va. Tu peux encore changer d'avis tant qu'%s est en vue." % [s.nom, "elle" if s.fiche["femme"] else "il"])

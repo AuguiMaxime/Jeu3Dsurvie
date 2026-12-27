@@ -15,7 +15,7 @@ func _ready() -> void:
 	dossier = a[0]
 	voulues = a.slice(1)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
-	Reseau.petite_ile = not voulues.any(func(n): return n.begins_with("grand_"))
+	Reseau.petite_ile = not voulues.any(func(n): return n.begins_with("grand_") or n.begins_with("vie_"))
 	Reseau.jouer_solo("captures", 42)
 	RenderingServer.render_loop_enabled = false      # rien à montrer pendant le chargement
 	while not (get_tree().current_scene is Monde and get_tree().current_scene.charge):
@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "potager",
-			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome"]:
+			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -155,11 +155,101 @@ func _grand_carte() -> void:
 	for l in m.gen.lieux.size():
 		m.interface.carte.decouverts[l] = true
 	m.interface.ouvrir_menu("Carte")
-	await get_tree().create_timer(4.0).timeout
+	await _laisser(4.0)
 	m.interface.carte.zoom = 1.0
 	m.interface.carte.milieu = Vector2.ZERO
 	await photo("grand_carte", 5)
 	m.interface.fermer_menu()
+
+
+# --- Lieux et rencontres (voir Remplissage et Annexes) ---
+
+## Vue de ce lieu depuis l'avant, à cette distance.
+func _vue_lieu(id: String, dist: float, haut: float, nom: String, heure := 10.0) -> void:
+	var l := m.lieu_par_id(id)
+	var de: Vector3 = l["pos"] + Vector3(sin(l.get("rot", 0.0) + 0.5), 0, cos(l.get("rot", 0.0) + 0.5)) * dist
+	aller(de, l["pos"])
+	await _laisser(3.0)
+	await _vue(de, l["pos"] + Vector3.UP * 1.5, haut, nom, heure)
+
+
+func _vie_infeste() -> void:
+	for id in ["infeste_0", "infeste_4", "infeste_7"]:
+		await _vue_lieu(id, 40.0, 9.0, "vie_" + id, 17.5)
+
+
+func _vie_nid() -> void:
+	var g: PlanGrotte = m.lieu_par_id("nid_0")["plan"]
+	aller(g.monde(Vector2(0, 60)), g.monde(Vector2.ZERO))
+	await _laisser(3.0)
+	await _vue(g.monde(Vector2(8, 84)), g.monde(Vector2(0, 40), 7.0), 3.0, "vie_nid", 10.0)
+	await _vue(g.monde(g.salles[0][0] + Vector2(0, 6)), g.monde(g.salles[0][0] + Vector2(0, -20), 1.0), 2.2, "vie_nid_dedans", 10.0)
+
+
+func _vie_repaire() -> void:
+	await _vue_lieu("repaire_0", 24.0, 6.0, "vie_repaire")
+
+
+func _vie_bivouac() -> void:
+	await _vue_lieu("bivouac_0", 11.0, 3.0, "vie_bivouac", 18.6)
+
+
+func _vie_village() -> void:
+	await _vue_lieu("sables_3", 60.0, 16.0, "vie_village")
+
+
+func _vie_isoles() -> void:
+	var vus := {}
+	for l: Dictionary in m.gen.lieux:
+		var genre: String = l["nom"].get_slice(" ", 0) + l.get("milieu", "")
+		if l["type"] == "isole" and not vus.has(genre):
+			vus[genre] = true
+			await _vue_lieu(l["id"], 20.0, 5.0, "vie_%s_%s" % [l["id"], genre.to_lower()])
+
+
+func _vie_piege() -> void:
+	m.ciel.heure = 9.0
+	for essai in 200:
+		var p := m.gen.depart + Vector3(randf_range(-700, 700), 0, randf_range(-700, 700))
+		p.y = m.gen.hauteur(p.x, p.z)
+		if p.y > 2.0 and p.y < 40.0 and m.gen._libre(p.x, p.z, 110.0) and not m.zone_sure(p):
+			aller(p, p + Vector3.FORWARD)
+			await _laisser(0.5)
+			if m.annexes.rencontrer(m.local, "piege"):
+				break
+	var r: Dictionary = m.annexes._rencontres[0]
+	r["complice"] = false
+	var c: Vector3 = r["pos"]
+	m.local.fiche["pv_max"] = 9999.0
+	m.local.fiche["pv"] = 9999.0
+	aller(c + (m.local.global_position - c).normalized() * 11.0, c)
+	await _laisser(3.0)
+	await photo("vie_appel", 9)
+	aller(c + (m.local.global_position - c).normalized() * 5.0, c)
+	await _laisser(3.2)
+	await photo("vie_piege", 5)
+
+
+func _vie_service() -> void:
+	m.ciel.heure = 9.0
+	var l := m.lieu_par_id("bivouac_0")
+	aller(l["pos"] + Vector3(3, 0, 3), l["pos"])
+	await _laisser(3.0)
+	var p: Pnj = m.entites.liste[m.annexes._presents["bivouac_0"][0]]
+	aller(p.global_position + p.avant() * 2.4, p.global_position, -0.08)
+	await _laisser(1.0)
+	m.actions._parler(m.local, p)
+	for k in 6:
+		if not m.interface._dialogue_choix.visible:
+			m.interface._dialogue_suivant()
+	await photo("vie_service", 9)
+	m.interface._repondre(0)
+	await _laisser(2.5)
+	await photo("vie_service_pris", 5)
+
+
+func _vie_carte() -> void:
+	await _grand_carte()
 
 
 func _village() -> void:

@@ -126,6 +126,8 @@ func _avancer() -> void:
 			while not WorkerThreadPool.is_task_completed(tache):
 				await arbre.process_frame
 			WorkerThreadPool.wait_for_task_completion(tache)
+			if not is_inside_tree():
+				return
 			_ranger_moule(c, sortie[0])
 			await arbre.process_frame
 			if not is_inside_tree():
