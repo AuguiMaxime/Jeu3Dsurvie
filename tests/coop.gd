@@ -68,7 +68,7 @@ func _hote() -> void:
 	m.structures.pieces[cuve]["eau"] = 20.0
 	for i in m.ville.etats.size():
 		if m.ville.etats[i][0] == "vente" and m.ville.maitres.is_empty():
-			m.ville.societe.lots[i].merge({"etat": "vendue", "maitre": "hote", "nom": "Hote"}, true)
+			m.ville.societe.lots[i].merge({"etat": "vendue", "maitre": "hote", "nom": "Hote", "texte": "Chez nous"}, true)
 			m.ville._changer_lot(i)
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
@@ -153,6 +153,7 @@ func _invite() -> void:
 	ok(m.entites.de_genre("animal").size() > 20, "les animaux sont là")
 	ok(m.elevage.soigneurs.size() == 2, "les soigneurs du village et de la ville sont connus")
 	ok(m.ville.etats.any(func(e): return e[0] == "abandonnee"), "l'état de la ville est connu")
+	ok(m.ville.texte_panneau(m.ville.maitres.keys()[0]) == "Chez nous", "je lis son panneau")
 	ok(m.ville.maitres.size() == 1 and m.ville.maitres.values()[0][0] == "hote" and m.ville.maison_de(j, m.ville.plan.repere(m.ville.plan.terrains[m.ville.maitres.keys()[0]]) * Vector3(0, 0.3, 1)) < 0, "la maison achetée par l'hôte est à lui")
 	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "bois") >= 20, 8), "objets reçus")
 	Input.action_press("avant")

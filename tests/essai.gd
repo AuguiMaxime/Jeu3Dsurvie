@@ -5621,6 +5621,16 @@ func _batir_logis() -> void:
 	j().fiche["argent"] = 2000
 	m.actions.interagir("maison", c["id"])
 	ok(v.etats[logis] == ["vendue", 1.0] and j().fiche["argent"] == 2000 - v.prix_maison(logis), "je l'achète")
+	m.actions.teleporter(j(), repere * (v._pied_panneau(b) + Vector3(0, 0.3, 0.8)))
+	await attendre(0.3)
+	c = v.cible(j().global_position, j().avant())
+	m.actions.interagir(c.get("genre", ""), c.get("id", 0))
+	ok(m.interface.ecriteau.visible and m.interface.occupe(), "devant mon panneau, je peux écrire : %s" % c.get("texte", ""))
+	m.interface.ecriteau._champ.text = "Le repaire"
+	m.interface.ecriteau._finir()
+	ok(v.texte_panneau(logis) == "Le repaire" and not m.interface.ecriteau.visible, "le panneau change")
+	m.actions.teleporter(j(), repere * Vector3(b.porte.x, 0.3, b.p / 2 - 0.9))
+	await attendre(0.3)
 	var poses := 0
 	for type: String in DB.PETITES:
 		var fait := false
@@ -5649,6 +5659,7 @@ func _batir_logis() -> void:
 	ok(v.societe.lots[logis]["etat"] == "vendue" and v.societe.gens.values().all(func(g): return g["logis"] != logis), "la ville n'y touche pas")
 	await _recharger()
 	ok(m.ville.etats[logis][0] == "vendue" and m.ville.maison_de(j(), repere * Vector3(0, 0.3, 1)) == logis and m.structures.pieces.size() == n, "elle est toujours à moi après une sauvegarde, meubles compris")
+	ok(m.ville.texte_panneau(logis) == "Le repaire", "son panneau aussi")
 	m.actions.teleporter(j(), m.lieu("village")["pos"] + Vector3(6, 0.5, 6))
 	m.actions.construire("coffre", Transform3D(Basis(), j().global_position))
 	ok(m.structures.pieces.size() == n, "rien ne se bâtit dans le Refuge")
