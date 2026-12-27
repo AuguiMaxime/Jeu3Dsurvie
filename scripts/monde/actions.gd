@@ -7,6 +7,7 @@ var monde: Monde
 var _sales := {}          # joueurs dont la fiche doit être renvoyée
 var _t_envoi := 0.0
 var _t_survie := 0.0
+const MAINTENIR := "   (maintenir : détruire)"
 var _ouverts := {}        # pair -> clé du conteneur ouvert
 var _recharge := {}       # pair -> instant de la prochaine attaque permise
 var _dormeurs := {}
@@ -21,8 +22,10 @@ const INFECTION_GRAVE := 85.0
 
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
-		"corps": "", "armure": "", "pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
+		"pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
 		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "pos": null, "argent": DB.ARGENT_DEPART}
+	for e: String in DB.EMPLACEMENTS:
+		f[e] = ""
 	for c in DB.COMPETENCES:
 		f["niv"][c] = 0
 		f["xp"][c] = 0.0
@@ -72,13 +75,13 @@ func _maj_base(j: Joueur) -> void:
 				if c != null:
 					stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
 	var stations := []
-	for s in ["feu", "etabli", "four"]:
+	for s: String in DB.STATIONS:
 		if monde.structures.station_proche(j.global_position, s):
 			stations.append(s)
 	if monde.illimite:
 		for o: String in DB.OBJETS:
 			stock[o] = ILLIMITE
-		stations = ["feu", "etabli", "four"]
+		stations = DB.STATIONS.duplicate()
 	j.fiche["illimite"] = monde.illimite
 	j.fiche["stock"] = stock
 	j.fiche["stations"] = stations
@@ -170,7 +173,7 @@ func _survie(j: Joueur, dt: float) -> void:
 	f["soif"] = maxf(f["soif"] - dt * SOIF * effort, 0.0)
 	# Froid
 	var ressenti: float = monde.ciel.temperature(j.global_position.y, monde.gen.milieux(j.global_position.x, j.global_position.z))
-	for e in ["corps", "armure"]:
+	for e: String in DB.EMPLACEMENTS:
 		if f[e] != "":
 			ressenti += DB.OBJETS[f[e]].get("chaleur", 0)
 	if j.objet_main == "torche":
@@ -244,17 +247,22 @@ func gagner(j: Joueur, comp: String, n: float) -> void:
 	salir(j)
 
 
+## Part des coups arrêtée par la tenue et l'habitude d'encaisser.
+static func protection(f: Dictionary) -> float:
+	var r := minf(f["niv"]["resistance"] * 0.01, 0.4)
+	for e: String in DB.EMPLACEMENTS:
+		if f[e] != "":
+			r += DB.OBJETS[f[e]].get("armure", 0.0)
+	return minf(r, 0.75)
+
+
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
 	if j.mort or j.en_cage or (j.etat == "roulade" and source):
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
 	var f := j.fiche
-	var armure := minf(f["niv"]["resistance"] * 0.01, 0.4)
-	for e in ["corps", "armure"]:
-		if f[e] != "":
-			armure += DB.OBJETS[f[e]].get("armure", 0.0)
-	degats *= 1.0 - minf(armure, 0.75)
+	degats *= 1.0 - protection(f)
 	f["pv"] -= degats
 	f["infection"] = minf(f["infection"] + infos.get("infection", 0.0), 100.0)
 	f["chaleur"] = maxf(f["chaleur"] - infos.get("froid", 0.0), 0.0)
@@ -534,10 +542,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var s: Dictionary = monde.structures.pieces.get(sid, {})
 		match s.get("type", ""):
 			"mur_porte":
-				return {"genre": "porte", "id": sid, "texte": "Fermer la porte" if s["ouverte"] else "Ouvrir la porte"}
+				return {"genre": "porte", "id": sid, "texte": ("Fermer la porte" if s["ouverte"] else "Ouvrir la porte") + MAINTENIR, "detruire": sid}
 			"": pass
 			_:
-				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure":
+				# Dans un garage, on regarde toujours un mur : seul son établi compte
+				if DB.CONSTRUCTIONS[s["type"]]["cat"] != "Structure" and (s["type"] != "garage" or r["position"].distance_to(s["t"] * Vector3(Structures.GARAGE_X - 0.4, 1.0, 0.3)) < 1.7):
 					return _usage_piece(sid)
 	# Personnages, animaux et sacs
 	var meilleur := {}
@@ -556,6 +565,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
 					meilleur = u
+			elif e is Acheteur:
+				if not e.mort:
+					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
 				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
 					meilleur = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
@@ -613,6 +625,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var i := monde.garage.epave_proche(p, dir)
 		if i >= 0:
 			meilleur = {"genre": "", "id": i, "texte": "Épave déjà fouillée"} if monde.garage.vide(i) else {"genre": "epave", "id": i, "texte": "Fouiller l'épave", "maintenir": 2.5}
+	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
+		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
 		var v := monde.ville_en(p)
 		if v:
@@ -627,11 +641,42 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if pres_eau(p, dir):
 		var tenu := _gourde_a_remplir(j.fiche.get("inv", [])) >= 0
 		return {"genre": "eau", "id": 0, "texte": "Remplir la gourde" if tenu else "Boire (risque d'infection)"}
-	return {}
+	return destructible(j, 3.6)
+
+
+## Ce qu'on peut détruire en regardant droit dessus : une pièce posée, ou un bâtiment de sa propre ville.
+## « detruire » vaut le numéro de la pièce, ou [ville, genre, numéro].
+func destructible(j: Joueur, portee: float) -> Dictionary:
+	var cam := j.camera
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * (portee + 6.0), 1 | 2 | Pieges.COUCHE, [j.get_rid()])
+	var r := j.get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty() or r["position"].distance_to(j.global_position + Vector3.UP) > portee:
+		return {}
+	var nom := ""
+	var quoi: Variant = -1
+	if r["collider"].has_meta("sid"):
+		quoi = r["collider"].get_meta("sid")
+		if monde.structures.pieces.has(quoi):
+			nom = DB.CONSTRUCTIONS[monde.structures.pieces[quoi]["type"]]["nom"]
+	else:
+		var v := monde.ville_en(r["position"])
+		if v and v.societe.proprietaire == j.ident and v.batiment_a(j.global_position) < 0:
+			var x := v.chantiers.vise(r["position"])
+			if not x.is_empty() and (x["genre"] == "parcelle" or (r["normal"].y < 0.5 and v.plan.terrains[x["id"]]["type"] != "mairie")):
+				quoi = [v.plan.id, x["genre"], x["id"]]
+				nom = x["nom"]
+	return {"genre": "", "id": 0, "texte": "Maintenir pour détruire : " + nom.to_lower(), "detruire": quoi, "nom": nom} if nom != "" else {}
 
 
 ## Coffres et mangeoires s'ouvrent, tout le reste a son panneau d'actions.
 func _usage_piece(sid: int) -> Dictionary:
+	var c := _action_piece(sid)
+	c["texte"] += MAINTENIR
+	c["detruire"] = sid
+	return c
+
+
+func _action_piece(sid: int) -> Dictionary:
 	var type: String = monde.structures.pieces[sid]["type"]
 	match type:
 		"coffre":
@@ -648,7 +693,9 @@ func _usage_piece(sid: int) -> Dictionary:
 			return {"genre": "panneau", "id": sid, "texte": "%s : %d %%%s" % [nom, floori(c["pousse"] * 100.0), "" if c["eau"] > 0.0 else ", à arroser"]}
 		"recuperateur":
 			return {"genre": "panneau", "id": sid, "texte": "Récupérateur d'eau : %d / %d" % [floori(monde.structures.pieces[sid]["eau"]), Cultures.CUVE]}
-		"palissade", "pieux", "cloture":
+		"machoires", "balancier" when Pieges.a_retendre(monde.structures.pieces[sid]):
+			return {"genre": "retendre", "id": sid, "texte": "Retendre : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
+		"palissade", "pieux", "cloture", "barbeles", "pointes", "machoires", "balancier", "alarme", "fougasse", "mine_sol":
 			return {"genre": "panneau", "id": sid, "texte": "Réparer ou démolir : " + DB.CONSTRUCTIONS[type]["nom"].to_lower()}
 	return {"genre": "panneau", "id": sid, "texte": "Utiliser : " + DB.CONSTRUCTIONS[type]["nom"]}
 
@@ -738,13 +785,17 @@ func interagir(genre: String, id: Variant) -> void:
 					gagner(j, "recolte", 0.8)
 				for o: String in butin:
 					donner(j, o, butin[o])
+		"retendre":
+			if _structure_proche(id, p):
+				monde.pieges.retendre(id)
+				monde.entites.montrer_action(j, "utiliser")
 		"porte":
 			if _structure_proche(id, p):
-				monde.structures.basculer_porte(id)
+				monde.structures.basculer_porte(id, p)
 		"porte_ville":
 			var q := porte_ville(id)
 			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
-				q[0].basculer_porte(q[1])
+				q[0].basculer_porte(q[1], p)
 		"citoyen", "discuter":
 			if id is int and monde.entites.liste.get(id) is Citoyen and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				var c: Citoyen = monde.entites.liste[id]
@@ -755,6 +806,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"survivant":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.aborder(j, monde.entites.liste[id])
+		"acheteur":
+			if id is int and monde.entites.liste.get(id) is Acheteur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
+				monde.negoce.parler(j, monde.entites.liste[id])
 		"captif":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.porter(j, monde.entites.liste[id])
@@ -833,7 +887,7 @@ func _panneau(id: Variant) -> void:
 
 
 func _structure_proche(sid: Variant, p: Vector3) -> bool:
-	return sid is int and monde.structures.pieces.has(sid) and monde.structures.pieces[sid]["t"].origin.distance_to(p) < 6.0
+	return sid is int and monde.structures.pieces.has(sid) and monde.structures.pieces[sid]["t"].origin.distance_to(p) < (6.0 if monde.structures.pieces[sid]["type"] != "garage" else 9.0)
 
 
 func _ouvrir_menu(j: Joueur, onglet: String) -> void:
@@ -1329,7 +1383,7 @@ func _apres_mouvement(j: Joueur, cles: Array) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func jeter(cle: String, i: int) -> void:
+func jeter(cle: String, i: int, moitie := false) -> void:
 	var j := _joueur()
 	if j == null:
 		return
@@ -1337,10 +1391,13 @@ func jeter(cle: String, i: int) -> void:
 	if c == null or i < 0 or i >= c.size() or c[i] == null:
 		return
 	var s := Inventaire.vide(8)
-	s[0] = c[i]
-	c[i] = null
-	monde.entites.creer_sac(j.global_position + j.avant() * 1.0, s, DB.nom_objet(s[0]["id"]))
+	Inventaire.deplacer(c, i, s, 0, moitie)
+	_au_sol(j, s)
 	_apres_mouvement(j, [cle])
+
+
+func _au_sol(j: Joueur, s: Array) -> void:
+	monde.entites.creer_sac(j.global_position + j.avant() * 1.0, s, DB.nom_objet(s[0]["id"]))
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1369,9 +1426,7 @@ func utiliser(i: int) -> void:
 			monde.entites.montrer_action(j, "manger")
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":
-			var ancien: String = f[o["emplacement"]]
-			f[o["emplacement"]] = id
-			f["inv"][i] = {"id": ancien, "n": 1} if ancien != "" else null
+			_enfiler(j, f["inv"], i)
 	maj_main(j)
 	salir(j)
 
@@ -1408,13 +1463,69 @@ func vider_gorgee(j: Joueur, i: int) -> void:
 		donner(j, DB.OBJETS[c["id"]]["rend"], 1, false)
 
 
+## Enfile la pièce de cette case. Celle qu'on portait prend sa place.
+func _enfiler(j: Joueur, c: Array, i: int) -> void:
+	var id: String = c[i]["id"]
+	var e: String = DB.OBJETS[id]["emplacement"]
+	var ancien: String = j.fiche[e]
+	j.fiche[e] = id
+	c[i] = {"id": ancien, "n": 1} if ancien != "" else null
+	maj_tenue(j)
+
+
+## Montre à tous la tenue de ce joueur.
+func maj_tenue(j: Joueur) -> void:
+	monde.entites.vetir.rpc(j.eid, Tenue.portee(j.fiche))
+	Sons.jouer("ramasser", j.global_position)
+
+
+## Équipe une pièce prise dans le sac ou dans le conteneur ouvert.
 @rpc("any_peer", "call_local", "reliable")
-func retirer_equipement(emplacement: String) -> void:
+func equiper(cle: String, i: int) -> void:
 	var j := _joueur()
-	if j == null or not emplacement in ["corps", "armure"] or j.fiche[emplacement] == "":
+	if j == null or j.mort:
 		return
-	if Inventaire.ajouter(j.fiche["inv"], j.fiche[emplacement], 1) == 0:
-		j.fiche[emplacement] = ""
+	var c = cases(j, cle)
+	if c == null or i < 0 or i >= c.size() or c[i] == null or DB.OBJETS[c[i]["id"]]["type"] != "equip":
+		return
+	_enfiler(j, c, i)
+	_apres_mouvement(j, [cle])
+
+
+## Enlève une pièce : dans la case choisie si elle est libre, sinon où il y a de la place dans le sac.
+@rpc("any_peer", "call_local", "reliable")
+func retirer_equipement(emplacement: String, cle := "inv", i := -1) -> void:
+	var j := _joueur()
+	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
+		return
+	var id: String = j.fiche[emplacement]
+	var c = cases(j, cle)
+	if c == null:
+		return
+	if i >= 0 and i < c.size() and c[i] == null:
+		c[i] = {"id": id, "n": 1}
+	elif i >= 0 and i < c.size() and DB.OBJETS[c[i]["id"]].get("emplacement", "") == emplacement:
+		_enfiler(j, c, i)          # deux pièces du même emplacement : on échange
+		_apres_mouvement(j, [cle])
+		return
+	elif Inventaire.ajouter(j.fiche["inv"], id, 1) > 0:
+		prevenir(j, "Sac plein !")
+		return
+	j.fiche[emplacement] = ""
+	maj_tenue(j)
+	_apres_mouvement(j, [cle])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func jeter_equipement(emplacement: String) -> void:
+	var j := _joueur()
+	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
+		return
+	var s := Inventaire.vide(8)
+	s[0] = {"id": j.fiche[emplacement], "n": 1}
+	j.fiche[emplacement] = ""
+	_au_sol(j, s)
+	maj_tenue(j)
 	salir(j)
 
 
@@ -1485,6 +1596,12 @@ func construire(type: String, t: Transform3D) -> void:
 		return
 	var v := monde.ville_en(t.origin, 2.0)
 	var non := v.empeche_piece(t.origin, j) if v else ""
+	if type == "garage" and non == "":
+		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+			var q := t * (c * Structures.GARAGE_X)
+			v = monde.ville_en(q, 2.0)
+			if v and non == "":
+				non = v.empeche_piece(q, j)
 	if non != "":
 		prevenir(j, non)
 		return
@@ -1505,7 +1622,7 @@ func construire(type: String, t: Transform3D) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func demolir(sid: int) -> void:
 	var j := _joueur()
-	if j == null or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
+	if j == null or j.mort or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
 		return
 	var cout: Dictionary = DB.CONSTRUCTIONS[monde.structures.pieces[sid]["type"]]["cout"]
 	monde.structures.detruire(sid)

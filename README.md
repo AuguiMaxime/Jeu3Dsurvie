@@ -39,6 +39,18 @@ Une soixantaine, à fabriquer (Tab), à trouver dans les caisses et sur les mort
 - À lancer : couteaux, haches et javelots se récupèrent en passant dessus ; grenades, cocktails Molotov, fumigènes, réveil qui attire les zombies, mines. Clic droit montre où ça tombera.
 Code : `scripts/monde/combat.gd` (règles, côté hôte), `scripts/entites/projectile.gd`, `scripts/auto/armurerie.gd` (modèles faits par le code). Les réglages de chaque arme sont dans `DB.OBJETS`, avec leur légende.
 
+### Pièges de la base
+
+Construction, Défense : barbelés, tapis de pointes, mâchoires, tronc balancier, alarme, baril incendiaire, mine enterrée. Ils visent zombies et ennemis (le gibier aussi pour barbelés, pointes et mâchoires), jamais les joueurs ni leurs alliés ; seul le feu du baril brûle tout le monde. Les mâchoires et le tronc se retendent avec E.
+
+Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUCTIONS`. Essais : `tests/lancer.sh pieges`. Images : `etabli pieges` avec `--fixed-fps 60`.
+
+## Tenues
+
+- Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.
+- Tab, « Sac » : glisse une pièce sur son emplacement ou sur le personnage, ou clic droit dessus. Un objet glissé hors des cases tombe au sol (Ctrl : la moitié).
+Code : `scripts/entites/tenue.gd` (dessin des pièces, taillées sur le corps par le code), `scripts/ui/vestiaire.gd`. Protection et chaleur dans `DB.OBJETS`, emplacements dans `DB.EMPLACEMENTS`.
+
 ## Potager et eau de pluie
 
 - Construction, onglet « Cultures ». Potager : E pour semer (carottes, blé, maïs, citrouilles, baies, fleurs médicinales), arroser et récolter. Une graine suffit par potager ; la récolte en rend. On en trouve dans les hautes herbes et chez Basile.
@@ -83,6 +95,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/monde/terrain.gd`, `nature.gd`, `paysage.gd` : affichent le sol, la végétation, puis les maisons, tours et grottes, morceau par morceau autour des joueurs. `plan_grotte.gd` et `tour.gd` fabriquent grottes et immeubles éventrés.
 - Les monstres des grottes sont dans `DB.ZOMBIES` (`"boss": true`), leur comportement à la fin de `scripts/entites/zombie.gd`.
 - `tests/perf.tscn` : images par seconde ; `-- monde` fait le tour des milieux.
+- `scripts/monde/negoce.gd` et `scripts/entites/acheteur.gd` : visiteurs qui achètent aux villes des joueurs (`scripts/ui/rayon_commerce.gd` : ce qu'on met en vente).
 - `tests/lancer.sh` : essais automatiques (`tests/lancer.sh coop` pour un seul groupe).
 
 Les licences des modèles et polices sont dans [CREDITS.md](CREDITS.md).

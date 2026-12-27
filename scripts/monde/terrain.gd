@@ -257,7 +257,7 @@ func maj_herbe(centre: Vector3) -> void:
 
 
 func _creer_herbe(cle: Vector2i) -> MultiMeshInstance3D:
-	var potagers := (get_parent() as Monde).structures.potagers_en(Vector3((cle.x + 0.5) * HERBE_BLOC, 0, (cle.y + 0.5) * HERBE_BLOC), HERBE_BLOC) if get_parent() is Monde else []
+	var nus := (get_parent() as Monde).structures.sans_herbe_en(Vector3((cle.x + 0.5) * HERBE_BLOC, 0, (cle.y + 0.5) * HERBE_BLOC), HERBE_BLOC) if get_parent() is Monde else []
 	var alea := RandomNumberGenerator.new()
 	alea.seed = hash(cle)
 	var ts: Array[Transform3D] = []
@@ -268,7 +268,7 @@ func _creer_herbe(cle: Vector2i) -> MultiMeshInstance3D:
 		var z := (cle.y + alea.randf()) * HERBE_BLOC
 		if absf(x) > gen.demi - 4 or absf(z) > gen.demi - 4 or gen.sans_herbe(x, z):
 			continue
-		if potagers.any(func(t: Transform3D): return absf((t * Vector3(x, 0, z)).x) < 1.7 and absf((t * Vector3(x, 0, z)).z) < 1.7):
+		if nus.any(func(n: Array): return absf((n[0] * Vector3(x, 0, z)).x) < n[1].x and absf((n[0] * Vector3(x, 0, z)).z) < n[1].y):
 			continue
 		var h := gen.hauteur(x, z)
 		if h < (1.5 if m.z < 0.5 else 0.15) or h > 55.0 or gen.normale(x, z).y < 0.85:

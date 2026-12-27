@@ -400,6 +400,18 @@ func battants(racine: Node3D, visible: bool, cle := "") -> Array:
 	return r
 
 
+## Tourne les battants d'une porte {battants, angle de 0 à 1, cote}.
+static func tourner(p: Dictionary) -> void:
+	for b: Array in p["battants"]:
+		b[0].rotation.y = b[1] * p.get("cote", 1.0) * 1.75 * ease(p["angle"], 0.6)
+
+
+## Une porte fermée va s'ouvrir à l'opposé de celui qui arrive : 1 vers l'intérieur, -1 vers l'extérieur.
+static func cote_libre(p: Dictionary, qui: Vector3) -> float:
+	var racine: Node3D = (p["battants"][0][0] as Node3D).get_parent()
+	return 1.0 if (racine.global_transform.affine_inverse() * qui).z > (p["battants"][0][0] as Node3D).position.z else -1.0
+
+
 # ============================================================ Construction
 
 ## Renvoie {dehors, dedans, objets} : deux maillages avec leurs collisions, et les modèles à poser.

@@ -232,7 +232,7 @@ func declarer_guerre(f: String) -> void:
 
 func _ouvrir_guerre(ident: String, f: String) -> void:
 	changer(ident, f, -100)
-	guerres[ident + "|" + f] = {"ident": ident, "faction": f, "depuis": monde.ciel.jour, "raid": heure() + randf_range(20.0, 34.0), "victoires": 0, "expedition": {}}
+	guerres[ident + "|" + f] = {"ident": ident, "faction": f, "depuis": monde.ciel.jour, "raid": heure() + randf_range(10.0, 20.0), "victoires": 0, "expedition": {}}
 
 
 func prix_paix(ident: String, f: String) -> int:
@@ -399,9 +399,10 @@ func battement() -> void:
 			_resoudre_expedition(g)
 	for cle: String in guerres.keys():
 		var g: Dictionary = guerres[cle]
-		if heure() >= g["raid"]:
-			g["raid"] = heure() + randf_range(40.0, 60.0)
-			_attaquer(g["ident"], g["faction"])
+		_preparer_attaque(g)
+	for j in monde.entites.joueurs():
+		if j.mort or j.en_cage:
+			_repit[j.ident] = heure() + REPIT
 	for j in monde.entites.joueurs():
 		for f: String in FACTIONS:
 			var cle := j.ident + "|" + f
@@ -411,7 +412,7 @@ func battement() -> void:
 				_chasses[cle] = heure() + randf_range(14.0, 26.0)
 			elif heure() >= _chasses[cle]:
 				_chasses[cle] = heure() + randf_range(40.0, 60.0)
-				if not j.en_cage and not j.mort:
+				if peut_etre_traque(j):
 					traquer(j, f, randi_range(2, 3))
 	_ranger()
 
@@ -441,14 +442,51 @@ func taille_raid(f: String) -> int:
 	return clampi(3 + force(f) / 6, 3, 9)
 
 
-func _attaquer(ident: String, f: String) -> void:
-	var vs := villes_de(ident)
-	if vs.is_empty():
+## Entre deux attaques, en heures de jeu ; et le temps qu'il faut aux guetteurs pour les voir venir.
+const ENTRE_ATTAQUES := [22.0, 38.0]
+const ALERTE := 1.5
+const REPIT := 6.0               # après une mort ou une capture, personne ne traque ce joueur
+const VENGEANCE := 4.0           # chaque homme abattu avance leur prochaine attaque
+var _repit := {}                 # joueur -> heure où l'on peut de nouveau le traquer
+
+
+func peut_etre_traque(j: Joueur) -> bool:
+	return j != null and not j.mort and not j.en_cage and heure() >= _repit.get(j.ident, -1.0)
+
+
+## Ils visent une ville du joueur, ou le joueur lui-même. Une ville est prévenue un peu avant.
+func _preparer_attaque(g: Dictionary) -> void:
+	var ident: String = g["ident"]
+	var f: String = g["faction"]
+	if not g.has("cible") and heure() >= g["raid"] - ALERTE:
+		var vs := villes_de(ident)
+		g["cible"] = "" if vs.is_empty() or (randf() < 0.35 and peut_etre_traque(monde.entites.joueur_par_id(ident))) else vs.pick_random().plan.id
+		if g["cible"] != "":
+			var v: Ville = monde.villes[g["cible"]]
+			v.societe.noter(monde.ciel.jour, "Des guetteurs ont vu une troupe approcher : %s." % FACTIONS[f]["nom"])
+			_dire(ident, "Guetteurs de %s : une troupe approche, %s. Elle sera là dans une minute environ." % [v.societe.nom, _apres_envers(f)])
+	if g.has("cible") and heure() >= g["raid"]:
+		var cible: String = g["cible"]
+		g.erase("cible")
+		g["raid"] = heure() + randf_range(ENTRE_ATTAQUES[0], ENTRE_ATTAQUES[1])
+		_attaquer(ident, f, cible)
+
+
+## Un homme de cette faction tombe sous les coups du joueur : en guerre, ils se vengent plus tôt.
+func venger(ident: String, f: String) -> void:
+	if en_guerre(ident, f):
+		var g: Dictionary = guerres[ident + "|" + f]
+		if not g.has("cible"):
+			g["raid"] = minf(g["raid"], maxf(g["raid"] - VENGEANCE, heure() + 3.0))
+
+
+func _attaquer(ident: String, f: String, cible: String) -> void:
+	var v: Ville = monde.villes.get(cible)
+	if v == null or v.societe.proprietaire != ident:
 		var j := monde.entites.joueur_par_id(ident)
-		if j and not j.en_cage and not j.mort:
-			traquer(j, f, 4)
+		if peut_etre_traque(j):
+			traquer(j, f, randi_range(3, 4))
 		return
-	var v: Ville = vs.pick_random()
 	v.mairie.assaut(f, mini(taille_raid(f), 2 + v.societe.gens.size() / 6))
 
 
@@ -459,7 +497,7 @@ func traquer(j: Joueur, f: String, n: int) -> void:
 		return
 	for k in n:
 		recruter(f, p + Vector3(k * 1.3 - n * 0.6, 0, randf_range(-1, 1)), {"proie": j.ident})
-	monde.actions.prevenir(j, "%s : des hommes en armes sont sur tes traces !" % FACTIONS[f]["nom"])
+	monde.actions.prevenir(j, "%s : %s" % [FACTIONS[f]["nom"], "ils viennent venger les leurs !" if en_guerre(j.ident, f) else "des hommes en armes sont sur tes traces !"])
 
 
 func recruter(f: String, p: Vector3, d: Dictionary) -> Soldat:
@@ -475,7 +513,7 @@ func _ranger() -> void:
 		if s.mort or s.proie == "":
 			continue
 		var j := monde.entites.joueur_par_id(s.proie)
-		if j == null or not s.hait(j) or s.global_position.distance_to(j.global_position) > 130.0:
+		if j == null or j.mort or not s.hait(j) or s.global_position.distance_to(j.global_position) > 130.0:
 			monde.entites.retirer(s.eid)
 
 

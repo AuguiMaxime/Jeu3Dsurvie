@@ -64,11 +64,14 @@ func _hote() -> void:
 	var carre := m.structures.poser("potager", Transform3D(Basis(), p + Vector3(6, 0, 0)))
 	m.structures.pieces[carre]["culture"] = {"plante": "mais", "pousse": 1.0, "eau": 100.0}
 	var cuve := m.structures.poser("recuperateur", Transform3D(Basis(), p + Vector3(9, 0, 0)))
+	m.pieges._bouger(m.structures.poser("machoires", Transform3D(Basis(), p + Vector3(0, 0, 9))), true, true)
 	m.structures.pieces[cuve]["eau"] = 20.0
 	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
 	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
 	ok(inv.nom == "Invite", "son pseudo est connu")
 	ok(inv.donnees["apparence"] == Apparence.FEMME, "son apparence est connue")
+	m.local.fiche["armure"] = "veste_cuir"
+	m.actions.maj_tenue(m.local)
 	# Une clairière dégagée, loin des tentes du village
 	var clairiere := inv.global_position
 	for k in 12000:
@@ -99,7 +102,9 @@ func _hote() -> void:
 		m.entites.retirer(z.eid)
 	else:
 		print("    zombie déjà disparu, heure %.1f" % m.ciel.heure)
-	m.actions.blesser_joueur(inv, 999.0, null, {})
+	m.actions.donner(inv, "casque_fer", 1)
+	ok(await jusqua(func(): return inv.fiche["tete"] == "casque_fer" and inv.donnees["tenue"].has("tete"), 10), "on le voit mettre son casque")
+	m.actions.blesser_joueur(inv, 9999.0, null, {})
 	ok(await jusqua(func(): return inv.en_cage, 10), "il est capturé")
 	ok(await jusqua(func(): return not inv.en_cage, 15), "il s'échappe")
 	# Il porte son chien inconscient, puis le repose
@@ -114,6 +119,10 @@ func _hote() -> void:
 	ok(await jusqua(func(): return auto.pilote() == inv, 10), "l'invité prend le volant")
 	ok(await jusqua(func(): return auto.global_position.distance_to(clairiere) > 5.0, 10), "on voit sa voiture rouler")
 	ok(await jusqua(func(): return inv.vehicule == null, 10) and auto.carburant < 20.0, "il en descend, l'essence a baissé")
+	var atelier := inv.global_position + Vector3(8.0, 0, 0)
+	atelier.y = m.gen.hauteur(atelier.x, atelier.z)
+	m.structures.poser("garage", Transform3D(Basis(), atelier))
+	ok(await jusqua(func(): return auto.peinture() == DB.PEINTURES[8][1], 10), "il repeint sa voiture au garage")
 	# La ville lui appartient : il la règle depuis chez lui
 	inv.fiche["argent"] = 900
 	m.ville.mairie.prendre(inv.ident, "Essai.")
@@ -129,6 +138,7 @@ func _invite() -> void:
 	var j := m.local
 	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
 	ok(m.structures.pieces.size() >= 1, "constructions de l'hôte visibles")
+	ok(m.structures.pieces.values().any(func(s): return s["type"] == "machoires" and Pieges.a_retendre(s)), "un piège déjà refermé l'est aussi chez l'invité")
 	ok(m.nature.vides.has(3), "arbre déjà coupé absent")
 	var carres := m.structures.pieces.values().filter(func(s): return s["type"] == "potager")
 	ok(carres.size() == 1 and Cultures.mure(carres[0]) and carres[0]["noeud"].has_node("Culture"), "le maïs de l'hôte est mûr chez moi")
@@ -178,6 +188,10 @@ func _invite() -> void:
 			var d: Vector3 = (z.global_position - j.global_position).normalized()
 			m.actions.attaquer.rpc_id(1, d, d)
 		await attendre(0.7)
+	ok(m.entites.joueurs().any(func(x): return not x.local and x.donnees["tenue"] == {"armure": "veste_cuir"}), "je vois la veste de l'hôte")
+	ok(await jusqua(func(): return Inventaire.compter(j.fiche["inv"], "casque_fer") == 1, 8), "un casque m'arrive")
+	m.actions.equiper.rpc_id(1, "inv", j.fiche["inv"].find_custom(func(c): return c != null and c["id"] == "casque_fer"))
+	ok(await jusqua(func(): return j.fiche["tete"] == "casque_fer" and j.donnees["tenue"].has("tete"), 5), "je le mets")
 	ok(await jusqua(func(): return j.fiche.get("prison", -1) >= 0, 15), "me voilà en cage")
 	await attendre(0.5)
 	ok(j.global_position.distance_to(m.gen.cages[j.fiche["prison"]]) < 2.0 and not j.mort, "téléporté dans le camp, debout")
@@ -207,6 +221,9 @@ func _invite() -> void:
 		await attendre(0.5)
 		m.actions.interagir.rpc_id(1, "descendre", 0)
 		ok(await jusqua(func(): return j.vehicule == null, 5), "je redescends")
+		ok(await jusqua(func(): return m.structures.plus_proche(j.global_position, 9.0, "garage") >= 0, 8), "je vois le garage")
+		m.garage.peindre.rpc_id(1, m.structures.plus_proche(j.global_position, 9.0, "garage"), auto.eid, 8)
+		ok(await jusqua(func(): return auto.peinture() == DB.PEINTURES[8][1], 5), "ma voiture change de couleur")
 	var page := m.interface.page_royaume
 	var mienne := func():
 		m.factions.demander.rpc_id(1, "")

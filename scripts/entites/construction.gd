@@ -113,9 +113,13 @@ func arreter() -> void:
 
 func maj(delta: float) -> void:
 	_attente -= delta
-	joueur.monde.interface.invite({})
 	if Input.is_action_just_pressed("viser"):
 		arreter()
+		return
+	var vise := joueur.monde.actions.destructible(joueur, 9.0)
+	joueur.monde.interface.invite(vise if demolition or joueur.maintien > 0.0 else {})
+	joueur.appui_long(vise, delta)
+	if joueur.maintien > 0.0:
 		return
 	if demolition:
 		_maj_demolition()
@@ -141,7 +145,7 @@ func maj(delta: float) -> void:
 		if _pose["ok"]:
 			joueur.monde.actions.construire.rpc_id(1, type, _pose["t"])
 		else:
-			joueur.monde.interface.message("Impossible de poser ici.")
+			joueur.monde.interface.message("Impossible de poser ici." if type != "garage" else "Il faut un terrain dégagé et presque plat, sans arbre ni véhicule.")
 
 
 ## Un bâtiment entier : posé au sol devant soi, aligné sur les rues de la ville.
@@ -203,7 +207,7 @@ func _maj_demolition() -> void:
 		return
 	var cam := joueur.camera
 	var de := cam.global_position
-	var q := PhysicsRayQueryParameters3D.create(de, de - cam.global_basis.z * 12.0, 1 | 2, [joueur.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(de, de - cam.global_basis.z * 12.0, 1 | 2 | Pieges.COUCHE, [joueur.get_rid()])
 	var r := joueur.get_world_3d().direct_space_state.intersect_ray(q)
 	if not r.is_empty() and r["collider"].has_meta("sid"):
 		joueur.monde.actions.demolir.rpc_id(1, r["collider"].get_meta("sid"))

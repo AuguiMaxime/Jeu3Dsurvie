@@ -15,6 +15,8 @@ const RAYON_BASE := 30.0
 #   chargeur et recharge (s) ; auto : tire tant qu'on appuie ; plombs ; ecart : dispersion en radians ; vitesse 0 = balle instantanée ;
 #   porte : mètres ; recul : secousse ; zoom : champ de vision en visant ; bruit : distance où les zombies l'entendent
 # explosion : [rayon, dégâts] ; reprise : chances de récupérer le projectile ; meche : secondes avant l'effet, 0 = au choc
+# Tenues. emplacement : voir EMPLACEMENTS ; armure : part des dégâts arrêtée ; chaleur : degrés gagnés ; dessin dans tenue.gd
+const EMPLACEMENTS := {"tete": "Tête", "armure": "Torse", "corps": "Manteau", "gants": "Mains", "jambes": "Jambes", "pieds": "Pieds"}
 const OBJETS := {
 	# --- Ressources ---
 	"bois": {"nom": "Bois", "type": "ressource", "pile": 50, "modele": "ressources/wood-log-a", "desc": "Une bûche. La base de toute construction."},
@@ -29,6 +31,7 @@ const OBJETS := {
 	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
 	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},
 	"ramure": {"nom": "Ramure", "type": "ressource", "pile": 20, "modele": "decor/ramure", "desc": "Bois tombés d'un cerf bien nourri. Pour l'épieu, ou à vendre."},
+	"pieces_moteur": {"nom": "Pièces de moteur", "type": "ressource", "pile": 20, "modele": "ressources/parts-pile-medium", "desc": "Pistons, bougies, engrenages. Se trouvent dans les épaves de voiture ou se forgent à l'établi. Pour construire un véhicule au garage."},
 	"poudre": {"nom": "Poudre", "type": "ressource", "pile": 50, "modele": "armurerie/poudre", "desc": "Charbon et salpêtre broyés. Pour les munitions et les explosifs."},
 	"mecanisme": {"nom": "Pièces d'arme", "type": "ressource", "pile": 20, "modele": "armurerie/mecanisme", "desc": "Ressort, culasse, percuteur. Se trouve dans les camps et les villes, ou se forge."},
 	# --- Nourriture et soins ---
@@ -129,8 +132,22 @@ const OBJETS := {
 	"obus": {"nom": "Grenade de 40", "type": "munition", "pile": 12, "modele": "armurerie/obus", "explosion": [5.5, 150], "desc": "Pour le lance-grenades. Explose au choc."},
 	"roquette": {"nom": "Roquette", "type": "munition", "pile": 5, "modele": "armurerie/roquette", "explosion": [8.0, 420], "desc": "Pour le lance-roquettes."},
 	# --- Équipement ---
-	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "ressources/textiles-stack-large", "chaleur": 14, "armure": 0.08, "desc": "Protège du froid de la nuit."},
-	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "armes/shield-a", "chaleur": 2, "armure": 0.25, "desc": "Réduit les dégâts reçus de 25 %."},
+	"manteau": {"nom": "Manteau de cuir", "type": "equip", "emplacement": "corps", "pile": 1, "modele": "tenue/manteau", "chaleur": 14, "armure": 0.08, "desc": "Long et doublé. Protège du froid de la nuit, par-dessus le reste de ta tenue."},
+	"bonnet": {"nom": "Bonnet de laine", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/bonnet", "chaleur": 4, "armure": 0.02, "desc": "Tient chaud aux oreilles. Contre une massue, compte plutôt sur tes jambes."},
+	"veste_matelassee": {"nom": "Veste matelassée", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/veste_matelassee", "chaleur": 9, "armure": 0.06, "desc": "Trois couches de tissu cousues ensemble. La plus chaude des tenues."},
+	"mitaines": {"nom": "Mitaines", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/mitaines", "chaleur": 2, "armure": 0.01, "desc": "Les paumes au chaud, les doigts libres."},
+	"pantalon_matelasse": {"nom": "Pantalon matelassé", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/pantalon_matelasse", "chaleur": 5, "armure": 0.03, "desc": "Épais et rembourré aux genoux."},
+	"bottes_fourrees": {"nom": "Bottes fourrées", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_fourrees", "chaleur": 4, "armure": 0.02, "desc": "Doublées de laine, pour marcher dans la neige."},
+	"casque_cuir": {"nom": "Casque de cuir", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/casque_cuir", "chaleur": 2, "armure": 0.05, "desc": "Un casque d'aviateur, avec ses lunettes et ses oreillettes."},
+	"veste_cuir": {"nom": "Veste de cuir", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/veste_cuir", "chaleur": 4, "armure": 0.14, "desc": "Cuir épais aux épaules renforcées. Les dents glissent dessus."},
+	"gants_cuir": {"nom": "Gants de cuir", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/gants_cuir", "chaleur": 1, "armure": 0.03, "desc": "Longs, serrés au poignet."},
+	"jambieres_cuir": {"nom": "Jambières de cuir", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/jambieres_cuir", "chaleur": 2, "armure": 0.08, "desc": "Du cuir bouilli sur les cuisses, des genouillères dessous."},
+	"bottes_cuir": {"nom": "Bottes de cuir", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_cuir", "chaleur": 2, "armure": 0.04, "desc": "Hautes et solides."},
+	"casque_fer": {"nom": "Casque de ferraille", "type": "equip", "emplacement": "tete", "pile": 1, "modele": "tenue/casque_fer", "chaleur": 0, "armure": 0.1, "desc": "Une bonne marmite, des rivets et une visière. Ça résonne, mais ça tient."},
+	"armure": {"nom": "Plastron de ferraille", "type": "equip", "emplacement": "armure", "pile": 1, "modele": "tenue/armure", "chaleur": 2, "armure": 0.25, "desc": "Des plaques de tôle sanglées sur le torse et les épaules."},
+	"gantelets_fer": {"nom": "Gantelets de ferraille", "type": "equip", "emplacement": "gants", "pile": 1, "modele": "tenue/gantelets_fer", "chaleur": 0, "armure": 0.05, "desc": "Des plaques sur le dos de la main et l'avant-bras."},
+	"jambieres_fer": {"nom": "Jambières de ferraille", "type": "equip", "emplacement": "jambes", "pile": 1, "modele": "tenue/jambieres_fer", "chaleur": 0, "armure": 0.13, "desc": "Cuisses, genoux et tibias derrière de la tôle."},
+	"bottes_fer": {"nom": "Bottes ferrées", "type": "equip", "emplacement": "pieds", "pile": 1, "modele": "tenue/bottes_fer", "chaleur": 0, "armure": 0.07, "desc": "Coque d'acier sur les orteils. Les morsures basses n'y peuvent rien."},
 	# --- Spécial ---
 	"essence": {"nom": "Jerrican d'essence", "type": "special", "pile": 5, "modele": "ressources/fuel-a-jerrycan", "taille": 0.42, "desc": "Dix litres. Prends-le en main devant un véhicule et fais « {interagir} ». On en trouve dans les caisses et dans les épaves."},
 	"colis": {"nom": "Colis à livrer", "type": "special", "pile": 5, "modele": "ressources/containers-box-small", "desc": "Confié par un voyageur. Porte-le au village indiqué sur ta carte."},
@@ -140,8 +157,12 @@ const OBJETS := {
 	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
-const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Armes de tir", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
-# station : "" (à la main), "feu", "etabli", "four"
+const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Arcs et arbalètes", "Armes à feu", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
+# L'image de chaque onglet ; sans elle, c'est la première recette de la catégorie
+const IMAGES_CATEGORIES := {"Outils": "hache_fer", "Corps à corps": "epee", "Arcs et arbalètes": "arc", "Armes à feu": "fusil", "Munitions": "balle_fusil", "Explosifs et lancer": "grenade", "Survie": "bandage", "Matériaux": "planche", "Équipement": "armure",
+	"Structure": "c_mur_porte", "Production": "c_etabli", "Rangement": "c_coffre", "Cultures": "c_potager", "Élevage": "c_elevage", "Défense": "c_palissade", "Confort": "c_lit", "Ville": "c_fonder"}
+const STATIONS := ["feu", "etabli", "four", "couture"]
+# station : "" (à la main) ou l'une de STATIONS
 const RECETTES := {
 	"hache_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 3, "fibre": 2}},
 	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
@@ -149,6 +170,7 @@ const RECETTES := {
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
 	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
 	"trousse_outils": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 5, "lingot_fer": 1, "tissu": 1}},
+	"pieces_moteur": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 6, "lingot_fer": 2}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
 	"pioche_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 4, "planche": 2, "corde": 1}},
 	"lance": {"cat": "Corps à corps", "cout": {"branche": 5, "pierre": 2, "corde": 1}},
@@ -173,25 +195,25 @@ const RECETTES := {
 	"espadon": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2}},
 	"katana": {"cat": "Corps à corps", "station": "etabli", "cout": {"lingot_fer": 10, "cuir": 2, "tissu": 1}},
 	"tronconneuse": {"cat": "Corps à corps", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 4, "ferraille": 12}},
-	"fronde": {"cat": "Armes de tir", "cout": {"branche": 2, "fibre": 3, "cuir": 1}},
-	"arc": {"cat": "Armes de tir", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
-	"arc_long": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "cuir": 2}},
-	"arbalete_poing": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 3, "corde": 2, "lingot_fer": 2}},
-	"arbalete": {"cat": "Armes de tir", "station": "etabli", "cout": {"planche": 6, "corde": 3, "lingot_fer": 4}},
-	"canon_scie": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "planche": 1}},
-	"pistolet": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "ferraille": 4}},
-	"pistolet_silencieux": {"cat": "Armes de tir", "station": "etabli", "cout": {"pistolet": 1, "ferraille": 6, "tissu": 2}},
-	"revolver": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 6, "planche": 1}},
-	"fusil_double": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 7, "planche": 3}},
-	"fusil": {"cat": "Armes de tir", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
-	"mitraillette": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 7, "ferraille": 10}},
-	"carabine": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 8, "planche": 4}},
-	"fusil_assaut": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 6, "lingot_fer": 12, "planche": 3}},
-	"fusil_precision": {"cat": "Armes de tir", "station": "etabli", "cout": {"carabine": 1, "mecanisme": 5, "lingot_fer": 6}},
-	"lance_flammes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 6, "ferraille": 20, "essence": 1}},
-	"mitrailleuse": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 9, "lingot_fer": 20, "ferraille": 20}},
-	"lance_grenades": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 5, "lingot_fer": 12, "planche": 3}},
-	"lance_roquettes": {"cat": "Armes de tir", "station": "etabli", "cout": {"mecanisme": 8, "lingot_fer": 16, "ferraille": 20}},
+	"fronde": {"cat": "Arcs et arbalètes", "cout": {"branche": 2, "fibre": 3, "cuir": 1}},
+	"arc": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"branche": 6, "corde": 2}},
+	"arc_long": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 6, "corde": 3, "cuir": 2}},
+	"arbalete_poing": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 3, "corde": 2, "lingot_fer": 2}},
+	"arbalete": {"cat": "Arcs et arbalètes", "station": "etabli", "cout": {"planche": 6, "corde": 3, "lingot_fer": 4}},
+	"canon_scie": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "planche": 1}},
+	"pistolet": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 4, "ferraille": 4}},
+	"pistolet_silencieux": {"cat": "Armes à feu", "station": "etabli", "cout": {"pistolet": 1, "ferraille": 6, "tissu": 2}},
+	"revolver": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 6, "planche": 1}},
+	"fusil_double": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 2, "lingot_fer": 7, "planche": 3}},
+	"fusil": {"cat": "Armes à feu", "station": "etabli", "cout": {"lingot_fer": 8, "ferraille": 12, "planche": 3}},
+	"mitraillette": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 7, "ferraille": 10}},
+	"carabine": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 3, "lingot_fer": 8, "planche": 4}},
+	"fusil_assaut": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 6, "lingot_fer": 12, "planche": 3}},
+	"fusil_precision": {"cat": "Armes à feu", "station": "etabli", "cout": {"carabine": 1, "mecanisme": 5, "lingot_fer": 6}},
+	"lance_flammes": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 4, "lingot_fer": 6, "ferraille": 20, "essence": 1}},
+	"mitrailleuse": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 9, "lingot_fer": 20, "ferraille": 20}},
+	"lance_grenades": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 5, "lingot_fer": 12, "planche": 3}},
+	"lance_roquettes": {"cat": "Armes à feu", "station": "etabli", "cout": {"mecanisme": 8, "lingot_fer": 16, "ferraille": 20}},
 	"fleche": {"cat": "Munitions", "nb": 5, "cout": {"branche": 2, "pierre": 1, "fibre": 1}},
 	"fleche_feu": {"cat": "Munitions", "nb": 5, "cout": {"fleche": 5, "tissu": 1, "bois": 1}},
 	"fleche_explosive": {"cat": "Munitions", "nb": 3, "station": "etabli", "cout": {"fleche": 3, "poudre": 2, "ferraille": 1}},
@@ -224,11 +246,27 @@ const RECETTES := {
 	"poudre": {"cat": "Matériaux", "nb": 4, "station": "four", "cout": {"bois": 2, "pierre": 2}},
 	"mecanisme": {"cat": "Matériaux", "station": "etabli", "cout": {"lingot_fer": 2, "ferraille": 2}},
 	"manteau": {"cat": "Équipement", "cout": {"cuir": 5, "corde": 2}},
-	"armure": {"cat": "Équipement", "station": "etabli", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
+	"bonnet": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 2}},
+	"veste_matelassee": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 5, "fibre": 6, "corde": 1}},
+	"mitaines": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 1, "fibre": 2}},
+	"pantalon_matelasse": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 4, "fibre": 4}},
+	"bottes_fourrees": {"cat": "Équipement", "station": "couture", "cout": {"tissu": 2, "cuir": 1}},
+	"casque_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 3, "corde": 1}},
+	"veste_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 7, "corde": 2}},
+	"gants_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 2}},
+	"jambieres_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 5, "corde": 1}},
+	"bottes_cuir": {"cat": "Équipement", "station": "couture", "cout": {"cuir": 3, "corde": 1}},
+	"casque_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 6, "lingot_fer": 1, "cuir": 1}},
+	"armure": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 10, "cuir": 3, "corde": 2}},
+	"gantelets_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 4, "cuir": 2}},
+	"jambieres_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 8, "cuir": 2, "corde": 1}},
+	"bottes_fer": {"cat": "Équipement", "station": "couture", "cout": {"ferraille": 4, "cuir": 3}},
 }
 
 const CATEGORIES_CONSTRUCTION := ["Structure", "Production", "Rangement", "Cultures", "Élevage", "Défense", "Confort", "Ville"]
 # accroche : libre (posé au sol), fondation, mur (sur un bord), sol (en haut des murs), toit, escalier
+# piege : zone (demi-largeur, demi-profondeur) ou rayon, degats, puis tic (blesse sans arrêt) ou une_fois (à retendre) ou unique (disparaît).
+#   usure (solidité perdue à chaque victime), saigne, sonne, retient, entrave (ralentit), pousse, delai, brasier, explosion, alarme (portée), betes (prend aussi le gibier)
 const CONSTRUCTIONS := {
 	"fondation": {"nom": "Fondation", "cat": "Structure", "accroche": "fondation", "pv": 400, "cout": {"bois": 6}, "desc": "Le sol de ta base. S'accroche aux autres fondations."},
 	"mur": {"nom": "Mur", "cat": "Structure", "accroche": "mur", "pv": 250, "cout": {"bois": 4}, "desc": "Se pose au bord d'une fondation ou d'un étage."},
@@ -238,8 +276,10 @@ const CONSTRUCTIONS := {
 	"toit": {"nom": "Toit en pente", "cat": "Structure", "accroche": "toit", "pv": 200, "cout": {"bois": 4, "fibre": 4}, "desc": "Se pose en haut des murs."},
 	"escalier": {"nom": "Escalier", "cat": "Structure", "accroche": "escalier", "pv": 200, "cout": {"bois": 5}, "desc": "Pour monter à l'étage."},
 	"feu": {"nom": "Feu de camp", "cat": "Production", "accroche": "libre", "pv": 80, "station": "feu", "cout": {"branche": 5, "pierre": 4}, "desc": "Cuit, fait bouillir, réchauffe et éclaire. {interagir} devant lui : eau, nourriture et remèdes."},
-	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Débloque les armes, planches et outils en fer."},
+	"etabli": {"nom": "Établi", "cat": "Production", "accroche": "libre", "pv": 150, "station": "etabli", "cout": {"bois": 8, "pierre": 4, "fibre": 4}, "desc": "Armes, munitions, outils et matériaux, rangés par onglet. Le chiffre vert indique combien tu peux en fabriquer."},
+	"couture": {"nom": "Machine à coudre", "cat": "Production", "accroche": "libre", "pv": 150, "station": "couture", "cout": {"planche": 4, "ferraille": 6, "corde": 2}, "desc": "Casques, vestes, gants, jambières et bottes, en tissu, en cuir ou en ferraille."},
 	"four": {"nom": "Four en pierre", "cat": "Production", "accroche": "libre", "pv": 250, "station": "four", "cout": {"pierre": 20, "bois": 4}, "desc": "Fond le minerai de fer."},
+	"garage": {"nom": "Garage", "cat": "Production", "accroche": "libre", "pv": 700, "cout": {"bois": 20, "planche": 12, "ferraille": 15, "lingot_fer": 4}, "desc": "Répare, repeins et construis tes véhicules. Deux voitures y tiennent, avions et hélicoptères restent devant. {interagir} près de l'atelier. À poser sur un terrain dégagé et presque plat."},
 	"coffre": {"nom": "Coffre", "cat": "Rangement", "accroche": "libre", "pv": 150, "conteneur": true, "cout": {"bois": 6, "fibre": 2}, "desc": "Son contenu sert directement au craft près de la base."},
 	"potager": {"nom": "Potager", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 4, "fibre": 4}, "desc": "Sème des graines, garde la terre humide, récolte. {interagir} devant lui. S'accroche aux autres potagers. La pluie l'arrose."},
 	"recuperateur": {"nom": "Récupérateur d'eau de pluie", "cat": "Cultures", "accroche": "libre", "pv": 150, "cout": {"bois": 8, "planche": 4, "tissu": 1}, "desc": "La pluie le remplit d'eau potable : dix gourdes. Il sert aussi à arroser les potagers à moins de 15 m. À poser à ciel ouvert."},
@@ -247,7 +287,14 @@ const CONSTRUCTIONS := {
 	"mangeoire": {"nom": "Mangeoire", "cat": "Élevage", "accroche": "libre", "pv": 120, "conteneur": true, "cases": 8, "cout": {"bois": 6, "fibre": 4}, "desc": "Le centre d'un enclos. Remplis-la de nourriture : les animaux produisent et font des petits."},
 	"cloture": {"nom": "Clôture", "cat": "Élevage", "accroche": "libre", "pv": 120, "cout": {"bois": 2}, "desc": "Une barrière basse pour entourer l'enclos."},
 	"palissade": {"nom": "Palissade", "cat": "Défense", "accroche": "libre", "pv": 350, "cout": {"bois": 5}, "desc": "Bloque les zombies."},
-	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": 14, "cout": {"bois": 3, "branche": 4}, "desc": "Blesse les zombies qui s'y frottent."},
+	"pieux": {"nom": "Pieux", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": {"rayon": 1.9, "degats": 14, "tic": 0.6, "usure": 3}, "cout": {"bois": 3, "branche": 4}, "desc": "Bloque le passage et blesse les zombies qui s'y frottent."},
+	"barbeles": {"nom": "Barbelés", "cat": "Défense", "accroche": "libre", "pv": 160, "piege": {"zone": Vector2(1.6, 0.75), "degats": 4, "tic": 0.6, "usure": 1.5, "entrave": 0.9, "betes": true}, "cout": {"ferraille": 4, "branche": 3}, "desc": "On passe au travers, mais au ralenti et en s'écorchant. À poser en ligne devant ta base."},
+	"pointes": {"nom": "Tapis de pointes", "cat": "Défense", "accroche": "libre", "pv": 150, "piege": {"zone": Vector2(1.6, 0.85), "degats": 11, "tic": 0.6, "usure": 2.0, "saigne": 3.0, "betes": true}, "cout": {"planche": 4, "ferraille": 4}, "desc": "Des planches hérissées de clous, à plat sur le sol. Tout ce qui marche dessus saigne."},
+	"machoires": {"nom": "Piège à mâchoires", "cat": "Défense", "accroche": "libre", "pv": 120, "piege": {"zone": Vector2(0.65, 0.65), "degats": 75, "usure": 10, "saigne": 8.0, "retient": 7.0, "une_fois": true, "betes": true}, "cout": {"lingot_fer": 3, "mecanisme": 1}, "desc": "Se referme sur une jambe : grosse blessure, et la victime reste prise sept secondes. À retendre avec {interagir}."},
+	"balancier": {"nom": "Tronc balancier", "cat": "Défense", "accroche": "libre", "pv": 220, "piege": {"zone": Vector2(1.1, 1.3), "degats": 160, "usure": 12, "sonne": 2.0, "pousse": 16.0, "delai": 0.28, "une_fois": true}, "cout": {"bois": 8, "corde": 3, "branche": 4}, "desc": "Un tronc hérissé de pieux balaie le passage et projette tout ce qui s'y trouve. À placer dans une ouverture, à retendre avec {interagir}."},
+	"alarme": {"nom": "Alarme à boîtes de conserve", "cat": "Défense", "accroche": "libre", "pv": 40, "piege": {"zone": Vector2(1.6, 0.6), "degats": 0, "usure": 0, "alarme": 90.0, "repos": 15.0}, "cout": {"corde": 2, "ferraille": 2}, "desc": "Une ficelle et des boîtes de conserve. Te prévient quand un ennemi la touche, et te dit de quel côté."},
+	"fougasse": {"nom": "Baril incendiaire", "cat": "Défense", "accroche": "libre", "pv": 90, "piege": {"zone": Vector2(1.8, 1.8), "degats": 0, "brasier": [4.0, 12.0], "delai": 0.35, "unique": true}, "cout": {"essence": 1, "ferraille": 4, "corde": 1}, "desc": "S'enflamme dès qu'un zombie approche et brûle douze secondes. Ne sert qu'une fois. Ne reste pas à côté."},
+	"mine_sol": {"nom": "Mine enterrée", "cat": "Défense", "accroche": "libre", "pv": 260, "piege": {"zone": Vector2(1.2, 1.2), "degats": 0, "explosion": [5.5, 210], "delai": 0.12, "unique": true}, "cout": {"lingot_fer": 2, "poudre": 5, "ferraille": 2}, "desc": "Saute sous le premier zombie. Ne sert qu'une fois. Pose-la à plus de cinq mètres de tes murs."},
 	"torchere": {"nom": "Torchère", "cat": "Défense", "accroche": "libre", "pv": 60, "cout": {"bois": 1, "branche": 2, "fibre": 3}, "desc": "Éclaire la base la nuit."},
 	"lit": {"nom": "Lit", "cat": "Confort", "accroche": "libre", "pv": 80, "cout": {"bois": 5, "fibre": 10}, "desc": "Dors la nuit pour passer au matin ({interagir})."},
 }
@@ -344,12 +391,12 @@ const ANIMAUX := {
 	"loup": {"nom": "Loup", "modele": "animaux/wolf", "longueur": 1.7, "pv": 70, "degats": 12, "vitesse": 2.0, "course": 6.4, "cadence": 1.1, "caractere": "agressif", "vue": 13.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [1, 2]}, "regime": "viande", "espece": "loup", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [0, 1]}, "nombre": 12},
 	"cerf": {"nom": "Cerf", "modele": "animaux/stag", "longueur": 2.1, "haut": 2.2, "pv": 80, "degats": 9, "vitesse": 1.6, "course": 7.0, "cadence": 1.4, "caractere": "craintif", "vue": 14.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 3]}, "regime": "plantes", "espece": "cerf", "sexe": "m", "petits": [1, 1], "produit": {"ramure": [1, 1]}, "nombre": 12},
 	"biche": {"nom": "Biche", "modele": "animaux/deer", "longueur": 1.8, "pv": 50, "degats": 5, "vitesse": 1.6, "course": 7.2, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "regime": "plantes", "espece": "cerf", "sexe": "f", "petits": [1, 1], "produit": {"lait": [1, 3]}, "nombre": 12},
-	"renard": {"nom": "Renard", "modele": "animaux/renard", "longueur": 1.15, "haut": 0.6, "carrure": 0.3, "pv": 45, "degats": 8, "vitesse": 1.8, "course": 7.2, "cadence": 0.9, "caractere": "craintif", "vue": 12.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 1], "cuir": [1, 1]}, "regime": "viande", "espece": "renard", "petits": [2, 4], "produit": {"cuir": [0, 1]}, "nombre": 4},
-	"sanglier": {"nom": "Sanglier", "modele": "animaux/sanglier", "longueur": 1.6, "haut": 1.2, "carrure": 0.45, "pv": 120, "degats": 15, "vitesse": 1.7, "course": 6.2, "cadence": 1.3, "caractere": "agressif", "vue": 9.0, "travail": ["champignon", "buisson"], "butin": {"viande_crue": [3, 5], "cuir": [1, 2]}, "regime": "plantes", "espece": "sanglier", "petits": [2, 4], "produit": {"viande_crue": [1, 3]}, "nombre": 6},
+	"renard": {"nom": "Renard", "modele": "animaux/renard", "longueur": 1.15, "haut": 0.6, "carrure": 0.3, "pv": 45, "degats": 8, "vitesse": 1.8, "course": 7.2, "cadence": 0.9, "caractere": "craintif", "vue": 12.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 1], "cuir": [1, 1]}, "regime": "tout", "espece": "renard", "petits": [2, 4], "produit": {"cuir": [0, 1]}, "nombre": 4},
+	"sanglier": {"nom": "Sanglier", "modele": "animaux/sanglier", "longueur": 1.6, "haut": 1.2, "carrure": 0.45, "pv": 120, "degats": 15, "vitesse": 1.7, "course": 6.2, "cadence": 1.3, "caractere": "agressif", "vue": 9.0, "travail": ["champignon", "buisson"], "butin": {"viande_crue": [3, 5], "cuir": [1, 2]}, "regime": "tout", "espece": "sanglier", "petits": [2, 4], "produit": {"viande_crue": [1, 3]}, "nombre": 6},
 	"puma": {"nom": "Puma", "modele": "animaux/puma", "longueur": 2.1, "haut": 1.0, "carrure": 0.4, "pv": 95, "degats": 17, "vitesse": 1.9, "course": 7.1, "cadence": 1.0, "caractere": "agressif", "vue": 14.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [2, 3]}, "regime": "viande", "espece": "puma", "petits": [1, 3], "produit": {"viande_crue": [1, 2], "cuir": [0, 1]}, "nombre": 2},
 	"panthere": {"nom": "Panthère noire", "modele": "animaux/panthere", "longueur": 2.1, "haut": 1.0, "carrure": 0.4, "pv": 100, "degats": 19, "vitesse": 1.9, "course": 7.2, "cadence": 1.0, "caractere": "agressif", "vue": 13.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [1, 2], "cuir": [2, 3]}, "regime": "viande", "espece": "panthere", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [0, 1]}, "nombre": 1},
 	"tigre": {"nom": "Tigre", "modele": "animaux/tigre", "longueur": 2.7, "haut": 1.25, "carrure": 0.5, "pv": 170, "degats": 25, "vitesse": 2.0, "course": 7.0, "cadence": 1.2, "caractere": "agressif", "vue": 15.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [3, 4], "cuir": [3, 4]}, "regime": "viande", "espece": "tigre", "petits": [1, 3], "produit": {"viande_crue": [1, 3], "cuir": [0, 1]}, "nombre": 1},
-	"ours": {"nom": "Ours brun", "modele": "animaux/ours", "longueur": 2.2, "haut": 1.3, "carrure": 0.6, "pv": 240, "degats": 28, "vitesse": 1.8, "course": 6.1, "cadence": 1.7, "caractere": "agressif", "vue": 12.0, "travail": ["branche", "buisson"], "butin": {"viande_crue": [4, 6], "cuir": [3, 4]}, "regime": "viande", "espece": "ours", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [1, 1]}, "nombre": 2},
+	"ours": {"nom": "Ours brun", "modele": "animaux/ours", "longueur": 2.2, "haut": 1.3, "carrure": 0.6, "pv": 240, "degats": 28, "vitesse": 1.8, "course": 6.1, "cadence": 1.7, "caractere": "agressif", "vue": 12.0, "travail": ["branche", "buisson"], "butin": {"viande_crue": [4, 6], "cuir": [3, 4]}, "regime": "tout", "espece": "ours", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [1, 1]}, "nombre": 2},
 	"ours_blanc": {"nom": "Ours polaire", "modele": "animaux/ours_blanc", "longueur": 2.5, "haut": 1.5, "carrure": 0.65, "pv": 280, "degats": 31, "vitesse": 1.9, "course": 6.2, "cadence": 1.7, "caractere": "agressif", "vue": 14.0, "travail": ["branche", "caillou"], "butin": {"viande_crue": [4, 6], "cuir": [3, 5]}, "regime": "viande", "espece": "ours_blanc", "petits": [1, 2], "produit": {"viande_crue": [1, 2], "cuir": [1, 1]}, "nombre": 0},
 	"cheval": {"nom": "Cheval", "modeles": ["animaux/cheval", "animaux/cheval_blanc"], "longueurs": [2.45, 2.45], "haut": 2.1, "carrure": 0.45, "pv": 140, "degats": 14, "vitesse": 1.8, "course": 8.4, "cadence": 1.6, "caractere": "craintif", "vue": 15.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [4, 5], "cuir": [2, 3]}, "regime": "plantes", "espece": "cheval", "petits": [1, 1], "produit": {"fibre": [2, 4]}, "nombre": 4},
 	"ane": {"nom": "Âne", "modele": "animaux/ane", "longueur": 1.9, "haut": 1.6, "carrure": 0.4, "pv": 110, "degats": 11, "vitesse": 1.6, "course": 6.6, "cadence": 1.5, "caractere": "craintif", "vue": 10.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [3, 4], "cuir": [2, 2]}, "regime": "plantes", "espece": "ane", "petits": [1, 1], "produit": {"fibre": [2, 3]}, "nombre": 2},
@@ -357,7 +404,8 @@ const ANIMAUX := {
 	"taureau": {"nom": "Taureau", "modele": "animaux/taureau", "longueur": 2.6, "haut": 1.5, "carrure": 0.6, "pv": 210, "degats": 22, "vitesse": 1.4, "course": 6.3, "cadence": 1.6, "caractere": "agressif", "vue": 7.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [5, 8], "cuir": [3, 5]}, "regime": "plantes", "espece": "vache", "sexe": "m", "petits": [1, 1], "produit": {"cuir": [1, 1]}, "nombre": 1},
 	"alpaga": {"nom": "Alpaga", "modele": "animaux/alpaga", "longueur": 1.5, "haut": 1.9, "carrure": 0.4, "pv": 85, "degats": 7, "vitesse": 1.5, "course": 6.6, "cadence": 1.5, "caractere": "craintif", "vue": 12.0, "travail": ["buisson", "herbe"], "butin": {"viande_crue": [2, 3], "cuir": [1, 2]}, "regime": "plantes", "espece": "alpaga", "petits": [1, 1], "produit": {"tissu": [1, 1]}, "nombre": 2},
 }
-const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur", "legumes", "ble", "mais"]}
+const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur", "legumes", "ble", "mais", "citrouille", "pain"],
+	"tout": ["viande_crue", "viande_cuite", "baies", "champignon", "legumes", "ble", "mais", "citrouille", "pain"]}
 const ORDRES_ANIMAL := {"suivre": "Suivre", "rester": "Rester", "base": "Base", "travailler": "Récolter", "elevage": "Enclos"}
 const ATTITUDES := {"defendre": ["Défensif", "Il te défend et mord ce qui s'approche"], "agressif": ["Agressif", "Il attaque tout ennemi en vue"], "passif": ["Passif", "Il n'attaque que si tu le lui demandes"]}
 const NOMS_ANIMAUX := ["Rex", "Nova", "Cendre", "Brume", "Oslo", "Pixel", "Vega", "Rouille", "Tonnerre", "Mousse", "Fjord", "Écho", "Sirius", "Noisette", "Orage", "Luna", "Bandit", "Givre", "Ronce", "Kaya", "Tempête", "Biscuit", "Ombre", "Azur", "Fauve", "Plume", "Titan", "Miette"]
@@ -391,7 +439,10 @@ const VALEURS := {
 	"graines_legumes": 6, "graines_ble": 6, "graines_mais": 8, "graines_citrouille": 10,
 	"massue": 70, "lance": 35, "machette": 165, "faux": 420, "hallebarde": 460, "hache_ecorcheur": 480, "lame_noyee": 440, "masse_chantier": 460, "arc": 48, "fusil": 620, "fleche": 3, "cartouche": 13,
 	"poing_americain": 60, "couteau": 62, "poele": 62, "tuyau": 62, "batte": 45, "batte_barbelee": 120, "pied_de_biche": 88, "pelle": 70, "fourche": 72, "matraque_electrique": 210, "sabre": 180, "epee": 205, "rapiere": 175, "katana": 350, "masse": 185, "hache_guerre": 290, "espadon": 345, "tronconneuse": 540, "fronde": 36, "arc_long": 110, "arbalete_poing": 100, "arbalete": 185, "pistolet": 350, "pistolet_silencieux": 480, "revolver": 440, "canon_scie": 300, "fusil_double": 390, "mitraillette": 720, "fusil_assaut": 1050, "carabine": 560, "fusil_precision": 1250, "mitrailleuse": 1900, "lance_flammes": 880, "lance_grenades": 980, "lance_roquettes": 1600, "couteau_lancer": 11, "tomahawk": 22, "javelot": 14, "grenade": 62, "bombe_tuyau": 60, "molotov": 20, "fumigene": 20, "leurre": 45, "mine": 105, "fleche_feu": 8, "fleche_explosive": 14, "carreau": 4, "balle_pistolet": 3, "balle_fusil": 4, "obus": 36, "roquette": 170, "poudre": 5, "mecanisme": 78,
-	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95,
+	"bonnet": 44, "veste_matelassee": 145, "mitaines": 28, "pantalon_matelasse": 100, "bottes_fourrees": 68,
+	"casque_cuir": 85, "veste_cuir": 190, "gants_cuir": 48, "jambieres_cuir": 132, "bottes_cuir": 85,
+	"casque_fer": 145, "gantelets_fer": 108, "jambieres_fer": 180, "bottes_fer": 132,
+	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95, "pieces_moteur": 110,
 }
 
 # --- Véhicules ---
@@ -419,6 +470,22 @@ const VEHICULES := {
 	"helico": {"nom": "Hélicoptère", "genre": "helico", "ferme": true, "nb_places": 4, "vitesse": 30.0, "accel": 6.0, "frein": 6.0, "hors_route": 1.0, "adherence": 6.0, "braque": 0.5, "reservoir": 60.0, "conso": 4.0, "conso_h": 2.0, "pv": 320.0, "masse": 1.6, "bruit": 100.0, "coffre": 12, "camera": 13.0,
 		"boite": Vector3(1.7, 2.0, 5.0), "boite_z": 2.6, "garde": 0.6, "queue": true, "essieux": [4.6, 1.8], "voie": 2.2, "rayon": 0.2, "phares": [Vector3(0, 0.85, 5.2)], "couleurs": [Color(0.42, 0.07, 0.06), Color(0.16, 0.22, 0.12), Color(0.45, 0.34, 0.06)]},
 }
+
+# Ce qu'il faut pour construire un véhicule au garage. Réparer en demande une petite part.
+const COUT_VEHICULES := {
+	"velo": {"ferraille": 6, "lingot_fer": 2, "cuir": 1},
+	"scooter": {"pieces_moteur": 1, "ferraille": 14, "lingot_fer": 4, "cuir": 1},
+	"moto": {"pieces_moteur": 2, "ferraille": 20, "lingot_fer": 8, "cuir": 2},
+	"voiture": {"pieces_moteur": 4, "ferraille": 36, "lingot_fer": 12, "tissu": 4},
+	"pickup": {"pieces_moteur": 5, "ferraille": 48, "lingot_fer": 16, "tissu": 4},
+	"avion": {"pieces_moteur": 7, "ferraille": 45, "lingot_fer": 22, "tissu": 12, "planche": 12},
+	"helico": {"pieces_moteur": 9, "ferraille": 60, "lingot_fer": 30, "tissu": 6},
+}
+
+# Pots de peinture du garage
+const PEINTURES := [["Rouge", Color(0.45, 0.05, 0.04)], ["Orange", Color(0.62, 0.22, 0.03)], ["Jaune", Color(0.64, 0.46, 0.05)], ["Kaki", Color(0.17, 0.20, 0.08)], ["Vert", Color(0.05, 0.27, 0.10)],
+	["Turquoise", Color(0.09, 0.37, 0.35)], ["Bleu nuit", Color(0.04, 0.12, 0.34)], ["Bleu ciel", Color(0.22, 0.43, 0.60)], ["Violet", Color(0.24, 0.08, 0.36)], ["Rose", Color(0.68, 0.24, 0.38)],
+	["Blanc", Color(0.74, 0.74, 0.70)], ["Gris", Color(0.28, 0.29, 0.30)], ["Noir", Color(0.03, 0.03, 0.035)], ["Sable", Color(0.50, 0.42, 0.28)]]
 
 const COMPETENCES := {
 	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
@@ -463,6 +530,7 @@ const QUETES := [
 	{"titre": "Décoller en avion ou en hélicoptère (il y en a sur les aérodromes)", "evt": "voler", "cible": "", "nb": 1},
 	{"titre": "Bâtir dans ta ville ({menu}, Construction, Ville)", "evt": "batir_ville", "cible": "", "nb": 1},
 	{"titre": "Aider un survivant perdu : ils se cachent dans les hameaux en ruine", "evt": "aider", "cible": "", "nb": 1},
+	{"titre": "Construire un véhicule dans ton garage ({menu}, Construction)", "evt": "construire_vehicule", "cible": "", "nb": 1},
 ]
 
 # Table de butin des caisses : [objet, min, max, poids]
@@ -471,15 +539,25 @@ const BUTIN_CAISSES := {
 		["couteau", 1, 1, 1], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["poele", 1, 1, 1], ["balle_pistolet", 4, 10, 2], ["mecanisme", 1, 1, 1], ["leurre", 1, 1, 1]],
 	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3],
 		["balle_pistolet", 6, 16, 4], ["balle_fusil", 5, 12, 3], ["mecanisme", 1, 2, 3], ["pied_de_biche", 1, 1, 1], ["batte_barbelee", 1, 1, 1], ["pistolet", 1, 1, 1], ["molotov", 1, 3, 2], ["grenade", 1, 2, 1], ["canon_scie", 1, 1, 1]],
-	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],
+	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["casque_fer", 1, 1, 1], ["bottes_cuir", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],
 		["balle_pistolet", 8, 20, 5], ["balle_fusil", 6, 16, 4], ["mecanisme", 1, 3, 4], ["pistolet", 1, 1, 2], ["revolver", 1, 1, 1], ["mitraillette", 1, 1, 1], ["carabine", 1, 1, 1], ["katana", 1, 1, 1], ["matraque_electrique", 1, 1, 1], ["grenade", 1, 3, 2], ["fumigene", 1, 2, 2], ["obus", 1, 3, 1]],
 	"hangar": [["essence", 2, 3, 6], ["trousse_outils", 1, 2, 4], ["ferraille", 3, 8, 4], ["lingot_fer", 1, 3, 2], ["corde", 1, 3, 2],
 		["masse", 1, 1, 1], ["tronconneuse", 1, 1, 1], ["mecanisme", 1, 2, 2], ["roquette", 1, 1, 1], ["lance_flammes", 1, 1, 1]],
 	# Beaux coffres : au fond des nids, chez le chef des pillards, dans les villages de zombies
-	"nid": [["lingot_fer", 3, 7, 5], ["mecanisme", 2, 4, 5], ["antidote", 1, 3, 4], ["cartouche", 6, 14, 4], ["balle_fusil", 12, 30, 4], ["balle_pistolet", 15, 40, 4], ["grenade", 1, 3, 3], ["obus", 1, 3, 2], ["armure", 1, 1, 2], ["manteau", 1, 1, 1], ["trousse_outils", 1, 2, 2],
+	"nid": [["lingot_fer", 3, 7, 5], ["mecanisme", 2, 4, 5], ["antidote", 1, 3, 4], ["cartouche", 6, 14, 4], ["balle_fusil", 12, 30, 4], ["balle_pistolet", 15, 40, 4], ["grenade", 1, 3, 3], ["obus", 1, 3, 2], ["armure", 1, 1, 2], ["manteau", 1, 1, 1], ["casque_fer", 1, 1, 2], ["jambieres_fer", 1, 1, 2], ["trousse_outils", 1, 2, 2],
 		["fusil", 1, 1, 2], ["fusil_double", 1, 1, 2], ["revolver", 1, 1, 2], ["mitraillette", 1, 1, 2], ["carabine", 1, 1, 2], ["katana", 1, 1, 2], ["hache_guerre", 1, 1, 1], ["pistolet_silencieux", 1, 1, 1], ["fusil_assaut", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }
+
+
+## Tout ce qu'une bête ou une autre peut manger.
+func nourritures() -> Array:
+	var r := []
+	for l: Array in REGIMES.values():
+		for o: String in l:
+			if not o in r:
+				r.append(o)
+	return r
 
 
 func nom_objet(id: String) -> String:
@@ -493,3 +571,13 @@ func icone(id: String) -> Texture2D:
 
 func xp_pour_niveau(niveau: int) -> float:
 	return 20.0 * pow(niveau + 1, 1.45)
+
+
+## L'image d'un onglet de fabrication ou de construction.
+func icone_categorie(c: String) -> Texture2D:
+	if IMAGES_CATEGORIES.has(c):
+		return icone(IMAGES_CATEGORIES[c])
+	for id: String in RECETTES:
+		if RECETTES[id]["cat"] == c:
+			return icone(id)
+	return null

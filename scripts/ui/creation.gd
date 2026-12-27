@@ -12,8 +12,7 @@ var _onglet := "Visage"
 var _choix: VBoxContainer
 var _boutons := {}
 var _modele: Node3D
-var _camera: Camera3D
-var _angle := 0.35
+var _mannequin: Mannequin
 
 
 func _init(valider := "Valider") -> void:
@@ -91,52 +90,12 @@ func _ready() -> void:
 
 
 func _creer_apercu() -> void:
-	var cadre := SubViewportContainer.new()
-	cadre.stretch = true
-	add_child(cadre)
-	cadre.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	cadre.offset_right = -640
-	cadre.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
-			_angle += ev.relative.x * 0.01)
-	var vp := SubViewport.new()
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
-	cadre.add_child(vp)
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0, 0, 0, 0)
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.75, 0.82, 0.9)
-	env.environment.ambient_light_energy = 0.55
-	vp.add_child(env)
-	for l: Array in [[Vector3(-35, 35, 0), Color(1.0, 0.93, 0.82), 1.1], [Vector3(-20, 200, 0), Color(1.0, 0.66, 0.35), 0.8]]:
-		var d := DirectionalLight3D.new()
-		d.rotation_degrees = l[0]
-		d.light_color = l[1]
-		d.light_energy = l[2]
-		vp.add_child(d)
-	var socle := MeshInstance3D.new()
-	var disque := CylinderMesh.new()
-	disque.top_radius = 0.62
-	disque.bottom_radius = 0.66
-	disque.height = 0.06
-	socle.mesh = disque
-	socle.material_override = Modeles.materiau(Color(0.16, 0.18, 0.15))
-	socle.position.y = -0.03
-	vp.add_child(socle)
-	_modele = Modeles.scene(Apparence.MODELE)
-	vp.add_child(_modele)
-	_modele.scale *= 1.8 / Modeles.boite(_modele).size.y
-	var anim: AnimationPlayer = _modele.find_child("AnimationPlayer", true, false)
-	anim.get_animation("Idle_Neutral").loop_mode = Animation.LOOP_LINEAR
-	anim.play("Idle_Neutral")
-	_camera = Camera3D.new()
-	_camera.fov = 30
-	_camera.position = Vector3(0, 1.68, 1.5)
-	vp.add_child(_camera)
+	_mannequin = Mannequin.new()
+	add_child(_mannequin)
+	_mannequin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_mannequin.offset_right = -640
+	_mannequin.camera.position = Vector3(0, 1.68, 1.5)
+	_modele = _mannequin.modele
 	var aide := Style.ombre(Style.label("Glisse la souris pour tourner", 17, Style.DOUX))
 	add_child(aide)
 	aide.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
@@ -145,10 +104,9 @@ func _creer_apercu() -> void:
 
 
 func _process(delta: float) -> void:
-	_modele.rotation.y = _angle
 	# De près pour le visage, en pied pour le reste
 	var but := Vector3(0, 1.66 * a["taille"], 1.55) if _onglet == "Visage" else Vector3(0, 0.95, 4.2)
-	_camera.position = _camera.position.lerp(but, 1.0 - exp(-7.0 * delta))
+	_mannequin.camera.position = _mannequin.camera.position.lerp(but, 1.0 - exp(-7.0 * delta))
 
 
 func _maj() -> void:

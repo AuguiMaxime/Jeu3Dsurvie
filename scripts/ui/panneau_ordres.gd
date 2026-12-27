@@ -3,12 +3,17 @@ extends PanelContainer
 ## Ordres à un seul des nôtres : animal, blob, recrue ou habitant de notre ville.
 ## S'ouvre avec la touche « utiliser » devant lui ou en le visant (voir Joueur._actions), ou depuis le cadre de l'animal.
 
-const SOINS := ["bandage", "viande_crue", "viande_cuite", "baies", "champignon", "fibre", "fleur"]
+const LARGEUR := 620.0
+const HAUTEUR := 520.0         # au-delà, la liste des ordres défile
 
 var monde: Monde
 var qui: Entite
 var _infos := {}             # fiche d'un habitant, envoyée par l'hôte
 var _titre: Label
+var _renommer: Button
+var _nom: LineEdit
+var _defile: ScrollContainer
+var _pret := 0              # images à attendre avant de se montrer : le temps que tout prenne sa place
 var _sous_titre: Label
 var _vie: ProgressBar
 var _xp: ProgressBar
@@ -24,12 +29,6 @@ func _init(m: Monde) -> void:
 
 func _ready() -> void:
 	visible = false
-	custom_minimum_size.x = 480
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	grow_vertical = Control.GROW_DIRECTION_BOTH
-	offset_left = -90
-	offset_right = -90
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
@@ -38,6 +37,17 @@ func _ready() -> void:
 	_titre = Style.label("", 28, Style.ACCENT, true)
 	_titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(_titre)
+	_nom = LineEdit.new()
+	_nom.max_length = 16
+	_nom.placeholder_text = "Son nouveau nom"
+	_nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_nom.add_theme_font_size_override("font_size", 22)
+	_nom.visible = false
+	_nom.text_submitted.connect(func(_x): _nommer())
+	_nom.focus_exited.connect(_nommer)
+	h.add_child(_nom)
+	_renommer = Style.bouton("Renommer", _saisir, 16)
+	h.add_child(_renommer)
 	h.add_child(Style.bouton("Fermer", fermer, 16))
 	_sous_titre = _texte("", Style.DOUX)
 	v.add_child(_sous_titre)
@@ -47,13 +57,18 @@ func _ready() -> void:
 	v.add_child(_chiffres)
 	_corps = VBoxContainer.new()
 	_corps.add_theme_constant_override("separation", 8)
-	v.add_child(_corps)
+	_corps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_defile = ScrollContainer.new()
+	_defile.custom_minimum_size.x = LARGEUR
+	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_defile.add_child(_corps)
+	v.add_child(_defile)
 
 
 func _texte(t: String, c: Color) -> Label:
 	var l := Style.label(t, 16, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 440
+	l.custom_minimum_size.x = LARGEUR - 14.0
 	return l
 
 
@@ -73,6 +88,10 @@ func ouvrir(e: Entite, infos := {}) -> void:
 	qui = e
 	_infos = infos
 	_hash = 0
+	_nom.visible = false
+	_defile.scroll_vertical = 0
+	_pret = 3
+	modulate.a = 0.0
 	visible = true
 	if e is Blob:
 		monde.actions.ville_du_blob.rpc_id(1, e.eid)
@@ -89,9 +108,44 @@ func recevoir_ville(eid: int, d: Dictionary) -> void:
 func fermer() -> void:
 	visible = false
 	qui = null
+	_nom.visible = false
+
+
+## Vrai pendant qu'on tape un nom : les touches ne sont plus des raccourcis.
+func en_saisie() -> bool:
+	return visible and _nom.has_focus()
+
+
+func _saisir() -> void:
+	_nom.text = qui.nom
+	_nom.visible = true
+	_titre.visible = false
+	_renommer.visible = false
+	_nom.grab_focus()
+	_nom.select_all()
+
+
+func _nommer() -> void:
+	if not _nom.visible:
+		return
+	_nom.visible = false
+	var n := _nom.text.strip_edges()
+	if qui is Animal and n != "" and n != qui.nom:
+		monde.elevage.renommer.rpc_id(1, qui.eid, n)
+
+
+func _placer() -> void:
+	_defile.custom_minimum_size.y = minf(_corps.get_combined_minimum_size().y, HAUTEUR)
+	Style.centrer(self)
+	if _pret > 0:
+		_pret -= 1
+		if _pret == 0:
+			modulate.a = 1.0
 
 
 func _process(delta: float) -> void:
+	if visible:
+		_placer()
 	_t -= delta
 	if visible and _t <= 0.0:
 		_t = 0.2
@@ -105,6 +159,8 @@ func _maj() -> void:
 	_vie.visible = not qui is Blob
 	_vie.max_value = qui.pv_max
 	_vie.value = qui.pv
+	_titre.visible = not _nom.visible
+	_renommer.visible = qui is Animal and not _nom.visible
 	_xp.visible = qui is Animal
 	_chiffres.visible = qui is Animal
 	# Les boutons ne sont refaits que si quelque chose change : un clic n'est jamais perdu
@@ -121,7 +177,6 @@ func _maj() -> void:
 		_recrue(qui, refaire)
 	elif qui is Citoyen:
 		_habitant(refaire)
-	reset_size()
 
 
 func _etat() -> Array:
@@ -167,7 +222,7 @@ func _animal(a: Animal, refaire: bool) -> void:
 	for o: String in soins:
 		var quoi := monde.elevage.usage(a, o)
 		var b := Style.bouton("%s : %s (%d)" % [quoi, DB.nom_objet(o).to_lower(), soins[o]], func(): monde.elevage.demander_soin.rpc_id(1, a.eid, o), 16)
-		b.tooltip_text = "Rend la moitié de sa vie" if quoi == "Soigner" else "Rend un peu de vie, et il guérit plus vite le ventre plein"
+		b.tooltip_text = "Rend la moitié de sa vie" if quoi == "Soigner" else "Le ventre plein, sa vie remonte trois fois plus vite"
 		f.add_child(b)
 
 
@@ -175,7 +230,7 @@ func _animal(a: Animal, refaire: bool) -> void:
 func _soins(a: Animal) -> Dictionary:
 	var r := {}
 	if a.global_position.distance_to(monde.local.global_position) < 7.0:
-		for o: String in SOINS:
+		for o: String in ["bandage"] + DB.REGIMES[a.def["regime"]]:
 			var n := Inventaire.compter(monde.local.fiche["inv"], o)
 			if n > 0 and monde.elevage.usage(a, o) != "":
 				r[o] = n

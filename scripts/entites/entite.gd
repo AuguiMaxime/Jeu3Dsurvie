@@ -33,6 +33,7 @@ var foulees := [PAS_MARCHE, PAS_COURSE]
 var posture: Posture
 var recul := Vector3.ZERO         # poussée reçue, côté hôte
 var sonne := 0.0                  # secondes à rester étourdi, côté hôte
+var entrave := 0.0                # secondes à avancer au ralenti (barbelés), côté hôte
 var pas_cales := false            # vrai si les pas suivent la vitesse réelle
 
 
@@ -275,6 +276,9 @@ var _cote := 1.0
 var bloque := 0.0          # secondes passées sans réussir à avancer
 
 func avancer(vers: Vector3, vitesse: float, delta: float) -> void:
+	if entrave > 0.0:
+		entrave -= delta
+		vitesse *= 0.3
 	var dir := vers - global_position
 	dir.y = 0
 	var d := dir.length()
