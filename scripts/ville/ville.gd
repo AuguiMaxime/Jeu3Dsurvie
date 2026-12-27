@@ -7,6 +7,8 @@ const VUE := 150.0           # au-delà, les habitants ne sont plus simulés un 
 const PRESENCE := 300.0      # au-delà, ils n'existent plus que dans la Societe
 const APPROCHE := 620.0      # distance où l'on commence à dresser les bâtiments
 const TRAJETS := 2           # trajets calculés au plus par image
+const PANNEAU_MAX := 40     # lettres sur le panneau d'une maison achetée
+const PANNEAU := "Propriété privée"
 const DEDANS := 50.0         # distance où l'on cesse de dessiner l'intérieur des maisons
 const LOIN := 170.0          # au-delà, un bâtiment n'est plus qu'un volume aux couleurs unies
 const SOL_PORTE := 0.04
@@ -16,7 +18,7 @@ var plan: PlanVille
 var societe: Societe         # seulement chez l'hôte
 var etals: Array[Transform3D] = []    # places des marchands sous la halle
 var etats: Array = []        # état affiché de chaque terrain : [etat, avance]
-var maitres := {}           # maison achetée par un joueur -> [identité, nom]
+var maitres := {}           # maison achetée par un joueur -> [identité, nom, texte de son panneau]
 var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
 var coffres := {}            # numéro de réserve -> position de sa caisse
 var registre := Vector3.INF
@@ -277,18 +279,23 @@ func _poser(i: int) -> void:
 		racine.add_child(n)
 
 
-## Devant une maison à vendre, un écriteau avec son prix ; devant une maison achetée, le nom de son maître.
+## Pied du panneau d'une maison, à droite de sa porte. Repère du bâtiment.
+func _pied_panneau(b: Batiment) -> Vector3:
+	return Vector3(b.porte.x + b.large / 2 + 1.35, 0, b.p / 2 + 0.75)
+
+
+## Devant une maison à vendre, un écriteau avec son prix ; devant une maison achetée, ce que son maître y a écrit.
 func _enseigne_maison(i: int, b: Batiment, racine: Node3D) -> void:
 	if monde.headless:
 		return
-	var o := Vector3(b.porte.x + b.large / 2 + 1.35, 0, b.p / 2 + 0.75)
+	var o := _pied_panneau(b)
 	var a_vendre: bool = etats[i][0] == "vente"
 	var m := Maillage.new()
 	m.dehors = 1.0
 	m.boite(Meubles.BOIS_FONCE, Vector3(0.09, 1.75, 0.09), o + Vector3(0, 0.87, 0))
 	m.boite(Meubles.BOIS, Vector3(1.3, 0.66, 0.05), o + Vector3(0, 1.45, 0.06))
 	_ajouter(m, racine)
-	for l: Array in ([["À VENDRE", 54, 1.58], ["%d %s" % [prix_maison(i), DB.MONNAIE], 38, 1.33]] if a_vendre else [["Chez", 34, 1.61], [maitres.get(i, ["", "?"])[1].left(16), 50, 1.39]]):
+	for l: Array in ([["À VENDRE", 54, 1.58], ["%d %s" % [prix_maison(i), DB.MONNAIE], 38, 1.33]] if a_vendre else [[texte_panneau(i), 48, 1.45]]):
 		var n := Label3D.new()
 		n.text = l[0]
 		n.font = Style.police(700, true)
@@ -299,7 +306,28 @@ func _enseigne_maison(i: int, b: Batiment, racine: Node3D) -> void:
 		n.outline_size = 12
 		n.visibility_range_end = 60.0
 		n.position = o + Vector3(0, l[2], 0.1)
+		if not a_vendre:
+			n.name = "Panneau"
+			_ecrire(n, l[0])
 		racine.add_child(n)
+
+
+## Plus le texte est long, plus les lettres sont petites, pour tenir sur la planche.
+func _ecrire(n: Label3D, texte: String) -> void:
+	n.text = texte
+	n.width = 1.2 / n.pixel_size
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.line_spacing = -6.0
+	n.font_size = 60
+	while n.font_size > 24:
+		var place := n.font.get_multiline_string_size(texte, HORIZONTAL_ALIGNMENT_CENTER, n.width, n.font_size, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+		if place.x <= n.width and place.y * n.pixel_size <= 0.62:
+			break
+		n.font_size -= 4
+
+
+func texte_panneau(i: int) -> String:
+	return maitres[i][2] if maitres.has(i) and maitres[i].size() > 2 and maitres[i][2] != "" else PANNEAU
 
 
 func _terrain_vague(racine: Node3D, t: Dictionary) -> void:
@@ -1266,7 +1294,7 @@ func _changer_lot(i: int) -> void:
 	var l: Dictionary = societe.lots[i]
 	var avance: float = snappedf(l["avance"], 0.25) if l["etat"] == "chantier" else 1.0
 	if etats[i] != [l["etat"], avance]:
-		_lot.rpc(i, l["etat"], avance, [l["maitre"], l["nom"]] if l["etat"] == "vendue" else [])
+		_lot.rpc(i, l["etat"], avance, [l["maitre"], l["nom"], l.get("texte", "")] if l["etat"] == "vendue" else [])
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1846,6 +1874,9 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 		if b.distance_to(p) < 1.6:
 			meilleur = {"genre": "registre", "id": plan.id, "texte": "Bureau de la mairie : diriger la ville"}
 	if meilleur.is_empty():
+		for i: int in maitres:
+			if monde.local and maitres[i][0] == monde.local.ident and _devant_panneau(i, p):
+				return {"genre": "ecriteau", "id": "%s:%d" % [plan.id, i], "texte": "Écrire sur ton panneau"}
 		for i in etats.size():
 			if etats[i][0] == "vente" and _devant_maison(i, p):
 				return {"genre": "maison", "id": "%s:%d" % [plan.id, i], "maintenir": 1.2, "texte": "Maintenir pour acheter cette maison : %d %s" % [prix_maison(i), DB.MONNAIE]}
@@ -1948,6 +1979,41 @@ func acheter_maison(j: Joueur, i: int) -> void:
 	_changer_lot(i)
 	Sons.jouer("achat", j.global_position)
 	a.prevenir(j, "La maison est à toi ! Elle est vide : pose un lit, un coffre, un établi... ({menu}, Construction)")
+
+
+func _devant_panneau(i: int, p: Vector3) -> bool:
+	return (plan.repere(plan.terrains[i]) * _pied_panneau(_plans[i])).distance_to(p) < 1.7
+
+
+## Hôte : le maître de la maison veut changer le texte de son panneau.
+func ouvrir_panneau(j: Joueur, i: int) -> void:
+	if plan and maitres.has(i) and maitres[i][0] == j.ident and _devant_panneau(i, j.global_position):
+		_saisir_panneau.rpc_id(j.pair, i)
+
+
+@rpc("authority", "call_local", "reliable")
+func _saisir_panneau(i: int) -> void:
+	monde.interface.ecriteau.ouvrir(texte_panneau(i), func(t: String): ecrire_panneau.rpc_id(1, i, t))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func ecrire_panneau(i: int, texte: String) -> void:
+	var j := monde.actions._joueur()
+	if j == null or plan == null or not maitres.has(i) or maitres[i][0] != j.ident:
+		return
+	texte = texte.replace("\n", " ").strip_edges().left(PANNEAU_MAX)
+	societe.lots[i]["texte"] = texte
+	_panneau.rpc(i, texte)
+
+
+@rpc("authority", "call_local", "reliable")
+func _panneau(i: int, texte: String) -> void:
+	if plan == null or not maitres.has(i):
+		return
+	maitres[i] = [maitres[i][0], maitres[i][1], texte]
+	var n: Label3D = _batis[i].get_node_or_null("Panneau") if _batis[i] else null
+	if n:
+		_ecrire(n, texte_panneau(i))
 
 
 func largeur_porte() -> float:

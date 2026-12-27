@@ -69,6 +69,7 @@ var _reponses: Array = []
 var _annexes: Label
 var _pause: PanelContainer
 var _registre: Registre
+var ecriteau: Ecriteau
 var panneau: PanneauConstruction
 var tas: RamassageUI
 var _boite_actions: HBoxContainer
@@ -94,6 +95,8 @@ func _ready() -> void:
 	_creer_pause()
 	_registre = Registre.new()
 	_racine.add_child(_registre)
+	ecriteau = Ecriteau.new()
+	_racine.add_child(ecriteau)
 	panneau = PanneauConstruction.new(monde)
 	_racine.add_child(panneau)
 	tas = RamassageUI.new(monde)
@@ -675,7 +678,7 @@ func cacher() -> void:
 
 
 func occupe() -> bool:
-	return _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
+	return _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 
 
 func conteneur_ouvert() -> String:
@@ -1235,6 +1238,13 @@ func _input(ev: InputEvent) -> void:
 	if monde.edition:
 		return
 	if not monde.charge or monde.local == null:
+		return
+	if ecriteau.visible:          # on écrit : les touches ne sont pas des raccourcis
+		if ev.is_action_pressed("echap"):
+			ecriteau.fermer()
+			get_viewport().set_input_as_handled()
+		elif ecriteau.avale(ev):
+			get_viewport().set_input_as_handled()
 		return
 	if (_onglet == "Animaux" and _page_animaux.en_saisie()) or ordres.en_saisie():
 		if ev.is_action_pressed("echap"):
