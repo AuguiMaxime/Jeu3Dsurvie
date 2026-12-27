@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"styles", "panneaux", "autour", "fuite", "perche", "potager",
 			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -1429,7 +1429,7 @@ func _exemple(t: String, yeux: int, p: Vector3, d := {}) -> Blob:
 	return m.entites.creer("blob", x, p, m.local.lacet)
 
 
-## Un groupe sauvage, curieux du joueur.
+## Un groupe de blobs, sous tous les angles.
 func _blobs() -> void:
 	m.ciel.heure = 15.5
 	var p := m.local.global_position
@@ -1483,6 +1483,56 @@ func _travail() -> void:
 	m.interface.ordres.ouvrir(m.entites.blobs_de(m.local.ident)[0])
 	await photo("ordres_blob", 5)
 	m.interface.ordres.fermer()
+
+
+## La boutique de blobs, l'enclos d'animaux, les étals et l'auberge de Hauteroche.
+func _boutiques() -> void:
+	var e := m.gen.enclos
+	aller(e + Vector3(-3, 0, 12), e)
+	m.interface._hud.visible = false
+	m.local.modele.visible = false
+	await get_tree().create_timer(1.5).timeout
+	var vue := _cam(e + Vector3(-6, 3.2, 13), e + Vector3(-5, 1.2, -1))
+	vue.fov = 62
+	await photo("refuge_marche", 8)
+	vue.queue_free()
+	await _entrer_en_ville(10.0)
+	m.ville._placer_tous()
+	await get_tree().create_timer(2.5).timeout
+	var o := m.gen.ville.centre
+	var b := m.ville.repere_boutique()
+	var p := m.ville.repere_parc()
+	await _vue_ville("boutique", 10.0, b * Vector3(1.8, 1.9, 6.5) - o, b * Vector3(-0.2, 1.3, -0.5) - o)
+	await _vue_ville("cages", 10.0, b * Vector3(1.0, 1.6, 2.0) - o, b * Vector3(-0.4, 1.0, -1.7) - o)
+	await _vue_ville("parc", 10.0, p * Vector3(-5.5, 2.4, 6.5) - o, p * Vector3(0.3, 0.8, 0) - o)
+	await _vue_ville("boutique_dos", 10.0, b * Vector3(-3.0, 2.0, -8.0) - o, b * Vector3(0, 1.5, 0) - o)
+	await _vue_ville("etals", 10.0, Vector3(-2.5, 1.9, 9.5), Vector3(-14, 1.4, 7))
+	await _vue_ville("etals_haut", 10.0, Vector3(-2, 9, 18), Vector3(-10, 1.0, 4))
+	await _vue_ville("place_commerces", 10.0, Vector3(4, 7, 26), Vector3(6, 1.0, 4))
+	for i in m.gen.ville.terrains.size():
+		if m.gen.ville.terrains[i]["type"] == "taverne":
+			var t: Batiment = m.ville.batiment(i)
+			var r := m.gen.ville.repere(m.gen.ville.terrains[i])
+			var c: Dictionary = t.places.filter(func(x): return x["meuble"] == "comptoir")[0]
+			var face := Basis(Vector3.UP, c["rot"]) * Vector3.BACK
+			await _vue_ville("aubergiste", 10.0, r * (c["pos"] + face * 3.2 + Vector3.UP * 1.7) - o, r * (c["pos"] + Vector3.UP * 1.1) - o)
+			await _vue_ville("chambres", 10.0, r * Vector3(-t.l / 2 + 1.0, t.y_etage(1) + 1.9, t.p / 2 - 0.75) - o, r * Vector3(t.l / 4, t.y_etage(1) + 0.5, -t.p / 4) - o)
+			break
+	m.interface._hud.visible = true
+	m.local.fiche["argent"] = 640
+	_remplir()
+	for x: Citoyen in m.entites.de_genre("citoyen"):
+		var g := m.ville.commerce_de(x)
+		if g in ["armes", "blobs", "animaux", "auberge"]:
+			m.actions.teleporter(m.local, x.global_position + x.avant() * 1.6)
+			await get_tree().create_timer(0.4).timeout
+			m.commerce.ouvrir(m.local, m.gen.ville.id, "", g, x.nom)
+			await photo("ui_" + g, 6)
+			if g == "auberge":
+				m.interface.commerce._rayon = "Passer la nuit"
+				m.interface.commerce._afficher()
+				await photo("ui_chambres", 6)
+			m.interface.commerce.fermer()
 
 
 func _commerce() -> void:

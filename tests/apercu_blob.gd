@@ -27,7 +27,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.look_at_from_position(Vector3(0, 1.5, 7.4), Vector3(0, 0.75, 0))
 	var cas := [["violet", 1, 1, "repos", "", 0], ["vert", 2, 2, "marche", "", 3], ["orange", 1, 2, "frappe", "bois", 0], ["bleu", 2, 1, "frappe", "mine", 0], ["jaune", 3, 2, "cueille", "cueillette", 1],
-		["rose", 2, 2, "course", "", 0], ["gris", 1, 1, "repos", "atelier", 0], ["vert", 1, 2, "salue", "entretien", 0], ["orange", 3, 1, "dort", "", 0], ["violet", 2, 2, "filet", "", 0]]
+		["rose", 2, 2, "course", "", 0], ["gris", 1, 1, "repos", "atelier", 0], ["vert", 1, 2, "salue", "entretien", 0], ["orange", 3, 1, "dort", "", 0], ["violet", 2, 2, "vole", "", 0]]
 	var blobs := []
 	for i in cas.size():
 		var c: Array = cas[i]
@@ -35,7 +35,6 @@ func _ready() -> void:
 		add_child(b)
 		b.construire(c[0], c[1], c[2])
 		b.equiper(c[4])
-		b.mettre_filet(c[3] == "filet")
 		b.position = Vector3((i % 5 - 2) * 0.95, 0, -1.4 if i < 5 else 0.6)
 		b.rotation.y = -0.25 + 0.12 * (i % 5)
 		blobs.append(b)

@@ -489,14 +489,21 @@ func _place_et_halle() -> void:
 		m.polygone(["tuiles", Color(0.40, 0.21, 0.14), 0.35], [bas1, bas2, haut2, haut1])
 		m.polygone(["planches", Color(1.1, 0.95, 0.8)], [bas2 - Vector3.UP * 0.1, bas1 - Vector3.UP * 0.1, haut1 - Vector3.UP * 0.1, haut2 - Vector3.UP * 0.1])
 	for i in etals.size():
-		_etal(m, self, etals[i], i)
-	var cloture := StaticBody3D.new()
-	cloture.collision_layer = 1
-	cloture.collision_mask = 0
-	add_child(cloture)
-	cloture.position = enclos
-	cloture.rotation.y = PI
-	Structures._habiller(cloture, "#enclos_blobs")
+		var ici := plan.boutiques().filter(func(b): return b["etal"] == i)
+		_etal(m, self, etals[i], ici[0]["genre"] if not ici.is_empty() else "")
+	var boutique := StaticBody3D.new()
+	boutique.collision_layer = 1
+	boutique.collision_mask = 0
+	add_child(boutique)
+	boutique.transform = repere_boutique()
+	Structures._habiller(boutique, "#enclos_blobs")
+	if not monde.headless:
+		Boutiques.eclairer_boutique(boutique, Transform3D())
+	if plan.vend_des_betes():
+		var t := repere_parc()
+		Boutiques.parc(m, t)
+		if not monde.headless:
+			Boutiques.ecrire(self, "ANIMAUX", t * Transform3D(Basis(), Vector3(-1.6, 1.62, Boutiques.PARC.y / 2 + 0.06)), 0.0045)
 	_eclairer(m)
 	_grille_du_cimetiere(m)
 	_ajouter(m, self)
@@ -521,18 +528,34 @@ func _place_fondee() -> void:
 	_ajouter(m, self)
 
 
-func _etal(m: Maillage, parent: Node3D, place: Transform3D, i: int) -> void:
-	var toiles := [Color(0.50, 0.17, 0.13), Color(0.20, 0.32, 0.36), Color(0.52, 0.42, 0.20), Color(0.28, 0.35, 0.20), Color(0.45, 0.28, 0.16), Color(0.33, 0.24, 0.35)]
-	var produits := [["ressources/food-crate-large-apples", "ressources/food-basket-a-berries"], ["ressources/food-cheese", "ressources/food-flour"], ["ressources/textiles-a", "ressources/textiles-b"], ["ressources/parts-pile-small", "ressources/containers-crate-small-grey"], ["ressources/food-basket-b-berries", "ressources/food-crate-small-berries"], ["ressources/containers-box-small", "ressources/textiles-c"]]
-	i %= produits.size()
+## La boutique de blobs et l'enclos des animaux, dans le monde.
+func repere_boutique() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI), plan.monde(plan.enclos))
+
+
+func repere_parc() -> Transform3D:
+	return Transform3D(Basis(), plan.monde(plan.parc))
+
+
+## Un étal et son écriteau. genre : ce qui s'y vend, vide s'il n'a pas de marchand.
+func _etal(m: Maillage, parent: Node3D, place: Transform3D, genre: String) -> void:
+	var fiche: Dictionary = Boutiques.GENRES.get(genre, {"toile": Color(0.42, 0.38, 0.30)})
 	var b := place * Transform3D(Basis(), Vector3(0, 0, 0.95))
 	m.boite(Meubles.BOIS, Vector3(2.4, 0.06, 0.9), Vector3(0, 0.88, 0), Vector3.ZERO, false, b)
-	m.boite(["tissu", toiles[i]], Vector3(2.42, 0.6, 0.03), Vector3(0, 0.6, 0.45), Vector3.ZERO, false, b)
+	m.boite(["tissu", fiche["toile"]], Vector3(2.42, 0.6, 0.03), Vector3(0, 0.6, 0.45), Vector3.ZERO, false, b)
 	m.boites.append([Vector3(2.4, 0.95, 0.9), b * Transform3D(Basis(), Vector3(0, 0.47, 0))])
 	for x in [-1.12, 1.12]:
 		m.boite(Meubles.BOIS_FONCE, Vector3(0.07, 0.9, 0.8), Vector3(x, 0.45, 0), Vector3.ZERO, false, b)
-	_modele(parent, produits[i][0], b * Transform3D(Basis(), Vector3(-0.6, 0.91, 0)), 1, 60.0)
-	_modele(parent, produits[i][1], b * Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.45, 0.91, 0)), 1, 60.0)
+	if genre == "":
+		return
+	_modele(parent, fiche["etal"][0], b * Transform3D(Basis(), Vector3(-0.6, 0.91, 0)), 1, 60.0)
+	_modele(parent, fiche["etal"][1], b * Transform3D(Basis(Vector3.UP, 0.3), Vector3(0.45, 0.91, 0)), 1, 60.0)
+	for x in [-0.95, 0.95]:
+		m.boite(Meubles.BOIS_FONCE, Vector3(0.06, 1.45, 0.06), Vector3(x, 1.6, 0.36), Vector3.ZERO, false, b)
+	m.boite(Meubles.BOIS, Vector3(2.05, 0.34, 0.05), Vector3(0, 2.18, 0.36), Vector3.ZERO, false, b)
+	if not monde.headless:
+		for face in 2:
+			Boutiques.ecrire(parent, fiche["enseigne"], b * Transform3D(Basis(Vector3.UP, face * PI), Vector3(0, 2.18, 0.39 if face == 0 else 0.33)), 0.0032)
 
 
 func _eclairer(m: Maillage) -> void:
@@ -804,7 +827,10 @@ func _tracer_trajets() -> void:
 			_boucher(Rect2(q - Vector2.ONE * 0.8, Vector2.ONE * 1.6))
 	else:
 		_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
-		_boucher(Rect2(plan.enclos - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
+		for r: Rect2 in [Rect2(-2.7, -2.5, 5.4, 1.6), Rect2(-2.9, -2.5, 0.9, 3.0), Rect2(2.0, -2.5, 0.9, 3.0), Rect2(-2.7, 1.0, 2.0, 0.9), Rect2(-2.9, 1.8, 0.9, 0.9), Rect2(2.0, 1.8, 0.9, 0.9)]:
+			_boucher(Rect2(plan.enclos - r.end, r.size))          # la façade regarde le nord : tout est retourné
+		if plan.vend_des_betes():
+			_boucher(Rect2(plan.parc - Boutiques.PARC / 2, Boutiques.PARC).grow(0.2))
 	for d in plan.decor:
 		if d["solide"] and not d.get("retire", false):
 			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
@@ -822,6 +848,8 @@ func _tracer_trajets() -> void:
 		_boucher(Rect2(q - Vector2.ONE * 0.5, Vector2.ONE))
 	for s: Dictionary in monde.structures.pieces.values():
 		boucher_piece(s["type"], s["t"])
+	for x in plan.boutiques():
+		_grille.set_point_solid(_case(x["pos"]), false)
 	# Le pas des portes reste toujours libre
 	for i in plan.terrains.size():
 		if etats[i][0] == "rien":
@@ -1030,6 +1058,7 @@ func demarrer(sauvegarde: Dictionary) -> void:
 	else:
 		societe.importer(sauvegarde["societe"])
 		ennemis = sauvegarde.get("ennemis", {})
+		societe.installer_marchands(monde.ciel.jour)
 	societe.agrandir_reserves(plan.terrains)
 	for i in societe.lots.size():
 		_changer_lot(i)
@@ -1040,7 +1069,14 @@ func demarrer(sauvegarde: Dictionary) -> void:
 			cibles[o] = t[o][0]
 	retracer()
 	mairie.maj()
-	monde.commerce.creer_marche(plan.id, "Marché de " + societe.nom, cibles, enclos, self)
+	var arrivages := {}
+	for g: String in ["auberge"] + societe.comptoirs:
+		var a := Boutiques.arrivage(g, plan.id, plan.faction, plan.modele == "ville")
+		for o: String in a:
+			arrivages[o] = maxi(arrivages.get(o, 0), a[o])
+	for o: String in arrivages:
+		cibles[o] = cibles.get(o, 0) + arrivages[o]
+	monde.commerce.creer_marche(plan.id, "Marché de " + societe.nom, cibles, repere_boutique() if enclos != Vector3.INF else null, self, arrivages)
 
 
 func exporter() -> Dictionary:
@@ -1052,7 +1088,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.qui(id)
-	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -1143,6 +1179,8 @@ func _physics_process(delta: float) -> void:
 	mairie.battement(1.0)
 	_suivre_champs(int(societe.fait - avant))
 	_appliquer()
+	if plan.vend_des_betes():
+		monde.commerce.montrer_betes(plan.id, repere_parc(), _presente and dressee == 2)
 	var proche := monde.joueur_proche(plan.centre, VUE)
 	if proche != _eveillee:
 		_eveillee = proche
@@ -1231,15 +1269,20 @@ func _appliquer() -> void:
 				neuf.lieu = c.lieu
 				monde.entites.retirer(ancien)
 			else:
-				_titre.rpc(c.eid, g["metier"], societe.metier_de(g))
+				_titre.rpc(c.eid, g["metier"], societe.metier_de(g), g.get("comptoir", -1))
+		elif c.donnees.get("comptoir", -1) != g.get("comptoir", -1):
+			_titre.rpc(c.eid, g["metier"], societe.metier_de(g), g.get("comptoir", -1))
+			c.but = {}
+			c.attente = 0.0
 
 
 @rpc("authority", "call_local", "reliable")
-func _titre(eid: int, metier: String, titre: String) -> void:
+func _titre(eid: int, metier: String, titre: String, comptoir := -1) -> void:
 	var c = monde.entites.liste.get(eid)
 	if c is Citoyen:
 		c.metier = metier
 		c.donnees["metier"] = metier
+		c.donnees["comptoir"] = comptoir
 		c.maj_titre(titre)
 
 
@@ -1278,10 +1321,12 @@ func activite(c: Citoyen) -> String:
 		if h > 19.0 or h < 7.5:
 			return "travail"
 		return "dort" if h < 15.0 else "loisir"
+	if g["metier"] == "aubergiste":           # il reçoit tard le soir, et sert le petit déjeuner
+		return "dort" if h > 1.5 and h < 5.0 else "travail"
 	if h < 6.3 or h > 22.0:
 		return "dort"
-	if g["metier"] == "aubergiste":
-		return "travail" if h > 10.0 else "loisir"
+	if g["metier"] == "marchand":             # les étals restent ouverts toute la journée
+		return "travail" if h > 7.0 and h < 20.5 else "loisir"
 	if (h > 7.3 and h < 12.0) or (h > 13.6 and h < 18.2):
 		# Chacun son tour, on fait une course en ville : les rues ne sont jamais vides
 		if not g["metier"] in ["garde", "marchand", "boulanger", "soignant"] and (c.id * 7 + int(h * 1.5)) % 4 == 0:
@@ -1478,15 +1523,10 @@ func poste_dehors(id: int, ou: String) -> Dictionary:
 				return b
 			return _au_champ(cle)
 		"halle":
-			if plan.etals.is_empty():
+			var k: int = societe.gens.get(id, {}).get("comptoir", -1)
+			if k < 0 or k >= plan.boutiques().size():
 				return _point(plan.groupes[id % plan.groupes.size()], randf() * TAU, "repos")
-			var rang := 0
-			for h in societe.gens.values():
-				if h["metier"] == "marchand":
-					if h["id"] == id:
-						break
-					rang += 1
-			var e: Dictionary = plan.etals[rang % plan.etals.size()]
+			var e := plan.boutiques()[k]
 			return _point(e["pos"], e["rot"], "repos", 90.0)
 		"caserne":
 			var poste := id / 2 % 9
@@ -1750,14 +1790,38 @@ func vol(j: Joueur, valeur: int) -> void:
 				return
 
 
-## Ce marchand est-il derrière son étal ?
+## Le commerce que tient cet habitant en ce moment (voir Boutiques), ou "" : un marchand à sa place, l'aubergiste dans son auberge.
+func commerce_de(c: Citoyen) -> String:
+	if c.mort or c.etat == "dort":
+		return ""
+	if c.metier == "aubergiste":
+		var i := batiment_a(c.global_position)
+		return "auberge" if i >= 0 and plan.terrains[i]["type"] == "taverne" else ""
+	var k: int = c.donnees.get("comptoir", -1)
+	if c.metier != "marchand" or k < 0 or k >= plan.boutiques().size():
+		return ""
+	var b := plan.boutiques()[k]
+	return b["genre"] if plan.local(c.global_position).distance_to(b["pos"]) < 1.0 else ""
+
+
 func a_son_etal(c: Citoyen) -> bool:
-	return c.metier == "marchand" and not c.mort and etals.any(func(t: Transform3D): return t.origin.distance_squared_to(c.global_position) < 1.0)
+	return commerce_de(c) != ""
 
 
-## Sans marchand vivant à son étal, ou fâchée avec le joueur, la ville ne commerce pas.
-func marche_ouvert(j: Joueur) -> bool:
-	return not ennemi_public(j) and _corps.values().any(func(c: Citoyen): return a_son_etal(c) and c.global_position.distance_to(j.global_position) < Commerce.PORTEE + 14.0)
+## Sans marchand vivant à son étal, ou fâchée avec le joueur, la ville ne commerce pas. genre vide : n'importe quel commerce.
+func marche_ouvert(j: Joueur, genre := "") -> bool:
+	return not ennemi_public(j) and _corps.values().any(func(c: Citoyen):
+		var g := commerce_de(c)
+		return g != "" and (genre == "" or g == genre) and c.global_position.distance_to(j.global_position) < Commerce.PORTEE + (14.0 if genre == "" else 1.0))
+
+
+## Pourquoi personne ne sert ce joueur ici.
+func pourquoi_ferme(j: Joueur, genre: String) -> String:
+	if ennemi_public(j):
+		return "Personne ne veut te servir ici."
+	if not genre in ["auberge"] and (monde.ciel.heure < 7.5 or monde.ciel.heure > 20.0):
+		return "C'est fermé. Les marchands sont là de 8 h à 20 h. La nuit, essaie l'auberge."
+	return "Il n'y a personne pour te servir en ce moment. Reviens un peu plus tard."
 
 
 func parler(j: Joueur, c: Citoyen) -> void:
@@ -1770,7 +1834,7 @@ func parler(j: Joueur, c: Citoyen) -> void:
 	if not hostile and a_son_etal(c):
 		c.ecouter(j)
 		monde.entites.montrer_action(c, "salut")
-		monde.commerce.ouvrir(j, plan.id, "Ressources")
+		monde.commerce.ouvrir(j, plan.id, "", commerce_de(c), c.nom)
 		return
 	if not hostile and c.metier == "maire" and c.etat != "dort":
 		c.ecouter(j)

@@ -77,28 +77,6 @@ func maille(nom: String) -> Mesh:
 						[0.3, 0.025, 1.0, Vector3(0.33, 0.86, 0.02)], [0.26, 0.022, -0.9, Vector3(0.1, 0.92, 0)]]:
 					brins.append([_cyl(q[1] * 0.35, q[1], q[0]), Transform3D(Basis(Vector3.FORWARD, q[2] * c), q[3] * Vector3(c, 1, 1)), os])
 			m = _fait_main(brins)
-		"decor/filet":
-			var anneau := TorusMesh.new()
-			anneau.inner_radius = 0.27
-			anneau.outer_radius = 0.31
-			anneau.rings = 20
-			anneau.ring_segments = 6
-			m = _fait_main([[_cyl(0.028, 0.034, 1.25), Transform3D(Basis(), Vector3(0, -0.62, 0)), Color(0.42, 0.29, 0.18)],
-				[anneau, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.3, 0)), Color(0.36, 0.25, 0.16)]])
-			var poche := SphereMesh.new()
-			poche.is_hemisphere = true
-			poche.radius = 0.28
-			poche.height = 0.42
-			poche.radial_segments = 16
-			poche.rings = 7
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st.append_from(poche, 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0.3, 0)))
-			st.commit(m)
-			var mailles := ShaderMaterial.new()
-			mailles.shader = load("res://assets/shaders/filet.gdshader")
-			mailles.set_shader_parameter("mailles", Vector2(12, 5))
-			m.surface_set_material(m.get_surface_count() - 1, mailles)
 		_:
 			m = _fusionner(nom)
 	_mailles[nom] = m

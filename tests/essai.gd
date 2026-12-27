@@ -20,7 +20,7 @@ const GROUPES := {
 	"armes": ["_armes_toutes"],
 	"tir": ["_tir", "_chargeur", "_explosifs", "_maux", "_armes_sauvegarde"],
 	"pieges": ["_etabli", "_pieges", "_pieges_sauvegarde"],
-	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_capture", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
+	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_achat", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
 	"ordres": ["_compagnon", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
@@ -43,6 +43,7 @@ const GROUPES := {
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
 	"rencontres": ["_vie_piege", "_vie_appel"],
 	"services": ["_vie_services", "_voisins"],
+	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur"]
@@ -191,7 +192,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -2244,7 +2245,7 @@ func sans_blobs() -> void:
 
 func _blob_immortel() -> void:
 	print("Blobs : immortels")
-	ok(m.entites.blobs_de("").size() >= 12, "des blobs vivent sur l'île (%d)" % m.entites.blobs_de("").size())
+	ok(m.entites.blobs_de("").is_empty() and not DB.OBJETS.has("filet"), "aucun blob sauvage, plus de filet")
 	sans_zombies()
 	sans_blobs()
 	vider_sac()
@@ -2274,27 +2275,27 @@ func _blob_immortel() -> void:
 
 
 var mien: Blob
-func _blob_capture() -> void:
-	print("Blobs : capture")
-	aller(base + Vector3(0, 0, 9))
+func _blob_achat() -> void:
+	print("Blobs : le premier s'achète à Zora")
 	vider_sac()
-	donner("filet", 1)
-	en_main("filet")
+	var vieux := {"inv": [{"id": "filet", "n": 1}, null, {"id": "bois", "n": 4}], "stock": {"filet": 3, "bois": 2}}
+	Monde._sans_filets(vieux)
+	ok(vieux == {"inv": [{"id": "corde", "n": 3}, null, {"id": "bois", "n": 4}], "stock": {"bois": 2}}, "les filets d'une ancienne partie redeviennent de la corde")
+	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
+	aller(zora.global_position + Vector3(0, 0, 1.8))
 	await attendre(0.4)
-	mien = creer_blob(j().global_position + Vector3(2, 0, 0), {"don": "bois"})
-	for k in 14:
-		if not mien.sauvage():
-			break
-		aller(mien.global_position + Vector3(-1.6, 0, 0))
-		await attendre(0.05)
-		var d := mien.global_position - j().global_position
-		m.actions.attaquer(d.normalized(), d.normalized())
-		await attendre(0.4)
-		await jusqua(func(): return mien.etat != "filet", 4)
-	ok(mien.maitre == j().ident, "le blob est capturé")
-	ok(Inventaire.compter(j().fiche["inv"], "filet") == 0, "le filet est utilisé")
-	aller(base + Vector3(18, 0, 9))
-	ok(await jusqua(func(): return mien.global_position.distance_to(j().global_position) < 7.0, 12), "il suit")
+	mien = m.commerce.blobs_a_vendre("village")[0]
+	j().fiche["argent"] = 0
+	m.commerce.acheter_blob(mien.eid)
+	ok(mien.a_vendre(), "sans argent, il reste dans sa cage")
+	j().fiche["argent"] = 1000
+	m.commerce.acheter_blob(mien.eid)
+	ok(mien.maitre == j().ident and j().fiche["argent"] < 1000, "blob acheté %d %s" % [1000 - j().fiche["argent"], DB.MONNAIE])
+	aller(zora.global_position + Vector3(0, 0, 14))
+	ok(await jusqua(func(): return mien.global_position.distance_to(j().global_position) < 7.0, 12), "il sort de sa cage et me suit")
+	m.actions.teleporter(j(), base + Vector3(18, 0.2, 9))
+	await attendre(0.3)
+	mien.global_position = j().global_position + Vector3(1.5, 0.3, 0)
 
 
 func _blob_travail() -> void:
@@ -2474,7 +2475,7 @@ func _marche() -> void:
 	await attendre(0.3)
 	m.actions.interagir("pnj", zora.eid)
 	var en_vente := c.blobs_a_vendre("village")
-	ok(en_vente.size() == Commerce.BLOBS_EN_VENTE, "%d blobs à vendre" % en_vente.size())
+	ok(en_vente.size() == Commerce.BLOBS_EN_VENTE - 1, "une cage vide depuis mon premier achat (%d blobs)" % en_vente.size())
 	var b: Blob = en_vente[0]
 	c.acheter_blob(b.eid)
 	ok(b.maitre == j().ident and m.entites.blobs_de(j().ident).size() == 2, "blob acheté")
@@ -2509,7 +2510,7 @@ func _blob_sauvegarde() -> void:
 	ok(miens.size() == 1 and miens[0].nom == nom and Inventaire.compter(miens[0].contenu, "fleur") == 2, "mon blob et son baluchon sont retrouvés")
 	ok(j().fiche["argent"] == argent and m.commerce.stock("village", "bois") == bois, "argent et étal retrouvés")
 	ok(m.commerce.blobs_a_vendre("village").size() == en_vente, "enclos inchangé (%d)" % en_vente)
-	ok(m.entites.blobs_de("").size() >= 12, "les blobs sauvages sont là")
+	ok(m.entites.blobs_de("").is_empty(), "toujours aucun blob sauvage")
 
 
 func _tir() -> void:
@@ -3923,6 +3924,153 @@ func _grand_monde() -> void:
 		await attendre(3.0)
 		var sol := j().global_position.y - v.plan.centre.y
 		ok(absf(sol) < 1.5 and v._corps.size() > 5, "%s : on y arrive, %d habitants dehors" % [v.plan.nom, v._corps.size()])
+
+
+## Partout où l'on habite : une auberge, une boutique de blobs, et des marchands qui servent vraiment.
+func _commerces_partout() -> void:
+	print("Commerces")
+	m.ciel.heure = 10.0
+	calmer()
+	sans_zombies()
+	j().fiche["pv"] = 100000.0
+	var c := m.commerce
+	var nombre := {}
+	for v: Ville in m.villes.values():
+		var manque := []
+		m.actions.teleporter(j(), v.plan.monde(Vector2(0, 9), 0.3))
+		await attendre(0.8)
+		m.ciel.heure = 10.0
+		v._placer_tous()
+		await attendre(0.4)
+		var ouverts := {}
+		for x: Citoyen in v._corps.values():
+			var g := v.commerce_de(x)
+			if g != "":
+				ouverts[g] = x
+		nombre[v.plan.modele] = nombre.get(v.plan.modele, []) + [ouverts.size() - 1]
+		for g: String in ouverts:
+			var x: Citoyen = ouverts[g]
+			vider_sac()
+			j().fiche["argent"] = 5000
+			m.actions.teleporter(j(), x.global_position + x.avant() * 1.6 + Vector3.UP * 0.2)
+			await attendre(0.1)
+			m.actions.interagir("citoyen", x.eid)
+			var ui = m.interface.commerce
+			if not ui.visible or ui._d["genre"] != g or ui._d["id"] != v.plan.id:
+				manque.append(g + " : ne sert pas")
+				continue
+			# On lui vend, puis on lui achète
+			donner("cuir", 2)
+			c.vendre(v.plan.id, "cuir", 2)
+			if j().fiche["argent"] <= 5000 or Inventaire.compter(j().fiche["inv"], "cuir") > 0:
+				manque.append(g + " : n'achète pas")
+			var argent: int = j().fiche["argent"]
+			if g == "blobs":
+				var b: Array = c.blobs_a_vendre(v.plan.id)
+				if b.size() < Commerce.BLOBS_EN_VENTE or b.any(func(y): return y.global_position.distance_to(x.global_position) > 5.0):
+					manque.append("blobs : cages vides")
+				else:
+					c.acheter_blob(b[0].eid)
+					if b[0].maitre != j().ident:
+						manque.append("blobs : achat refusé")
+					m.entites.retirer(b[0].eid)
+			elif g == "animaux":
+				await jusqua(func(): return not c.betes_a_vendre(v.plan.id).is_empty(), 4.0)
+				var b: Array = c.betes_a_vendre(v.plan.id)
+				if b.is_empty():
+					manque.append("animaux : enclos vide")
+				else:
+					var prix := c.prix_bete(b[0])
+					c.acheter_bete(b[0].eid)
+					if b[0].maitre != j().ident or j().fiche["argent"] != argent - prix or c.betes_a_vendre(v.plan.id).size() != b.size() - 1:
+						manque.append("animaux : achat refusé")
+					m.entites.retirer(b[0].eid)
+			else:
+				var choix := ui._d["objets"].keys().filter(func(o): return Boutiques.vend(g, o) and c.stock(v.plan.id, o) > 0 and o != "cuir") as Array
+				if choix.size() < 2:
+					manque.append("%s : %d articles" % [g, choix.size()])
+				if not choix.is_empty():
+					c.acheter(v.plan.id, choix[0], 1)
+					if Inventaire.compter(j().fiche["inv"], choix[0]) != 1 or j().fiche["argent"] >= argent:
+						manque.append(g + " : ne vend pas " + choix[0])
+			ui.fermer()
+		for g: String in ["auberge", "blobs"]:
+			if not ouverts.has(g):
+				manque.append("pas de " + g)
+		var lits := 0
+		for i in v.plan.terrains.size():
+			if v.plan.terrains[i]["type"] == "taverne" and v.etats[i][0] == "habitee":
+				lits = Auberges.lits({"repere": v.plan.repere(v.plan.terrains[i]), "plan": v.batiment(i)}).size()
+		if lits < 2:
+			manque.append("%d lits" % lits)
+		ok(manque.is_empty(), "%s (%s, %d hab.) : %s, %d lits %s" % [v.plan.nom, v.plan.modele, v.societe.population(), ", ".join(ouverts.keys()), lits, manque if not manque.is_empty() else ""])
+	ok(nombre["ville"].min() > nombre["village"].max(), "plus de marchands dans les grandes villes : %s" % nombre)
+
+
+func _commerces_nuit() -> void:
+	print("Une nuit à l'auberge")
+	for id: String in ["libres_3", "blanchecombe"]:
+		var v: Ville = m.villes[id]
+		vider_sac()
+		calmer()
+		m.ciel.heure = 22.0
+		m.actions.teleporter(j(), v.plan.monde(Vector2(0, 9), 0.3))
+		await attendre(0.8)
+		m.ciel.heure = 22.0
+		sans_zombies()
+		v._placer_tous()
+		await attendre(0.3)
+		var i: int = range(v.plan.terrains.size()).filter(func(k): return v.plan.terrains[k]["type"] == "taverne" and v.etats[k][0] == "habitee")[0]
+		var a := {"repere": v.plan.repere(v.plan.terrains[i]), "plan": v.batiment(i)}
+		var lit: Array = Auberges.lits(a)[0]
+		m.actions.teleporter(j(), lit[1] + Vector3.UP * 0.1)
+		await attendre(0.3)
+		var dir: Vector3 = (lit[0] - j().global_position) * Vector3(1, 0, 1)
+		ok(m.auberges.cible(j().global_position, dir.normalized(), j()).get("genre", "") == "lit_auberge", "%s : E devant le lit propose d'y passer la nuit" % v.plan.nom)
+		var jour := m.ciel.jour
+		j().fiche["argent"] = 0
+		m.actions.interagir("lit_auberge", id)
+		ok(m.ciel.heure > 20.0, "sans argent, pas de lit")
+		j().fiche["argent"] = 100
+		j().fiche["pv"] = 20.0
+		m.actions.interagir("lit_auberge", id)
+		ok(m.ciel.jour == jour + 1 and absf(m.ciel.heure - 6.5) < 0.2 and j().fiche["argent"] == 100 - Auberges.PRIX and j().fiche["pv"] > 90.0, "réveil le matin, soigné, %d éclats payés" % (100 - j().fiche["argent"]))
+		# Le soir, l'aubergiste sert et loue une chambre
+		m.ciel.heure = 22.0
+		await attendre(0.5)
+		v._placer_tous()
+		await attendre(0.3)
+		var hote: Array = v._corps.values().filter(func(x): return v.commerce_de(x) == "auberge")
+		ok(not hote.is_empty(), "l'aubergiste est à son comptoir le soir")
+		if hote.is_empty():
+			continue
+		m.actions.teleporter(j(), hote[0].global_position + hote[0].avant() * 1.6 + Vector3.UP * 0.1)
+		await attendre(0.2)
+		m.actions.interagir("citoyen", hote[0].eid)
+		ok(m.interface.commerce.visible, "il ouvre sa carte")
+		m.actions.interagir("lit_auberge", "comptoir")
+		ok(m.ciel.jour == jour + 2 and j().fiche["argent"] == 100 - 2 * Auberges.PRIX, "et loue une chambre")
+		m.interface.commerce.fermer()
+
+
+func _commerces_refuge() -> void:
+	print("Au refuge")
+	m.ciel.heure = 22.0
+	aller(m.lieu("village")["pos"])
+	await attendre(1.0)
+	sans_zombies()
+	for g: String in ["primeur", "boucher", "auberge"]:
+		var p: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.donnees.get("genre", "") == g)[0]
+		m.actions.teleporter(j(), p.global_position + p.avant() * 1.8 + Vector3.UP * 0.2)
+		await attendre(0.2)
+		m.actions.interagir("pnj", p.eid)
+		ok(m.interface.commerce.visible and m.interface.commerce._d["genre"] == g, "%s : %s" % [p.nom, g])
+		if g == "auberge":
+			var jour := m.ciel.jour
+			j().fiche["argent"] = 50
+			m.actions.interagir("lit_auberge", "comptoir")
+			ok(m.ciel.jour == jour + 1 and j().fiche["argent"] == 50 - Auberges.PRIX, "Honorine loue un lit")
+		m.interface.commerce.fermer()
 
 
 ## Chaque genre de maison : la porte s'ouvre et laisse passer.

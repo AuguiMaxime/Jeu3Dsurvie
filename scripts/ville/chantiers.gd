@@ -294,7 +294,22 @@ func _regler() -> void:
 		ville.etals.append(Transform3D(Basis(Vector3.UP, e["rot"]), ville.plan.monde(e["pos"], 0.04)))
 	if ville.societe:
 		ville.societe.compter_parcelles(parcelles)
+		ville.societe.reprendre_comptoirs(ville.plan)
+		ville.societe._tenir_comptoirs()
 		ville.retracer()
+	# Un étal en moins décale les suivants : leur marchandise change
+	for x: Dictionary in parcelles:
+		if x["genre"] == "etal" and _noeuds.has(x["pid"]) and _noeuds[x["pid"]].get_meta("commerce", "") != _commerce(x):
+			_noeuds[x["pid"]].queue_free()
+			_montrer(x)
+
+
+## Ce qui se vend à cet étal.
+func _commerce(x: Dictionary) -> String:
+	for b in ville.plan.boutiques():
+		if b["pos"].distance_to(Vector2(x["x"], x["z"])) < 0.1:
+			return b["genre"]
+	return Boutiques.ETALS[0]
 
 
 func _montrer(x: Dictionary) -> void:
@@ -305,7 +320,8 @@ func _montrer(x: Dictionary) -> void:
 		var m := Maillage.new()
 		m.dehors = 1.0
 		var t := Transform3D(Basis(Vector3.UP, x["rot"]), ville.plan.monde(Vector2(x["x"], x["z"]), 0.04)).translated_local(Vector3(0, 0, -0.45))
-		ville._etal(m, n, t, x["pid"])
+		n.set_meta("commerce", _commerce(x))
+		ville._etal(m, n, t, _commerce(x))
 		# Une toile tendue : l'étal est en plein air
 		for q: Vector3 in [Vector3(-1.3, 2.5, 1.6), Vector3(1.3, 2.5, 1.6), Vector3(-1.3, 2.1, -0.6), Vector3(1.3, 2.1, -0.6)]:
 			m.boite(Meubles.BOIS_FONCE, Vector3(0.09, q.y, 0.09), Vector3(q.x, q.y / 2, q.z), Vector3.ZERO, false, t)

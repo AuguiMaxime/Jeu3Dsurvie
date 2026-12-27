@@ -59,7 +59,7 @@ func hait(e: Entite) -> bool:
 	if e is Joueur:
 		return not e.en_cage and not e.protege()
 	if e is Animal:
-		return not e.sauvage()
+		return not e.sauvage() and not e.a_vendre()
 	if e is Survivant:
 		return e.maitre != "" and not e.a_terre()
 	return e is Zombie and global_position.distance_to(e.global_position) < 9.0

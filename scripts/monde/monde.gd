@@ -3,7 +3,6 @@ extends Node3D
 ## Racine de la partie : génération, arrivée des joueurs, apparitions, sauvegarde.
 
 const DOSSIER := "user://mondes/"
-const GROUPES_BLOBS := 8
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
 const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2",
 	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4",
@@ -19,6 +18,7 @@ var entites: Entites
 var actions: Actions
 var effets: Effets
 var commerce: Commerce
+var auberges: Auberges
 var elevage: Elevage
 var cultures: Cultures
 var factions: Factions
@@ -73,6 +73,7 @@ func _ready() -> void:
 	entites = _enfant(Entites.new(), "Entites")
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
+	auberges = _enfant(Auberges.new(), "Auberges")
 	elevage = _enfant(Elevage.new(), "Elevage")
 	cultures = _enfant(Cultures.new(), "Cultures")
 	factions = _enfant(Factions.new(), "Factions")
@@ -233,6 +234,7 @@ func _construire(g: int, fondees := []) -> void:
 	await get_tree().process_frame
 	paysage.construire(self)
 	_construire_cages()
+	_dresser_refuge()
 	for i in gen.villes.size():
 		var p := gen.villes[i]
 		var v: Ville = get_node("Ville_" + p.id)
@@ -247,6 +249,25 @@ func _construire(g: int, fondees := []) -> void:
 		var d := gen.depart
 		terrain.suivre(d)
 		nature.tout_afficher(d)
+
+
+## Les étals du refuge ajoutés après coup : ils ne sont pas dans la carte, dont les numéros ne doivent pas bouger.
+func _dresser_refuge() -> void:
+	var c: Vector3 = lieu("village")["pos"]
+	for h: Dictionary in Histoire.HABITANTS:
+		if h.has("etal"):
+			var etal := StaticBody3D.new()
+			etal.collision_layer = 1
+			etal.collision_mask = 0
+			add_child(etal)
+			etal.rotation.y = h["rot"]
+			etal.position = c + Vector3(h["pos"].x, 0, h["pos"].y) + etal.basis * Vector3(0, 0, 0.9)
+			etal.position.y = gen.hauteur(etal.position.x, etal.position.z)
+			Structures._habiller(etal, "#etal")
+			if not headless:
+				Boutiques.ecrire(etal, h["etal"], Transform3D(Basis(), Vector3(0, 2.32, 1.12)))
+	if not headless:
+		Boutiques.eclairer_boutique(self, Transform3D(Basis(), gen.enclos))
 
 
 func _construire_cages() -> void:
@@ -321,7 +342,6 @@ func _peupler() -> void:
 	_habitants()
 	_peupler_camps()
 	_peupler_faune()
-	_peupler_blobs()
 	_ouvrir_marches()
 
 
@@ -336,28 +356,13 @@ func _peupler_faune() -> void:
 		entites.creer("animal", {"type": "chien", "zone": p}, p, randf() * TAU)
 
 
-## Un groupe tout près du village pour la première rencontre, un au camp, les autres au hasard.
-func _peupler_blobs() -> void:
-	_groupe_blobs(_point_autour(lieu("village")["pos"], 48.0, 62.0))
-	if grand:        # les autres apparaissent autour des joueurs, au fil du voyage
-		return
-	var camp: Vector3 = lieu("camp")["pos"]
-	_groupe_blobs(camp + Vector3(-3.2, 0.2, 5.0))
-	for i in GROUPES_BLOBS - 2:
-		_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
-
-
-func _groupe_blobs(p: Vector3) -> void:
-	if p == Vector3.INF:
-		return
-	for i in randi_range(2, 4):
-		var d := Blob.neuf()
-		d["zone"] = p
-		entites.creer("blob", d, p + Vector3(randf_range(-2, 2), 0.3, randf_range(-2, 2)), randf() * TAU)
-
-
 func _ouvrir_marches() -> void:
-	commerce.creer_marche("village", "Marché du Refuge des Cendres", Commerce.ETAL_VILLAGE, gen.enclos)
+	var cibles := Commerce.ETAL_VILLAGE.duplicate()
+	for g: String in ["auberge", "primeur", "boucher"]:
+		var a := Boutiques.arrivage(g, "village", "libres", false)
+		for o: String in a:
+			cibles[o] = maxi(cibles.get(o, 0), a[o])
+	commerce.creer_marche("village", "Marché du Refuge des Cendres", cibles, Transform3D(Basis(), gen.enclos))
 
 
 func _habitants() -> void:
@@ -370,9 +375,13 @@ func _habitants() -> void:
 			d["soigneur"] = h["soigneur"]
 		if h.get("diplomate", false):
 			d["diplomate"] = true
+		var rot: float = h["rot"]
 		if h.has("rayon"):
-			d.merge({"rayon": h["rayon"], "marche": "village"})
-		entites.creer("pnj", d, p, h["rot"])
+			d.merge({"rayon": h["rayon"], "marche": "village", "genre": h.get("genre", "")})
+			if h.get("genre", "") == "auberge" and not auberges.comptoir().is_empty():
+				p = auberges.comptoir()[0]
+				rot = auberges.comptoir()[1]
+		entites.creer("pnj", d, p, rot)
 
 
 ## Ceux à qui confier un animal inconscient. Connus de tous les joueurs, pour l'invite à l'écran.
@@ -530,8 +539,7 @@ const DENSITE := {"foret": 13, "neige": 9, "desert": 6, "marais": 10, "ruine": 6
 
 func _vie_sauvage() -> void:
 	var betes := entites.de_genre("animal").filter(func(a): return a.sauvage() and not a.mort)
-	var libres := entites.blobs_de("")
-	for e: Entite in betes + libres:
+	for e: Entite in betes:
 		if not joueur_proche(e.global_position, 330.0) and e.global_position.distance_to(gen.depart) > 120.0:
 			entites.retirer(e.eid)
 	for j in entites.joueurs():
@@ -544,8 +552,6 @@ func _vie_sauvage() -> void:
 			var q := _point_autour(p, 85.0, 190.0)
 			if q != Vector3.INF and not zone_sure(q) and gen.hauteur(q.x, q.z) < 70.0:
 				entites.creer("animal", {"type": FAUNE[gen.milieu_en(q.x, q.z)].pick_random(), "zone": q}, q, randf() * TAU)
-		if libres.filter(func(b): return is_instance_valid(b) and b.global_position.distance_to(p) < 260.0).is_empty() and randf() < 0.02:
-			_groupe_blobs(_point_autour(p, 80.0, 180.0))
 
 
 func _animal_sauvage(type: String) -> void:
@@ -656,9 +662,6 @@ func _battement() -> void:
 			var n := entites.de_genre("animal").filter(func(a): return a.type == t and a.sauvage() and not a.mort).size()
 			if n < DB.ANIMAUX[t]["nombre"] and randf() < 0.05:
 				_animal_sauvage(t)
-		# Les blobs capturés finissent par être remplacés
-		if randf() < 0.03 and entites.blobs_de("").size() < GROUPES_BLOBS * 2:
-			_groupe_blobs(_point_autour(Vector3.ZERO, 40.0, 420.0))
 	commerce.battement()
 	elevage.battement()
 	cultures.battement()
@@ -1040,7 +1043,23 @@ func _lire(nom: String) -> Dictionary:
 		return {}
 	var f := FileAccess.open(chemin(nom), FileAccess.READ)
 	var v = f.get_var() if f else null
-	return v if v is Dictionary else {}
+	if v is Dictionary:
+		_sans_filets(v)
+		return v
+	return {}
+
+
+## Le filet à blobs n'existe plus : dans une ancienne partie, chacun redevient la corde dont il était fait.
+static func _sans_filets(x: Variant) -> void:
+	if x is Dictionary:
+		if x.get("id") is String and x["id"] == "filet":
+			x["id"] = "corde"
+			x["n"] = 3 * int(x.get("n", 1))
+		x.erase("filet")
+	if x is Dictionary or x is Array:
+		for v in (x.values() if x is Dictionary else x):
+			if v is Dictionary or v is Array:
+				_sans_filets(v)
 
 
 func enregistrer() -> void:
@@ -1053,7 +1072,7 @@ func enregistrer() -> void:
 		sacs.append({"pos": s.global_position, "nom": s.nom, "joueur": s.donnees.get("joueur", false), "contenu": s.contenu})
 	var animaux := []
 	for a: Animal in entites.de_genre("animal"):
-		if not a.sauvage():
+		if not a.sauvage() and not a.a_vendre():      # ceux des marchands sont dans leur marché
 			animaux.append(a.exporter())
 	var blobs := []
 	for b: Blob in entites.de_genre("blob"):
@@ -1113,5 +1132,4 @@ func _restaurer(s: Dictionary) -> void:
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))
-	_peupler_blobs()
 	_ouvrir_marches()

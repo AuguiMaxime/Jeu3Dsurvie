@@ -28,7 +28,6 @@ var _antennes: Array[Node3D] = []
 var _main: Node3D
 var _coiffe: Node3D
 var _sac: Node3D
-var _filet: MeshInstance3D
 var _metier := "-"
 
 var _t := randf() * 10.0
@@ -402,11 +401,6 @@ func animer(delta: float, etat: String, allure: float, charge: int) -> void:
 			penche = 0.55
 			bg = Vector3(-1.0 + c * 0.4, 0, 0.05)
 			bd = Vector3(-1.0 - c * 0.4, 0, -0.05)
-		"filet":
-			var c := sin(_t * 21.0) * 0.5
-			bg = Vector3(-1.2 + c, 0, 0.5)
-			bd = Vector3(-1.2 - c, 0, -0.5)
-			bascule.rotation.z = sin(_t * 9.0) * 0.22
 		"salue":
 			bd = Vector3(-2.6, 0, -0.35 + sin(_t * 9.0) * 0.4)
 		"assomme":
@@ -458,20 +452,8 @@ func _animer_visage(delta: float, etat: String) -> void:
 	var b := 0.95
 	if _parle > 0.0:
 		b = 0.85 + absf(sin(_t * 15.0)) * 0.6
-	elif etat in ["course", "vole", "filet"] or _gifle > 0.4:
+	elif etat in ["course", "vole"] or _gifle > 0.4:
 		b = 1.45
 	elif etat == "dort":
 		b = 0.55 + sin(_t * 1.3) * 0.12
 	_bouche.scale = _bouche.scale.lerp(Vector3(b, b, 1.0), 1.0 - exp(-24.0 * delta))
-
-
-## Le filet lancé sur lui pendant une capture.
-func mettre_filet(oui: bool) -> void:
-	if oui and _filet == null:
-		var m := ShaderMaterial.new()
-		m.shader = load("res://assets/shaders/filet.gdshader")
-		_filet = _piece(bascule, _boule(0.43), Vector3(0, 0.03, 0), false, m)
-		_filet.scale = Vector3(0.95, 1.18, 0.95)
-	elif not oui and _filet:
-		_filet.queue_free()
-		_filet = null

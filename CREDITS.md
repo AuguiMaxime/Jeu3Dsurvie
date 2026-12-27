@@ -11,7 +11,7 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Presque tous les modèles
 | Voitures, réverbères, feux, bennes, château d'eau (`rue`) | Kay Lousberg, KayKit, www.kaylousberg.com | CC0 1.0 |
 | Grottes, immeubles en ruine, cristaux, relief et routes | Fabriqués par le code du jeu (`scripts/monde`) | Au projet |
 | Bâtiments, remparts, pavés et autres meubles de la ville | Fabriqués par le code du jeu (`scripts/ville`) | Au projet |
-| Blobs, filet, étal, enclos, mangeoire, clôture, ramure | Fabriqués par le code du jeu (`scripts/entites/corps_blob.gd`) | Au projet |
+| Blobs, étal, enclos, mangeoire, clôture, ramure | Fabriqués par le code du jeu (`scripts/entites/corps_blob.gd`) | Au projet |
 | Armes à feu, explosifs, munitions et plusieurs armes de mêlée | Fabriqués par le code du jeu (`scripts/auto/armurerie.gd`) | Au projet |
 | Personnages, zombies, animaux | Quaternius, quaternius.com | CC0 1.0 |
 | Tigre, puma, panthère noire (corps) | cdgramos, opengameart.org/content/tiger ; pelages dessinés par `tools/greffe_animaux.py`, squelette et animations du loup de Quaternius | CC0 1.0 |

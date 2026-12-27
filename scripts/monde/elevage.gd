@@ -45,7 +45,7 @@ func battement() -> void:
 	var dt := clampf(h - _avant, 0.0, 12.0) if _avant >= 0.0 else 0.0
 	_avant = h
 	for a: Animal in monde.entites.de_genre("animal"):
-		if a.sauvage():
+		if a.sauvage() or a.a_vendre():
 			continue
 		match a.soin:
 			"inconscient":

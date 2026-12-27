@@ -164,6 +164,10 @@ func maj_etiquette() -> void:
 	_etiquette.visible = maitre != ""
 	_etiquette.text = "%s  niv. %d" % [nom, niveau]
 	_etiquette.modulate = Color(0.65, 1.0, 0.7)
+	if a_vendre():
+		_etiquette.text = "%s   %d %s" % [nom, Commerce.prix_bete(self), DB.MONNAIE]
+		_etiquette.modulate = Color(1.0, 0.85, 0.45)
+		return
 	if not adulte():
 		_etiquette.text = "%s  petit, %d %%" % [nom, int(croissance() * 100.0)]
 		_etiquette.modulate = Color(1.0, 0.9, 0.6)
@@ -230,6 +234,10 @@ func sauvage() -> bool:
 	return maitre == ""
 
 
+func a_vendre() -> bool:
+	return maitre.begins_with("#")
+
+
 ## Le joueur commence à lui passer le collier.
 func canaliser(j: Joueur) -> void:
 	if _canal > 0.0:
@@ -264,6 +272,9 @@ func _physics_process(delta: float) -> void:
 		# Le corps glisse sous le dernier coup, ou retombe si on vient de le poser
 		if recul.length() > 0.2 or not is_on_floor():
 			avancer(global_position, 0.0, delta)
+		return
+	if a_vendre():
+		_au_parc(delta)
 		return
 	if etourdi(delta):
 		return
@@ -600,6 +611,18 @@ func _pres_de(j: Joueur) -> Vector3:
 		if monde.actions._rayon(de, vers, j).is_empty():
 			return Vector3(vers.x, maxf(j.global_position.y, monde.gen.hauteur(vers.x, vers.z)) + 0.3, vers.z)
 	return j.global_position + Vector3.UP * 0.3
+
+
+## Dans l'enclos du marchand : il attend à sa place, broute ou regarde passer les gens.
+func _au_parc(delta: float) -> void:
+	_t -= delta
+	if _t <= 0.0:
+		_t = randf_range(3.0, 8.0)
+		etat = "mange" if def["regime"] == "plantes" and randf() < 0.6 else "repos"
+	if global_position.distance_to(poste) > 1.0:
+		placer(poste, rotation.y)
+		velocity = Vector3.ZERO
+	avancer(global_position, 0.0, delta)
 
 
 func _errer(delta: float) -> void:

@@ -154,7 +154,6 @@ const OBJETS := {
 	"souvenir": {"nom": "Souvenir de famille", "type": "special", "pile": 5, "modele": "mobilier/cadre_a", "desc": "Quelqu'un t'a demandé de le lui rapporter. Son bivouac est sur ta carte."},
 	"trousse_outils": {"nom": "Trousse à outils", "type": "special", "pile": 5, "modele": "ressources/parts-cog", "taille": 0.34, "desc": "Prends-la en main devant un véhicule abîmé et maintiens « {interagir} » : elle remet près de la moitié de son état."},
 	"collier": {"nom": "Collier d'apprivoisement", "type": "special", "pile": 5, "modele": "decor/collier", "taille": 0.3, "desc": "Prends-le en main, approche un animal sans courir et appuie sur {interagir}. Reste près de lui 4 secondes et il est à toi."},
-	"filet": {"nom": "Filet à blobs", "type": "outil", "pile": 1, "modele": "decor/filet", "taille": 1.15, "cadence": 1.0, "portee": 3.3, "desc": "Approche un blob et fais « {frapper} ». S'il est sonné ou endormi, c'est plus facile. Le filet n'est perdu que si la capture réussit."},
 }
 
 const CATEGORIES_CRAFT := ["Outils", "Corps à corps", "Arcs et arbalètes", "Armes à feu", "Munitions", "Explosifs et lancer", "Survie", "Matériaux", "Équipement"]
@@ -168,7 +167,6 @@ const RECETTES := {
 	"pioche_pierre": {"cat": "Outils", "cout": {"branche": 3, "pierre": 4, "fibre": 2}},
 	"torche": {"cat": "Outils", "cout": {"branche": 2, "fibre": 3}},
 	"collier": {"cat": "Outils", "cout": {"corde": 2, "cuir": 1, "baies": 3}},
-	"filet": {"cat": "Outils", "cout": {"corde": 3, "branche": 2}},
 	"trousse_outils": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 5, "lingot_fer": 1, "tissu": 1}},
 	"pieces_moteur": {"cat": "Outils", "station": "etabli", "cout": {"ferraille": 6, "lingot_fer": 2}},
 	"hache_fer": {"cat": "Outils", "station": "etabli", "cout": {"lingot_fer": 3, "planche": 2, "corde": 1}},
@@ -332,7 +330,7 @@ const BATISSES := {
 	"boulangerie": {"nom": "Boulangerie", "cat": "Ville", "cout": {"bois": 45, "pierre": 40}, "desc": "Le pain nourrit deux fois mieux que les légumes."},
 	"caserne": {"nom": "Caserne", "cat": "Ville", "cout": {"bois": 60, "pierre": 50}, "desc": "Il en faut une pour avoir des gardes. Ils y dorment."},
 	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et un endroit où guérir tes animaux blessés."},
-	"taverne": {"nom": "Taverne", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "On y passe ses soirées. Les habitants sont plus heureux."},
+	"taverne": {"nom": "Auberge", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "Les habitants y passent leurs soirées et sont plus heureux. L'aubergiste y vend à manger et à boire, et loue ses lits."},
 	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Avec un instituteur, les enfants grandissent plus vite. Les habitants sont plus heureux."},
 	"chapelle": {"nom": "Chapelle", "cat": "Ville", "cout": {"bois": 40, "pierre": 60}, "desc": "Un lieu calme, près des tombes. Les habitants sont plus heureux."},
 }
@@ -442,7 +440,7 @@ const VALEURS := {
 	"bonnet": 44, "veste_matelassee": 145, "mitaines": 28, "pantalon_matelasse": 100, "bottes_fourrees": 68,
 	"casque_cuir": 85, "veste_cuir": 190, "gants_cuir": 48, "jambieres_cuir": 132, "bottes_cuir": 85,
 	"casque_fer": 145, "gantelets_fer": 108, "jambieres_fer": 180, "bottes_fer": 132,
-	"manteau": 155, "armure": 250, "collier": 65, "filet": 48, "essence": 42, "trousse_outils": 95, "pieces_moteur": 110,
+	"manteau": 155, "armure": 250, "collier": 65, "essence": 42, "trousse_outils": 95, "pieces_moteur": 110,
 }
 
 # --- Véhicules ---
@@ -516,10 +514,10 @@ const QUETES := [
 	{"titre": "Fabriquer une vraie arme : lance, massue, arc...", "evt": "fabriquer_type", "cible": "arme", "nb": 1},
 	{"titre": "Éliminer la Brute du camp de zombies (crâne sur la carte)", "evt": "tuer", "cible": "brute", "nb": 1},
 	{"titre": "Reparler à Mado", "evt": "parler", "cible": "mado", "nb": 1},
-	{"titre": "Capturer un blob avec un filet ({menu}, Fabrication)", "evt": "capturer", "cible": "", "nb": 1},
-	{"titre": "Donner un métier à ton blob, près d'un coffre ({interagir})", "evt": "employer", "cible": "", "nb": 1},
 	{"titre": "Vendre des marchandises à Basile, au village", "evt": "vendre", "cible": "", "nb": 100},
 	{"titre": "Acheter un blob à Zora, au village", "evt": "acheter_blob", "cible": "", "nb": 1},
+	{"titre": "Donner un métier à ton blob, près d'un coffre ({interagir})", "evt": "employer", "cible": "", "nb": 1},
+	{"titre": "Passer une nuit dans une auberge : chaque ville et chaque village a la sienne", "evt": "auberge", "cible": "", "nb": 1},
 	{"titre": "Apprivoiser un chien errant, près du village ou des ruines", "evt": "apprivoiser", "cible": "chien", "nb": 1},
 	{"titre": "Construire un élevage ({menu}, Construction)", "evt": "construire", "cible": "elevage", "nb": 1},
 	{"titre": "Faire naître un petit : un mâle et une femelle nourris à l'élevage", "evt": "naissance", "cible": "", "nb": 1},

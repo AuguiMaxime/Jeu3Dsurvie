@@ -1,13 +1,13 @@
 class_name Presences
 extends Node
-## Les créatures posées à la main dans l'éditeur : zombies, humains, animaux et blobs.
+## Les créatures posées à la main dans l'éditeur : zombies, humains et animaux.
 ## Elles prennent vie près des joueurs et s'effacent au loin. Les morts et les capturés sont remplacés plus tard,
 ## quand personne ne regarde. L'hôte décide ; les invités ne voient que les créatures elles-mêmes.
 
 const PRES := 190.0
 const LOIN := 250.0
 const PRES_EN_HAUTEUR := 130.0   # dans un bâtiment : il faut que ses planchers existent déjà
-const RETOUR := {"zombie": 2, "humain": 3, "animal": 2, "blob": 4}     # jours de jeu avant le retour des manquants
+const RETOUR := {"zombie": 2, "humain": 3, "animal": 2}     # jours de jeu avant le retour des manquants
 const RESCAPES := {"faim": "Rescapé affamé", "blessure": "Rescapé blessé", "infection": "Rescapé infecté", "lien": "Prisonnier ligoté"}
 
 var monde: Monde
@@ -33,7 +33,6 @@ static func catalogue(onglet: String) -> Dictionary:
 		"Animaux":
 			for t: String in DB.ANIMAUX:
 				r[DB.ANIMAUX[t]["nom"]] = "animal/" + t
-			r["Blob"] = "blob/blob"
 	return r
 
 
@@ -68,7 +67,7 @@ func _compter(c: String, e: Dictionary) -> void:
 
 
 func _encore_la(x: Variant) -> bool:
-	return x is Entite and not x.mort and not (x is Survivant and x.maitre != "") and not ((x is Animal or x is Blob) and not x.sauvage())
+	return x is Entite and not x.mort and not (x is Survivant and x.maitre != "") and not (x is Animal and not x.sauvage())
 
 
 func _effacer(c: String) -> void:
@@ -84,7 +83,7 @@ func _en_hauteur(p: Vector3) -> bool:
 
 func _peupler(d: Dictionary, c: String, n: int) -> Array:
 	var r := []
-	# Un rescapé ou un blob déjà rechargé avec la sauvegarde est le même : on ne le double pas
+	# Un rescapé déjà rechargé avec la sauvegarde est le même : on ne le double pas
 	for s in monde.entites.de_genre("survivant"):
 		if s.donnees.get("lieu", "") == c and _encore_la(s):
 			r.append(s.eid)
@@ -133,10 +132,6 @@ static func fiche(m: Monde, type: String, p: Vector3, c: String) -> Array:
 		"animal":
 			if DB.ANIMAUX.has(t):
 				return ["animal", {"type": t, "zone": p}]
-		"blob":
-			var d := Blob.neuf()
-			d["zone"] = p
-			return ["blob", d]
 		"humain":
 			if RESCAPES.has(t):
 				return ["survivant", {"fiche": Societe.fiche_neuve(), "besoin": t, "lieu": c}]

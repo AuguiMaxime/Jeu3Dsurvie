@@ -2,19 +2,22 @@ class_name Commerce
 extends Node
 ## Marchés : l'hôte tient les étals, la caisse des marchands et les prix.
 ## Un prix monte quand l'étal se vide et baisse quand il déborde.
+## Dans une ville, chaque marchand a son métier et sa bourse (voir Boutiques), mais ils partagent les réserves de la ville.
 
 const MARGE_ACHAT := 1.15        # ce que paie le joueur
 const MARGE_VENTE := 0.60        # ce que reçoit le joueur
+const PRIME := 1.15              # un marchand paie mieux ce qui est de son métier
 const PORTEE := 9.0
 const PORTEE_PORTEURS := 15.0
 const BLOBS_EN_VENTE := 3
 const CAISSE := 1500
+const BOURSE := [600, 1000]      # celle d'un marchand : dans un village, dans une grande ville
 
 # Ce que le village garde en temps normal sur son étal
 const ETAL_VILLAGE := {
 	"bois": 60, "pierre": 60, "fibre": 40, "minerai_fer": 20, "lingot_fer": 10, "planche": 40, "corde": 12, "tissu": 8, "cuir": 8, "ferraille": 16,
 	"baies": 20, "champignon": 10, "fleur": 8, "viande_crue": 10, "viande_cuite": 10, "soupe": 4, "gourde_vide": 3, "eau_propre": 5, "bandage": 6, "antidote": 3,
-	"hache_pierre": 2, "pioche_pierre": 2, "hache_fer": 1, "pioche_fer": 1, "torche": 4, "filet": 3, "collier": 2,
+	"hache_pierre": 2, "pioche_pierre": 2, "hache_fer": 1, "pioche_fer": 1, "torche": 4, "collier": 2,
 	"lance": 2, "massue": 1, "machette": 1, "arc": 2, "fleche": 40, "cartouche": 16,
 	"couteau": 2, "batte": 1, "pelle": 1, "fronde": 1, "arbalete_poing": 1, "carreau": 20, "pistolet": 1, "balle_pistolet": 36, "poudre": 8, "tomahawk": 3, "couteau_lancer": 6, "molotov": 3, "manteau": 1, "armure": 1, "bonnet": 1, "casque_cuir": 1, "gants_cuir": 1, "bottes_cuir": 1,
 	"essence": 6, "trousse_outils": 2, "pieces_moteur": 2,
@@ -22,20 +25,32 @@ const ETAL_VILLAGE := {
 }
 
 var monde: Monde
-var marches := {}        # id -> {nom, stock, cibles, besoins, caisse, jour, nouvelle}
+var marches := {}        # id -> {nom, stock, cibles, besoins, caisse, bourses, jour, nouvelle, betes}
 var reserves := {}       # id -> objet avec stock(o), deposer(o, n), prelever(o, n) : une ville branche ici ses coffres
-var _clients := {}       # pair -> id du marché ouvert
+var _clients := {}       # pair -> [id du marché ouvert, métier du marchand, son nom]
 
 
-## Ouvre un marché. enclos : où se tiennent les blobs à vendre (Vector3.INF = pas de blobs).
-func creer_marche(id: String, nom: String, cibles: Dictionary, enclos := Vector3.INF, reserve: Object = null) -> void:
+## Ouvre un marché. boutique : repère de la boutique de blobs, ou null. arrivages : ce que les marchands d'une ville reçoivent en plus de ses réserves.
+func creer_marche(id: String, nom: String, cibles: Dictionary, boutique: Variant = null, reserve: Object = null, arrivages := {}) -> void:
 	if reserve:
 		reserves[id] = reserve
 	if not marches.has(id):
 		marches[id] = {"nom": nom, "stock": cibles.duplicate(), "besoins": {}, "caisse": CAISSE, "jour": monde.ciel.jour, "nouvelle": ""}
-	marches[id]["cibles"] = cibles
-	marches[id]["enclos"] = enclos
+	var m: Dictionary = marches[id]
+	m["cibles"] = cibles
+	m["arrivages"] = arrivages if reserve else cibles
+	for o: String in m["arrivages"]:         # marchandises nouvelles dans une partie déjà commencée
+		if not m["stock"].has(o):
+			m["stock"][o] = m["arrivages"][o]
+	m.merge({"bourses": {}, "betes": []})
+	m["cages"] = []
+	if boutique != null:
+		m["cages"] = Boutiques.cages().map(func(c): return (boutique as Transform3D) * c)
+		m["face"] = (boutique as Transform3D).basis.get_euler().y
+	_ranger_cages(id)
 	_remplir_enclos(id)
+	if m["betes"].is_empty():
+		_renouveler_betes(id)
 
 
 # ============================================================ Prix (mêmes calculs chez l'hôte et chez le joueur)
@@ -45,12 +60,16 @@ static func prix_unitaire(o: String, stock: int, cible: int, besoin: float) -> f
 
 
 ## Total pour n objets. Chaque unité change le prix de la suivante.
-static func total(o: String, stock: int, cible: int, besoin: float, n: int, achat: bool) -> int:
+static func total(o: String, stock: int, cible: int, besoin: float, n: int, achat: bool, prime := 1.0) -> int:
 	var t := 0.0
 	for k in n:
 		# Le même objet vaut pareil qu'il quitte l'étal ou qu'il y arrive : pas d'aller-retour gagnant
 		t += prix_unitaire(o, stock - k if achat else stock + k + 1, cible, besoin)
-	return ceili(t * MARGE_ACHAT) if achat else floori(t * MARGE_VENTE)
+	return ceili(t * MARGE_ACHAT) if achat else floori(t * MARGE_VENTE * prime)
+
+
+static func prime(genre: String, o: String) -> float:
+	return PRIME if genre != "" and Boutiques.vend(genre, o) else 1.0
 
 
 static func valeur_blob(niveau: int) -> float:
@@ -66,7 +85,24 @@ func besoin(id: String, o: String) -> float:
 
 
 func stock(id: String, o: String) -> int:
-	return reserves[id].stock(o) if reserves.has(id) else marches[id]["stock"].get(o, 0)
+	var boutique: int = marches[id]["stock"].get(o, 0) if marches[id]["arrivages"].has(o) or not reserves.has(id) else 0
+	return boutique + (reserves[id].stock(o) if reserves.has(id) else 0)
+
+
+## Ce qu'un marchand peut encore dépenser. Sans métier (Basile, au refuge), c'est la caisse du marché.
+func caisse(id: String, genre: String) -> int:
+	return marches[id]["caisse"] if genre == "" else marches[id]["bourses"].get(genre, _bourse_pleine(id))
+
+
+func _bourse_pleine(id: String) -> int:
+	return BOURSE[int(reserves.has(id) and reserves[id].plan.modele == "ville")]
+
+
+func _encaisser(id: String, genre: String, n: int) -> void:
+	if genre == "":
+		marches[id]["caisse"] += n
+	else:
+		marches[id]["bourses"][genre] = caisse(id, genre) + n
 
 
 ## Un allié de la ville paie 10 % de moins.
@@ -78,10 +114,19 @@ func remise(j: Joueur, id: String) -> float:
 
 func _bouger_stock(id: String, o: String, n: int) -> void:
 	if reserves.has(id):
+		var m: Dictionary = marches[id]
 		if n > 0:
-			reserves[id].deposer(o, n)
+			# Les vivres nourrissent la ville ; le reste va au fond de la boutique
+			if m["arrivages"].has(o) and not Societe.RATIONS.has(o):
+				m["stock"][o] = m["stock"].get(o, 0) + n
+			else:
+				reserves[id].deposer(o, n)
 		else:
-			reserves[id].prelever(o, -n)
+			var ici := mini(-n, m["stock"].get(o, 0) if m["arrivages"].has(o) else 0)
+			if ici > 0:
+				m["stock"][o] -= ici
+			if -n > ici:
+				reserves[id].prelever(o, -n - ici)
 	else:
 		marches[id]["stock"][o] = maxi(stock(id, o) + n, 0)
 
@@ -105,12 +150,13 @@ func battement() -> void:
 func _nouveau_jour(id: String) -> void:
 	var m: Dictionary = marches[id]
 	m["caisse"] += int((CAISSE - m["caisse"]) * 0.5) if m["caisse"] < CAISSE else 0
-	if not reserves.has(id):
-		for o: String in DB.VALEURS:
-			var normal: int = m["cibles"].get(o, 0)
-			var ecart: int = normal - stock(id, o)
-			if ecart != 0:
-				_bouger_stock(id, o, int(signf(ecart)) * mini(absi(ecart), maxi(ceili(absi(ecart) * randf_range(0.25, 0.5)), 1)))
+	for g: String in m["bourses"]:
+		m["bourses"][g] += int(maxi(_bourse_pleine(id) - m["bourses"][g], 0) * 0.6)
+	for o: String in m["arrivages"] if reserves.has(id) else DB.VALEURS:
+		var ici: int = m["stock"].get(o, 0)
+		var ecart: int = m["arrivages"].get(o, 0) - ici
+		if ecart != 0:
+			m["stock"][o] = ici + int(signf(ecart)) * mini(absi(ecart), maxi(ceili(absi(ecart) * randf_range(0.25, 0.5)), 1))
 	m["nouvelle"] = ""
 	for o: String in m["besoins"].keys():
 		if m["besoins"][o]["fin"] <= m["jour"]:
@@ -120,6 +166,7 @@ func _nouveau_jour(id: String) -> void:
 		var pourquoi: String = ["Les réparations blobent", "Une caravane n'est jamais arrivée", "La nuit a été rude", "On prépare l'hiver"].pick_random()
 		m["besoins"][o] = {"facteur": 1.8, "fin": m["jour"] + 2, "texte": "%s : %s payé presque le double pendant deux jours." % [pourquoi, DB.nom_objet(o).to_lower()]}
 	_remplir_enclos(id)
+	_renouveler_betes(id)
 	rafraichir(id)
 
 
@@ -134,44 +181,92 @@ func blobs_a_vendre(id: String) -> Array:
 
 
 func _remplir_enclos(id: String) -> void:
-	var c: Vector3 = marches[id]["enclos"]
-	if c == Vector3.INF:
+	if marches[id]["cages"].is_empty():
 		return
 	var la := blobs_a_vendre(id)
-	# Au-delà de l'enclos plein, quelques-uns partent chez d'autres acheteurs
-	while la.size() > BLOBS_EN_VENTE + 2:
+	# Plus de blobs que de cages : quelques-uns partent chez d'autres acheteurs
+	while la.size() > marches[id]["cages"].size():
 		monde.entites.retirer(la.pop_front().eid)
 	for k in BLOBS_EN_VENTE - la.size():
 		var d := Blob.neuf()
-		d["niveau"] = [1, 1, 1, 2, 2, 3].pick_random()
-		var b := monde.entites.creer("blob", d, _place(c)) as Blob
+		# Il y a toujours un débutant, à la portée d'une petite bourse
+		d["niveau"] = [1, 1, 1, 2, 2, 3].pick_random() if blobs_a_vendre(id).any(func(b): return b.niveau == 1) else 1
+		_exposer(monde.entites.creer("blob", d, marches[id]["cages"][0]) as Blob, id)
+
+
+## Range les blobs déjà là, chacun dans une cage : ceux d'une partie d'avant étaient dans un enclos.
+func _ranger_cages(id: String) -> void:
+	for b: Blob in blobs_a_vendre(id):
+		b.donnees.erase("cage")
+	var cages: Array = marches[id]["cages"]
+	for b: Blob in blobs_a_vendre(id).slice(0, cages.size()):
 		_exposer(b, id)
-
-
-func _place(c: Vector3) -> Vector3:
-	var p := c + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(0.3, 1.2)
-	p.y = monde.gen.hauteur(p.x, p.z) + 0.2
-	return p
 
 
 func _exposer(b: Blob, id: String) -> void:
 	b.maitre = "#" + id
 	b.prix = roundi(valeur_blob(b.niveau) * MARGE_ACHAT)
-	# Chacun son coin de l'enclos : le plus dégagé
-	var coin := Vector3.ZERO
-	var libre := -1.0
-	for k in 5:
-		var p: Vector3 = marches[id]["enclos"] + Vector3.BACK.rotated(Vector3.UP, k * TAU / 5) * 1.25
-		var d := 9.0
-		for autre: Blob in blobs_a_vendre(id):
-			if autre != b:
-				d = minf(d, autre.poste.distance_to(p))
-		if d > libre + 0.01:
-			libre = d
-			coin = p
-	coin.y = monde.gen.hauteur(coin.x, coin.z)
-	b.donnees["enclos"] = 0.4
-	b.changer_ordre("rester", coin)
+	var cages: Array = marches[id]["cages"]
+	var prises := blobs_a_vendre(id).filter(func(x): return x != b).map(func(x): return x.donnees.get("cage", -1))
+	var k := 0
+	while k < cages.size() - 1 and k in prises:
+		k += 1
+	b.donnees["cage"] = k
+	b.changer_ordre("rester", cages[k])
+	b.placer(cages[k], marches[id]["face"])
+
+
+# --- Animaux à vendre ---
+
+func betes_a_vendre(id: String) -> Array:
+	return monde.entites.de_genre("animal").filter(func(a): return a.maitre == "#" + id)
+
+
+static func prix_bete(a: Animal) -> int:
+	return roundi(Boutiques.valeur_bete(a.type, a.niveau, a.adulte()) * MARGE_ACHAT)
+
+
+## Les animaux de l'enclos n'existent que quand un joueur est en ville ; le reste du temps, ce sont des fiches.
+func montrer_betes(id: String, repere: Transform3D, visibles: bool) -> void:
+	var m: Dictionary = marches[id]
+	var la := betes_a_vendre(id)
+	if not visibles:
+		for a: Animal in la:
+			monde.entites.retirer(a.eid)
+		return
+	for k in m["betes"].size():
+		var f: Dictionary = m["betes"][k]
+		if not la.any(func(a): return a.donnees.get("fiche", -1) == f["n"]):
+			var p := repere * (Boutiques.STALLES[f["stalle"]] as Vector3)
+			monde.entites.creer("animal", f.merged({"maitre": "#" + id, "ordre": "rester", "attitude": "passif", "poste": p, "fiche": f["n"]}), p, repere.basis.get_euler().y)
+
+
+func _renouveler_betes(id: String) -> void:
+	var m: Dictionary = marches[id]
+	if not reserves.has(id) or not reserves[id].plan.vend_des_betes():
+		return
+	if m["betes"].size() >= Boutiques.STALLES.size() and randf() < 0.3:        # un autre client est passé
+		_retirer_bete(id, m["betes"][0]["n"])
+	while m["betes"].size() < Boutiques.STALLES.size():
+		_ajouter_bete(id, Boutiques.bete_neuve(reserves[id].plan.faction))
+
+
+func _ajouter_bete(id: String, f: Dictionary) -> void:
+	var betes: Array = marches[id]["betes"]
+	var k := 0
+	while betes.any(func(x): return x["stalle"] == k):
+		k += 1
+	marches[id]["suivante"] = marches[id].get("suivante", 0) + 1
+	f["stalle"] = k
+	f["n"] = marches[id]["suivante"]
+	betes.append(f)
+
+
+func _retirer_bete(id: String, n: int) -> void:
+	marches[id]["betes"] = marches[id]["betes"].filter(func(x): return x["n"] != n)
+	for a: Animal in betes_a_vendre(id):
+		if a.donnees.get("fiche", -1) == n:
+			monde.entites.retirer(a.eid)
 
 
 # ============================================================ Côté joueur : ouvrir, acheter, vendre
@@ -181,22 +276,31 @@ func _joueur() -> Joueur:
 	return j if j and not j.mort else null
 
 
-## Le joueur est-il encore devant ce marché ?
-func _a_portee(j: Joueur, id: String) -> bool:
+## Le joueur est-il encore devant ce marché ? genre : le métier du marchand, vide pour n'importe lequel.
+func _a_portee(j: Joueur, id: String, genre := "") -> bool:
 	if j == null or not marches.has(id):
 		return false
 	for e in monde.entites.de_genre("pnj"):
-		if e.donnees.get("marche", "") == id and e.global_position.distance_to(j.global_position) < PORTEE:
+		if e.donnees.get("marche", "") == id and (genre == "" or e.donnees.get("genre", "") == genre) and e.global_position.distance_to(j.global_position) < PORTEE:
 			return true
-	if reserves.has(id) and not reserves[id].marche_ouvert(j):
-		return false
-	return reserves.has(id) or blobs_a_vendre(id).any(func(b): return b.global_position.distance_to(j.global_position) < PORTEE)
+	if reserves.has(id):
+		return reserves[id].marche_ouvert(j, genre)
+	return genre == "" and blobs_a_vendre(id).any(func(b): return b.global_position.distance_to(j.global_position) < PORTEE)
 
 
-func ouvrir(j: Joueur, id: String, rayon: String) -> void:
-	if _a_portee(j, id):
-		_clients[j.pair] = id
-		_envoyer(j, id, rayon)
+## rayon : l'onglet à montrer ; genre et qui : le métier et le nom du marchand, vides pour un étal où l'on trouve de tout.
+func ouvrir(j: Joueur, id: String, rayon: String, genre := "", qui := "") -> void:
+	if _a_portee(j, id, genre):
+		_clients[j.pair] = [id, genre, qui]
+		_envoyer(j, id, rayon if rayon != "" else Boutiques.GENRES[genre]["nom"])
+	elif reserves.has(id):
+		monde.actions.prevenir(j, reserves[id].pourquoi_ferme(j, genre))
+
+
+## Le métier du marchand avec qui ce joueur traite ici.
+func _genre(j: Joueur, id: String) -> String:
+	var c: Array = _clients.get(j.pair, ["", "", ""])
+	return c[1] if c[0] == id else ""
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -209,7 +313,7 @@ func rafraichir(id: String) -> void:
 		var j := monde.entites.joueur_de(pair)
 		if j == null:
 			_clients.erase(pair)
-		elif _clients[pair] == id:
+		elif _clients[pair][0] == id:
 			_envoyer(j, id, "")
 
 
@@ -227,7 +331,8 @@ func possede(j: Joueur, o: String) -> int:
 
 func _envoyer(j: Joueur, id: String, rayon: String) -> void:
 	var m: Dictionary = marches[id]
-	var d := {"id": id, "nom": m["nom"], "rayon": rayon, "caisse": m["caisse"], "nouvelle": nouvelle(id), "argent": j.fiche["argent"], "remise": remise(j, id), "objets": {}, "a_vendre": [], "miens": []}
+	var genre := _genre(j, id)
+	var d := {"id": id, "nom": m["nom"], "rayon": rayon, "genre": genre, "qui": _clients.get(j.pair, ["", "", ""])[2], "caisse": caisse(id, genre), "betes": [], "mes_betes": [], "nuit": monde.auberges.prix(j, id), "nouvelle": nouvelle(id), "argent": j.fiche["argent"], "remise": remise(j, id), "objets": {}, "a_vendre": [], "miens": []}
 	for o: String in DB.VALEURS:
 		var s := stock(id, o)
 		var n := possede(j, o)
@@ -237,6 +342,11 @@ func _envoyer(j: Joueur, id: String, rayon: String) -> void:
 		d["a_vendre"].append([b.eid, b.nom, b.niveau, b.don, b.prix, b.donnees["teinte"]])
 	for b: Blob in porteurs(j):
 		d["miens"].append([b.eid, b.nom, b.niveau, b.don, prix_vente_blob(id, b.niveau), b.donnees["teinte"]])
+	if genre == "animaux":
+		for a: Animal in betes_a_vendre(id):
+			d["betes"].append([a.eid, a.nom, a.niveau, a.type, prix_bete(a), a.sexe])
+		for a: Animal in _mes_betes(j):
+			d["mes_betes"].append([a.eid, a.nom, a.niveau, a.type, roundi(prix_bete(a) * 0.5), a.sexe])
 	if j.local:
 		_etal(d)
 	else:
@@ -256,15 +366,16 @@ func vendre(id: String, o: String, n: int) -> void:
 	n = clampi(n, 0, possede(j, o))
 	if n <= 0:
 		return
-	var m: Dictionary = marches[id]
-	var gain := total(o, stock(id, o), cible(id, o), besoin(id, o), n, false)
-	if gain > m["caisse"]:
+	var genre := _genre(j, id)
+	var bourse := caisse(id, genre)
+	var gain := total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o))
+	if gain > bourse:
 		# Le marchand prend ce qu'il peut payer
-		while n > 0 and gain > m["caisse"]:
+		while n > 0 and gain > bourse:
 			n -= 1
-			gain = total(o, stock(id, o), cible(id, o), besoin(id, o), n, false)
+			gain = total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o))
 		if n <= 0:
-			monde.actions.prevenir(j, "Le marchand n'a plus assez d'%s aujourd'hui. Reviens demain." % DB.MONNAIE)
+			monde.actions.prevenir(j, "Ce marchand n'a plus assez d'%s aujourd'hui. Va voir les autres, ou reviens demain." % DB.MONNAIE)
 			return
 		monde.actions.prevenir(j, "Le marchand n'a pu en payer que %d." % n)
 	var reste := Inventaire.retirer(j.fiche["inv"], o, n)
@@ -273,7 +384,7 @@ func vendre(id: String, o: String, n: int) -> void:
 			reste = Inventaire.retirer(b.contenu, o, reste)
 			b.contenu_change()
 	_bouger_stock(id, o, n)
-	m["caisse"] -= gain
+	_encaisser(id, genre, -gain)
 	_payer(j, gain)
 	monde.actions.evenement(j, "vendre", "", gain)
 	_conclure(j, id, "vente")
@@ -284,15 +395,16 @@ func acheter(id: String, o: String, n: int) -> void:
 	var j := _joueur()
 	if not _a_portee(j, id) or not DB.VALEURS.has(o):
 		return
+	var genre := _genre(j, id)
 	n = clampi(n, 0, stock(id, o))
-	if n <= 0:
+	if n <= 0 or (genre != "" and not Boutiques.vend(genre, o)):
 		return
 	var cout := ceili(total(o, stock(id, o), cible(id, o), besoin(id, o), n, true) * remise(j, id))
 	if cout > j.fiche["argent"]:
 		monde.actions.prevenir(j, "Il te manque %d %s." % [cout - j.fiche["argent"], DB.MONNAIE])
 		return
 	_bouger_stock(id, o, -n)
-	marches[id]["caisse"] += cout
+	_encaisser(id, genre, cout)
 	_payer(j, -cout)
 	monde.actions.donner(j, o, n, false)
 	_conclure(j, id, "achat")
@@ -305,16 +417,18 @@ func acheter_blob(eid: int) -> void:
 	if not b is Blob or not b.a_vendre():
 		return
 	var id: String = b.maitre.substr(1)
-	if not _a_portee(j, id):
+	if not _a_portee(j, id, "blobs" if reserves.has(id) else ""):
 		return
 	if b.prix > j.fiche["argent"]:
 		monde.actions.prevenir(j, "Il te manque %d %s." % [b.prix - j.fiche["argent"], DB.MONNAIE])
 		return
-	marches[id]["caisse"] += b.prix
+	_encaisser(id, _genre(j, id), b.prix)
 	_payer(j, -b.prix)
 	b.maitre = j.ident
 	b.prix = 0
 	b.donnees.erase("enclos")
+	b.donnees.erase("cage")
+	b.placer(b.global_position + Vector3.BACK.rotated(Vector3.UP, marches[id]["face"]) * 1.5, marches[id]["face"])        # on lui ouvre sa cage
 	b.changer_ordre("suivre", j.global_position)
 	b.crier("salut")
 	monde.actions.evenement(j, "acheter_blob", "", 1)
@@ -326,10 +440,11 @@ func acheter_blob(eid: int) -> void:
 func vendre_blob(eid: int, id: String) -> void:
 	var j := _joueur()
 	var b = monde.entites.liste.get(eid)
-	if not _a_portee(j, id) or not b in porteurs(j) or marches[id]["enclos"] == Vector3.INF:
+	if not _a_portee(j, id, "blobs" if reserves.has(id) else "") or not b in porteurs(j) or marches[id]["cages"].is_empty():
 		return
+	var genre := _genre(j, id)
 	var gain := prix_vente_blob(id, b.niveau)
-	if gain > marches[id]["caisse"]:
+	if gain > caisse(id, genre):
 		monde.actions.prevenir(j, "Le marchand n'a plus assez d'%s aujourd'hui. Reviens demain." % DB.MONNAIE)
 		return
 	# Il rend d'abord ce qu'il portait
@@ -338,10 +453,68 @@ func vendre_blob(eid: int, id: String) -> void:
 			monde.actions.donner(j, b.contenu[i]["id"], b.contenu[i]["n"], false)
 			b.contenu[i] = null
 	b.contenu_change()
-	marches[id]["caisse"] -= gain
+	_encaisser(id, genre, -gain)
 	_payer(j, gain)
+	var la := blobs_a_vendre(id)
+	if la.size() >= marches[id]["cages"].size():         # plus de cage libre : le plus ancien part avec un autre client
+		monde.entites.retirer(la[0].eid)
 	_exposer(b, id)
 	b.crier("triste")
+	monde.actions.evenement(j, "vendre", "", gain)
+	_conclure(j, id, "vente")
+
+
+func _mes_betes(j: Joueur) -> Array:
+	return monde.entites.de_genre("animal").filter(func(a): return a.maitre == j.ident and a.soin == "" and not a.mort and a.porteur == 0 and a.global_position.distance_to(j.global_position) < PORTEE_PORTEURS)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func acheter_bete(eid: int) -> void:
+	var j := _joueur()
+	var a = monde.entites.liste.get(eid)
+	if not a is Animal or not a.a_vendre():
+		return
+	var id: String = a.maitre.substr(1)
+	if not _a_portee(j, id, "animaux"):
+		return
+	var prix := prix_bete(a)
+	if prix > j.fiche["argent"]:
+		monde.actions.prevenir(j, "Il te manque %d %s." % [prix - j.fiche["argent"], DB.MONNAIE])
+		return
+	_encaisser(id, "animaux", prix)
+	_payer(j, -prix)
+	marches[id]["betes"] = marches[id]["betes"].filter(func(x): return x["n"] != a.donnees["fiche"])
+	for cle: String in ["fiche", "n", "stalle"]:
+		a.donnees.erase(cle)
+	a.maitre = j.ident
+	a.attitude = "defendre"
+	a.placer(a.global_position + Vector3.BACK * 4.2, 0.0)        # le portail s'ouvre devant lui
+	if monde.entites.compagnon(j.ident):
+		monde.elevage.envoyer_a_la_base(a)
+		monde.actions.prevenir(j, "%s est à toi. %s" % [a.nom, "Il part pour ta base." if monde.elevage.a_une_base(a) else "Il t'attend ici jusqu'à ce que tu aies une base."])
+	else:
+		monde.elevage.prendre_avec(a)
+		monde.actions.prevenir(j, "%s est à toi, et te suit." % a.nom)
+	monde.entites.synchro_animal(a)
+	_conclure(j, id, "achat")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func vendre_bete(eid: int, id: String) -> void:
+	var j := _joueur()
+	var a = monde.entites.liste.get(eid)
+	if not _a_portee(j, id, "animaux") or not a in _mes_betes(j):
+		return
+	var gain := roundi(prix_bete(a) * 0.5)
+	if gain > caisse(id, "animaux"):
+		monde.actions.prevenir(j, "Le marchand n'a plus assez d'%s aujourd'hui. Reviens demain." % DB.MONNAIE)
+		return
+	_encaisser(id, "animaux", -gain)
+	_payer(j, gain)
+	if marches[id]["betes"].size() >= Boutiques.STALLES.size():
+		_retirer_bete(id, marches[id]["betes"][0]["n"])
+	_ajouter_bete(id, {"type": a.type, "nom": a.nom, "niveau": a.niveau, "sexe": a.sexe, "race": a.race, "naissance": a.naissance})
+	monde.entites.retirer(a.eid)
 	monde.actions.evenement(j, "vendre", "", gain)
 	_conclure(j, id, "vente")
 
@@ -364,7 +537,8 @@ func exporter() -> Dictionary:
 	for id: String in marches:
 		var m: Dictionary = marches[id].duplicate(true)
 		m.erase("cibles")
-		m.erase("enclos")
+		for cle: String in ["cages", "face", "arrivages"]:
+			m.erase(cle)
 		r[id] = m
 	return r
 

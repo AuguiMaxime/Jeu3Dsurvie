@@ -24,7 +24,7 @@ const PLANS := {
 		{"fond": ["cuisine", "armoire"], "gauche": [["canape", "buffet"], ["table_repas", "table_ronde"]], "droite": [["fauteuil", "commode"], ["table_ronde"]]}]},
 	"mairie": {"nom": "Mairie", "l": [15.0, 15.0], "p": [11.0, 11.0], "etages": [2, 2], "etage": "bureau", "variantes": [
 		{"fond": ["bibliotheque", "registre", "bibliotheque"], "gauche": [["bibliotheque", "bureau", "plante"], ["table_longue"]], "droite": [["plante", "bureau", "etagere_chene"], ["canape"]]}]},
-	"taverne": {"nom": "Taverne", "l": [13.0, 13.0], "p": [10.0, 10.0], "etages": [2, 2], "etage": "chambre", "variantes": [
+	"taverne": {"nom": "Auberge", "l": [13.0, 13.0], "p": [10.0, 10.0], "etages": [2, 2], "etage": "chambre", "variantes": [
 		{"fond": ["tonneaux", "comptoir"], "gauche": [["table_ronde", "cheminee", "table_ronde"], ["table_longue", "table_ronde"]], "droite": [["table_ronde", "table_ronde"], ["table_ronde", "table_ronde"]]}]},
 	"infirmerie": {"nom": "Infirmerie", "l": [12.5, 12.5], "p": [9.0, 9.0], "etages": [1, 1], "variantes": [
 		{"fond": ["etagere_acier", "etagere_acier", "bureau", "armoire", "cuisine"], "gauche": [["lit_soin", "chevet", "lit_soin", "chevet"], ["lit_soin", "lit_soin", "lit_soin"]], "droite": [["lit_soin", "chevet"], ["fauteuil", "plante"]]}]},
@@ -249,6 +249,11 @@ func _bande(o: Vector3, dir: Vector3, longueur: float, noms: Array, sur_allee: C
 				place["rot"] = rot
 			else:
 				place["pos"] = t.origin + devant * minf(f[1] + 0.32, distance)
+			if n == "comptoir" and type == "taverne":          # l'aubergiste sert de l'autre côté : il fait le tour
+				var tour := t * Vector3(-1.95, 0, 0.62)
+				place["n"] = _noeud(tour, sur_allee.call(tour))
+				place["pos"] = t * Vector3(0, 0, 0.62)
+				place["rot"] = rot
 			if Meubles.SIEGES.has(n):
 				for siege: Array in Meubles.SIEGES[n]:
 					var assis := place.duplicate()

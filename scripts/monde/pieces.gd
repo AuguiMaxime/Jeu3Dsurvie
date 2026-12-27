@@ -24,6 +24,10 @@ var _boites := []   # [taille, transform]
 static func obtenir(type: String) -> Dictionary:
 	if not _cache.has(type):
 		var p := Pieces.new()
+		if type == "#enclos_blobs":          # le nom date des premières cartes ; c'est une boutique depuis
+			var m := Boutiques.boutique_blobs()
+			_cache[type] = {"maille": m.finir(), "boites": m.boites}
+			return _cache[type]
 		p._construire(type)
 		_cache[type] = {"maille": p._finir(), "boites": p._boites}
 	return _cache[type]
@@ -596,29 +600,6 @@ func _construire(type: String) -> void:
 			_solide(Vector3(3.4, 1.1, 1.0), Vector3(0, 0.55, 0.32))
 			for x in [-1.7, 1.7]:
 				_solide(Vector3(0.2, 2.6, 0.2), Vector3(x, 1.3, -1.5))
-		"#enclos_blobs":
-			# Petit enclos bas, ouvert vers le village, avec une pancarte
-			for k in 14:
-				var a := k * TAU / 14
-				if absf(angle_difference(a, PI / 2)) < 0.5:
-					continue
-				_rondin(0.06, 0.85, Vector3(cos(a) * 2.3, 0.42, sin(a) * 2.3), BOIS3)
-				var b := a + TAU / 28
-				if absf(angle_difference(b, PI / 2)) > 0.6:
-					for y in [0.35, 0.68]:
-						_rondin(0.035, 1.05, Vector3(cos(b) * 2.25, y, sin(b) * 2.25), BOIS2, Vector3(0, -b, 0) + Vector3(PI / 2, 0, 0))
-			_boite(Vector3(1.5, 0.04, 1.2), Vector3(-0.6, 0.02, -0.9), PAILLE, Vector3(0, 0.4, 0))
-			_rondin(0.06, 2.0, Vector3(1.75, 1.0, 1.7), BOIS3)
-			_boite(Vector3(1.0, 0.5, 0.06), Vector3(1.75, 1.75, 1.78), BOIS2)
-			var tete := SphereMesh.new()
-			tete.radius = 0.15
-			tete.height = 0.38
-			_ajout(tete, Transform3D(Basis().scaled(Vector3(1, 1, 0.2)), Vector3(1.75, 1.75, 1.81)), Color(0.40, 0.27, 0.53))
-			for q: Array in [[0.055, 1.82, Color(0.93, 0.92, 0.86)], [0.04, 1.67, Color(0.10, 0.02, 0.05)]]:
-				var rond := SphereMesh.new()
-				rond.radius = q[0]
-				rond.height = q[0] * 2.0
-				_ajout(rond, Transform3D(Basis().scaled(Vector3(1, 1, 0.3)), Vector3(1.75, q[1], 1.84)), q[2])
 		"cage":
 			for i in 7:
 				for s in [-1.4, 1.4]:

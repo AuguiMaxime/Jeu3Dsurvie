@@ -13,6 +13,7 @@ var _accueil: Label
 var _argent: Label
 var _nouvelle: Label
 var _boutons := {}
+var _onglets: HBoxContainer
 var _defile: ScrollContainer
 var _liste: VBoxContainer
 
@@ -46,17 +47,9 @@ func _ready() -> void:
 	v.add_child(_accueil)
 	_nouvelle = Style.label("", 17, Style.DOUX)
 	v.add_child(_nouvelle)
-	var onglets := HBoxContainer.new()
-	onglets.add_theme_constant_override("separation", 6)
-	v.add_child(onglets)
-	for r: String in RAYONS:
-		var b := Style.bouton(r, func():
-			_rayon = r
-			_defile.scroll_vertical = 0
-			_afficher(), 19)
-		b.toggle_mode = true
-		onglets.add_child(b)
-		_boutons[r] = b
+	_onglets = HBoxContainer.new()
+	_onglets.add_theme_constant_override("separation", 6)
+	v.add_child(_onglets)
 	_defile = ScrollContainer.new()
 	_defile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -67,11 +60,37 @@ func _ready() -> void:
 	_defile.add_child(_liste)
 
 
+const TOUT := "Vendre mes affaires"
+const CHAMBRES := "Passer la nuit"
+
+## Les onglets de ce marchand : tout chez celui qui vend de tout, sinon son métier et ce qu'on a à lui vendre.
+func _rayons() -> Array:
+	var g: String = _d["genre"]
+	if g == "":
+		return RAYONS.keys()
+	return [Boutiques.GENRES[g]["nom"]] + ([CHAMBRES] if g == "auberge" else []) + [TOUT]
+
+
+func _faire_onglets() -> void:
+	Style.vider(_onglets)
+	_boutons.clear()
+	for r: String in _rayons():
+		var b := Style.bouton(r, func():
+			_rayon = r
+			_defile.scroll_vertical = 0
+			_afficher(), 19)
+		b.toggle_mode = true
+		_onglets.add_child(b)
+		_boutons[r] = b
+
+
 func montrer(d: Dictionary) -> void:
 	_d = d
 	if d["rayon"] != "":
 		_rayon = d["rayon"]
-		_accueil.text = Histoire.accueil(d["rayon"])
+		var g: String = d["genre"] if d["genre"] != "" else ("blobs" if d["rayon"] == "Blobs" else "")
+		_accueil.text = Histoire.accueil() if g == "" else "%s « %s »" % [d["qui"] + " :" if d["qui"] != "" else "", Boutiques.accueil(g)]
+		_faire_onglets()
 		monde.interface.fermer_menu()
 		monde.interface._hud.visible = false
 		visible = true
@@ -88,22 +107,27 @@ func fermer() -> void:
 
 
 func _afficher() -> void:
-	_titre.text = _d["nom"]
+	_titre.text = _d["nom"] if _d["genre"] == "" else "%s, %s" % [Boutiques.GENRES[_d["genre"]]["enseigne"].capitalize(), _d["nom"].trim_prefix("Marché de ").trim_prefix("Marché du ")]
 	_argent.text = "Toi : %d %s" % [_d["argent"], DB.MONNAIE]
-	_nouvelle.text = "%s   Caisse du marché : %d %s." % [_d["nouvelle"], _d["caisse"], DB.MONNAIE]
+	_nouvelle.text = "%s   %s : %d %s." % [_d["nouvelle"], "Caisse du marché" if _d["genre"] == "" else "Ce marchand peut encore dépenser", _d["caisse"], DB.MONNAIE]
 	for r: String in _boutons:
 		_boutons[r].set_pressed_no_signal(r == _rayon)
 	Style.vider(_liste)
 	if _rayon == "Blobs":
 		_afficher_blobs()
 		return
+	if _rayon == CHAMBRES:
+		_afficher_chambres()
+		return
+	if _d["genre"] == "animaux" and _rayon != TOUT:
+		_afficher_betes()
 	var n := 0
 	for o: String in _d["objets"]:
-		if DB.OBJETS[o]["type"] in RAYONS[_rayon]:
+		if DB.OBJETS[o]["type"] in RAYONS[_rayon] if _d["genre"] == "" else (_d["objets"][o][0] > 0 if _rayon == TOUT else Boutiques.vend(_d["genre"], o)):
 			_liste.add_child(_ligne(o, _d["objets"][o]))
 			n += 1
 	if n == 0:
-		_liste.add_child(Style.label("Rien dans ce rayon aujourd'hui.", 18, Style.DOUX))
+		_liste.add_child(Style.label("Rien dans ce rayon aujourd'hui." if _rayon != TOUT else "Ton sac est vide : rien à vendre.", 18, Style.DOUX))
 
 
 func _rangee() -> Array:
@@ -133,14 +157,17 @@ func _ligne(o: String, x: Array) -> Control:
 	nom.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(nom)
 	var rap: float = Commerce.prix_unitaire(o, etal, x[2], x[3]) / DB.VALEURS[o]
+	var prime := Commerce.prime(_d["genre"], o)
 	var avis := ["recherché", TRES_VERT] if rap > 1.45 else (["en trop", Style.ROUGE] if rap < 0.75 else ["", Style.DOUX])
 	h.add_child(_colonne(avis[0], 95, 16, avis[1]))
 	h.add_child(_colonne("Tu en as %d" % moi if moi > 0 else "", 105, 17))
 	for q: Array in _paliers(moi):
-		h.add_child(_bouton("Vendre %s" % q[1], Commerce.total(o, etal, x[2], x[3], q[0], false), moi > 0, "vendre", [o, q[0]]))
+		h.add_child(_bouton("Vendre %s" % q[1], Commerce.total(o, etal, x[2], x[3], q[0], false, prime), moi > 0, "vendre", [o, q[0]]))
 	var e := Control.new()
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(e)
+	if _d["genre"] != "" and not Boutiques.vend(_d["genre"], o):       # il l'achète, mais n'en vend pas
+		return r[0]
 	h.add_child(_colonne("Étal : %d" % etal, 85, 17, Style.TEXTE if etal > 0 else Style.DOUX))
 	for n: int in [1, 10]:
 		var cout := ceili(Commerce.total(o, etal, x[2], x[3], n, true) * _d["remise"]) if etal >= n else 0
@@ -171,13 +198,64 @@ func _bouton(texte: String, prix: int, actif: bool, action: String, args: Array)
 	return b
 
 
+# --- Auberge ---
+
+func _afficher_chambres() -> void:
+	var nuit := monde.ciel.nuit()
+	for t: String in ["Les chambres sont à l'étage. Choisis un lit et couche-toi, ou demande une chambre ici.", "La nuit passe jusqu'au matin, tu te réveilles au chaud et en pleine forme.",
+			"" if nuit else "Il fait encore jour : reviens à la nuit tombée, vers 20 h 30."]:
+		if t != "":
+			_liste.add_child(Style.label(t, 19, Style.TEXTE))
+	var b := Style.bouton("Prendre une chambre" + ("  %d %s" % [_d["nuit"], DB.MONNAIE] if _d["nuit"] > 0 else "  (gratuit)"), func():
+		fermer()
+		monde.actions.interagir.rpc_id(1, "lit_auberge", "comptoir"), 21)
+	b.disabled = not nuit
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_liste.add_child(b)
+
+
+# --- Animaux ---
+
+func _afficher_betes() -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 26)
+	_liste.add_child(h)
+	for cote: Array in [["À vendre", _d["betes"], true, "L'enclos est vide, reviens demain."], ["Tes animaux près d'ici", _d["mes_betes"], false, "Aucun de tes animaux n'est là."]]:
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.custom_minimum_size.x = 540
+		v.add_theme_constant_override("separation", 6)
+		h.add_child(v)
+		v.add_child(Style.label(cote[0], 23, Style.TEXTE, true))
+		if cote[1].is_empty():
+			v.add_child(Style.label(cote[3], 17, Style.DOUX))
+		for a: Array in cote[1]:
+			var r := _rangee()
+			var t := VBoxContainer.new()
+			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			t.add_theme_constant_override("separation", 0)
+			t.add_child(Style.label("%s   niv. %d" % [a[1], a[2]], 20, Style.TEXTE, true))
+			var fiche: Dictionary = DB.ANIMAUX[a[3]]
+			t.add_child(Style.label("%s, %s. Vie %d, attaque %d" % [fiche["nom"], "femelle" if a[5] == "f" else "mâle", fiche["pv"], fiche["degats"]], 16, Style.DOUX))
+			r[1].add_child(t)
+			var b := Style.bouton(("Acheter  %d" if cote[2] else "Vendre  %d") % a[4], func():
+				if cote[2]:
+					monde.commerce.acheter_bete.rpc_id(1, a[0])
+				else:
+					monde.commerce.vendre_bete.rpc_id(1, a[0], _d["id"]))
+			b.custom_minimum_size.x = 150
+			b.disabled = cote[2] and a[4] > _d["argent"]
+			r[1].add_child(b)
+			v.add_child(r[0])
+
+
 # --- Rayon des blobs ---
 
 func _afficher_blobs() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 26)
 	_liste.add_child(h)
-	for cote: Array in [["À vendre", _d["a_vendre"], true, "L'enclos est vide, reviens demain."], ["Tes blobs qui te suivent", _d["miens"], false, "Aucun blob ne te suit. Capture-en un avec un filet, ou achètes-en un."]]:
+	for cote: Array in [["À vendre", _d["a_vendre"], true, "Les cages sont vides, reviens demain."], ["Tes blobs qui te suivent", _d["miens"], false, "Aucun blob ne te suit. Achètes-en un, il te suivra."]]:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.custom_minimum_size.x = 540

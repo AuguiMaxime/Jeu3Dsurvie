@@ -1,9 +1,9 @@
 class_name Blob
 extends Entite
 ## Petit alien gentil et immortel. Il ne sait dire que « blob ».
-## Sauvage, il traîne en petits groupes. Capturé, il suit, porte et fait toutes les corvées de la base.
+## On ne le trouve qu'en ville, en cage chez un marchand. Acheté, il suit, porte et fait toutes les corvées de la base.
 
-const ETATS_BLOB := ["repos", "marche", "course", "frappe", "cueille", "dort", "assomme", "vole", "filet", "salue"]
+const ETATS_BLOB := ["repos", "marche", "course", "frappe", "cueille", "dort", "assomme", "vole", "salue"]
 const MARCHE := 1.7
 const COURSE := 4.6
 const COUCHE := 16               # couche physique à part : on ne reste jamais coincé derrière un blob
@@ -11,7 +11,7 @@ const PORTEE_TRAVAIL := 45.0
 const TAILLE_SAC := 8
 const NIVEAU_MAX := 10
 
-var maitre := ""                 # joueur propriétaire, "" = sauvage, "#village" = à vendre là-bas
+var maitre := ""                 # joueur propriétaire, "" = personne, "#village" = à vendre là-bas
 var ordre := "suivre"            # suivre, rester, ou un métier de DB.METIERS
 var poste := Vector3.ZERO
 var cite := ""                   # ville où il travaille quand son ordre est « cite »
@@ -35,9 +35,6 @@ var _but := Vector3.INF
 var _t := 0.0
 var _panique := 0.0
 var _sonne := 0.0
-var _t_filet := 0.0
-var _chasseur: Joueur
-var _curieux: Joueur
 var _tache := -1                 # ressource naturelle visée
 var _corvee := {}                # tâche d'atelier, de jardin, d'élevage ou d'entretien en cours
 var _fait := ""                  # métier exercé en ce moment : son ordre, ou celui que « tout faire » a choisi
@@ -110,10 +107,12 @@ func travaille() -> bool:
 func maj_infos() -> void:
 	_etiquette.visible = not sauvage()
 	if a_vendre():
-		_etiquette.text = "%s   %d %s" % [nom, prix, DB.MONNAIE]
+		_etiquette.text = "%s\n%d %s" % [nom, prix, DB.MONNAIE]
+		_etiquette.font_size = 26            # une cage n'est pas large
 		_etiquette.modulate = Color(1.0, 0.85, 0.45)
 	else:
 		_etiquette.text = "%s  niv. %d" % [nom, niveau]
+		_etiquette.font_size = 38
 		_etiquette.modulate = Color(0.80, 0.75, 1.0)
 	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine", "forgeron": "atelier"}.get(tache, "") if cite != "" else (ordre if travaille() else ""))
 
@@ -158,7 +157,6 @@ func animer(delta: float) -> void:
 	mesurer_vitesse(delta)
 	if monde.headless:
 		return
-	corps.mettre_filet(etat == "filet")
 	if not _pose_due(delta):
 		return
 	delta = minf(_retard, 0.12)
@@ -209,9 +207,6 @@ func _physics_process(delta: float) -> void:
 	if etat == "vole" or _sonne > 0.0:
 		_culbute(delta)
 		return
-	if _t_filet > 0.0:
-		_dans_le_filet(delta)
-		return
 	_panique -= delta
 	if _panique > 0.0:
 		etat = "course"
@@ -221,7 +216,7 @@ func _physics_process(delta: float) -> void:
 	elif a_vendre():
 		_exposer(delta)
 	elif sauvage():
-		_vivre(delta)
+		_flaner(poste, 6.0, delta)
 	elif ordre == "suivre":
 		_suivre(delta)
 	elif ordre == "rester":
@@ -296,45 +291,6 @@ func _immobile(delta: float, e := "repos") -> void:
 	avancer(global_position, 0.0, delta)
 
 
-# --- Sauvage ---
-
-func _vivre(delta: float) -> void:
-	_penser -= delta
-	if _penser <= 0.0:
-		_penser = 0.5
-		_curieux = null
-		for j in monde.entites.joueurs():
-			var d := global_position.distance_to(j.global_position)
-			if j.mort or d > 11.0:
-				continue
-			# Le filet, ça, ils ont compris
-			if j.objet_main == "filet" and d < 7.0 * j.visibilite():
-				if randf() < 0.35:
-					fuir(j.global_position, 3.0)
-					crier("peur")
-					return
-			elif j.etat != "course":
-				_curieux = j
-		if monde.ciel.nuit() and _curieux == null and _but == Vector3.INF:
-			_immobile(delta, "dort")
-			return
-	if etat == "dort" and _curieux == null and monde.ciel.nuit():
-		_immobile(delta, "dort")
-		return
-	if _curieux and is_instance_valid(_curieux) and _t <= 0.0:
-		var v := _curieux.global_position - global_position
-		if v.length() > 3.2:
-			etat = "marche"
-			avancer(_curieux.global_position, MARCHE, delta)
-		else:
-			_immobile(delta)
-			tourner_vers(v, delta, 5.0)
-			if randf() < delta * 0.08:     # il se lasse et repart
-				_t = randf_range(10.0, 25.0)
-		return
-	_flaner(donnees.get("zone", poste), 14.0, delta)
-
-
 ## Se promène au hasard autour d'un point, avec des pauses et quelques gamelles.
 func _flaner(centre: Vector3, rayon: float, delta: float) -> void:
 	_t -= delta
@@ -360,7 +316,14 @@ func fuir(de: Vector3, duree: float) -> void:
 
 
 func _exposer(delta: float) -> void:
-	_flaner(poste, donnees.get("enclos", 0.4), delta)
+	if global_position.distance_to(poste) > 0.4:       # secoué, ou arrivé avant sa cage : il y retourne
+		placer(poste, rotation.y)
+		velocity = Vector3.ZERO
+	_immobile(delta)
+	# Il se tourne vers le client qui s'approche
+	var j := monde.entites.joueurs().filter(func(x): return x.global_position.distance_to(global_position) < 6.0)
+	if not j.is_empty():
+		tourner_vers(j[0].global_position - global_position, delta, 3.0)
 
 
 # --- Coups : il vole, il rebondit, il se relève ---
@@ -384,7 +347,6 @@ func valser(v: Vector3) -> void:
 	etat = "vole"
 	_sonne = 1.5
 	_sieste = 0.0
-	_t_filet = 0.0
 
 
 func _culbute(delta: float) -> void:
@@ -414,52 +376,10 @@ func _culbute(delta: float) -> void:
 		etat = "repos"
 
 
-# --- Capture au filet ---
-
-func chance_capture(j: Joueur) -> float:
-	var c := 0.45 + j.niveau("dressage") * 0.02
-	if etat in ["assomme", "dort"]:
-		c += 0.35
-	elif _panique > 0.0:
-		c -= 0.1
-	return clampf(c, 0.1, 0.98)
-
-
-func prendre_au_filet(j: Joueur) -> void:
-	_reussite = randf() < chance_capture(j)
-	_chasseur = j
-	_t_filet = 2.4
-	_sonne = 0.0
-	_panique = 0.0
-	velocity = Vector3.ZERO
-	etat = "filet"
-	crier("peur")
-
-
-var _reussite := false
-func _dans_le_filet(delta: float) -> void:
-	_immobile(delta, "filet")
-	_t_filet -= delta
-	if _t_filet > (0.0 if _reussite else 0.9):
-		return
-	_t_filet = 0.0
-	etat = "repos"
-	if not is_instance_valid(_chasseur) or not sauvage():
-		return
-	if _reussite:
-		monde.actions.capturer_blob(_chasseur, self)
-	else:
-		monde.actions.prevenir(_chasseur, "%s s'est échappé ! Assomme-le ou attends la nuit pour l'avoir plus facilement." % nom)
-		monde.actions.gagner(_chasseur, "dressage", 4.0)
-		fuir(_chasseur.global_position, 5.0)
-		crier("peur")
-
-
 func saluer(j: Joueur) -> void:
-	if etat in ["vole", "assomme", "filet"]:
+	if etat in ["vole", "assomme"]:
 		return
 	_but = Vector3.INF
-	_curieux = null
 	_t = 2.0
 	etat = "salue"
 	rotation.y = atan2(j.global_position.x - global_position.x, j.global_position.z - global_position.z)

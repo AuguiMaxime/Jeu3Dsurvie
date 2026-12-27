@@ -7,7 +7,10 @@ const HABITANTS := [
 	{"role": "ilyes", "nom": "Ilyès", "modele": "personnages/adventurer", "pos": Vector2(-5.0, -4.4), "rot": 0.4},
 	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6, "soigneur": "village"},
 	{"role": "basile", "nom": "Basile", "modele": "personnages/worker", "pos": Vector2(1.0, -12.9), "rot": 0.0, "rayon": "Ressources"},
-	{"role": "zora", "nom": "Zora", "modele": "personnages/hooded_adventurer", "pos": Vector2(4.7, -9.6), "rot": 0.3, "rayon": "Blobs"},
+	{"role": "zora", "nom": "Zora", "modele": "personnages/hooded_adventurer", "pos": Vector2(5.9, -10.95), "rot": 0.0, "rayon": "Blobs"},
+	{"role": "leonie", "nom": "Léonie", "modele": "personnages/hooded_adventurer", "pos": Vector2(-4.4, -13.6), "rot": 0.2, "rayon": "Fruits et légumes", "genre": "primeur", "etal": "PRIMEUR"},
+	{"role": "gustave", "nom": "Gustave", "modele": "personnages/worker", "pos": Vector2(-10.6, -10.8), "rot": 0.8, "rayon": "Viandes", "genre": "boucher", "etal": "BOUCHERIE"},
+	{"role": "honorine", "nom": "Honorine", "modele": "personnages/hooded_adventurer", "pos": Vector2(-8.0, 1.6), "rot": 1.2, "rayon": "À manger, à boire", "genre": "auberge"},
 	{"role": "sacha", "nom": "Sacha", "modele": "personnages/adventurer", "pos": Vector2(-4.6, 2.4), "rot": 1.2, "diplomate": true},
 ]
 
@@ -29,8 +32,8 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 				return [
 					"La Brute est tombée ? Alors c'est toi, le vacarme qu'on a entendu cette nuit.",
 					"D'autres camps existent, plus loin. Et d'autres villages aussi. Certains nous aideront, d'autres nous vendraient pour une boîte de conserve.",
-					"Tu as gagné ta place ici. Maintenant, il te faut des bras. Attrape un blob au filet : ils comprennent tout ce qu'on leur dit, et ils obéissent. Pourquoi, on préfère ne pas y penser.",
-					"Fais-le blober pour toi, puis va voir Basile et Zora, au fond du village. Ici, tout s'achète et tout se vend, en éclats de leurs vaisseaux.",
+					"Tu as gagné ta place ici. Maintenant, il te faut des bras. Les blobs ne courent plus la forêt : les marchands les ont tous ramassés. Zora en a en cage, au fond du village. Ils comprennent tout ce qu'on leur dit, et ils obéissent. Pourquoi, on préfère ne pas y penser.",
+					"Vends d'abord à Basile ce que tu as de trop, puis choisis-en un et fais-le blober pour toi. Ici, tout s'achète et tout se vend, en éclats de leurs vaisseaux.",
 				]
 			if f["quete"] >= DB.QUETES.size():
 				return ["Repose-toi, renforce ta base. Ce monde n'a pas fini de changer."]
@@ -38,7 +41,7 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 		"ilyes":
 			return [
 				["Les zombies entendent mieux qu'ils ne voient. Accroupis-toi et ils te rateront à dix pas.", "Un coup de fusil, et tout le camp rapplique. L'arc, c'est la vie."],
-				["Le camp des Affamés ? Il y a un blob là-bas. Vivant. Il se promène au milieu des zombies, et aucun ne le touche. Il m'a regardé, il a dit « blob », et je suis parti en courant."],
+				["Le camp des Affamés ? J'y ai vu un blob, avant que les marchands les ramassent tous. Il se promenait au milieu des zombies, et aucun ne le touchait. Il m'a regardé, il a dit « blob », et je suis parti en courant."],
 				["J'ai tiré sur un blob, une fois. Il a rebondi. Il s'est relevé, il a dit « blob ». J'ai eu honte."],
 				["Pose des pieux et des palissades avant la nuit. Une base éclairée et bruyante finit toujours par être trouvée."],
 			].pick_random()
@@ -63,14 +66,8 @@ static func _retour_mado() -> int:
 	return -1
 
 
-## Ce que dit le marchand en ouvrant son étal.
-static func accueil(rayon: String) -> String:
-	if rayon == "Blobs":
-		return [
-			"Zora : « Docile, increvable, mange n'importe quoi. Il ne dit que blob, mais on s'habitue. »",
-			"Zora : « Non, je ne sais pas à qui ils étaient avant. Et eux non plus. »",
-			"Zora : « Regarde-moi ces petites bouches rondes. Celui-là blobe comme quatre. »",
-		].pick_random()
+## Ce que dit Basile, qui vend un peu de tout. Les autres : Boutiques.accueil.
+static func accueil() -> String:
 	return [
 		"Basile : « Alors, ça blobe ? Pose tes affaires, je te fais un prix. »",
 		"Basile : « Plus j'en ai, moins je paie. C'est pas moi, c'est l'économie. »",

@@ -106,7 +106,7 @@ const TOUS := {
 ## Façon de frapper selon l'objet tenu. Plusieurs gestes : ils se suivent.
 const COUPS := {
 	"hache_pierre": "hache", "hache_fer": "hache", "pioche_pierre": "pioche", "pioche_fer": "pioche",
-	"massue": "pioche", "lance": "estoc", "epieu": "estoc", "torche": ["tranche", "revers"], "filet": "hache",
+	"massue": "pioche", "lance": "estoc", "epieu": "estoc", "torche": ["tranche", "revers"],
 	"faux": "hache", "hallebarde": "estoc", "hache_ecorcheur": "pioche", "lame_noyee": ["tranche", "revers"], "masse_chantier": "pioche",
 	"couteau": ["pique", "tranche", "pique", "revers"], "rapiere": ["pique", "pique", "revers"], "fourche": "estoc", "matraque_electrique": ["pique", "tranche"],
 	"batte": ["balayage", "balayage_retour"], "batte_barbelee": ["balayage", "balayage_retour"], "pelle": ["balayage", "pioche"],

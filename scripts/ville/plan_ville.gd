@@ -21,9 +21,10 @@ var dx := 74.0               # demi-longueur de l'enceinte (est-ouest)
 var dz := 61.0               # demi-largeur (nord-sud)
 var coin := 18.0             # coins coupés
 var ouverture := 7.0         # largeur des portes de la ville
-var enclos := Vector2(13.4, 7.6)       # blobs à vendre, au bord de la place
+var enclos := Vector2(13.4, 7.6)       # boutique de blobs, au bord de la place
+var parc := Vector2(-14.0, -9.0)        # animaux à vendre ; seulement si un commerce les vend
 var rondes: Array[Vector2] = [Vector2(38, 34), Vector2(-38, 34), Vector2(-38, -34), Vector2(38, -34), Vector2(0, 28), Vector2(55, 0), Vector2(-55, 0), Vector2(12, 0)]
-var groupes: Array[Vector2] = [Vector2(-10, -7), Vector2(-3, 8), Vector2(9.6, 4.6), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
+var groupes: Array[Vector2] = [Vector2(-8.4, -4.6), Vector2(-3, 8), Vector2(8.4, 4.4), Vector2(13, -4), Vector2(-14, -2), Vector2(2, -10), Vector2(30, 1), Vector2(-30, -1), Vector2(0, 21), Vector2(-3, -5)]
 var postes := {"chantier": Vector2(39, 48), "bois": Vector2(36.5, 42.4), "epaves": [Vector2(61.2, 38.0), Vector2(-60.4, -38.6), Vector2(57.6, -38.2)]}
 var centre := Vector3.ZERO
 var terrains: Array[Dictionary] = []    # {type, x, z, rot, l, p, etages, graine, style, nom, logement}
@@ -70,8 +71,9 @@ func _tracer_village() -> void:
 	coin = 12.0
 	ouverture = 6.0
 	enclos = Vector2(11.5, 7.6)
-	rondes = [Vector2(38, 0), Vector2(-38, 0), Vector2(-10, -8), Vector2(10, -8), Vector2(0, 13)]
-	groupes = [Vector2(-9, -6), Vector2(-2, 8), Vector2(9, -5), Vector2(-12, -2), Vector2(1, -8), Vector2(26, 0), Vector2(-26, 0)]
+	parc = Vector2(-10.4, -8.0)
+	rondes = [Vector2(38, 0), Vector2(-38, 0), Vector2(-5, -9), Vector2(10, -8), Vector2(0, 13)]
+	groupes = [Vector2(-4.5, -6), Vector2(-2, 8), Vector2(9, -5), Vector2(-13.5, -1), Vector2(1, -8), Vector2(26, 0), Vector2(-26, 0)]
 	postes = {"chantier": Vector2(12.5, -8.5), "bois": Vector2(-37.5, 17.0), "epaves": [Vector2(37.0, 17.0), Vector2(36.0, 17.6)]}
 	rues = [Rect2(-dx - 14, -3.5, dx * 2 + 28, 7), Rect2(-15, -11, 30, 22), Rect2(-15, 11, 30, 5)]
 	_tracer_enceinte()
@@ -168,6 +170,23 @@ const TAILLES := {"champ": Vector2(12, 9), "etal": Vector2(3, 3), "citerne": Vec
 var _origine := {}           # ce que la ville avait avant les parcelles du propriétaire
 
 
+var _boutiques: Array[Dictionary] = []
+
+## Les commerces de la ville, dans l'ordre où ils ouvrent (voir Boutiques).
+func boutiques() -> Array[Dictionary]:
+	if _boutiques.is_empty():
+		_boutiques = Boutiques.pour(self)
+	return _boutiques
+
+
+func vend_des_betes() -> bool:
+	return boutiques().any(func(b): return b["genre"] == "animaux")
+
+
+func etals_origine() -> int:
+	return _origine["etals"].size()
+
+
 func _retenir() -> void:
 	_origine = {"champs": champs.duplicate(), "etals": etals.duplicate()}
 	cles = cles_champs(champs.size(), [])
@@ -208,6 +227,7 @@ func regler_parcelles(l: Array) -> void:
 	champs.assign(_origine["champs"])
 	etals.assign(_origine["etals"])
 	citernes.clear()
+	_boutiques.clear()
 	cles = cles_champs(champs.size(), l)
 	for p: Dictionary in l:
 		if p["genre"] == "champ":
@@ -277,6 +297,8 @@ func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> Stri
 		points.append(tourne(Vector2(0, 1)))
 	else:
 		if Rect2(0.5, -3.5, 7, 7).intersects(r) or Rect2(enclos - Vector2.ONE * 2.8, Vector2.ONE * 5.6).intersects(r):
+			return "La place est déjà prise."
+		if vend_des_betes() and Rect2(parc - Boutiques.PARC / 2, Boutiques.PARC + Vector2(0, 1.4)).grow(0.3).intersects(r):
 			return "La place est déjà prise."
 	for q: Vector2 in points:
 		if r.grow(0.9).has_point(q):

@@ -429,9 +429,6 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	var portee: float = arme.get("portee", 2.0)
 	var plat := Vector3(regard.x, 0, regard.z).normalized()
-	if j.objet_main == "filet":
-		_lancer_filet(j, plat, portee)
-		return
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
 		if e.mort or e is Joueur or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage()):
@@ -557,7 +554,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Soldat or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
+		if e == j or e is Zombie or e is Soldat or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -591,6 +588,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				elif not e.sauvage():
 					texte = "Dire bonjour à " + e.nom
 				meilleur = {"genre": genre_blob, "id": e.eid, "texte": texte}
+			elif e is Animal and e.a_vendre():
+				meilleur = {"genre": "bete", "id": e.eid, "texte": "Voir les animaux à vendre"}
 			elif e is Animal and e.soin == "inconscient":
 				meilleur = {"genre": "porter", "id": e.eid, "texte": "Porter %s (inconscient)" % e.nom}
 			elif e is Animal and e.soin == "convalescence":
@@ -636,6 +635,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var v := monde.ville_en(p)
 		if v:
 			meilleur = v.cible(p, dir)
+	if meilleur.is_empty():
+		meilleur = monde.auberges.cible(p, dir, j)
 	if meilleur.is_empty():
 		meilleur = monde.fouille.cible(p, dir, j)
 	if not meilleur.is_empty():
@@ -851,6 +852,11 @@ func interagir(genre: String, id: Variant) -> void:
 		"blob":
 			if id is int and monde.entites.liste.get(id) is Blob and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
 				_aborder_blob(j, monde.entites.liste[id])
+		"bete":
+			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].a_vendre() and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
+				monde.commerce.ouvrir(j, monde.entites.liste[id].maitre.substr(1), "", "animaux")
+		"lit_auberge":
+			monde.auberges.dormir(j, id is String and id == "comptoir")
 		"dresser":
 			if id is int:
 				_dresser(j, id)
@@ -907,19 +913,21 @@ func _menu(onglet: String) -> void:
 	monde.interface.ouvrir_menu(onglet)
 
 
-func _dormir(j: Joueur) -> void:
+## prix : ce que coûte ce lit, à payer au réveil ; -1 = son propre lit. Renvoie faux si ce n'est pas possible.
+func _dormir(j: Joueur, prix := -1) -> bool:
 	if not monde.ciel.nuit():
 		prevenir(j, "Tu ne peux dormir que la nuit.")
-		return
+		return false
 	for z in monde.entites.de_genre("zombie"):
 		if not z.mort and z.global_position.distance_to(j.global_position) < 25.0:
 			prevenir(j, "Impossible de dormir : des zombies rôdent.")
-			return
-	_dormeurs[j.pair] = true
+			return false
+	_dormeurs[j.pair] = prix
 	var js := monde.entites.joueurs()
 	if _dormeurs.size() < js.size():
 		annoncer("%s veut dormir (%d/%d)." % [j.nom, _dormeurs.size(), js.size()])
-		return
+		return true
+	var lits := _dormeurs.duplicate()
 	_dormeurs.clear()
 	if monde.ciel.heure > 12.0:
 		monde.ciel.jour += 1
@@ -928,7 +936,11 @@ func _dormir(j: Joueur) -> void:
 	for k in js:
 		k.fiche["faim"] = maxf(k.fiche["faim"] - 15.0, 5.0)
 		k.fiche["soif"] = maxf(k.fiche["soif"] - 18.0, 5.0)
-		k.fiche["pv"] = minf(k.fiche["pv"] + 40.0, k.fiche["pv_max"])
+		var a_l_auberge: bool = lits.get(k.pair, -1) >= 0
+		k.fiche["pv"] = minf(k.fiche["pv"] + (100.0 if a_l_auberge else 40.0), k.fiche["pv_max"])
+		if a_l_auberge:
+			k.fiche["chaleur"] = 100.0
+			monde.auberges.regler(k, lits[k.pair])
 		salir(k)
 	for a: Animal in monde.entites.de_genre("animal"):
 		if not a.sauvage() and not a.mort:
@@ -936,6 +948,7 @@ func _dormir(j: Joueur) -> void:
 			monde.entites.synchro_pv(a)
 	_reveil.rpc()
 	monde.enregistrer()
+	return true
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1016,35 +1029,9 @@ func _ordre(j: Joueur, a: Animal, ordre: String) -> void:
 
 func _aborder_blob(j: Joueur, b: Blob) -> void:
 	if b.a_vendre():
-		monde.commerce.ouvrir(j, b.maitre.substr(1), "Blobs")
+		monde.commerce.ouvrir(j, b.maitre.substr(1), "Blobs", "blobs" if monde.villes.has(b.maitre.substr(1)) else "")
 	else:
 		b.saluer(j)
-
-
-func _lancer_filet(j: Joueur, plat: Vector3, portee: float) -> void:
-	var proche: Blob = null
-	var note := portee
-	for b: Blob in monde.entites.de_genre("blob"):
-		var v := (b.global_position - j.global_position) * Vector3(1, 0, 1)
-		if b.sauvage() and b.etat != "filet" and v.length() < note and (v.length() < 1.0 or plat.angle_to(v) < 0.8) and absf(b.global_position.y - j.global_position.y) < 2.5:
-			note = v.length()
-			proche = b
-	if proche:
-		_touche_porte(j, 0.5)
-		proche.prendre_au_filet(j)
-
-
-func capturer_blob(j: Joueur, b: Blob) -> void:
-	Inventaire.retirer(j.fiche["inv"], "filet", 1)
-	b.niveau = 1 + j.niveau("dressage") / 8
-	b.maitre = j.ident
-	b.changer_ordre("suivre", j.global_position)
-	b.crier("triste")
-	gagner(j, "dressage", 20.0)
-	maj_main(j)
-	prevenir(j, "%s est à toi ! Appuie sur {interagir} devant lui pour lui donner un métier." % b.nom)
-	evenement(j, "capturer", "", 1)
-	salir(j)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1698,7 +1685,7 @@ func _quete_suivante(j: Joueur) -> void:
 			"apprivoiser":
 				for a in monde.entites.de_genre("animal"):
 					fait += int(a.maitre == j.ident and q["cible"] in ["", a.type])
-			"capturer":
+			"acheter_blob":
 				fait = monde.entites.blobs_de(j.ident).size()
 			"employer":
 				for b: Blob in monde.entites.blobs_de(j.ident):
@@ -1715,7 +1702,7 @@ func _quete_suivante(j: Joueur) -> void:
 func _parler(j: Joueur, p: Pnj) -> void:
 	monde.entites.montrer_action(p, "salut")
 	if p.donnees.has("rayon"):
-		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"])
+		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"], p.donnees.get("genre", ""), p.nom)
 		return
 	if p.donnees.has("annexe"):
 		monde.annexes.parler(j, p)

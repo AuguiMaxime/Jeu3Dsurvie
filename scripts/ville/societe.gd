@@ -21,7 +21,7 @@ const COFFRES := 7          # réserves d'une ville ; chaque grenier ajouté en 
 const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
 	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "epee": [1, {"ferraille": 7}], "carreau": [30, {"bois": 1}], "balle_pistolet": [48, {"ferraille": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
 # Ce que les marchands ramènent de leurs tournées : [combien en garder, combien par voyage]
-const IMPORTS := {"cartouche": [30, 6], "balle_fusil": [40, 10], "poudre": [12, 4], "mecanisme": [3, 1], "arbalete": [1, 1], "revolver": [1, 1], "carabine": [1, 1], "mitraillette": [1, 1], "fusil_assaut": [1, 1], "grenade": [4, 1], "mine": [2, 1], "katana": [1, 1], "arc": [2, 1], "manteau": [2, 1], "filet": [4, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
+const IMPORTS := {"cartouche": [30, 6], "balle_fusil": [40, 10], "poudre": [12, 4], "mecanisme": [3, 1], "arbalete": [1, 1], "revolver": [1, 1], "carabine": [1, 1], "mitraillette": [1, 1], "fusil_assaut": [1, 1], "grenade": [4, 1], "mine": [2, 1], "katana": [1, 1], "arc": [2, 1], "manteau": [2, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
 const COUT_MAISON := {"bois": 40, "pierre": 25}
 const COUT_RENOVATION := {"bois": 15}
 const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
@@ -81,6 +81,8 @@ var partage := true         # les compagnons du propriétaire se servent aussi d
 var bilan := {}             # recettes et dépenses de la veille
 var nb_portes := 3
 var fondee := false         # partie de rien : elle n'a que ce que son fondateur bâtit
+var comptoirs: Array = []   # métier de chaque commerce, du premier à ouvrir au dernier (voir Boutiques)
+var marchands_venus := false     # les marchands spécialisés se sont installés (parties d'avant)
 var champs_plus := 0        # parcelles ajoutées par le propriétaire
 var etals_plus := 0
 var ouvriers := {}          # métier -> force des blobs qui travaillent ici ; recompté par Ville
@@ -125,6 +127,7 @@ func preparer(plan: PlanVille) -> void:
 	nb_portes = plan.portes.size()
 	fondee = plan.modele == "fondee"
 	champs_origine = plan.champs.size()
+	reprendre_comptoirs(plan)
 	for t in plan.terrains:
 		decrire_lot(t)
 
@@ -256,7 +259,7 @@ func confier(id: int, metier: String) -> String:
 	return "%s devient %s%s." % [g["nom"], titre, " avec plaisir" if metier == aime(g) else ""]
 
 
-const LIEUX := {"halle": "un étal", "caserne": "une caserne", "boulangerie": "une boulangerie", "taverne": "une taverne", "infirmerie": "une infirmerie", "forge": "une forge", "ecole": "une école", "chapelle": "une chapelle", "entrepot": "un grenier"}
+const LIEUX := {"halle": "un étal", "caserne": "une caserne", "boulangerie": "une boulangerie", "taverne": "une auberge", "infirmerie": "une infirmerie", "forge": "une forge", "ecole": "une école", "chapelle": "une chapelle", "entrepot": "un grenier"}
 
 
 ## Métiers qu'on ne peut pas encore confier, et ce qu'il faut bâtir.
@@ -344,7 +347,8 @@ func fonder(graine: int, jour: int, heure: float) -> void:
 			lots[maisons[k]] = {"etat": "libre", "avance": 0.0, "vide": 0}
 		elif k == int(11 * part):
 			lots[maisons[k]] = {"etat": "chantier", "avance": 0.4, "vide": 0}
-	for k in (58 if part == 1.0 else 17):
+	marchands_venus = true
+	for k in (58 if part == 1.0 else 17) + comptoirs.size() / 2:
 		_naturaliser(randi_range(19, 68), jour - randi_range(5, 400))
 	for age in [2, 3, 5, 6, 7, 1, 4]:
 		_naitre(age, jour - age)
@@ -582,7 +586,7 @@ func _postes() -> Dictionary:
 	if fondee:
 		return _postes_neufs(n)
 	var r := {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
-		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": clampi(n / 15, 0, 4), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
+		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": _marchands_voulus(), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
 	# Ce que le propriétaire a fixé passe avant, tant qu'il reste des bras
 	var libres := n - 1
 	for m: String in REGLABLES:
@@ -622,7 +626,7 @@ func _embaucher() -> void:
 	for m: String in postes:
 		var ouverts: int = postes[m]
 		if disette and not voulus.has(m) and not m in ["maire", "garde", "boulanger", "soignant"]:
-			ouverts = mini(ouverts, 1)       # tout le monde aux champs
+			ouverts = mini(ouverts, 1 if m != "marchand" or proprietaire != "" else ceili(ouverts / 2.0))       # tout le monde aux champs
 		# Partis en mission ou nommés par le propriétaire : ceux-là gardent leur place
 		var garde := func(g: Dictionary) -> bool: return g.get("mission", false) or g.get("tache", "") == m
 		var la := gens.values().filter(func(g): return g["metier"] == m)
@@ -637,6 +641,48 @@ func _embaucher() -> void:
 	for g in gens.values():
 		if g["metier"] == "":
 			g["metier"] = "fermier"
+	_tenir_comptoirs()
+
+
+# ============================================================ Commerces
+
+func reprendre_comptoirs(plan: PlanVille) -> void:
+	comptoirs = plan.boutiques().map(func(b): return b["genre"])
+
+
+## Plus la ville est peuplée, plus elle a de commerces ouverts.
+func _marchands_voulus() -> int:
+	return clampi(gens.size() * 2 / 7, 0, comptoirs.size())
+
+
+## Chaque marchand garde son commerce ; un nouveau prend le premier qui est fermé.
+func _tenir_comptoirs() -> void:
+	var pris := {}
+	var sans := []
+	for g in gens.values():
+		if g["metier"] != "marchand":
+			g.erase("comptoir")
+		elif g.get("comptoir", -1) in range(comptoirs.size()) and not pris.has(g["comptoir"]):
+			pris[g["comptoir"]] = true
+		else:
+			g.erase("comptoir")
+			sans.append(g)
+	for k in comptoirs.size():
+		if not pris.has(k) and not sans.is_empty():
+			sans.pop_front()["comptoir"] = k
+
+
+## Une ville d'une partie commencée avant les marchands spécialisés : quelques-uns viennent s'y installer, une seule fois.
+func installer_marchands(jour: int) -> void:
+	if marchands_venus:
+		return
+	marchands_venus = true
+	if not fondee and proprietaire == "" and gens.size() >= 8:
+		for k in clampi(_marchands_voulus() - effectif("marchand"), 0, lits_libres()):
+			_naturaliser(randi_range(22, 60), jour)
+		_loger()
+		noter(jour, "Des marchands se sont installés en ville.")
+	_embaucher()
 
 
 ## Un habitant meurt, pour toujours.
@@ -978,7 +1024,7 @@ func _garnir_etals() -> void:
 		var o: String = manque.pick_random()
 		if _payer(ATELIER[o][1]):
 			deposer(o, {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}.get(o, 1))
-	for k in int(bras("marchand") * 2.0):
+	for k in mini(int(bras("marchand") * 2.0), 10):
 		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
 		if manque.is_empty() or peur > 0.6:
 			break
@@ -1197,7 +1243,7 @@ func _batir(jour: int) -> void:
 
 const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
 	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente",
-	"cultures", "choix_plantes", "eau", "naissances", "produit", "produit_hier"]
+	"cultures", "choix_plantes", "eau", "naissances", "produit", "produit_hier", "marchands_venus"]
 
 func exporter() -> Dictionary:
 	var r := {}
@@ -1221,6 +1267,8 @@ func importer(d: Dictionary) -> void:
 func metier_de(g: Dictionary) -> String:
 	if g["metier"] == "enfant":
 		return "enfant"
+	if g["metier"] == "marchand" and g.get("comptoir", -1) in range(comptoirs.size()):
+		return Boutiques.GENRES[comptoirs[g["comptoir"]]]["titres"][1 if g["femme"] else 0]
 	return METIERS[g["metier"]][1 if g["femme"] else 0] if METIERS.has(g["metier"]) else "sans travail"
 
 

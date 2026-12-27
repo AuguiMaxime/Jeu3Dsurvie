@@ -44,7 +44,7 @@ func maj() -> void:
 	Style.vider(_liste)
 	Style.vider(_tous)
 	if miens.is_empty():
-		var l := Style.label(Commandes.texte("Aucun blob pour l'instant.\nFabrique un filet (Fabrication, Outils), prends-le en main, approche-toi d'un blob et fais « {frapper} ». Accroupi, il te voit moins venir.\nTu peux aussi en acheter à Zora, au village."), 18)
+		var l := Style.label("Aucun blob pour l'instant.\nIls s'achètent uniquement en ville : Zora en vend au Refuge des Cendres, et chaque ville et chaque village a sa boutique, avec ses blobs en cage.", 18)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_liste.add_child(l)
 		return
