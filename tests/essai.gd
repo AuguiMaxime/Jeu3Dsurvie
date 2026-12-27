@@ -1165,7 +1165,7 @@ func _reveil_tranquille() -> void:
 	m.entites.retirer(z.eid)
 	# Un pillard dont la proie est trop loin s'en va
 	f["pv"] = 100.0
-	b = m.annexes.bandit(j().global_position + Vector3(20, 0.2, 0))
+	b = m.annexes.bandit(r + Vector3(170, 0.2, 0))
 	b.surgir(j().ident)
 	aller(r + Vector3(5, 0, 6))
 	m.annexes._renvoyer_pillards()
