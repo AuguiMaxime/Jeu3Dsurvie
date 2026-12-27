@@ -19,6 +19,8 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | lancer, rebond | Objet lancé, grenade qui rebondit |
 | explosion, brasier, feu | Explosion, cocktail Molotov qui s'enflamme, flammes |
 | leurre | Sonnerie du réveil piégé |
+| piege_machoires, piege_balancier, piege_declic, piege_tendu | Mâchoires qui claquent, tronc qui part, déclic d'une mine ou d'un baril, piège qu'on retend. Sinon, `coup_bois` |
+| alarme | Boîtes de conserve qui s'entrechoquent quand un ennemi touche la ficelle |
 | tronconneuse | Tronçonneuse qui coupe |
 | construction, destruction, porte, coffre, cage | Base et camp |
 | pluie | La pluie qui tombe, en boucle (un son régulier de quelques secondes ; le jeu le baisse sous un toit) |

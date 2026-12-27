@@ -34,6 +34,8 @@ var _choc := 0.0                 # délai avant de compter un nouveau choc
 var _pose_t := 0.0
 var _corps: Node3D
 var _roues := {}                 # nom -> noeud
+var _peints: Array[BaseMaterial3D] = []
+var _salete: StandardMaterial3D
 var _guidon: Node3D
 var _pedalier: Node3D
 var _helices := []               # [noeud, axe, disque flou]
@@ -87,8 +89,8 @@ func _vetir() -> void:
 	_corps = s.find_child("corps", true, false)
 	_guidon = s.find_child("guidon", true, false)
 	_pedalier = s.find_child("pedalier", true, false)
-	var peinture: Color = def["couleurs"][int(donnees.get("couleur", 0)) % def["couleurs"].size()]
 	var salete := StandardMaterial3D.new()
+	_salete = salete
 	salete.albedo_color = Color(0.17, 0.14, 0.09, donnees.get("salete", 0.25))
 	salete.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	salete.roughness = 1.0
@@ -102,7 +104,8 @@ func _vetir() -> void:
 			var m := mi.mesh.surface_get_material(k) as BaseMaterial3D
 			if m and m.resource_name == "paint":
 				var neuf: BaseMaterial3D = m.duplicate()
-				neuf.albedo_color = peinture
+				neuf.albedo_color = peinture()
+				_peints.append(neuf)
 				mi.set_surface_override_material(k, neuf)
 	for h: Array in [["helice", Vector3.BACK, 0.95], ["rotor", Vector3.UP, 4.95], ["rotor_queue", Vector3.RIGHT, 0.8]]:
 		var n := s.find_child(h[0], true, false) as Node3D
@@ -199,6 +202,20 @@ func cote_coffre(p: Vector3) -> bool:
 	return z > def["boite"].z * 0.32 if def.get("coffre_devant", false) else z < -def["boite"].z * 0.32
 
 
+## La couleur choisie au garage, sinon celle d'origine.
+func peinture() -> Color:
+	return donnees["peinture"] if donnees.has("peinture") else def["couleurs"][int(donnees.get("couleur", 0)) % def["couleurs"].size()]
+
+
+func repeindre(c: Color) -> void:
+	donnees["peinture"] = c
+	donnees["salete"] = 0.04       # lavé avant d'être peint
+	for m in _peints:
+		m.albedo_color = c
+	if _salete:
+		_salete.albedo_color.a = 0.04
+
+
 func infos() -> Dictionary:
 	return {"pv": pv, "carburant": carburant, "proprio": proprio, "phares": phares, "occupants": occupants.duplicate()}
 
@@ -211,8 +228,11 @@ func recevoir_infos(d: Dictionary) -> void:
 
 
 func exporter() -> Dictionary:
-	return {"type": type, "couleur": donnees.get("couleur", 0), "salete": donnees.get("salete", 0.25), "pv": pv, "carburant": carburant,
+	var r := {"type": type, "couleur": donnees.get("couleur", 0), "salete": donnees.get("salete", 0.25), "pv": pv, "carburant": carburant,
 		"proprio": proprio, "contenu": contenu, "pos": global_position, "rot": rotation.y, "tangage": rotation.x}
+	if donnees.has("peinture"):
+		r["peinture"] = donnees["peinture"]
+	return r
 
 
 # ============================================================ Boucle

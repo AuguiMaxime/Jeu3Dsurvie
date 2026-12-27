@@ -5,6 +5,12 @@ extends Node3D
 const G := Pieces.G
 const H := Pieces.H
 const MANGEOIRES := ["mangeoire", "elevage"]
+const GARAGE_X := 4.0         # la moitié de la largeur d'un garage, puis de sa profondeur
+const GARAGE_Z := 3.9
+const GARAGE_RAMPE := 2.6     # la rampe, devant
+const POSTE_GARAGE := Vector3(2.6, 0, 0.3)      # on se tient là, devant l'établi mécanique
+const EN_LIGNE := ["palissade", "cloture", "pieux", "barbeles", "pointes", "alarme"]      # se posent bout à bout
+const A_PLAT := ["barbeles", "pointes", "alarme", "machoires", "mine_sol"]                   # suivent la pente du terrain
 const DEMI_ELEVAGE := 6.0     # la moitié du côté d'un élevage
 
 var monde: Monde
@@ -17,7 +23,8 @@ var _feux := []       # feux de camp du décor : villages, camps
 
 func proche(p: Vector3, rayon: float) -> bool:
 	for s in pieces.values():
-		if s["t"].origin.distance_squared_to(p) < rayon * rayon:
+		var r := rayon + (3.0 if s["type"] == "garage" else 0.0)
+		if s["t"].origin.distance_squared_to(p) < r * r:
 			return true
 	return false
 
@@ -63,11 +70,12 @@ func a_portee(p: Vector3, dir: Vector3, portee: float) -> int:
 		# Une barrière ne répond que si on la regarde : sinon elle gênerait tout le long de l'enclos
 		if DB.CONSTRUCTIONS[s["type"]]["cat"] == "Structure" or s["type"] in ["palissade", "pieux", "cloture"]:
 			continue
-		var v: Vector3 = s["t"].origin - p
+		var v: Vector3 = (s["t"].origin if s["type"] != "garage" else s["t"] * POSTE_GARAGE) - p
 		if absf(v.y) > 1.6:
 			continue
 		v.y = 0.0
-		if v.length() < portee and (v.length() < 0.8 or dir.angle_to(v) < 0.8):
+		var cone := 0.35 if s["type"] in EN_LIGNE else 0.8      # ne pas gêner tout le long de la ligne
+		if v.length() < portee and (v.length() < 0.8 or dir.angle_to(v) < cone):
 			portee = v.length()
 			r = sid
 	return r
@@ -82,9 +90,52 @@ func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
 	return r
 
 
-## Repères inverses des potagers proches : l'herbe n'y pousse pas.
-func potagers_en(p: Vector3, rayon: float) -> Array:
-	return pieces.values().filter(func(s): return s["type"] == "potager" and Vector2(s["t"].origin.x - p.x, s["t"].origin.z - p.z).length() < rayon).map(func(s): return s["t"].affine_inverse())
+## Potagers et garages proches, [repère inverse, demi-taille] : l'herbe n'y pousse pas.
+func sans_herbe_en(p: Vector3, rayon: float) -> Array:
+	return pieces.values().filter(func(s): return s["type"] in ["potager", "garage"] and Vector2(s["t"].origin.x - p.x, s["t"].origin.z - p.z).length() < rayon + 3.0) \
+		.map(func(s): return [s["t"].affine_inverse(), Vector2(1.7, 1.7) if s["type"] == "potager" else Vector2(GARAGE_X + 0.1, GARAGE_Z + 0.1)])
+
+
+## Le garage où se tient ce joueur, ou -1.
+func garage_en(p: Vector3) -> int:
+	for sid: int in pieces:
+		if pieces[sid]["type"] == "garage":
+			var v: Vector3 = pieces[sid]["t"].affine_inverse() * p
+			if absf(v.x) < GARAGE_X + 0.8 and v.z > -GARAGE_Z - 0.8 and v.z < GARAGE_Z + GARAGE_RAMPE and absf(v.y) < 2.0:
+				return sid
+	return -1
+
+
+## Le terrain sous un garage, [le plus bas, le plus haut].
+func _sol_garage(t: Transform3D) -> Vector2:
+	var r := Vector2(INF, -INF)
+	for x in 5:
+		for z in 5:
+			var q := t * Vector3((x - 2) * GARAGE_X / 2.0, 0, (z - 2) * GARAGE_Z / 2.0)
+			var h := monde.gen.hauteur(q.x, q.z)
+			r = Vector2(minf(r.x, h), maxf(r.y, h))
+	return r
+
+
+## Un garage demande un terrain presque plat, sans arbre, ni décor, ni construction, ni véhicule.
+func _place_garage(t: Transform3D) -> bool:
+	var sol := _sol_garage(t)
+	if sol.x < 0.2 or sol.y - sol.x > 0.85 or absf(t.origin.y - sol.y - 0.06) > 0.2:
+		return false
+	for s in pieces.values():
+		var v: Vector3 = t.affine_inverse() * s["t"].origin
+		if absf(v.x) < GARAGE_X + 0.4 and v.z > -GARAGE_Z - 0.4 and v.z < GARAGE_Z + GARAGE_RAMPE and absf(v.y) < 3.5:
+			return false
+	for i in monde.nature.autour(t.origin, 7.5):
+		var v := t.affine_inverse() * monde.gen.nat_pos[i]
+		if DB.NATURE[monde.gen.nat_type[i]]["outil"] != "main" and absf(v.x) < GARAGE_X + 0.6 and v.z > -GARAGE_Z - 0.6 and v.z < GARAGE_Z + GARAGE_RAMPE:
+			return false
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = BoxShape3D.new()
+	q.shape.size = Vector3(GARAGE_X * 2.0, 2.6, GARAGE_Z * 2.0)
+	q.transform = Transform3D(t.basis, t.origin + Vector3.UP * 1.6)
+	q.collision_mask = 1 | 2 | Vehicule.COUCHE
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## La mangeoire la plus proche, seule ou au milieu d'un élevage.
@@ -140,11 +191,12 @@ func _place_elevage(t: Transform3D) -> bool:
 	return true
 
 
+## Sans type précis : la construction la plus proche contre laquelle on peut buter.
 func plus_proche(p: Vector3, rayon: float, type := "") -> int:
 	var meilleur := -1
 	var dmin := rayon
 	for sid: int in pieces:
-		if type != "" and pieces[sid]["type"] != type:
+		if pieces[sid]["type"] != type if type != "" else Pieges.traversable(pieces[sid]["type"]):
 			continue
 		var d: float = pieces[sid]["t"].origin.distance_to(p)
 		if d < dmin:
@@ -206,13 +258,13 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 						b.origin.y = maxf(t.origin.y, sol.y) if t.origin.y - sol.x < 0.9 else sol.y
 						if sol.y - sol.x < 0.9:
 							candidats.append(b)
-				if type in ["palissade", "cloture"] and s["type"] == type:
+				if type in EN_LIGNE and s["type"] == type:
 					for c in [1, -1]:
 						var q: Vector3 = t * Vector3(c * G, 0, 0)
 						q.y = monde.gen.hauteur(q.x, q.z)
-						candidats.append(Transform3D(t.basis, q))
+						candidats.append(_a_plat(type, Transform3D(Basis(Vector3.UP, atan2(-t.basis.x.z, t.basis.x.x)), q)))
 	var meilleur := Transform3D.IDENTITY
-	var dmin := 1.3 if type in ["palissade", "cloture"] else 2.4
+	var dmin := 1.3 if type in EN_LIGNE else 2.4
 	var trouve := false
 	for t in candidats:
 		# On vise le milieu de la pièce, pas son pied
@@ -239,8 +291,17 @@ func accrocher(type: String, point: Vector3, rot: float) -> Dictionary:
 			var sol := _sol_dessous(libre)
 			libre.origin.y = sol.y
 			ok = ok and sol.y - sol.x < 0.9
-		return {"t": libre, "ok": ok and not _occupe(type, libre), "accroche": false}
+		elif type == "garage":          # la dalle rattrape les creux du terrain
+			libre.origin.y = _sol_garage(libre).y + 0.06
+		return {"t": _a_plat(type, libre), "ok": ok and not _occupe(type, libre), "accroche": false}
 	return {"t": libre, "ok": false, "accroche": false}
+
+
+## Un piège posé au sol épouse la pente.
+func _a_plat(type: String, t: Transform3D) -> Transform3D:
+	if type in A_PLAT and absf(t.origin.y - monde.gen.hauteur(t.origin.x, t.origin.z)) < 0.3:
+		t.basis = Basis(Quaternion(Vector3.UP, monde.gen.normale(t.origin.x, t.origin.z))) * t.basis
+	return t
 
 
 ## Le point le plus bas et le plus haut du terrain sous une case.
@@ -256,6 +317,8 @@ func _sol_dessous(t: Transform3D) -> Vector2:
 func _occupe(type: String, t: Transform3D) -> bool:
 	if type == "elevage" and not _place_elevage(t):
 		return true
+	if type == "garage":
+		return not _place_garage(t)
 	var acc: String = DB.CONSTRUCTIONS[type]["accroche"]
 	var marge := {"fondation": G * 0.8, "mur": 0.5, "sol": G * 0.6, "toit": G * 0.6, "escalier": 1.0, "libre": 0.8}[acc] as float
 	for s in pieces.values():
@@ -277,6 +340,9 @@ func _occupe(type: String, t: Transform3D) -> bool:
 # --- Côté hôte ---
 
 func poser(type: String, t: Transform3D) -> int:
+	if type == "garage":           # les touffes et les branches passeraient à travers la dalle
+		for i in monde.nature.autour(t.origin, 6.5):
+			monde.nature.recolter(i)
 	var sid := _suivant
 	_suivant += 1
 	_ajouter.rpc(sid, type, t, float(DB.CONSTRUCTIONS[type]["pv"]), false)
@@ -392,9 +458,11 @@ func _effondrer() -> void:
 			_retirer.rpc(sid)
 
 
-func basculer_porte(sid: int) -> void:
+## La porte s'ouvre à l'opposé de celui qui la pousse.
+func basculer_porte(sid: int, qui := Vector3.INF) -> void:
 	if pieces.has(sid) and pieces[sid]["type"] == "mur_porte":
-		_porte.rpc(sid, not pieces[sid]["ouverte"])
+		var devant: bool = qui.is_finite() and (pieces[sid]["t"].affine_inverse() * qui).z > 0.0
+		_porte.rpc(sid, not pieces[sid]["ouverte"], 1.0 if devant else -1.0)
 
 
 # --- Chez tout le monde ---
@@ -409,10 +477,11 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 	if def.get("conteneur", false):
 		s["contenu"] = Inventaire.vide(def.get("cases", DB.TAILLE_COFFRE))
 	var corps := StaticBody3D.new()
-	corps.collision_layer = 2
+	corps.collision_layer = 2 if not Pieges.traversable(type) else Pieges.COUCHE
 	corps.collision_mask = 0
 	corps.set_meta("sid", sid)
-	_habiller(corps, type if type != "elevage" else "#elevage_centre")
+	_habiller(corps, {"elevage": "#elevage_centre", "machoires": "#machoires_socle", "balancier": "#balancier_portique"}.get(type, type))
+	Pieges.installer(s, corps)
 	if type == "elevage":
 		_cloturer(corps, t)
 	if type == "mur_porte":
@@ -441,6 +510,25 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 			l.omni_range = 5.0
 			l.position = Vector3(0, 0.6, 1.0)
 			corps.add_child(l)
+		"garage":
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.82, 0.55)
+			l.light_energy = 1.3
+			l.omni_range = 7.0
+			l.position = Vector3(0, 2.75, 0.2)
+			l.distance_fade_enabled = true
+			corps.add_child(l)
+			var nom := Label3D.new()
+			nom.text = "GARAGE"
+			nom.font = Style.police(700, true)
+			nom.font_size = 96
+			nom.pixel_size = 0.0042
+			nom.outline_size = 0
+			nom.modulate = Color(0.86, 0.80, 0.66)
+			nom.shaded = true
+			nom.position = Vector3(0, 3.27, GARAGE_Z + 0.215)
+			nom.visibility_range_end = 90.0
+			corps.add_child(nom)
 	add_child(corps)
 	corps.global_transform = t
 	s["noeud"] = corps
@@ -449,6 +537,8 @@ func _ajouter(sid: int, type: String, t: Transform3D, pv: float, charge: bool) -
 		Cultures.installer(s)
 		monde.cultures.montrer(s)
 		monde.terrain.refaire_herbe(t.origin, 2.5)
+	if type == "garage":
+		monde.terrain.refaire_herbe(t.origin, 6.0)
 	if multiplayer.is_server():
 		var v := monde.ville_en(t.origin, 16.0)
 		if v:
@@ -481,8 +571,12 @@ func _retirer(sid: int) -> void:
 	Sons.jouer("destruction", s["t"].origin)
 	s["noeud"].queue_free()
 	pieces.erase(sid)
-	if s["type"] == "potager":
-		monde.terrain.refaire_herbe(s["t"].origin, 2.5)
+	if s["type"] in ["potager", "garage"]:
+		monde.terrain.refaire_herbe(s["t"].origin, 6.0)
+	if s["type"] == "garage":        # la dalle disparaît : ce qui était garé retombe au sol
+		for v: Vehicule in monde.garage.vehicules():
+			if v.position.distance_to(s["t"].origin) < 9.0:
+				v.reveiller()
 	if multiplayer.is_server():
 		var v := monde.ville_en(s["t"].origin, 16.0)
 		if v:
@@ -511,13 +605,14 @@ func _trembler(n: Node3D) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _porte(sid: int, ouverte: bool) -> void:
+func _porte(sid: int, ouverte: bool, cote: float) -> void:
 	if not pieces.has(sid):
 		return
 	pieces[sid]["ouverte"] = ouverte
+	pieces[sid]["cote"] = cote
 	var porte: Node3D = pieces[sid]["noeud"].get_node("Porte")
 	Sons.jouer("porte", porte.global_position)
-	create_tween().tween_property(porte, "rotation:y", -1.7 if ouverte else 0.0, 0.3)
+	create_tween().tween_property(porte, "rotation:y", 1.7 * cote if ouverte else 0.0, 0.3)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -536,8 +631,11 @@ func exporter(avec_contenu: bool) -> Array:
 		var e := {"sid": sid, "type": s["type"], "t": s["t"], "pv": s["pv"]}
 		if s.has("ouverte"):
 			e["ouverte"] = s["ouverte"]
+			e["cote"] = s.get("cote", -1.0)
 		if not allume(s):
 			e["eteint"] = true
+		if Pieges.a_retendre(s):
+			e["detendu"] = true
 		for k in ["culture", "eau"]:
 			if s.has(k):
 				e[k] = s[k]
@@ -558,6 +656,8 @@ func importer(liste: Array) -> void:
 					pieces[e["sid"]][k] = e[k]
 			monde.cultures.montrer(pieces[e["sid"]])
 		if e.get("ouverte", false):
-			_porte(e["sid"], true)
+			_porte(e["sid"], true, e.get("cote", -1.0))
 		if e.get("eteint", false):
 			_flamme(e["sid"], false)
+		if e.get("detendu", false):
+			monde.pieges.reprendre(e["sid"])

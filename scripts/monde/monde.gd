@@ -27,10 +27,12 @@ var recrues: Recrues
 var presences: Presences
 var annexes: Annexes
 var hordes: Hordes
+var negoce: Negoce
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
 var combat: Combat
+var pieges: Pieges
 var pistes: Pistes
 var ciel: Ciel
 var interface: Interface
@@ -78,11 +80,13 @@ func _ready() -> void:
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
 	hordes = _enfant(Hordes.new(), "Hordes")
+	negoce = _enfant(Negoce.new(), "Negoce")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
 	presences = _enfant(Presences.new(), "Presences")
 	combat = _enfant(Combat.new(), "Combat")
+	pieges = _enfant(Pieges.new(), "Pieges")
 	pistes = _enfant(Pistes.new(), "Pistes")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
@@ -609,7 +613,6 @@ func _physics_process(delta: float) -> void:
 			if _t_cage[i] > 75.0:
 				ouvrir_cage(i)
 				actions.annoncer("La Brute vient chercher son repas... sauve-toi !")
-	_pieges(delta)
 
 
 ## Toutes les deux secondes : apparitions, disparitions, repousse, attaques de base.
@@ -663,6 +666,7 @@ func _battement() -> void:
 	recrues.battement()
 	annexes.battement()
 	hordes.battement()
+	negoce.battement()
 	_peupler_camps()
 
 
@@ -719,22 +723,6 @@ func _lancer_raid() -> void:
 		actions.annoncer("Une horde approche de la base !")
 		entites._son.rpc("horde", depart)
 		return
-
-
-var _t_pieges := 0.0
-func _pieges(delta: float) -> void:
-	_t_pieges -= delta
-	if _t_pieges > 0.0:
-		return
-	_t_pieges = 0.6
-	for sid: int in structures.pieces.keys():
-		if not structures.pieces.has(sid) or structures.pieces[sid]["type"] != "pieux":
-			continue
-		for z: Zombie in entites.de_genre("zombie"):
-			if not z.mort and z.global_position.distance_to(structures.pieces[sid]["t"].origin) < 1.9:
-				z.blesser(DB.CONSTRUCTIONS["pieux"]["piege"], null)
-				structures.blesser(sid, 3.0)
-				break
 
 
 # ============================================================ Cages
@@ -911,6 +899,9 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 		f["apparence"] = Apparence.nettoyer(apparence)
 	f["nom"] = pseudo
 	f["prison"] = -1
+	for e: String in DB.EMPLACEMENTS:      # sauvegarde d'avant les tenues
+		if not DB.OBJETS.has(f.get(e, "")):
+			f[e] = ""
 	if not f.has("argent"):          # sauvegarde d'avant le commerce
 		f["argent"] = DB.ARGENT_DEPART
 	if f["pv"] <= 0.0:
@@ -919,7 +910,7 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 	p.y = maxf(p.y, gen.hauteur(p.x, p.z)) + 0.3
 	preparer(p)
 	var c = f["inv"][f["main"]]
-	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
+	var j := entites.creer("joueur", {"pair": pair, "id": id, "nom": pseudo, "apparence": f.get("apparence", {}), "tenue": Tenue.portee(f), "main": c["id"] if c != null else ""}, p, 2.6) as Joueur
 	j.fiche = f
 	j.pv = f["pv"]
 	if f["pos"] is Vector3:           # il reprend sa partie : le temps de voir où il est

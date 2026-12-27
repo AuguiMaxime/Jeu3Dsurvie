@@ -4,9 +4,15 @@ extends PanelContainer
 
 ## Recettes montrées devant le feu, par usage. Les autres stations listent toutes les leurs.
 const FEU := [["Eau", ["eau_propre"]], ["Nourriture", ["viande_cuite", "pain", "soupe"]], ["Remèdes", ["antidote"]]]
+const COUTURE := [["Tissu, le plus chaud", ["bonnet", "veste_matelassee", "mitaines", "pantalon_matelasse", "bottes_fourrees"]],
+	["Cuir", ["casque_cuir", "veste_cuir", "gants_cuir", "jambieres_cuir", "bottes_cuir"]],
+	["Ferraille, la plus solide", ["casque_fer", "armure", "gantelets_fer", "jambieres_fer", "bottes_fer"]]]
 const VERBES := {"eau_propre": "Faire bouillir", "viande_cuite": "Cuire", "soupe": "Cuisiner", "pain": "Cuire", "antidote": "Préparer", "lingot_fer": "Fondre"}
 
+const HAUTEUR := 520.0
+
 var monde: Monde
+var _large: VBoxContainer
 var _id: Variant = -1          # numéro de la construction, ou place d'un feu de village
 var _type := ""
 var _icone: TextureRect
@@ -17,6 +23,10 @@ var _corps: VBoxContainer
 var _etat: EtatConstruction
 var _fermer: Button
 var _hash := 0
+var _colonne: VBoxContainer    # onglets de l'établi
+var _onglets := {}             # catégorie -> bouton
+var _onglet := "Corps à corps" # gardé d'une ouverture à l'autre
+var _faisables: Button
 var _ordre := []               # recettes de la station, les faisables d'abord
 
 
@@ -30,7 +40,7 @@ func _ready() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 720
+	_large = v
 	v.add_theme_constant_override("separation", 12)
 	add_child(v)
 	var tete := HBoxContainer.new()
@@ -53,7 +63,23 @@ func _ready() -> void:
 	tete.add_child(_fermer)
 	_defile = ScrollContainer.new()
 	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(_defile)
+	_defile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var milieu := HBoxContainer.new()
+	milieu.add_theme_constant_override("separation", 16)
+	v.add_child(milieu)
+	_colonne = VBoxContainer.new()
+	milieu.add_child(_colonne)
+	for c: String in DB.CATEGORIES_CRAFT:
+		if DB.RECETTES.keys().any(func(o): return DB.RECETTES[o]["cat"] == c and _a_l_etabli(o)):
+			_onglets[c] = Style.onglet(c, DB.icone_categorie(c), _choisir_onglet.bind(c))
+			_colonne.add_child(_onglets[c])
+	var vide := Control.new()
+	vide.custom_minimum_size.y = 10
+	_colonne.add_child(vide)
+	_faisables = Style.bouton("Seulement le faisable", func(): _choisir_onglet(_onglet), 16)
+	_faisables.toggle_mode = true
+	_colonne.add_child(_faisables)
+	milieu.add_child(_defile)
 	_corps = VBoxContainer.new()
 	_corps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_corps.add_theme_constant_override("separation", 8)
@@ -77,11 +103,31 @@ func montrer(id: Variant) -> void:
 	_etat.montrer(id if id is int else -1)
 	_hash = 0
 	var f := monde.local.fiche
-	_ordre = DB.RECETTES.keys().filter(func(o): return DB.RECETTES[o].get("station", "") == _type)
+	_colonne.visible = _type == "etabli"
+	_large.custom_minimum_size.x = 980 if _type == "etabli" else 720
+	_ranger()
+	visible = true
+	maj()
+
+
+## À l'établi, on fait aussi tout ce qui se fait à la main : tout est au même endroit.
+static func _a_l_etabli(o: String) -> bool:
+	return DB.RECETTES[o].get("station", "") in ["", "etabli"]
+
+
+## Les recettes à montrer, celles qu'on peut payer en premier.
+func _ranger() -> void:
+	var f := monde.local.fiche
+	_ordre = DB.RECETTES.keys().filter(func(o): return _a_l_etabli(o) and DB.RECETTES[o]["cat"] == _onglet if _type == "etabli" else DB.RECETTES[o].get("station", "") == _type)
 	var faisables := _ordre.filter(func(o): return Actions.payable(f, DB.RECETTES[o]["cout"]))
 	_ordre = faisables + _ordre.filter(func(o): return not o in faisables)
 	_defile.scroll_vertical = 0
-	visible = true
+
+
+func _choisir_onglet(c: String) -> void:
+	_onglet = c
+	_ranger()
+	_hash = 0
 	maj()
 
 
@@ -104,7 +150,7 @@ func maj() -> void:
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
 	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
 	var sol := Cultures.etat(piece) if _type in ["potager", "recuperateur"] else []
-	var h := hash([_id, allume, sol, _troupeau_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
 	if h == _hash:
 		return
 	_hash = h
@@ -121,25 +167,46 @@ func maj() -> void:
 			_flamme(allume)
 		"torchere":
 			_flamme(allume)
-		"etabli", "four":
+		"four":
 			for o: String in _ordre:
 				_recette(o)
+		"etabli":
+			_etabli()
+		"couture":
+			for s: Array in COUTURE:
+				_section(s[0])
+				for o: String in s[1]:
+					_recette(o)
 		"potager":
 			_potager(piece["culture"])
 		"recuperateur":
 			_recuperateur(piece)
 		"elevage":
 			_elevage()
+		"garage":
+			_garage()
 		"lit":
 			var nuit := monde.ciel.nuit()
 			_action("Dormir jusqu'au matin", "Rend de la vie, à toi et à tes animaux. La faim et la soif baissent un peu." if nuit else "Tu pourras dormir quand il fera nuit.", "Dormir", nuit, func():
 				fermer()
 				monde.actions.interagir.rpc_id(1, "lit", _id))
 	_defile.visible = _corps.get_child_count() > 0
-	_defile.custom_minimum_size.y = minf(_corps.get_combined_minimum_size().y, 520.0)
+	_defile.custom_minimum_size.y = minf(_corps.get_combined_minimum_size().y, HAUTEUR) if _type != "etabli" else HAUTEUR
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_defile.set_deferred("scroll_vertical", haut)
+
+
+func _etabli() -> void:
+	var f := monde.local.fiche
+	for c: String in _onglets:
+		_onglets[c].set_pressed_no_signal(c == _onglet)
+		Style.compter(_onglets[c], DB.RECETTES.keys().filter(func(o): return DB.RECETTES[o]["cat"] == c and _a_l_etabli(o) and Actions.payable(f, DB.RECETTES[o]["cout"])).size())
+	var vus := _ordre.filter(func(o): return not _faisables.button_pressed or Actions.payable(f, DB.RECETTES[o]["cout"]))
+	for o: String in vus:
+		_recette(o, true)
+	if vus.is_empty():
+		_corps.add_child(Style.label("Il te manque des ressources pour tout ce qui est ici.", 17, Style.DOUX))
 
 
 # --- Élevage ---
@@ -153,13 +220,26 @@ func _troupeau_vu() -> Array:
 	if _type != "elevage":
 		return []
 	var h := monde.elevage.heure()
-	return [int(h * 4.0)] + _pres(45.0).map(func(a): return [a.eid, a.nom, a.ordre, a.soin, a.gestation, a.repu > h])
+	return [int(h * 4.0), monde.structures.pieces[_id].get("contenu", [])] + _pres(45.0).map(func(a): return [a.eid, a.nom, a.ordre, a.soin, a.gestation, a.repu > h])
+
+
+## Ce qu'il y a à manger. Seul l'hôte connaît le contenu des mangeoires.
+func _auge() -> String:
+	var aide := "Ils se servent seuls. Viande pour les carnivores, plantes et récoltes pour les herbivores ; ours, sangliers et renards mangent de tout."
+	if not monde.multiplayer.is_server():
+		return aide
+	var l := []
+	for o: String in DB.nourritures():
+		var n := Inventaire.compter(monde.structures.pieces[_id]["contenu"], o)
+		if n > 0:
+			l.append("%d %s" % [n, DB.nom_objet(o).to_lower()])
+	return ("Vide.  " if l.is_empty() else "Dedans : %s.\n" % ", ".join(l)) + aide
 
 
 func _elevage() -> void:
 	var ici := _pres(Elevage.RAYON).filter(func(a): return a.ordre == "elevage")
 	var id: int = _id
-	_action("Mangeoire", "Viande pour les carnivores ; baies, champignons, fibre ou fleurs pour les autres.", "Remplir", true, func():
+	_action("Mangeoire", _auge(), "Remplir", true, func():
 		fermer()
 		monde.actions.interagir.rpc_id(1, "conteneur", "s:%d" % id))
 	_section("À l'élevage : %d / %d" % [ici.size(), Elevage.PAR_ENCLOS])
@@ -189,9 +269,74 @@ func _bete(a: Animal, geste: String, ordre: String) -> void:
 		b.value = c
 		l[1].add_child(b)
 	elif a.ordre == "elevage":
-		l[1].add_child(Style.label("Nourri" if a.repu > monde.elevage.heure() else "A faim", 15, Style.VERT if a.repu > monde.elevage.heure() else Style.ROUGE))
+		l[1].add_child(Style.label("Nourri" if a.repu > monde.elevage.heure() else "A faim : il mange %s" % ", ".join(DB.REGIMES[a.def["regime"]].map(func(o): return DB.nom_objet(o).to_lower())), 15, Style.VERT if a.repu > monde.elevage.heure() else Style.ROUGE))
 	var eid := a.eid
 	l[0].add_child(Style.bouton(geste, func(): monde.actions.ordonner.rpc_id(1, eid, ordre), 17))
+
+
+# --- Garage ---
+
+func _garage_vu() -> Array:
+	return monde.garage.a_l_atelier(_id).map(func(v): return [v.eid, int(v.pv), int(v.carburant), v.peinture()]) if _type == "garage" else []
+
+
+func _garage() -> void:
+	var sid: int = _id
+	var vs := monde.garage.a_l_atelier(sid)
+	_section("Réparer et repeindre")
+	if vs.is_empty():
+		_corps.add_child(Style.label("Aucun véhicule. Gare-le dans le garage ou juste devant.", 17, Style.DOUX))
+	for v: Vehicule in vs:
+		var eid := v.eid
+		var l := _ligne(DB.icone("v_" + v.type), v.nom)
+		var etat := "Hors service" if v.pv <= 0.0 else "État : %d %%" % ceili(v.pv / v.pv_max * 100.0)
+		if v.def["reservoir"] > 0.0:
+			etat += "    Essence : %d / %d L" % [roundi(v.carburant), v.def["reservoir"]]
+		l[1].add_child(Style.label(etat, 15, Style.VERT if v.pv > v.pv_max * 0.5 else Style.ROUGE))
+		var cout := Garage.cout_reparation(v)
+		var possible := not cout.is_empty()
+		if possible:
+			possible = _prix(l[1], cout) > 0
+		var pots := HFlowContainer.new()
+		pots.add_theme_constant_override("h_separation", 6)
+		l[1].add_child(pots)
+		for k in DB.PEINTURES.size():
+			pots.add_child(_pot(DB.PEINTURES[k][0], DB.PEINTURES[k][1], v.peinture().is_equal_approx(DB.PEINTURES[k][1]), func(): monde.garage.peindre.rpc_id(1, sid, eid, k)))
+		var b := Style.bouton("Réparer" if not cout.is_empty() else "En parfait état", func(): monde.garage.reparer_au_garage.rpc_id(1, sid, eid))
+		b.disabled = not possible
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l[0].add_child(b)
+	_section("Construire un véhicule")
+	for type: String in DB.COUT_VEHICULES:
+		var l := _ligne(DB.icone("v_" + type), DB.VEHICULES[type]["nom"])
+		var b := Style.bouton("Construire", func(): monde.garage.construire_vehicule.rpc_id(1, sid, type))
+		b.disabled = _prix(l[1], DB.COUT_VEHICULES[type]) < 1
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l[0].add_child(b)
+
+
+func _pot(nom: String, c: Color, choisi: bool, faire: Callable) -> Button:
+	var b := Style.bouton("", faire)
+	b.custom_minimum_size = Vector2(28, 28)
+	b.tooltip_text = nom
+	var vue := c.lightened(0.1)
+	for e: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(e, Style.boite(vue.lightened(0.15) if e == "hover" else vue, 5, 0, Style.ACCENT if choisi or e == "hover" else Color(1, 1, 1, 0.25)))
+	return b
+
+
+## Ce que ça coûte et ce qu'on a. Renvoie combien de fois on peut payer.
+func _prix(ou: VBoxContainer, cout: Dictionary) -> int:
+	var f := monde.local.fiche
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 14)
+	ou.add_child(ligne)
+	var fois := 50
+	for c: String in cout:
+		var ai: int = Inventaire.compter(f["inv"], c) + f.get("stock", {}).get(c, 0)
+		fois = mini(fois, ai / int(cout[c]))
+		ligne.add_child(Style.label("%s %d / %d" % [DB.nom_objet(c), ai, cout[c]], 15, Style.VERT if ai >= cout[c] else Style.ROUGE))
+	return fois
 
 
 func _section(titre: String) -> void:
@@ -217,18 +362,14 @@ func _ligne(icone: Texture2D, titre: String) -> Array:
 	return [h, v]
 
 
-func _recette(o: String) -> void:
+func _recette(o: String, decrire := false) -> void:
 	var r: Dictionary = DB.RECETTES[o]
-	var f := monde.local.fiche
 	var l := _ligne(DB.icone(o), DB.nom_objet(o) + ("  x%d" % r["nb"] if r.get("nb", 1) > 1 else ""))
-	var cout := HBoxContainer.new()
-	cout.add_theme_constant_override("separation", 14)
-	l[1].add_child(cout)
-	var max_ := 50
-	for c: String in r["cout"]:
-		var ai: int = Inventaire.compter(f["inv"], c) + f.get("stock", {}).get(c, 0)
-		max_ = mini(max_, ai / int(r["cout"][c]))
-		cout.add_child(Style.label("%s %d / %d" % [DB.nom_objet(c), ai, r["cout"][c]], 15, Style.VERT if ai >= r["cout"][c] else Style.ROUGE))
+	if decrire:
+		var d := Style.label(Commandes.texte(DB.OBJETS[o]["desc"]), 14, Style.DOUX)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l[1].add_child(d)
+	var max_ := _prix(l[1], r["cout"])
 	var b := Style.bouton(VERBES.get(o, "Fabriquer"), func(): monde.actions.fabriquer.rpc_id(1, o, 1))
 	b.disabled = max_ < 1
 	l[0].add_child(b)
@@ -313,7 +454,9 @@ func _flamme(allume: bool) -> void:
 
 func _action(titre: String, detail: String, bouton: String, possible: bool, faire: Callable) -> void:
 	var l := _ligne(null, titre)
-	l[1].add_child(Style.label(detail, 15, Style.DOUX))
+	var d := Style.label(detail, 15, Style.DOUX)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l[1].add_child(d)
 	var b := Style.bouton(bouton, faire)
 	b.disabled = not possible
 	l[0].add_child(b)

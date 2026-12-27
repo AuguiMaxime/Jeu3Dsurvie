@@ -11,6 +11,7 @@ var besoin := ""               # ce qu'il lui faut avant de suivre quelqu'un (vo
 var maitre := ""               # joueur qu'il suit, ou qui l'a enlevé
 var captif := false            # ligoté
 var ordre := "suivre"          # suivre, rester ou partir (congédié)
+var rentre := false            # sauvé, il retourne vivre dans sa ville
 var porteur := 0               # eid du joueur qui le porte
 var _assise: Assise
 var _echelle := Vector3.ONE
@@ -55,13 +56,14 @@ func initialiser() -> void:
 
 
 func infos() -> Dictionary:
-	return {"besoin": besoin, "maitre": maitre, "captif": captif, "ordre": ordre}
+	return {"besoin": besoin, "maitre": maitre, "captif": captif, "ordre": ordre, "rentre": rentre}
 
 
 func recevoir_infos(d: Dictionary) -> void:
 	besoin = d.get("besoin", "")
 	maitre = d.get("maitre", "")
 	captif = d.get("captif", false)
+	rentre = d.get("rentre", false)
 	ordre = d.get("ordre", "suivre")
 	if not a_terre() and etat == "assis":
 		etat = "repos"

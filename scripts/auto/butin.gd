@@ -6,7 +6,7 @@ extends RefCounted
 ## Chance qu'une fouille donne en plus quelque chose de la région (REGIONS), et chance de ne rien trouver.
 const GENRES := {
 	"cuisine": {"region": 0.12, "rien": 0.12, "nb": [1, 3], "table": [["pain", 1, 2, 5], ["legumes", 1, 4, 5], ["viande_cuite", 1, 2, 3], ["soupe", 1, 1, 2], ["baies", 2, 5, 3], ["gourde_vide", 1, 1, 2], ["eau_propre", 1, 1, 2], ["couteau", 1, 1, 2], ["poele", 1, 1, 2], ["molotov", 1, 1, 1]]},
-	"vetements": {"region": 0.16, "rien": 0.18, "nb": [1, 2], "table": [["tissu", 1, 3, 7], ["cuir", 1, 2, 4], ["corde", 1, 1, 2], ["bandage", 1, 1, 3], ["manteau", 1, 1, 1], ["batte", 1, 1, 1], ["balle_pistolet", 3, 8, 2], ["poing_americain", 1, 1, 1]]},
+	"vetements": {"region": 0.16, "rien": 0.18, "nb": [1, 2], "table": [["tissu", 1, 3, 7], ["cuir", 1, 2, 4], ["corde", 1, 1, 2], ["bandage", 1, 1, 3], ["manteau", 1, 1, 1], ["bonnet", 1, 1, 2], ["mitaines", 1, 1, 2], ["bottes_fourrees", 1, 1, 1], ["veste_cuir", 1, 1, 1], ["gants_cuir", 1, 1, 1], ["batte", 1, 1, 1], ["balle_pistolet", 3, 8, 2], ["poing_americain", 1, 1, 1]]},
 	"chevet": {"region": 0.12, "rien": 0.25, "nb": [1, 1], "table": [["bandage", 1, 1, 4], ["antidote", 1, 1, 2], ["tissu", 1, 1, 3], ["leurre", 1, 1, 2], ["balle_pistolet", 4, 10, 3], ["pistolet", 1, 1, 1], ["couteau", 1, 1, 1]]},
 	"bureau": {"region": 0.16, "rien": 0.2, "nb": [1, 2], "table": [["leurre", 1, 1, 3], ["tissu", 1, 1, 2], ["mecanisme", 1, 1, 3], ["corde", 1, 1, 2], ["balle_pistolet", 4, 10, 3], ["cartouche", 1, 4, 2], ["bandage", 1, 1, 2], ["revolver", 1, 1, 1], ["poudre", 1, 3, 2]]},
 	"soins": {"region": 0.0, "rien": 0.08, "nb": [1, 3], "table": [["bandage", 1, 3, 7], ["antidote", 1, 2, 4], ["fleur", 1, 3, 3], ["tissu", 1, 2, 2], ["eau_propre", 1, 1, 1]]},
@@ -20,7 +20,7 @@ const GENRES := {
 	"voiture": {"region": 0.28, "rien": 0.25, "nb": [1, 2], "table": [["tissu", 1, 2, 4], ["corde", 1, 1, 2], ["bandage", 1, 2, 4], ["pain", 1, 1, 2], ["eau_propre", 1, 1, 2], ["pied_de_biche", 1, 1, 1], ["batte", 1, 1, 1], ["mecanisme", 1, 1, 2], ["manteau", 1, 1, 1], ["leurre", 1, 1, 1]]},
 	"fourgon": {"region": 0.3, "rien": 0.1, "nb": [2, 3], "table": [["planche", 2, 6, 4], ["corde", 1, 3, 3], ["tissu", 2, 4, 3], ["lingot_fer", 1, 3, 3], ["pain", 1, 3, 2], ["mecanisme", 1, 2, 2], ["masse", 1, 1, 1], ["filet", 1, 1, 1], ["tronconneuse", 1, 1, 1]]},
 	"camion": {"region": 0.35, "rien": 0.05, "nb": [2, 3], "table": [["ferraille", 3, 8, 5], ["lingot_fer", 2, 4, 4], ["planche", 4, 8, 3], ["essence", 1, 1, 4], ["cuir", 1, 4, 2], ["obus", 1, 1, 1], ["poudre", 2, 6, 2]]},
-	"police": {"region": 0.2, "rien": 0.0, "nb": [2, 3], "table": [["balle_pistolet", 8, 18, 6], ["cartouche", 3, 8, 4], ["pistolet", 1, 1, 3], ["matraque_electrique", 1, 1, 3], ["fumigene", 1, 2, 3], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["bandage", 1, 2, 2]]},
+	"police": {"region": 0.2, "rien": 0.0, "nb": [2, 3], "table": [["balle_pistolet", 8, 18, 6], ["cartouche", 3, 8, 4], ["pistolet", 1, 1, 3], ["matraque_electrique", 1, 1, 3], ["fumigene", 1, 2, 3], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["casque_fer", 1, 1, 1], ["bandage", 1, 2, 2]]},
 }
 
 ## Chaque région a ses armes et ses trouvailles.

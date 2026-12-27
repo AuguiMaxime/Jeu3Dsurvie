@@ -231,15 +231,8 @@ func repondre(i: int) -> void:
 		"rappel":
 			if i == 1:
 				_abandonner(j, a["donneur"])
-		"suivre":
-			var s = monde.entites.liste.get(a["eid"])
-			if s is Survivant and not s.mort and s.maitre == "":
-				if i == 0:
-					monde.recrues._adopter(j, s)
-				else:
-					s.ordre = "partir"
-					monde.recrues.synchro(s)
-					monde.actions.montrer_dialogue(j, s.nom, ["Alors, bonne route. Je n'oublierai pas."])
+		"rescape", "embaucher":
+			monde.recrues.repondre(j, a, i)
 
 
 func _accepter(j: Joueur, q: Dictionary) -> void:
@@ -567,8 +560,7 @@ func aborder(j: Joueur, s: Survivant) -> bool:
 		monde.actions.donner(j, c[0], c[1])
 		j.fiche["argent"] += randi_range(20, 50)
 		monde.actions.salir(j)
-	_attente[j.ident] = {"genre": "suivre", "eid": s.eid}
-	monde.actions.montrer_dialogue(j, s.nom, ["Tu es venu pour de vrai. Personne ne vient jamais.", "Prends ça, c'est tout ce qui me reste. Je peux venir avec toi ?"], ["Viens avec moi", "Chacun sa route"])
+	monde.recrues.remercier(j, s, ["Tu es venu pour de vrai. Personne ne vient jamais.", "Prends ça, c'est tout ce qui me reste."])
 	return true
 
 

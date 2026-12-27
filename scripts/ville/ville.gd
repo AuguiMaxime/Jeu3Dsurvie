@@ -727,7 +727,12 @@ func _boucher(r: Rect2) -> void:
 func boucher_piece(type: String, t: Transform3D) -> void:
 	if not contient(t.origin, 14.0) or absf(t.origin.y - plan.centre.y) > 2.0:
 		return
-	if type == "potager":      # on marche dessus
+	if type in ["potager", "balancier"]:      # on marche dessus, ou au travers
+		return
+	if type == "garage":       # trois murs, ouvert devant
+		for k in range(-8, 9):
+			for q: Vector3 in [Vector3(k * 0.5, 0, -Structures.GARAGE_Z), Vector3(Structures.GARAGE_X, 0, k * 0.48), Vector3(-Structures.GARAGE_X, 0, k * 0.48)]:
+				_grille.set_point_solid(_case(plan.local(t * q)))
 		return
 	match DB.CONSTRUCTIONS[type]["accroche"]:
 		"sol", "toit":
@@ -735,7 +740,7 @@ func boucher_piece(type: String, t: Transform3D) -> void:
 		"fondation", "escalier":
 			_boucher(Rect2(plan.local(t.origin) - Vector2.ONE * 1.8, Vector2.ONE * 3.6))
 		_:
-			var demi := 1.5 if DB.CONSTRUCTIONS[type]["accroche"] == "mur" or type in ["palissade", "cloture", "pieux"] else 0.4
+			var demi := 1.5 if DB.CONSTRUCTIONS[type]["accroche"] == "mur" or type in Structures.EN_LIGNE else 0.4
 			for k in range(-3, 4):
 				_grille.set_point_solid(_case(plan.local(t * Vector3(k * demi / 3.0, 0, 0))))
 
@@ -1033,11 +1038,30 @@ func _physics_process(delta: float) -> void:
 			c.set_physics_process(proche)
 	if _eveillee:
 		_monter_la_garde()
+		_reconnaitre()
 	# Quand la faim menace, la ville paie les vivres presque le double
 	var besoins: Dictionary = monde.commerce.marches[plan.id]["besoins"]
 	if societe.jours_de_vivres() < 3.0 and not besoins.has("legumes"):
 		for o in ["legumes", "viande_cuite", "pain", "baies"]:
 			besoins[o] = {"facteur": 1.8, "fin": monde.ciel.jour + 1, "texte": "La ville a faim : les vivres sont payés presque le double."}
+
+
+## Un habitant sauvé par un joueur le salue quand il passe, une fois par jour.
+func _reconnaitre() -> void:
+	for j in monde.entites.joueurs():
+		if not contient(j.global_position) or ennemi_public(j):
+			continue
+		for id: int in _corps:
+			var g: Dictionary = societe.gens.get(id, {})
+			if g.get("sauve_par", "") != j.ident or g.get("salue", -1) == monde.ciel.jour:
+				continue
+			var c: Citoyen = _corps[id]
+			if c.mort or c.sort != "routine" or c.etat in ["dort", "assis"] or c.global_position.distance_to(j.global_position) > 9.0:
+				continue
+			g["salue"] = monde.ciel.jour
+			c.ecouter(j)
+			monde.entites.montrer_action(c, "salut")
+			monde.actions.prevenir(j, "%s te reconnaît et te salue." % c.nom)
 
 
 ## Répercute à l'écran ce que la simulation a changé.
@@ -1365,6 +1389,8 @@ func _ouvrir_devant() -> void:
 		if e is Citoyen and e.ville == self and not e.mort and e.is_physics_processing() and e.etat in ["marche", "course"]:
 			for i in portes.size():
 				if portes[i] and e.global_position.distance_squared_to(portes[i]["centre"]) < 3.2:
+					if portes[i]["angle"] == 0.0 and not portes[i]["passage"]:
+						portes[i]["cote"] = Batiment.cote_libre(portes[i], e.global_position)
 					portes[i]["passage"] = true
 
 
@@ -1376,24 +1402,26 @@ func _battre_portes(delta: float) -> void:
 		if absf(p["angle"] - voulu) < 0.001:
 			continue
 		p["angle"] = move_toward(p["angle"], voulu, delta * 2.6)
-		for b: Array in p["battants"]:
-			b[0].rotation.y = b[1] * 1.75 * ease(p["angle"], 0.6)
+		Batiment.tourner(p)
 
 
-func basculer_porte(i: int) -> void:
+## La porte s'ouvre à l'opposé de celui qui la pousse.
+func basculer_porte(i: int, qui: Vector3) -> void:
 	if i >= 0 and i < portes.size() and portes[i]:
-		_porte_ouverte.rpc(i, not portes[i]["ouverte"])
+		_porte_ouverte.rpc(i, not portes[i]["ouverte"], Batiment.cote_libre(portes[i], qui))
 
 
-func forcer_porte(i: int) -> void:
+func forcer_porte(i: int, qui: Vector3) -> void:
 	if i >= 0 and i < portes.size() and portes[i] and not portes[i]["ouverte"]:
-		_porte_ouverte.rpc(i, true)
+		_porte_ouverte.rpc(i, true, Batiment.cote_libre(portes[i], qui))
 
 
 @rpc("authority", "call_local", "reliable")
-func _porte_ouverte(i: int, ouverte: bool) -> void:
+func _porte_ouverte(i: int, ouverte: bool, cote: float) -> void:
 	if plan and portes[i]:
 		portes[i]["ouverte"] = ouverte
+		if ouverte and portes[i]["angle"] == 0.0:
+			portes[i]["cote"] = cote
 		Sons.jouer("porte", portes[i]["centre"])
 
 
@@ -1534,6 +1562,9 @@ func parler(j: Joueur, c: Citoyen) -> void:
 	if c.mort or not societe.gens.has(c.id):
 		return
 	var hostile := ennemi_public(j)
+	if not hostile and activite(c) != "dort" and monde.recrues.retrouver(j, c):
+		c.ecouter(j)
+		return
 	if not hostile and a_son_etal(c):
 		c.ecouter(j)
 		monde.entites.montrer_action(c, "salut")
@@ -1757,7 +1788,7 @@ func _process(_delta: float) -> void:
 # ============================================================ Arrivée d'un joueur
 
 func etat_pour_invite() -> Dictionary:
-	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p != null and p["ouverte"]), "tombes": societe.tombes, "mairie": mairie.etat()}
+	return {"chantiers": chantiers.exporter(), "nom": plan.nom, "lots": etats, "portes": portes.map(func(p): return p.get("cote", 1.0) if p != null and p["ouverte"] else 0.0), "tombes": societe.tombes, "mairie": mairie.etat()}
 
 
 func recevoir_etat(d: Dictionary) -> void:
@@ -1766,7 +1797,8 @@ func recevoir_etat(d: Dictionary) -> void:
 	for i in d["lots"].size():
 		_lot(i, d["lots"][i][0], d["lots"][i][1])
 		if portes[i]:
-			portes[i]["ouverte"] = d["portes"][i]
+			portes[i]["ouverte"] = d["portes"][i] != 0.0
+			portes[i]["cote"] = d["portes"][i] if d["portes"][i] != 0.0 else 1.0
 	_enterrer(d["tombes"])
 	mairie._montrer(d["mairie"]["couleur"], d["mairie"]["defenses"])
 

@@ -631,7 +631,7 @@ func _cogner_porte(cle: String) -> void:
 		_coups_porte = 0
 		var v: Ville = monde.villes.get(cle.get_slice(":", 0))
 		if v:
-			v.forcer_porte(int(cle.get_slice(":", 1)))
+			v.forcer_porte(int(cle.get_slice(":", 1)), global_position)
 
 
 const COUPS_PORTE := 4

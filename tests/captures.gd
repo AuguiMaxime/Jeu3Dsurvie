@@ -23,9 +23,9 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "royaume", "siege", "fonder", "captif",
 			"styles", "panneaux", "autour", "fuite", "perche", "potager",
-			"especes", "elevage", "menu_mondes", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -417,6 +417,27 @@ func _ordres() -> void:
 	await get_tree().create_timer(0.6).timeout
 	await photo("ordres_blob", 6)
 	m.interface.ordres.fermer()
+	var amis := []
+	for k in 3:
+		amis.append(m.recrues.apparaitre(p + f * 3.0 + Vector3(k * 1.2 - 1.2, 0.1, 0), ""))
+		amis[k].maitre = m.local.ident
+	m.interface.dialogue(amis[0].nom, ["Merci. Sans toi, je n'aurais pas passé la nuit. Dis-moi ce que je peux faire."])
+	await photo("ordres_dialogue", 6)
+	m.interface._dialogue.visible = false
+	m.interface.ordres.ouvrir(amis[1])
+	await get_tree().create_timer(0.4).timeout
+	await photo("ordres_recrue", 6)
+	m.interface.ordres.fermer()
+	m.recrues.ordonner(amis[2].eid, "rester")
+	var ma: Ville = m.villes.values()[0]
+	ma.societe.proprietaire = m.local.ident
+	m.interface.ouvrir_menu("Survivants")
+	await get_tree().create_timer(1.0).timeout
+	await photo("ordres_survivants", 6)
+	m.interface.fermer_menu()
+	ma.societe.proprietaire = ""
+	for s in amis:
+		m.entites.retirer(s.eid)
 	m.entites.retirer(b.eid)
 	for i in m.local.fiche["inv"].size():
 		if m.local.fiche["inv"][i] != null and m.local.fiche["inv"][i]["id"] == "collier":
@@ -458,6 +479,43 @@ func _especes() -> void:
 			m.entites.retirer(a.eid)
 	m.local.visible = true
 	m.local.camera.make_current()
+
+
+func _garage() -> void:
+	m.ciel.heure = 11.0
+	for z in m.entites.de_genre("zombie") + m.entites.de_genre("animal"):
+		m.entites.retirer(z.eid)
+	var p := _clairiere()
+	for k in 400:
+		p.y = m.structures._sol_garage(Transform3D(Basis(), p)).y + 0.06
+		if m.structures.placement_valide("garage", Transform3D(Basis(), p)):
+			break
+		p = _clairiere()
+	var sid := m.structures.poser("garage", Transform3D(Basis(), p))
+	m.illimite = true
+	aller(p + Structures.POSTE_GARAGE, p + Vector3(9, 0, 0.3), -0.1)
+	for x: Array in [["voiture", 6], ["moto", 1], ["pickup", 11]]:
+		m.garage.construire_vehicule(sid, x[0])
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for v: Vehicule in m.garage.a_l_atelier(sid):
+			if v.type == x[0]:
+				m.garage.peindre(sid, v.eid, x[1])
+	var c := _cam(p + Vector3(5.5, 3.2, 13.5), p + Vector3(-0.3, 1.3, 0))
+	m.interface._hud.visible = false
+	await get_tree().create_timer(1.5).timeout
+	await photo("garage", 6)
+	c.queue_free()
+	c = _cam(p + Vector3(-2.6, 1.9, 5.2), p + Vector3(2.6, 1.0, -0.8))
+	await photo("garage_dedans", 6)
+	c.queue_free()
+	m.interface._hud.visible = true
+	m.local.camera.make_current()
+	m.garage.a_l_atelier(sid)[0].pv *= 0.4
+	m.actions.interagir("panneau", sid)
+	await get_tree().create_timer(0.6).timeout
+	await photo("garage_panneau", 6)
+	m.interface.panneau.fermer()
 
 
 func _elevage() -> void:
@@ -574,6 +632,37 @@ func _remplir() -> void:
 	donner({"bois": 34, "pierre": 21, "fibre": 18, "branche": 12, "hache_pierre": 1, "pioche_pierre": 1, "machette": 1, "arc": 1, "fleche": 30, "fusil": 1, "cartouche": 8, "viande_cuite": 3, "eau_propre": 1, "antidote": 1, "collier": 2, "cuir": 6, "ferraille": 9, "lingot_fer": 4, "manteau": 1, "tissu": 3, "champignon": 5, "fleur": 4, "planche": 10, "corde": 5})
 
 
+## Le vestiaire rempli, la machine à coudre et ses recettes.
+func _tenue() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"machette": 1, "arc": 1, "fleche": 30, "bandage": 4, "cuir": 12, "tissu": 9, "ferraille": 30, "corde": 6, "lingot_fer": 3, "fibre": 20})
+	for id in ["casque_fer", "armure", "gantelets_fer", "jambieres_fer", "bottes_fer", "manteau"]:
+		donner({id: 1})
+		m.actions.equiper("inv", m.local.fiche["inv"].find_custom(func(c): return c != null and c["id"] == id))
+	donner({"casque_cuir": 1, "veste_cuir": 1, "gants_cuir": 1, "jambieres_cuir": 1, "bottes_cuir": 1, "bonnet": 1, "veste_matelassee": 1})
+	var p := _clairiere()
+	p.y = m.gen.hauteur(p.x, p.z)
+	var sid := m.structures.poser("couture", Transform3D(Basis(), p))
+	aller(p + Vector3(0, 0, 2.6), p)
+	m.ciel.heure = 11.0
+	await get_tree().create_timer(0.8).timeout
+	var c := _cam(p + Vector3(2.4, 1.7, 3.6), p + Vector3(0.2, 0.7, 0.8))
+	await photo("tenue_atelier")
+	c.queue_free()
+	m.local.camera.make_current()
+	m.actions.interagir("panneau", sid)
+	await photo("tenue_panneau")
+	m.interface.panneau.fermer()
+	m.interface.ouvrir_menu("Sac")
+	m.interface._montrer_objet("casque_cuir")
+	await photo("tenue_vestiaire", 10)
+	m.interface.fermer_menu()
+	var coffre := m.structures.poser("coffre", Transform3D(Basis(), p + Vector3(2, 0, 1)))
+	m.actions._ouvrir(m.local, "s:%d" % coffre)
+	await photo("tenue_coffre")
+	m.interface.fermer_menu()
+
+
 func _sac() -> void:
 	_remplir()
 	await get_tree().create_timer(0.5).timeout
@@ -599,6 +688,77 @@ func _panneaux() -> void:
 		await photo("panneau_" + t)
 		m.interface.panneau.fermer()
 		m.interface.fermer_menu()
+
+
+## Laisse passer du temps sans rien dessiner : bien plus rapide sans carte graphique.
+## Demande --fixed-fps ; à retirer si le jeu utilise un jour des particules GPU.
+func _patienter(duree: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(duree).timeout
+	RenderingServer.render_loop_enabled = true
+
+
+## Les onglets de l'établi et de la défense.
+func _etabli() -> void:
+	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"branche": 20, "corde": 6, "ferraille": 18, "lingot_fer": 6, "poudre": 9, "planche": 12, "cuir": 3, "bois": 20})
+	var q := m.local.global_position + Vector3(3, 0, 0)
+	q.y = m.gen.hauteur(q.x, q.z)
+	var sid := m.structures.poser("etabli", Transform3D(Basis(), q))
+	aller(q + Vector3(0, 0, 2.2), q)
+	await _patienter(1.2)
+	for c: String in ["Corps à corps", "Munitions", "Armes à feu"]:
+		m.interface.panneau.montrer(sid)
+		m.interface.panneau._choisir_onglet(c)
+		await photo("etabli_" + c.to_lower().replace(" ", "_").replace("à", "a"))
+	m.interface.panneau.fermer()
+	for l: Array in [["Fabrication", "Arcs et arbalètes"], ["Construction", "Défense"]]:
+		m.interface._cat[l[0]] = l[1]
+		m.interface.ouvrir_menu(l[0])
+		await photo("onglet_" + l[0].to_lower())
+	m.interface.fermer_menu()
+
+
+## Chaque piège prêt, puis en action.
+func _pieges() -> void:
+	m.ciel.heure = 10.0
+	var p := m.local.global_position
+	for k in 3000:
+		p = Vector3(randf_range(-300, 300), 0, randf_range(-300, 300))
+		var h := m.gen.hauteur(p.x, p.z)
+		if h > 4 and h < 20 and m.gen.normale(p.x, p.z).y > 0.997 and m.gen._libre(p.x, p.z, 40):
+			break
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	for i in m.nature.autour(p, 12.0):
+		m.nature.recolter(i)
+	aller(p + Vector3(0, 0, 14), p)
+	m.interface._hud.visible = false
+	m.interface.panneau.fermer()
+	var c := _cam(p, p + Vector3.FORWARD)
+	var x := 0
+	for type: String in ["barbeles", "pointes", "machoires", "balancier", "alarme", "fougasse", "mine_sol"]:
+		var q := p + Vector3((x % 4) * 4.6 - 7.0, 0, -4.0 * (x / 4))
+		x += 1
+		q.y = m.gen.hauteur(q.x, q.z)
+		var sid := m.structures.poser(type, m.structures._a_plat(type, Transform3D(Basis(), q)))
+		c.look_at_from_position(q + (Vector3(1.6, 1.6, 2.6) if type != "balancier" else Vector3(2.6, 2.4, 5.5)) * (0.62 if type in ["machoires", "mine_sol"] else 1.0), q + Vector3.UP * (0.25 if type != "balancier" else 1.5))
+		await _patienter(0.8)
+		await photo("piege_" + type)
+		if type in ["alarme"]:
+			continue
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, q + Vector3(0, 0.2, -0.1) + (Vector3(1.4, 0, 0) if type == "fougasse" else Vector3.ZERO)) as Zombie
+		z._penser = 1000.0
+		z.pv = 400.0
+		c.look_at_from_position(q + Vector3(2.8, 1.9, 4.2), q + Vector3.UP * 0.9)
+		await _patienter(0.55)
+		await photo("action_" + type, 2)
+		await _patienter(0.6)
+		m.entites.retirer(z.eid)
+		if m.structures.pieces.has(sid):
+			m.structures.detruire(sid)
+	c.queue_free()
+	m.interface._hud.visible = true
 
 
 ## Un jardin complet au soleil, puis sous la pluie, et les deux panneaux.
@@ -723,6 +883,25 @@ func _grand_fouille() -> void:
 					await photo("fouille_ouvert")
 					m.interface.fermer_menu()
 				break
+
+
+## Appui long devant un établi : l'invite, puis la jauge.
+func _detruire() -> void:
+	m.ciel.heure = 12.0
+	var p := m.local.global_position + Vector3(0, 0, -2.4)
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.structures.poser("etabli", Transform3D(Basis(), p))
+	aller(m.local.global_position, p, -0.25)
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(1.0).timeout
+	RenderingServer.render_loop_enabled = true
+	await photo("detruire_invite", 4)
+	Input.action_press("interagir")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	m.local.maintien = 0.8
+	await photo("detruire_jauge", 2)
+	Input.action_release("interagir")
 
 
 func _craft() -> void:
@@ -1593,3 +1772,28 @@ func _styles() -> void:
 	m.entites.process_mode = Node.PROCESS_MODE_INHERIT
 	sol.queue_free()
 	c.queue_free()
+
+
+## Un visiteur à l'étal, et le rayon Commerce de la ville.
+func _negoce() -> void:
+	m.ciel.heure = 10.0
+	var v := m.ville
+	v.mairie.prendre(m.local.ident, "Essai.")
+	for o: Array in [["legumes", 500], ["bois", 200], ["machette", 3], ["pain", 60]]:
+		v.societe.deposer(o[0], o[1])
+	aller(v.plan.centre + Vector3(0, 0, 9), v.plan.centre)
+	await get_tree().create_timer(1.5).timeout
+	var a := m.negoce.envoyer(v, {"ville": "Blanchecombe", "faction": "givre"})
+	var p: Vector3 = a.donnees["place"]
+	a.placer(p, a.donnees["place_rot"])
+	var dos := Vector3(sin(a.donnees["place_rot"]), 0, cos(a.donnees["place_rot"]))
+	aller(p - dos * 3.4 + dos.cross(Vector3.UP) * 1.6, p, -0.1)
+	await get_tree().create_timer(1.0).timeout
+	await photo("n_etal", 9)
+	m.negoce.acheter(v, a.donnees["origine"])
+	m.factions.envoyer(m.local, "hauteroche")
+	await photo("n_ouvre", 4)
+	m.interface.page_royaume._rayon = "Commerce"
+	m.interface.page_royaume._hash = 0
+	await photo("n_commerce", 9)
+	m.interface.fermer_menu()
