@@ -70,6 +70,19 @@ func recevoir(d: Dictionary) -> void:
 	_d = d
 
 
+## Pour l'onglet Survivants : nos villes, la fiche d'un habitant, et l'action qui attend un second clic.
+func villes_a_moi() -> Array:
+	return _d.get("villes", {}).values().filter(func(v): return v["a_moi"])
+
+
+func a_confirmer() -> String:
+	return _confirme
+
+
+func carte_habitant(v: Dictionary, g: Dictionary) -> Control:
+	return _habitant(v, g)
+
+
 func _aller(changer: Callable) -> Callable:
 	return func():
 		_confirme = ""

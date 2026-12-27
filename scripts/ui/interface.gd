@@ -2,7 +2,8 @@ class_name Interface
 extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Blobs", "Royaume", "Carte"]
+const BAS_DIALOGUE := 118.0      # entre la barre de dialogue et le bas de l'écran
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Survivants", "Blobs", "Royaume", "Carte"]
 
 var monde: Monde
 var _racine: Control
@@ -48,6 +49,7 @@ var _equip := {}
 var carte: Carte
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
+var _page_survivants: PageSurvivants
 var page_royaume: PageRoyaume
 var _page_animaux: PageAnimaux
 var ordres: PanneauOrdres
@@ -343,6 +345,8 @@ func _process(delta: float) -> void:
 	if monde.local == null or monde.local.fiche.is_empty():
 		return
 	_t -= delta
+	if _dialogue.visible:
+		Style.centrer(_dialogue, BAS_DIALOGUE)
 	_boussole.queue_redraw()
 	var j := monde.local
 	_barres["souffle"][0].max_value = j.souffle_max
@@ -703,7 +707,7 @@ func _creer_menu() -> void:
 	h.add_child(vide)
 	h.add_child(_suivre_touches(Style.bouton("", fermer_menu), "Fermer ({menu})"))
 	for o: String in ONGLETS:
-		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux"] else HBoxContainer.new()
+		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux", "Survivants"] else HBoxContainer.new()
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		p.add_theme_constant_override("separation", 22)
 		p.visible = false
@@ -714,6 +718,8 @@ func _creer_menu() -> void:
 		_creer_catalogue(o)
 	_page_animaux = PageAnimaux.new(monde)
 	_pages["Animaux"].add_child(_page_animaux)
+	_page_survivants = PageSurvivants.new(monde)
+	_pages["Survivants"].add_child(_page_survivants)
 	_page_blobs = PageBlobs.new(monde)
 	_pages["Blobs"].add_child(_page_blobs)
 	page_royaume = PageRoyaume.new(monde)
@@ -1023,6 +1029,7 @@ func ouvrir_menu(o: String) -> void:
 		_boutons_onglets[k].set_pressed_no_signal(k == o)
 	_boite.visible = _cle != ""
 	_page_animaux.oublier()
+	_page_survivants.oublier()
 	_page_blobs.oublier()
 	page_royaume.oublier()
 	_maj_page()
@@ -1045,6 +1052,8 @@ func _maj_page() -> void:
 			_maj_competences()
 		"Animaux":
 			_page_animaux.maj()
+		"Survivants":
+			_page_survivants.maj()
 		"Blobs":
 			_page_blobs.maj()
 
@@ -1089,12 +1098,7 @@ func montrer_conteneur(cle: String, titre: String, cases: Array) -> void:
 func _creer_dialogue() -> void:
 	_dialogue = PanelContainer.new()
 	_racine.add_child(_dialogue)
-	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_dialogue.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_dialogue.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dialogue.custom_minimum_size = Vector2(860, 0)
-	_dialogue.offset_bottom = -60
-	_dialogue.offset_top = -60
 	_dialogue.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -1137,6 +1141,7 @@ func _dialogue_suivant() -> void:
 	var au_choix := _dialogue_suite.is_empty() and not _reponses.is_empty()
 	_dialogue_choix.visible = au_choix
 	_dialogue_b.visible = not au_choix
+	Style.centrer(_dialogue, BAS_DIALOGUE)
 
 
 func _repondre(i: int) -> void:
@@ -1214,7 +1219,7 @@ func _input(ev: InputEvent) -> void:
 		return
 	if not monde.charge or monde.local == null:
 		return
-	if _onglet == "Animaux" and _page_animaux.en_saisie():
+	if (_onglet == "Animaux" and _page_animaux.en_saisie()) or ordres.en_saisie():
 		if ev.is_action_pressed("echap"):
 			get_viewport().gui_release_focus()
 			get_viewport().set_input_as_handled()

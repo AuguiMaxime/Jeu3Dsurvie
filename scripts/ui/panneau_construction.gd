@@ -153,13 +153,26 @@ func _troupeau_vu() -> Array:
 	if _type != "elevage":
 		return []
 	var h := monde.elevage.heure()
-	return [int(h * 4.0)] + _pres(45.0).map(func(a): return [a.eid, a.nom, a.ordre, a.soin, a.gestation, a.repu > h])
+	return [int(h * 4.0), monde.structures.pieces[_id].get("contenu", [])] + _pres(45.0).map(func(a): return [a.eid, a.nom, a.ordre, a.soin, a.gestation, a.repu > h])
+
+
+## Ce qu'il y a à manger. Seul l'hôte connaît le contenu des mangeoires.
+func _auge() -> String:
+	var aide := "Ils se servent seuls. Viande pour les carnivores, plantes et récoltes pour les herbivores ; ours, sangliers et renards mangent de tout."
+	if not monde.multiplayer.is_server():
+		return aide
+	var l := []
+	for o: String in DB.nourritures():
+		var n := Inventaire.compter(monde.structures.pieces[_id]["contenu"], o)
+		if n > 0:
+			l.append("%d %s" % [n, DB.nom_objet(o).to_lower()])
+	return ("Vide.  " if l.is_empty() else "Dedans : %s.\n" % ", ".join(l)) + aide
 
 
 func _elevage() -> void:
 	var ici := _pres(Elevage.RAYON).filter(func(a): return a.ordre == "elevage")
 	var id: int = _id
-	_action("Mangeoire", "Viande pour les carnivores ; baies, champignons, fibre ou fleurs pour les autres.", "Remplir", true, func():
+	_action("Mangeoire", _auge(), "Remplir", true, func():
 		fermer()
 		monde.actions.interagir.rpc_id(1, "conteneur", "s:%d" % id))
 	_section("À l'élevage : %d / %d" % [ici.size(), Elevage.PAR_ENCLOS])
@@ -189,7 +202,7 @@ func _bete(a: Animal, geste: String, ordre: String) -> void:
 		b.value = c
 		l[1].add_child(b)
 	elif a.ordre == "elevage":
-		l[1].add_child(Style.label("Nourri" if a.repu > monde.elevage.heure() else "A faim", 15, Style.VERT if a.repu > monde.elevage.heure() else Style.ROUGE))
+		l[1].add_child(Style.label("Nourri" if a.repu > monde.elevage.heure() else "A faim : il mange %s" % ", ".join(DB.REGIMES[a.def["regime"]].map(func(o): return DB.nom_objet(o).to_lower())), 15, Style.VERT if a.repu > monde.elevage.heure() else Style.ROUGE))
 	var eid := a.eid
 	l[0].add_child(Style.bouton(geste, func(): monde.actions.ordonner.rpc_id(1, eid, ordre), 17))
 
@@ -313,7 +326,9 @@ func _flamme(allume: bool) -> void:
 
 func _action(titre: String, detail: String, bouton: String, possible: bool, faire: Callable) -> void:
 	var l := _ligne(null, titre)
-	l[1].add_child(Style.label(detail, 15, Style.DOUX))
+	var d := Style.label(detail, 15, Style.DOUX)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l[1].add_child(d)
 	var b := Style.bouton(bouton, faire)
 	b.disabled = not possible
 	l[0].add_child(b)
