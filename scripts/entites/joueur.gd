@@ -1004,7 +1004,7 @@ func _ennemi_vise() -> int:
 	var meilleur := 0
 	var note := INF
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or not (e is Zombie or e is Soldat or (e is Animal and e.sauvage())) or e.global_position.distance_to(global_position) > 40.0:
+		if e.mort or not (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) or e.global_position.distance_to(global_position) > 40.0:
 			continue
 		var v := e.global_position + Vector3.UP * 0.9 - de
 		var ecart := axe.angle_to(v)

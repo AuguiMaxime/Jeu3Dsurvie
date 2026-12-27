@@ -560,7 +560,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or e is Zombie or e is Soldat or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
+		if e == j or e is Zombie or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -573,6 +573,9 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				var u := monde.recrues.usage(j, e)
 				if not u.is_empty():
 					meilleur = u
+			elif e is Voyageur:
+				if not e.mort:
+					meilleur = {"genre": "voyageur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Acheteur:
 				if not e.mort:
 					meilleur = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
@@ -822,6 +825,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"acheteur":
 			if id is int and monde.entites.liste.get(id) is Acheteur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
 				monde.negoce.parler(j, monde.entites.liste[id])
+		"voyageur":
+			if id is int and monde.entites.liste.get(id) is Voyageur and monde.entites.liste[id].global_position.distance_to(p) < 5.0:
+				monde.convois.parler(j, monde.entites.liste[id])
 		"captif":
 			if id is int and monde.entites.liste.get(id) is Survivant:
 				monde.recrues.porter(j, monde.entites.liste[id])

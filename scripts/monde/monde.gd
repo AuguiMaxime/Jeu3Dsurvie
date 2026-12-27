@@ -27,6 +27,7 @@ var recrues: Recrues
 var presences: Presences
 var annexes: Annexes
 var hordes: Hordes
+var convois: Convois
 var negoce: Negoce
 var assommades: Assommades
 var ramassage: Ramassage
@@ -81,6 +82,7 @@ func _ready() -> void:
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
 	hordes = _enfant(Hordes.new(), "Hordes")
+	convois = _enfant(Convois.new(), "Convois")
 	negoce = _enfant(Negoce.new(), "Negoce")
 	assommades = _enfant(Assommades.new(), "Assommades")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
@@ -667,6 +669,7 @@ func _battement() -> void:
 	factions.battement()
 	recrues.battement()
 	annexes.battement()
+	convois.battement()
 	hordes.battement()
 	negoce.battement()
 	_peupler_camps()
@@ -758,6 +761,7 @@ const LARGE := 90.0            # mètres sans ennemi autour de celui qui se rel�
 ## Ceux d'un camp ou d'un repaire voisin reviendront quand il se repeuplera. Près d'un autre joueur, on les repousse seulement.
 func degager(j: Joueur, ou: Vector3) -> void:
 	hordes.eloigner(ou, 120.0)
+	convois.eloigner(ou, 120.0)
 	var temoin := func(p: Vector3) -> bool:
 		return entites.joueurs().any(func(x): return x != j and not x.mort and x.global_position.distance_to(p) < 60.0)
 	var v := ville_en(ou, 60.0)
@@ -1071,7 +1075,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "convois": convois.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()
@@ -1121,5 +1125,6 @@ func _restaurer(s: Dictionary) -> void:
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))
+	convois.importer(s.get("convois", []))
 	_peupler_blobs()
 	_ouvrir_marches()

@@ -44,6 +44,7 @@ const GROUPES := {
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
 	"rencontres": ["_vie_piege", "_vie_appel"],
 	"services": ["_vie_services", "_voisins"],
+	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_reveil"],
 	"editeur": [],
 }
 const SANS_MONDE := ["generation", "economie", "editeur"]
@@ -192,13 +193,15 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "convois"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
 	if m and m.hordes:            # une horde de passage fausserait les autres essais ; elles ont le leur
 		m.hordes.maximum = 0
 		m.hordes.liste.clear()
+		m.convois.actifs = false
+		m.convois.liste.clear()
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	if not m.grand:
 		ok(m.entites.de_genre("zombie").size() >= 6, "camp de zombies peuplé")
@@ -4228,6 +4231,124 @@ func _vie_services() -> void:
 
 
 ## Un coin de nature, loin de tout.
+func _groupe(genre: String, distance: float) -> Dictionary:
+	sans_zombies()
+	sans_fauves()
+	for c in m.convois.liste:
+		m.convois.dissoudre(c)
+	m.convois.liste.clear()
+	for essai in 40:
+		var i := m.convois._tirer_route()
+		var r: PackedVector3Array = m.gen.routes[i]
+		var k := randi_range(30, r.size() - 40)
+		if range(k - 25, k + 35).all(func(x): return m.convois.passe(genre, r[x]) and not m.zone_sure(r[x]) and r[x].y > 1.5):
+			var c := m.convois.ajouter(genre, i, k, 1, 4)
+			var cote := (r[k + 1] - r[k]).cross(Vector3.UP).normalized()
+			aller(r[k] + cote * distance)
+			await attendre(1.0)
+			sans_zombies()
+			m.convois._avancer(c, 2.0)
+			return c
+	return {}
+
+
+func _tourner(c: Dictionary, s: float) -> void:
+	for i in int(s / 2.0):
+		await attendre(2.0)
+		if c in m.convois.liste:
+			m.convois._avancer(c, 2.0)
+
+
+func _convois_route() -> void:
+	print("Groupes sur les chemins")
+	j().fiche["pv_max"] = 1000000.0
+	j().fiche["pv"] = 1000000.0
+	m.convois.actifs = true
+	m.convois._remplie = false
+	m.convois.battement()
+	m.convois.actifs = false
+	ok(m.convois.liste.size() == Convois.VOYAGEURS + Convois.BRIGANDS, "%d groupes en route" % m.convois.liste.size())
+	var avant := m.convois.liste.map(func(c): return c["pos"])
+	for i in 60:
+		for c in m.convois.liste:
+			m.convois._avancer(c, 2.0)
+	var bouge := range(avant.size()).filter(func(i): return m.convois.liste[i]["pos"].distance_to(avant[i]) > 40.0).size()
+	ok(bouge > avant.size() * 0.7, "%d ont avancé en deux minutes" % bouge)
+	ok(m.convois.liste.all(func(c): return m.gen.route_en(c["pos"].x, c["pos"].z) > 0.3), "tous sur un chemin")
+	var s := m.convois.exporter()
+	m.convois.importer(bytes_to_var(var_to_bytes(s)))
+	ok(m.convois.exporter() == s, "ils sont sauvegardés")
+	var c := await _groupe("voyageurs", 12.0)
+	var gens: Array = m.convois._gens(c)
+	ok(gens.size() == 4 and gens.all(func(e): return e is Voyageur and e.paisible()), "quatre voyageurs : %s" % ", ".join(gens.map(func(e): return e.nom)))
+	var p0: Vector3 = gens[0].global_position
+	await _tourner(c, 14.0)
+	ok(gens[0].global_position.distance_to(p0) > 9.0 and gens.all(func(e): return e._a_plat(c["pos"]) < Convois.TRAINE), "ils marchent ensemble (%.0f m)" % gens[0].global_position.distance_to(p0))
+	ok(gens.all(func(e): return e._ennemi == null), "ils ne nous veulent rien")
+	aller(gens[0].global_position + Vector3(1.5, 0, 0))
+	m.actions.interagir("voyageur", gens[0].eid)
+	ok(gens[0].ecoute() and m.interface._dialogue.visible, "on peut leur parler")
+	m.interface._dialogue.visible = false
+	m.assommades.assommer(gens[0])
+	await attendre(0.5)
+	ok(gens[0].etat == "mort" and gens[0].assomme > 0.0 and gens[0].poches != null, "assommé en pleine conversation, il reste au sol")
+	m.assommades.reveiller(gens[0])
+	gens[1].blesser(1.0, j())
+	ok(gens[0].paisible(), "un coup malheureux passe")
+	gens[1].blesser(1.0, j())
+	ok(gens.all(func(e): return not e.paisible() and e.hait(j())), "au deuxième, tous se fâchent")
+
+
+func _convois_horde() -> void:
+	print("Une horde contre des voyageurs")
+	var c := await _groupe("voyageurs", 30.0)
+	var gens: Array = m.convois._gens(c)
+	j().en_cage = true
+	var h := m.hordes.ajouter(c["pos"] + (j().global_position - c["pos"]).normalized() * -45.0, 7)
+	m.hordes._avancer(h, 2.0)
+	var pv: float = gens.reduce(func(t, e): return t + e.pv, 0.0)
+	for i in 30:
+		await attendre(1.0)
+		m.hordes._avancer(h, 1.0)
+		m.convois._avancer(c, 1.0)
+		if gens.any(func(e): return not is_instance_valid(e) or e.mort) or h["n"] < 7:
+			break
+	ok(h["n"] < 7 or gens.any(func(e): return not is_instance_valid(e) or e.mort), "elle les trouve et on se bat : %d zombies sur 7, %d voyageurs sur 4" % [h["n"], m.convois._gens(c).size()])
+	j().en_cage = false
+	c["combat"] = m.temps_jeu
+	var argent: int = j().fiche["argent"]
+	for i in h["ids"]:
+		if m.entites.liste.has(i):
+			m.entites.liste[i].blesser(9999.0, j())
+	m.hordes.liste.clear()
+	if not m.convois._gens(c).is_empty():
+		sans_zombies()
+		await _tourner(c, 10.0)
+		ok(j().fiche["argent"] > argent, "ceux qu'on a aidés remercient")
+
+
+func _convois_brigands() -> void:
+	print("Brigands")
+	var c := await _groupe("brigands", 14.0)
+	ok(m.convois._gens(c).size() == 4 and m.convois._gens(c)[0] is Bandit, "quatre brigands")
+	var pv: float = j().fiche["pv"]
+	ok(await jusqua(func(): return j().fiche["pv"] < pv - 5.0, 14.0), "ils attaquent le joueur")
+	j().en_cage = true
+	var b: Bandit = m.convois._gens(c)[0]
+	var z := m.entites.creer("zombie", {"type": "rodeur", "rencontre": true}, b.global_position + Vector3(6, 0.3, 0)) as Zombie
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort or z.pv < z.pv_max or b.pv < b.pv_max, 12.0), "zombies et brigands se battent")
+	j().en_cage = false
+
+
+func _convois_reveil() -> void:
+	print("Réveil près d'un chemin")
+	var c := await _groupe("brigands", 20.0)
+	var ids: Array = c["ids"].duplicate()
+	m.degager(j(), j().global_position)
+	await attendre(0.3)
+	ok(ids.all(func(i): return not m.entites.liste.has(i)) and m.convois.liste.all(func(x): return x["pos"].distance_to(j().global_position) > 200.0), "les brigands sont partis loin")
+
+
 func _nature_libre() -> void:
 	for essai in 200:
 		var p := m.gen.depart + Vector3(randf_range(-700, 700), 0, randf_range(-700, 700))
