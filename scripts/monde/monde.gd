@@ -26,6 +26,7 @@ var fondations: Fondations
 var recrues: Recrues
 var presences: Presences
 var annexes: Annexes
+var negoce: Negoce
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -76,6 +77,7 @@ func _ready() -> void:
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
+	negoce = _enfant(Negoce.new(), "Negoce")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")
@@ -656,6 +658,7 @@ func _battement() -> void:
 	factions.battement()
 	recrues.battement()
 	annexes.battement()
+	negoce.battement()
 	_peupler_camps()
 
 

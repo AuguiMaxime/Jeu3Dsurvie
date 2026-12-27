@@ -72,6 +72,8 @@ func dossier(j: Joueur) -> Dictionary:
 	var d := _societe().dossier()
 	d.merge({"id": ville.plan.id, "a_moi": _societe().proprietaire == j.ident, "prix": prix(j.ident), "non_achat": empeche_achat(j.ident), "non_conquete": empeche_conquete(j.ident),
 		"noms": _gens(j), "ouvriers": _ouvriers(j) if _societe().proprietaire == j.ident else [], "maitre": ville.monde.fiches.get(_societe().proprietaire, {}).get("nom", ""), "assaut": not _assaut.is_empty()})
+	if d["a_moi"]:
+		d["commerce"] = _societe().dossier_commerce()
 	return d
 
 
@@ -200,6 +202,16 @@ func regler(cle: String, valeur: Variant) -> void:
 		"commande":
 			if valeur is String and (valeur == "" or Societe.ATELIER.has(valeur)):
 				s.commande = valeur
+	ville.monde.factions.envoyer(j)
+
+
+## Ce que les visiteurs peuvent acheter, ou ce que la ville garde.
+@rpc("any_peer", "call_local", "reliable")
+func mettre_en_vente(objet: String, oui: bool) -> void:
+	var j := _maitre()
+	if j == null or not DB.VALEURS.has(objet):
+		return
+	_societe().en_vente[objet] = oui
 	ville.monde.factions.envoyer(j)
 
 
