@@ -1834,7 +1834,7 @@ func batiment(i: int) -> Batiment:
 
 ## Le propriétaire se sert librement ; ses compagnons aussi, s'il le veut bien.
 func est_chez_lui(j: Joueur) -> bool:
-	return societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
+	return societe != null and societe.proprietaire != "" and (societe.proprietaire == j.ident or (societe.partage and not ennemi_public(j)))
 
 
 ## Appelé après chaque mouvement dans une réserve : prendre devant témoin, c'est voler.
