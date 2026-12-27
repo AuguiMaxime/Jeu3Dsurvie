@@ -1445,7 +1445,14 @@ func _logis() -> void:
 	await photo("logis_vente", 9)
 	v.acheter_maison(m.local, i)
 	await get_tree().create_timer(1.0).timeout
+	m.actions.teleporter(m.local, r * (v._pied_panneau(b) + Vector3(-0.7, 0.2, 1.1)))
+	await get_tree().create_timer(1.0).timeout
 	await photo("logis_achete", 9)
+	v.ouvrir_panneau(m.local, i)
+	m.interface.ecriteau._champ.text = "Chez Max, défense d'entrer sans blob"
+	await photo("logis_saisie", 9)
+	m.interface.ecriteau._finir()
+	await photo("logis_panneau", 9)
 	m.local.fiche["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
 	var k := 0
 	for o: String in ["bois", "pierre", "planche", "fibre", "corde", "ferraille", "branche"]:
