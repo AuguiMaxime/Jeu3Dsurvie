@@ -1539,6 +1539,8 @@ func utiliser(i: int) -> void:
 			f["pv"] = minf(f["pv"] + o.get("pv", 0), f["pv_max"])
 			if o.has("rend"):
 				donner(j, o["rend"], 1, false)
+			if o.has("gaz"):
+				monde.prouts.manger(j, o["gaz"])
 			monde.entites.montrer_action(j, "manger")
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":

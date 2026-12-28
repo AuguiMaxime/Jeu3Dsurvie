@@ -28,6 +28,7 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | joueur_blesse, joueur_mort | Joueur |
 | zombie_repere, zombie_attaque, zombie_mort, horde | Zombies |
 | captif_appel | Quelqu'un attaché à un poteau appelle à l'aide |
+| prout_1 à prout_7 | Un joueur se baisse (sons de Max, déjà en place). Le nombre est réglé par `SONS` dans `scripts/monde/prouts.gd` |
 | assomme | Coup sourd par derrière, le corps tombe |
 | zombie_hurlement, zombie_acide | Cri de la hurleuse, jet acide et gonflé qui éclate |
 | loup_attaque, chien_attaque, cerf_attaque, biche_attaque, renard_attaque, sanglier_attaque, puma_attaque, panthere_attaque, tigre_attaque, ours_attaque, ours_blanc_attaque, cheval_attaque, ane_attaque, vache_attaque, taureau_attaque, alpaga_attaque, chien_alerte (il grogne), animal_mort, apprivoise | Animaux |

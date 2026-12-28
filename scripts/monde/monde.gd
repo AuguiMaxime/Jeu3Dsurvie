@@ -34,6 +34,7 @@ var negoce: Negoce
 var assommades: Assommades
 var captifs: Captifs
 var crochetage: Crochetage
+var prouts: Prouts
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -95,6 +96,7 @@ func _ready() -> void:
 	captifs = _enfant(Captifs.new(), "Captifs")
 	assommades = _enfant(Assommades.new(), "Assommades")
 	crochetage = _enfant(Crochetage.new(), "Crochetage")
+	prouts = _enfant(Prouts.new(), "Prouts")
 	ramassage = _enfant(Ramassage.new(), "Ramassage")
 	fouille = _enfant(Fouille.new(), "Fouille")
 	garage = _enfant(Garage.new(), "Garage")

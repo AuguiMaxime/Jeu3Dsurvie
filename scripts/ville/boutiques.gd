@@ -22,7 +22,7 @@ const GENRES := {
 	"blobs": {"nom": "Blobs", "enseigne": "BLOBS", "titres": ["marchand de blobs", "marchande de blobs"], "types": [], "objets": [], "arrivage": {}},
 	"animaux": {"nom": "Animaux", "enseigne": "ANIMAUX", "titres": ["marchand d'animaux", "marchande d'animaux"], "types": [], "objets": ["collier"], "arrivage": {"collier": 3}},
 	"auberge": {"nom": "À manger, à boire", "enseigne": "AUBERGE", "titres": ["aubergiste", "aubergiste"],
-		"types": [], "objets": ["pain", "viande_cuite", "soupe", "eau_propre", "lait", "baies", "legumes"], "arrivage": {"pain": 10, "viande_cuite": 8, "soupe": 8, "eau_propre": 8, "lait": 4, "baies": 10}},
+		"types": [], "objets": ["pain", "viande_cuite", "soupe", "eau_propre", "lait", "baies", "legumes", "flageolets"], "arrivage": {"flageolets": 4, "pain": 10, "viande_cuite": 8, "soupe": 8, "eau_propre": 8, "lait": 4, "baies": 10}},
 }
 # Commerces d'une grande ville, du premier ouvert au dernier : si les marchands manquent, les derniers restent fermés
 const VILLE := ["blobs", "primeur", "armes", "boucher", "cuir", "animaux", "outils", "soins"]
