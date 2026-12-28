@@ -22,10 +22,15 @@ const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caiss
 const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux"]
 const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux"]
 const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot"]      # on choisit leur hauteur et leur taille
-const SURFACE := ["Sol", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
+const SURFACE := ["Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
 const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
 const ETATS_VEHICULE := {"bon": "en bon état, réservoir plein", "use": "usé, un peu d'essence", "panne": "en panne, réservoir vide"}
-const SOLS := {"Herbe": Vector4.ZERO, "Neige": Vector4(1, 0, 0, 0), "Sable": Vector4(0, 1, 0, 0), "Marais": Vector4(0, 0, 1, 0), "Ville morte": Vector4(0, 0, 0, 1)}
+const SOLS := {"Région de prairie": Vector4.ZERO, "Région enneigée": Vector4(1, 0, 0, 0), "Région de désert": Vector4(0, 1, 0, 0), "Région de marais": Vector4(0, 0, 1, 0), "Région de ville morte": Vector4(0, 0, 0, 1)}
+# Pièces de 4 m qui s'emboîtent : dalles au centre des cases, pans de mur sur leurs bords
+const DALLES := ["#l_sol", "#l_plafond"]
+const PANS := ["#l_mur", "#l_mur_vitre", "#l_mur_porte", "#l_grillage"]
+const LIGNES := ["#palissade", "nature/fence-simple", "#l_passerelle"]      # se suivent bout à bout, dans n'importe quelle direction
+const COTE := 4.0
 const B := Retouches.BLOC
 
 var monde: Monde
@@ -55,6 +60,13 @@ var _peint := false
 var _t_pinceau := 0.0
 var _niveau := 0.0              # hauteur visée par « Aplanir »
 var _geste := {}                # geste en cours : tuiles d'avant et actions inverses
+var _trait := {}                # objets posés bouton maintenu : où l'on en est
+var _aimant := true             # les pièces de 4 m s'emboîtent
+var _dernier_peint := Vector3.INF
+var _vise := -1                 # chose sous la gomme
+var _cadre: MeshInstance3D      # la montre en rouge
+var _boites := {}               # noeud -> encombrement
+var _avant_gomme := ["Relief", ""]
 var _passe: Array = []          # gestes annulables
 var _touches := {}              # carreaux de relief changés
 var _touches_sol := {}
@@ -110,6 +122,17 @@ func _ready() -> void:
 	_cercle.mesh = t
 	_cercle.visible = false
 	add_child(_cercle)
+	_cadre = MeshInstance3D.new()
+	_cadre.mesh = BoxMesh.new()
+	var rouge := StandardMaterial3D.new()
+	rouge.albedo_color = Color(1.0, 0.12, 0.08, 0.38)
+	rouge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rouge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rouge.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cadre.material_override = rouge
+	_cadre.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cadre.visible = false
+	add_child(_cadre)
 	monde.interface.cacher()
 	_creer_ui()
 	_choisir("Relief", "Monter")
@@ -142,6 +165,14 @@ func _process(delta: float) -> void:
 	if _peint and _curseur != Vector3.INF and _t_pinceau <= 0.0 and categorie in ["Relief", "Sol", "Routes", "Nature"]:
 		_t_pinceau = 0.04 if categorie != "Nature" else 0.12
 		_brosser()
+	elif _peint and categorie == "Gomme":
+		_gommer(true)
+	elif _peint and not _trait.is_empty():
+		var q := _sous_souris()
+		if q != Vector3.INF:
+			_prolonger(q)
+	if _peint and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):       # relâché au-dessus d'un panneau
+		_lacher()
 
 
 ## Point du sol sous la souris.
@@ -178,6 +209,7 @@ func _viser() -> void:
 			elif not touche.is_empty() and dessous:        # au pied de la paroi qu'on regarde
 				var ou: Vector3 = touche["position"] + touche["normal"] * 0.3
 				_curseur = Vector3(ou.x, gen.hauteur(ou.x, ou.z), ou.z)
+	_montrer_vise()
 	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
 	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else 3.0)
 	if monde.terrain.mat_sol:
@@ -188,8 +220,9 @@ func _viser() -> void:
 		_cercle.scale = Vector3(taille, 1.0, taille)
 	_fantome.visible = _curseur != Vector3.INF and _fantome.mesh != null and not pinceau
 	if _fantome.visible:
-		_fantome.position = _curseur + Vector3.UP * _surelever()
-		_fantome.rotation.y = rot
+		var ou := _caler(_curseur)
+		_fantome.position = ou[0] + Vector3.UP * _surelever()
+		_fantome.rotation.y = ou[1]
 	_apercu.visible = _curseur != Vector3.INF
 	if _apercu.visible:
 		_apercu.position = _curseur + Vector3.UP * _surelever()
@@ -206,22 +239,27 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
 			var s := 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
 			if categorie in ["Relief", "Sol", "Routes", "Nature"]:
-				taille = clampf(taille * (1.0 + s * 0.12), 3.0, 80.0)
+				taille = clampf(taille * (1.0 + s * 0.12), _mini(), 80.0)
 				_maj_curseurs()
 			else:
 				rot += s * PI / 12
 		elif e.button_index == MOUSE_BUTTON_LEFT:
-			if e.pressed and _curseur != Vector3.INF:
+			if e.pressed and (_curseur != Vector3.INF or _vise >= 0):
 				_commencer()
 				if categorie in ["Relief", "Sol", "Routes", "Nature"]:
 					_peint = true
 					_niveau = _curseur.y
+				elif categorie == "Gomme":
+					_peint = true
+					_gommer(false)
 				else:
 					_cliquer()
-					_finir()
+					if _trait.is_empty():
+						_finir()
+					else:
+						_peint = true
 			elif not e.pressed and _peint:
-				_peint = false
-				_finir()
+				_lacher()
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		cam.rotation.y -= e.relative.x * 0.003 * Reglages.sensibilite
 		cam.rotation.x = clampf(cam.rotation.x - e.relative.y * 0.003 * Reglages.sensibilite, -1.5, 1.4)
@@ -238,13 +276,26 @@ func _input(e: InputEvent) -> void:
 		elif e.keycode == KEY_S:
 			get_viewport().set_input_as_handled()
 			enregistrer()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_X and not get_viewport().gui_get_focus_owner() is LineEdit:
+		if categorie == "Gomme":
+			_choisir(_avant_gomme[0], _avant_gomme[1])
+		else:
+			_choisir("Gomme", "")
 	elif e.is_action_pressed("tourner") and not get_viewport().gui_get_focus_owner() is LineEdit:
 		rot += PI / 12
 
 
 # ============================================================ Gestes et annulation
 
+func _lacher() -> void:
+	_peint = false
+	_trait = {}
+	_finir()
+
+
 func _commencer() -> void:
+	_trait = {}
+	_dernier_peint = Vector3.INF
 	_geste = {"relief": {}, "sol": {}, "route": {}, "inverse": []}
 	_zone = Rect2(_curseur.x, _curseur.z, 0, 0)
 
@@ -256,7 +307,7 @@ func _finir() -> void:
 		_reposer()
 	elif categorie == "Nature":
 		monde.nature.redessiner(_zone)
-	if _geste.has("creuse") or not _geste["relief"].is_empty() or not _geste["sol"].is_empty() or not _geste["route"].is_empty() or not _geste["inverse"].is_empty():
+	if _geste.has("creuse") or not _geste.get("peint", [0, {}])[1].is_empty() or not _geste["relief"].is_empty() or not _geste["sol"].is_empty() or not _geste["route"].is_empty() or not _geste["inverse"].is_empty():
 		_passe.append(_geste)
 		if _passe.size() > 40:
 			_passe.pop_front()
@@ -325,6 +376,14 @@ func annuler() -> void:
 		_zone = g["creuse"][3]
 		monde.sous_sols.refaire(s, _zone)
 		monde.paysage.redresser()
+	if g.has("peint"):
+		var s: SousSol = g["peint"][0]
+		var grille: Peinture = s.peint if s else gen.peint
+		for i: int in g["peint"][1]:
+			grille.cases[i] = g["peint"][1][i]
+		_montrer_peint(s)
+		if s == null:
+			monde.terrain.refaire_herbe(_curseur if _curseur != Vector3.INF else cam.position, 400.0)
 	if not g["relief"].is_empty():
 		var appuis := _appuis(_rect_tuiles(g["relief"].keys()))
 		for c: Vector2i in g["relief"]:
@@ -355,6 +414,9 @@ func _rect_tuiles(l: Array) -> Rect2:
 func _brosser() -> void:
 	var p := _curseur
 	_zone = _zone.merge(Rect2(p.x - taille, p.z - taille, taille * 2, taille * 2))
+	if categorie == "Sol" and not SOLS.has(outil):
+		_peindre_cases(p, Peinture.SOLS.get(outil, 0))
+		return
 	if dessous:
 		_creuser(p)
 		return
@@ -486,7 +548,35 @@ func _reposer() -> void:
 	monde.terrain.refaire_herbe(Vector3(_zone.get_center().x, 0, _zone.get_center().y), _zone.size.length() / 2)
 
 
+## Peint les cases de 2 m entre le dernier point et celui-ci : pas de trou quand la souris va vite.
+func _peindre_cases(p: Vector3, sorte: int) -> void:
+	if not _geste.has("peint"):
+		_geste["peint"] = [dessous, {}]
+	var grille: Peinture = dessous.peint if dessous else gen.peint
+	var de := p if _dernier_peint == Vector3.INF else _dernier_peint
+	var nb := maxi(ceili(Vector2(p.x - de.x, p.z - de.z).length() / maxf(taille * 0.5, 1.0)), 1)
+	for k in nb:
+		var q := de.lerp(p, float(k + 1) / nb)
+		grille.peindre(Vector2(q.x, q.z), taille, sorte, _geste["peint"][1])
+	_dernier_peint = p
+	_montrer_peint(dessous)
+	if dessous == null:
+		monde.terrain.refaire_herbe((p + de) / 2.0, taille + p.distance_to(de) / 2.0)
+
+
+func _montrer_peint(s: SousSol) -> void:
+	if s:
+		monde.sous_sols.rafraichir_sol(s)
+	else:
+		monde.terrain.peindre()
+
+
+func _mini() -> float:
+	return 1.0 if categorie == "Sol" else 3.0
+
+
 func _peindre_sol(p: Vector3) -> void:
+	_peindre_cases(p, 0)            # sinon un ancien sol peint cacherait la région
 	var but: Vector4 = SOLS[outil]
 	var pas := GenerateurMonde.PAS_SOL
 	var rayon := maxf(taille, 7.0)
@@ -581,7 +671,7 @@ func _cliquer() -> void:
 			if outil == "Retirer":
 				_retirer()
 			else:
-				_poser()
+				_entamer()
 		"Lieux":
 			if outil.begins_with("Déplacer"):
 				_deplacer()
@@ -589,9 +679,198 @@ func _cliquer() -> void:
 				_ajouter_lieu()
 
 
-func _poser() -> void:
+func _modele() -> String:
+	return "" if categorie == "Maisons" or outil == "Retirer" else _choix().get("modele", "")
+
+
+## Grille d'emboîtement au point visé : celle des pièces de 4 m déjà posées à côté, sinon une nouvelle.
+func _repere(p: Vector3) -> Dictionary:
+	var l := COTE * grandeur
+	var pan := _modele() in PANS
+	var mieux := 1.6 * l
+	var r0 := {"l": l, "rot": rot, "neuf": true, "o": p + (Vector3(0, 0, l / 2) if pan else Vector3.ZERO).rotated(Vector3.UP, rot)}
+	if not _aimant:
+		return r0
+	for o in r.objets:
+		if o == null or not (o["modele"] in DALLES or o["modele"] in PANS) or absf(o["ech"] - grandeur) > 0.05:
+			continue
+		var q: Vector3 = o["pos"]
+		q.y -= Labo.EN_HAUTEUR.get(o["modele"], 0.0)
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d < mieux and absf(q.y - p.y) < 1.2:
+			mieux = d
+			r0 = {"l": l, "rot": o["rot"], "neuf": false, "o": q + (Vector3(0, 0, l / 2) if o["modele"] in PANS else Vector3.ZERO).rotated(Vector3.UP, o["rot"])}
+	return r0
+
+
+func _vers_grille(g: Dictionary, p: Vector3) -> Vector2:
+	var v: Vector3 = (p - g["o"]).rotated(Vector3.UP, -g["rot"]) / g["l"]
+	return Vector2(v.x, v.z)
+
+
+func _de_grille(g: Dictionary, c: Vector2) -> Vector3:
+	return g["o"] + Vector3(c.x, 0, c.y).rotated(Vector3.UP, g["rot"]) * g["l"]
+
+
+## Où se posera la pièce visée : [position, angle].
+func _caler(p: Vector3) -> Array:
+	var m := _modele()
+	if not (m in DALLES or m in PANS):
+		return [p, rot]
+	var g := _repere(p)
+	if g["neuf"]:
+		return [p, rot]
+	var c := _vers_grille(g, p)
+	var case := c.round()
+	if m in DALLES:
+		return [_de_grille(g, case), g["rot"]]
+	var f := c - case
+	if absf(f.y) >= absf(f.x):
+		return [_de_grille(g, case + Vector2(0, 0.5 * (1.0 if f.y >= 0 else -1.0))), g["rot"]]
+	return [_de_grille(g, case + Vector2(0.5 * (1.0 if f.x >= 0 else -1.0), 0)), g["rot"] + PI / 2]
+
+
+## Premier objet d'un trait ; la suite se pose tant que le bouton reste enfoncé.
+func _entamer() -> void:
 	var p := _curseur
-	var o := {"pos": p + Vector3.UP * _surelever(), "rot": rot, "ech": grandeur if categorie in REGLABLES else 1.0, "genre": "decor", "modele": ""}
+	var m := _modele()
+	var ou := _caler(p)
+	if m in DALLES or m in PANS:
+		var g := _repere(p)
+		_trait = {"genre": "dalle" if m in DALLES else "pan", "g": g, "ici": _vers_grille(g, ou[0]), "axe": Vector2.RIGHT if absf(sin(ou[1] - g["rot"])) < 0.5 else Vector2.DOWN, "noeud": null}
+		_emboiter(ou[0], ou[1])
+		return
+	_poser(p, rot)
+	if categorie == "Accès":
+		return
+	if m in LIGNES and _fantome.mesh:
+		_trait = {"genre": "ligne", "ici": p, "noeud": null, "l": _long()}
+	else:
+		_trait = {"genre": "libre", "ici": p, "l": _ecart()}
+
+
+## Longueur d'une clôture, et l'angle à ajouter si son modèle est tourné.
+func _long() -> float:
+	var b := _fantome.mesh.get_aabb().size * grandeur
+	return maxf(maxf(b.x, b.z), 0.5)
+
+
+## Distance entre deux objets posés à la suite, d'après leur taille.
+func _ecart() -> float:
+	var o := {} if categorie == "Maisons" else _choix()
+	if categorie == "Maisons":
+		var t := _type_maison()
+		return 32.0 if t == "tour" else maxf(Batiment.PLANS[t]["l"].max(), Batiment.PLANS[t]["p"].max()) + 6.0
+	if categorie == "Véhicules":
+		return 6.5
+	if categorie in CREATURES:
+		return 4.0 + nombre
+	if o.get("genre", "") == "caisse" or _fantome.mesh == null:
+		return 1.5 if o.get("genre", "") == "caisse" else 2.2 * grandeur
+	var b := _fantome.mesh.get_aabb().size * grandeur
+	return maxf(maxf(b.x, b.z) * 1.05, 0.6)
+
+
+## Point visé pendant un trait. Les pièces emboîtées restent au niveau de la première.
+func _sous_souris() -> Vector3:
+	if _trait["genre"] in ["dalle", "pan"] and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		var s := get_viewport().get_mouse_position()
+		var de := cam.project_ray_origin(s)
+		var d := cam.project_ray_normal(s)
+		if d.y < -0.02:
+			var t: float = (_trait["g"]["o"].y - de.y) / d.y
+			if t > 0.0 and t < 300.0:
+				return de + d * t
+	return _curseur
+
+
+func _hauteur_pose(q: Vector3, vu: float) -> float:
+	var h := gen.hauteur(q.x, q.z)
+	return vu if vu - h > 0.5 else h
+
+
+## Continue le trait jusqu'au point q.
+func _prolonger(q: Vector3) -> void:
+	match _trait["genre"]:
+		"dalle":
+			var g: Dictionary = _trait["g"]
+			var de: Vector2 = _trait["ici"]
+			var vers := _vers_grille(g, q)
+			if (vers - de).abs()[(vers - de).abs().max_axis_index()] < 0.55:
+				return
+			vers = vers.round()
+			var nb := mini(int(maxf(absf(vers.x - de.x), absf(vers.y - de.y))), 60)
+			for k in nb:
+				_trait["ici"] = de.lerp(vers, float(k + 1) / nb).round()
+				_emboiter(_de_grille(g, _trait["ici"]), g["rot"])
+		"pan":
+			var g: Dictionary = _trait["g"]
+			var c := _vers_grille(g, q)
+			if _trait["noeud"] == null:
+				if c.distance_to(_trait["ici"]) < 0.75:
+					return
+				var a: Vector2 = _trait["ici"] + _trait["axe"] * 0.5
+				var b: Vector2 = _trait["ici"] - _trait["axe"] * 0.5
+				_trait["noeud"] = a if c.distance_to(a) < c.distance_to(b) else b
+			for k in 60:
+				var v: Vector2 = c - _trait["noeud"]
+				if maxf(absf(v.x), absf(v.y)) < 0.65:
+					break
+				var pas := Vector2(signf(v.x), 0) if absf(v.x) >= absf(v.y) else Vector2(0, signf(v.y))
+				_emboiter(_de_grille(g, _trait["noeud"] + pas / 2.0), g["rot"] + (0.0 if pas.y == 0.0 else PI / 2))
+				_trait["noeud"] += pas
+		"ligne":
+			var l: float = _trait["l"]
+			var ici: Vector3 = _trait["ici"]
+			if _trait["noeud"] == null:
+				if Vector2(q.x - ici.x, q.z - ici.z).length() < l:
+					return
+				var b := _fantome.mesh.get_aabb()
+				var bout := (Vector3.RIGHT if b.size.x >= b.size.z else Vector3.BACK).rotated(Vector3.UP, rot) * l / 2
+				var milieu := ici + (b.get_center() * Vector3(1, 0, 1) * grandeur).rotated(Vector3.UP, rot)
+				_trait["noeud"] = milieu + bout if q.distance_to(milieu + bout) < q.distance_to(milieu - bout) else milieu - bout
+			for k in 60:
+				var v: Vector3 = (q - _trait["noeud"]) * Vector3(1, 0, 1)
+				if v.length() < l:
+					break
+				v = v.normalized()
+				var b := _fantome.mesh.get_aabb()
+				var angle := atan2(-v.z, v.x) + (0.0 if b.size.x >= b.size.z else PI / 2)
+				var p: Vector3 = _trait["noeud"] + v * l / 2 - (b.get_center() * Vector3(1, 0, 1) * grandeur).rotated(Vector3.UP, angle)
+				p.y = ici.y if _modele() == "#l_passerelle" else _hauteur_pose(p, q.y)
+				_poser(p, angle)
+				_trait["noeud"] += v * l
+		"libre":
+			for k in 60:
+				var v: Vector3 = (q - _trait["ici"]) * Vector3(1, 0, 1)
+				if v.length() < _trait["l"]:
+					break
+				var p: Vector3 = _trait["ici"] + v.normalized() * _trait["l"]
+				p.y = _hauteur_pose(p, q.y)
+				_trait["ici"] = p
+				_poser(p, rot)
+
+
+## Pose une pièce de 4 m. Une autre sorte déjà à cette place est remplacée ; la même n'est pas doublée.
+func _emboiter(p: Vector3, angle: float) -> void:
+	var m := _modele()
+	var h := p.y + _surelever()
+	for o in r.objets.duplicate():
+		if o == null or not (o["modele"] == m or (m in PANS and o["modele"] in PANS)):
+			continue
+		if o["pos"].distance_to(Vector3(p.x, h, p.z)) < 0.5 * grandeur:
+			if o["modele"] == m:
+				return
+			for k in monde.paysage._choses.size():
+				var c: Dictionary = monde.paysage._choses[k]
+				if not c.is_empty() and is_same(c["d"].get("source"), o):
+					_enlever(k)
+					break
+	_poser(p, angle)
+
+
+func _poser(p: Vector3, angle: float) -> void:
+	var o := {"pos": p + Vector3.UP * _surelever(), "rot": angle, "ech": grandeur if categorie in REGLABLES else 1.0, "genre": "decor", "modele": ""}
 	if categorie == "Accès" and outil.begins_with("Porte"):
 		if dessous:
 			_dire("Les portes des grottes se posent à la surface.")
@@ -702,6 +981,79 @@ func _retirer() -> void:
 	if k < 0:
 		_dire("Rien à retirer ici : vise une chose posée, au plus près.")
 		return
+	_enlever(k)
+
+
+# ============================================================ Gomme
+
+## Encombrement d'une chose affichée, dans son propre repère.
+func _boite(n: Node3D) -> AABB:
+	if _boites.has(n.get_instance_id()):
+		return _boites[n.get_instance_id()]
+	var tout := AABB()
+	var inverse := n.global_transform.affine_inverse()
+	for v: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false):
+		if v is Light3D or v is CPUParticles3D or v is GPUParticles3D or v is Label3D:
+			continue
+		var b := v.get_aabb()
+		if v is Decal:                 # une tache n'a pas d'épaisseur
+			b = AABB(Vector3(b.position.x, -0.05, b.position.z), Vector3(b.size.x, 0.1, b.size.z))
+		b = inverse * v.global_transform * b
+		tout = b if tout.size == Vector3.ZERO else tout.merge(b)
+	if tout.size == Vector3.ZERO:
+		tout = AABB(Vector3(-0.5, 0, -0.5), Vector3.ONE)
+	if _boites.size() > 4000:
+		_boites.clear()
+	_boites[n.get_instance_id()] = tout
+	return tout
+
+
+## La première chose que touche un rayon, ou -1.
+func _toucher(de: Vector3, d: Vector3, limite: float) -> int:
+	var r0 := -1
+	var mieux := limite
+	for k: int in monde.paysage._noeuds:
+		var genre: String = monde.paysage._choses[k]["genre"]
+		var n: Node3D = monde.paysage._noeuds[k]
+		if genre == "grotte" or n.global_position.distance_to(de) > mieux + 30.0:
+			continue
+		var inverse := n.global_transform.affine_inverse()
+		var b := _boite(n)
+		var ici := inverse * de
+		if b.has_point(ici):           # la caméra est dedans : on vise ce qu'il y a à l'intérieur
+			continue
+		var t = b.intersects_ray(ici, inverse.basis * d)
+		if t != null and ici.distance_to(t) < mieux:
+			mieux = ici.distance_to(t)
+			r0 = k
+	return r0
+
+
+func _montrer_vise() -> void:
+	_vise = -1
+	if categorie == "Gomme" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control() == null and not _pause.visible:
+		var s := get_viewport().get_mouse_position()
+		var de := cam.project_ray_origin(s)
+		_vise = _toucher(de, cam.project_ray_normal(s), de.distance_to(_curseur) + 1.5 if _curseur != Vector3.INF else 300.0)
+	_cadre.visible = _vise >= 0
+	if _vise >= 0:
+		var n: Node3D = monde.paysage._noeuds[_vise]
+		var b := _boite(n).grow(0.04)
+		_cadre.global_transform = n.global_transform * Transform3D(Basis.from_scale(b.size), b.get_center())
+
+
+## En restant appuyé, la gomme n'emporte que ce que Max a posé ; une chose d'origine demande un clic à elle.
+func _gommer(suite: bool) -> void:
+	if _vise < 0:
+		return
+	var c: Dictionary = monde.paysage._choses[_vise]
+	if c.is_empty() or (suite and not c["d"].has("source")):
+		return
+	_enlever(_vise)
+	_vise = -1
+
+
+func _enlever(k: int) -> void:
 	var c: Dictionary = monde.paysage._choses[k]
 	var d: Dictionary = c["d"]
 	var genre: String = c["genre"]
@@ -814,6 +1166,11 @@ func rassembler() -> void:
 	for s in gen.sous_sols:
 		if s.modifie:
 			r.sous_sols[s.id] = {"sol": s.sol.duplicate(), "vide": s.vide.duplicate()}
+	r.sols = {}
+	for q: Array in [["surface", gen.peint]] + gen.sous_sols.map(func(x): return [x.id, x.peint]):
+		var t: Dictionary = q[1].exporter()
+		if not t.is_empty():
+			r.sols[q[0]] = t
 	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors, gen.vehicules_poses, gen.presences, gen.entrees]:
 		for d: Dictionary in l:
 			if d.has("source"):
@@ -872,15 +1229,17 @@ func peut_quitter() -> bool:
 # ============================================================ Panneaux
 
 const OUTILS := {
-	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": ["Herbe", "Neige", "Sable", "Marais", "Ville morte"], "Routes": ["Tracer une route", "Effacer la route"],
+	"Gomme": ["Gomme"],
+	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": [], "Routes": ["Tracer une route", "Effacer la route"],
 	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Lieux": []}
 const AIDES := {
-	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
-	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche : poser      Molette ou R : tourner", "Loot": "Clic gauche : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
-	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche : poser      Les pillards attaquent, les rescapés demandent de l'aide",
-	"Labo": "Clic gauche : poser      Molette ou R : tourner      Murs, sols et plafonds font 4 m", "Horreur": "Clic gauche : poser      Molette ou R : tourner      Le sang épouse le sol ou le mur qu'il touche",
-	"Lumières": "Clic gauche : poser      Molette ou R : tourner      Règle la hauteur à gauche", "Accès": "Clic gauche : poser      Molette ou R : tourner      Chaque porte s'ouvre avec la carte de sa couleur",
-	"Blobs": "Clic gauche : poser      Blobs ennemis : seul le feu leur fait vraiment mal", "Animaux": "Clic gauche : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
+	"Gomme": "Clic gauche : enlever ce qui est en rouge      Maintenu : enlever tout ce que tu as posé et que tu survoles      X : quitter la gomme",
+	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau      Région : change aussi l'herbe et le climat", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
+	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner", "Loot": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
+	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche, maintenu pour continuer : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche, maintenu pour continuer : poser      Les pillards attaquent, les rescapés demandent de l'aide",
+	"Labo": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Murs, sols et plafonds s'emboîtent", "Horreur": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Le sang épouse le sol ou le mur qu'il touche",
+	"Lumières": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Règle la hauteur à gauche", "Accès": "Clic gauche : poser      Molette ou R : tourner      Chaque porte s'ouvre avec la carte de sa couleur",
+	"Blobs": "Clic gauche, maintenu pour continuer : poser      Blobs ennemis : seul le feu leur fait vraiment mal", "Animaux": "Clic gauche, maintenu pour continuer : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
 
 
 func _creer_ui() -> void:
@@ -909,6 +1268,7 @@ func _creer_ui() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g.add_child(b)
 		_onglets[c] = b
+	_onglets["Gomme"].text = "Gomme (X)"
 	v.add_child(g)
 	g.add_theme_constant_override("v_separation", 3)
 	_curseurs = VBoxContainer.new()
@@ -1007,7 +1367,10 @@ func _creer_ui() -> void:
 
 
 func _choisir(c: String, o: String) -> void:
+	if c == "Gomme" and categorie != "Gomme":
+		_avant_gomme = [categorie, outil]
 	categorie = c
+	taille = maxf(taille, _mini())
 	for k: String in _onglets:
 		_onglets[k].set_pressed_no_signal(k == c)
 	var l: Array = OUTILS[c] if c != "Relief" or dessous == null else RELIEF_DESSOUS
@@ -1017,6 +1380,7 @@ func _choisir(c: String, o: String) -> void:
 		"Lumières": l = ["Retirer"] + Labo.LUMIERES.keys()
 		"Accès":
 			l = ["Retirer"] + ([] if dessous else SousSol.PLANS.values().map(func(x): return "Porte : " + x["nom"])) + DB.CARTES_ACCES.keys().map(func(x): return DB.OBJETS[x]["nom"])
+		"Sol": l = Peinture.SOLS.keys() + ["Effacer le sol peint"] + ([] if dessous else SOLS.keys())
 		"Nature": l = ["Tout arracher"] + ARBRES.keys()
 		"Maisons": l = ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
 		"Objets": l = ["Retirer"] + DECORS.keys()
@@ -1024,13 +1388,15 @@ func _choisir(c: String, o: String) -> void:
 		"Véhicules": l = ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
 		"Zombies", "Blobs", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
 		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
-	outil = o if o in l else l[0 if c in ["Relief", "Sol", "Routes", "Lieux"] else 1]
+	outil = o if o in l else l[0 if c in ["Gomme", "Relief", "Sol", "Routes", "Lieux"] else 1]
 	Style.vider(_liste)
 	var groupe := ButtonGroup.new()
 	for n: String in l:
 		var b := Style.bouton(n, func():
 			outil = n
 			_proposer()
+			if categorie == "Sol":
+				_maj_curseurs()
 			_maj_fantome(), 17)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.toggle_mode = true
@@ -1052,7 +1418,7 @@ func _proposer() -> void:
 func _maj_curseurs() -> void:
 	Style.vider(_curseurs)
 	if categorie in ["Relief", "Sol", "Routes", "Nature"]:
-		for q: Array in [["Taille : %d m" % roundi(taille), 3.0, 80.0, taille, func(x: float): taille = x], ["Force : %d %%" % roundi(force * 100), 0.05, 1.0, force, func(x: float): force = x]]:
+		for q: Array in [["Taille : %d m" % roundi(taille), _mini(), 80.0, taille, func(x: float): taille = x], ["Force : %d %%" % roundi(force * 100), 0.05, 1.0, force, func(x: float): force = x]]:
 			var t := Style.label(q[0], 15, Style.DOUX)
 			_curseurs.add_child(t)
 			var h := HSlider.new()
@@ -1065,6 +1431,9 @@ func _maj_curseurs() -> void:
 				q[4].call(x)
 				t.text = "Taille : %d m" % roundi(taille) if q[2] > 2.0 else "Force : %d %%" % roundi(force * 100))
 			_curseurs.add_child(h)
+		if categorie == "Sol" and not SOLS.has(outil):       # un sol peint est franc : pas de force
+			for k in 2:
+				_curseurs.get_child(2 + k).visible = false
 	elif categorie == "Maisons":
 		var b := Style.bouton("État : " + ("abandonnée" if abandon else "habitée et meublée"), func():
 			abandon = not abandon
@@ -1095,6 +1464,10 @@ func _maj_curseurs() -> void:
 				t.text = q[0] % x
 				_maj_fantome())
 			_curseurs.add_child(h)
+		if categorie == "Labo":
+			_curseurs.add_child(Style.bouton("Emboîter murs et sols : " + ("oui" if _aimant else "non"), func():
+				_aimant = not _aimant
+				_maj_curseurs(), 16))
 	elif categorie in CREATURES:
 		var t := Style.label("Nombre par clic : %d" % nombre, 15, Style.DOUX)
 		_curseurs.add_child(t)
@@ -1130,7 +1503,7 @@ func _maj_fantome() -> void:
 	var voile := StandardMaterial3D.new()
 	voile.albedo_color = Color(1.0, 0.75, 0.3, 0.45)
 	voile.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if outil == "Retirer":
+	if outil == "Retirer" or categorie == "Gomme":
 		return
 	if categorie == "Maisons":
 		var t := _type_maison()

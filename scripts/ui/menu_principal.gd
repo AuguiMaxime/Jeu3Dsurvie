@@ -165,8 +165,7 @@ func _editeur() -> void:
 	var l := Style.label("Survole le monde, sculpte le relief, peins les sols et les routes, pose des maisons, des véhicules, du loot, des zombies, des humains et des animaux. Le bouton « En faire la carte du jeu » la donne d'office à tes nouveaux mondes.", 18, Style.DOUX)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_contenu.add_child(l)
-	for nom: String in Retouches.cartes().slice(0, 6):
-		_bouton("Ouvrir : " + nom, func(): Reseau.editer(Retouches.lire(nom)))
+	_liste_cartes()
 	_bouton("Nouvelle carte", func():
 		var r := Retouches.new()
 		r.generation = 4
@@ -177,6 +176,45 @@ func _editeur() -> void:
 		r.nom = "Ma carte %d" % n
 		Reseau.editer(r))
 	_bouton("Retour", _accueil)
+
+
+func _liste_cartes() -> void:
+	var cartes := Retouches.cartes()
+	if cartes.is_empty():
+		return
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.custom_minimum_size.y = minf(cartes.size() * 54.0, 270.0)
+	_contenu.add_child(defile)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	defile.add_child(v)
+	for nom: String in cartes:
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 8)
+		v.add_child(ligne)
+		var b := Style.bouton("Ouvrir : " + nom, func(): Reseau.editer(Retouches.lire(nom)), 21)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		ligne.add_child(b)
+		ligne.add_child(Style.bouton("Supprimer", func(): _supprimer_carte(nom), 18))
+
+
+func _supprimer_carte(nom: String) -> void:
+	Style.vider(_contenu)
+	_info.text = ""
+	_contenu.add_child(Style.label("Supprimer cette carte ?", 32, Style.TEXTE, true))
+	var date := Time.get_datetime_dict_from_unix_time(FileAccess.get_modified_time(Retouches.chemin(nom)) + Time.get_time_zone_from_system()["bias"] * 60)
+	var l := Style.label("« %s », enregistrée le %02d/%02d/%d à %02d h %02d. Ses grottes et sa ville souterraine partent avec elle. Les parties déjà commencées dessus et la carte du jeu ne changent pas." % [nom, date["day"], date["month"], date["year"], date["hour"], date["minute"]], 19, Style.DOUX)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_contenu.add_child(l)
+	_bouton("Non, la garder", _editeur)
+	_bouton("Oui, supprimer « %s »" % nom, func():
+		var fait := Retouches.supprimer(nom)
+		_editeur()
+		_info.text = {"corbeille": "« %s » est dans la corbeille de l'ordinateur : tu peux encore l'y récupérer.", "efface": "« %s » est supprimée.", "echec": "Impossible de supprimer « %s »."}[fait] % nom)
 
 
 ## Ouvre la création du survivant par-dessus le menu, puis continue avec « suite ».

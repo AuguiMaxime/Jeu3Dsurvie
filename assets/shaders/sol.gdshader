@@ -22,6 +22,7 @@ void fragment() {
 	vec3 n = normalize(vec3(haut(ou - vec2(pas, 0.0)) - haut(ou + vec2(pas, 0.0)), 2.0 * pas, haut(ou - vec2(0.0, pas)) - haut(ou + vec2(0.0, pas))));
 	vec3 p = vec3(ou.x, haut(ou), ou.y);
 	Sol s = matiere(p, n, length(VERTEX));
+	peindre(s, p, n, length(VERTEX));
 	ALBEDO = s.couleur;
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normale, 0.0)).xyz);
 	ROUGHNESS = s.rugosite;

@@ -30,6 +30,7 @@ var sol := PackedFloat32Array()
 var vide := PackedFloat32Array()     # 0 = roche
 var modifie := false                 # retouché dans l'éditeur
 var pret := false
+var peint: Peinture                  # sols peints dans l'éditeur
 var coeurs := []                     # centre de chaque salle d'origine
 var _b := FastNoiseLite.new()
 
@@ -48,6 +49,8 @@ static func toutes(bord: float, retouches: Retouches) -> Array[SousSol]:
 		s.pas = p["pas"]
 		s.n = int(s.taille / s.pas) + 1
 		s.centre = Vector3(bord + LOIN + r.size() * ECART, BASE, 0)
+		s.peint = Peinture.new(Vector2(s.centre.x - s.demi, s.centre.z - s.demi), s.taille)
+		s.peint.importer(retouches.sols.get(i, {}) if retouches else {})
 		var f: Dictionary = retouches.sous_sols.get(i, {}) if retouches else {}
 		if f.has("sol") and f["sol"].size() == s.n * s.n and f["vide"].size() == s.n * s.n:
 			s.sol = f["sol"].duplicate()

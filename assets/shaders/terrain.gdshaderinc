@@ -13,6 +13,14 @@ uniform float demi = 512.0;
 uniform float pas = 2.0;
 uniform float points = 513.0;
 
+// Sols peints dans l'éditeur, par cases de 2 m : voir scripts/monde/peinture.gd
+uniform sampler2D peints : filter_nearest, repeat_disable;
+uniform sampler2D beton_sol_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D carrelage_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D parquet_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec2 peint_coin = vec2(0.0);
+uniform int peint_cote = 0;
+
 struct Sol { vec3 couleur; vec3 normale; float rugosite; };
 
 float hasard(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
@@ -100,4 +108,91 @@ Sol matiere(vec3 p, vec3 n, float loin) {
 	s.normale = normalize(n + bosse * f);
 	s.couleur = c;
 	return s;
+}
+
+int peint_en(vec2 w) {
+	ivec2 i = ivec2(floor((w - peint_coin) / 2.0));
+	if (i.x < 0 || i.y < 0 || i.x >= peint_cote || i.y >= peint_cote) { return 0; }
+	return int(texelFetch(peints, i, 0).r * 255.0 + 0.5);
+}
+
+// Trait entre deux carreaux de côté c, qui s'efface au loin.
+float joint(vec2 q, float c, float e, float loin) {
+	vec2 f = abs(fract(q / c) - 0.5) * c;
+	return smoothstep(c * 0.5 - e, c * 0.5 - e * 0.5, max(f.x, f.y)) * (1.0 - smoothstep(25.0, 70.0, loin));
+}
+
+void peindre(inout Sol s, vec3 p, vec3 n, float loin) {
+	if (peint_cote == 0) { return; }
+	vec2 q = p.xz;
+	int t = peint_en(q);
+	if (t < 10) {          // matières naturelles : bord irrégulier
+		int v = peint_en(q + (vec2(bruit(q * 0.9), bruit(q * 0.9 + 31.0)) - 0.5) * 2.4 + (vec2(bruit(q * 4.0), bruit(q * 4.0 + 17.0)) - 0.5) * 0.7);
+		t = v < 10 ? v : t;
+	}
+	float k = smoothstep(0.42, 0.58, n.y);
+	if (t == 0 || k <= 0.0) { return; }
+	float large = bruit(q * 0.045) * 0.55 + bruit(q * 0.17) * 0.3 + bruit(q * 0.9) * 0.15;
+	float moyen = bruit(q * 0.31 + 40.0);
+	float gh = gris(texture(herbe_c, q / 7.0).rgb) / 0.115;
+	float gt = gris(texture(terre_c, q / 3.1).rgb) / 0.225;
+	float gg = gris(texture(gres_c, q / 6.0).rgb) / 0.42;
+	float gr = gris(texture(roche_c, q / 5.0).rgb);
+	vec2 nt = texture(terre_n, q / 3.1).rg;
+	vec3 c;
+	float rug = 0.95;
+	float bosse = 0.75;
+	if (t == 1) {
+		c = mix(vec3(0.075, 0.115, 0.030), vec3(0.150, 0.185, 0.055), large) * mix(1.0, gh, 0.75);
+		nt = texture(herbe_n, q / 7.0).rg;
+	} else if (t == 2) {
+		float rides = sin(q.x * 1.6 + q.y * 0.9 + bruit(q * 0.22) * 9.0) * 0.5 + 0.5;
+		c = mix(vec3(0.42, 0.275, 0.145), vec3(0.56, 0.395, 0.225), large) * mix(1.0, gg, 0.35) * (0.93 + rides * 0.09);
+		bosse = 0.2;
+	} else if (t == 3) {
+		c = mix(vec3(0.115, 0.078, 0.045), vec3(0.185, 0.130, 0.078), moyen) * mix(1.0, gt, 0.8);
+	} else if (t == 4) {
+		c = mix(vec3(0.62, 0.68, 0.76), vec3(0.82, 0.85, 0.88), large) * mix(1.0, gg, 0.06);
+		nt = texture(neige_n, q / 5.0).rg;
+		rug = 0.65;
+	} else if (t == 5) {
+		c = mix(vec3(0.050, 0.042, 0.026), vec3(0.098, 0.084, 0.050), moyen) * mix(1.0, gt, 0.85);
+		rug = mix(0.25, 0.8, moyen);
+	} else if (t == 6) {
+		float g = bruit(q * 11.0) * 0.6 + bruit(q * 23.0) * 0.4;
+		c = vec3(0.30, 0.29, 0.27) * (0.45 + g) * mix(1.0, gt, 0.4);
+	} else if (t == 7) {
+		c = vec3(gr) * vec3(1.12, 1.06, 0.98) * 1.15;
+		nt = texture(roche_n, q / 5.0).rg;
+		bosse = 1.1;
+	} else if (t == 10) {
+		vec2 d = floor(q);
+		vec3 a = mod(d.x + d.y, 2.0) < 0.5 ? vec3(0.66, 0.69, 0.68) : vec3(0.27, 0.36, 0.34);
+		c = a * (0.94 + hasard(d) * 0.09) * (0.86 + large * 0.24);
+		c = mix(c, vec3(0.10), joint(q, 1.0, 0.03, loin));
+		rug = 0.28; bosse = 0.0;
+	} else if (t == 11) {
+		c = texture(carrelage_c, q / 2.0).rgb * (0.88 + large * 0.2);
+		rug = 0.3; bosse = 0.0;
+	} else if (t == 12) {
+		c = texture(parquet_c, q / 2.0).rgb * (0.85 + large * 0.25);
+		rug = 0.55; bosse = 0.0;
+	} else if (t == 13) {
+		c = vec3(0.17 + gris(texture(beton_sol_c, q / 4.0).rgb) * 0.9) * vec3(1.0, 1.0, 0.97) * (0.85 + large * 0.25);
+		c = mix(c, c * 0.45, joint(q, 4.0, 0.04, loin));
+		rug = 0.8; bosse = 0.0;
+	} else if (t == 14) {
+		vec2 f = fract(q * 5.0) - 0.5;
+		float strie = mod(floor(q.x * 5.0) + floor(q.y * 5.0), 2.0) < 0.5 ? f.x + f.y : f.x - f.y;
+		c = vec3(0.24, 0.255, 0.27) * (0.8 + large * 0.35) * (1.0 + smoothstep(0.16, 0.08, abs(strie)) * 0.35 * (1.0 - smoothstep(12.0, 35.0, loin)));
+		c = mix(c, vec3(0.05), joint(q, 2.0, 0.04, loin));
+		rug = 0.38; bosse = 0.0;
+	} else {
+		c = mix(vec3(0.050, 0.050, 0.052), vec3(0.095, 0.092, 0.088), moyen) * (0.72 + bruit(q * 9.0) * 0.4) * mix(1.0, gt, 0.3);
+		rug = 0.85; bosse = 0.3;
+	}
+	vec2 d = (nt - 0.5) * 2.0 * bosse;
+	s.couleur = mix(s.couleur, c, k);
+	s.normale = normalize(mix(s.normale, n + vec3(d.x, 0.0, d.y), k));
+	s.rugosite = mix(s.rugosite, rug, k);
 }

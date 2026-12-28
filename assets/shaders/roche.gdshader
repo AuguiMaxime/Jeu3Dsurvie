@@ -31,6 +31,7 @@ void fragment() {
 		s.normale = normalize(mix(s.normale, nn, COLOR.r));
 		s.rugosite = mix(s.rugosite, mix(0.85, 0.25, brillant), COLOR.r);
 	}
+	peindre(s, ou, n, loin);
 	ALBEDO = s.couleur;
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normale, 0.0)).xyz);
 	ROUGHNESS = s.rugosite;

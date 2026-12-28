@@ -6165,7 +6165,7 @@ func _editeur() -> void:
 	var h := w.gen.hauteur(p.x, p.z)
 	faire.call("Relief", "Monter", p, 10)
 	ok(w.gen.hauteur(p.x, p.z) > h + 0.5, "le pinceau élève le sol")
-	faire.call("Sol", "Neige", p, 20)
+	faire.call("Sol", "Région enneigée", p, 20)
 	ok(w.gen.milieu_en(p.x, p.z) == "neige", "le sol devient neige")
 	var maisons := w.gen.batiments.size()
 	faire.call("Maisons", "Taverne", p + Vector3(-30, 0, 0), 1)
@@ -6241,7 +6241,7 @@ func _souterrains() -> void:
 		e._choisir(categorie, outil)
 		e._curseur = q
 		e._commencer()
-		if categorie == "Relief":
+		if categorie in ["Relief", "Sol"]:
 			e._niveau = q.y
 			for i in 4:
 				e._brosser()
@@ -6288,6 +6288,61 @@ func _souterrains() -> void:
 			await get_tree().process_frame
 			e.annuler()
 	ok(rates.is_empty(), "tout se pose sous terre" + ("" if rates.is_empty() else ", ratés : " + ", ".join(rates)))
+	# Bouton maintenu : sols et murs s'emboîtent, la gomme enlève, les sols se peignent
+	var pieces := func(m: String) -> Array: return r.objets.filter(func(o): return o["modele"] == m)
+	var trait_de := func(categorie: String, outil: String, points: Array) -> void:
+		e._choisir(categorie, outil)
+		e._curseur = points[0]
+		e._commencer()
+		e._cliquer()
+		for q: Vector3 in points.slice(1):
+			if not e._trait.is_empty():
+				e._prolonger(q)
+		e._lacher()
+	var b := a + Vector3(-12, 0, -30)
+	b.y = w.gen.hauteur(b.x, b.z)
+	e.rot = 0.4
+	e._curseur = b
+	var u := Vector3.RIGHT.rotated(Vector3.UP, 0.4)
+	var v := Vector3.BACK.rotated(Vector3.UP, 0.4)
+	trait_de.call("Labo", "Sol carrelé (4 × 4 m)", [b, b + u * 12, b + u * 12 + v * 4, b + v * 4])
+	ok(pieces.call("#l_sol").size() == 8, "un trait pose 8 dalles jointives (%d)" % pieces.call("#l_sol").size())
+	e.rot = 0.0
+	trait_de.call("Labo", "Mur de labo (4 m)", [b - v * 1.8, b - v * 2 + u * 14, b + v * 6 + u * 14])
+	var murs: Array = pieces.call("#l_mur")
+	ok(murs.size() == 6 and absf(murs[0]["pos"].distance_to(b - v * 2)) < 0.05 and absf(murs[5]["pos"].distance_to(b + v * 4 + u * 14)) < 0.05, "les murs suivent le bord des dalles et tournent au coin (%d)" % murs.size())
+	trait_de.call("Labo", "Mur vitré (4 m)", [b - v * 1.8])
+	ok(pieces.call("#l_mur").size() == 5 and pieces.call("#l_mur_vitre").size() == 1, "un mur vitré remplace le mur visé")
+	e.annuler()
+	ok(pieces.call("#l_mur").size() == 6 and pieces.call("#l_mur_vitre").is_empty(), "annuler remet le mur")
+	trait_de.call("Labo", "Baril toxique", [b + v * 14, b + v * 14 + u * 8])
+	ok(pieces.call("#l_baril").size() > 3, "les barils se suivent (%d)" % pieces.call("#l_baril").size())
+	trait_de.call("Objets", "Clôture", [b + v * 18, b + v * 18 + u * 9])
+	ok(pieces.call("nature/fence-simple").size() > 3, "la clôture aussi (%d)" % pieces.call("nature/fence-simple").size())
+	await attendre(1.5)
+	e._choisir("Gomme", "")
+	var baril: Vector3 = pieces.call("#l_baril")[1]["pos"] + Vector3(0, 0.5, 0)
+	var nb: int = pieces.call("#l_baril").size()
+	for k in w.paysage._choses.size():        # sans écran, l'éditeur n'affiche rien de lui-même
+		if w.paysage._choses[k].get("d", {}).get("modele", "") == "#l_baril" and not w.paysage._noeuds.has(k):
+			w.paysage._creer(k)
+	e._commencer()
+	var oeil := baril + Vector3(0, 6, 1)
+	e._vise = e._toucher(oeil, oeil.direction_to(baril), 20.0)
+	e._gommer(true)
+	e._lacher()
+	ok(pieces.call("#l_baril").size() == nb - 1, "la gomme enlève le baril visé")
+	e.annuler()
+	ok(pieces.call("#l_baril").size() == nb, "annuler le remet")
+	e.taille = 3.0
+	faire.call("Sol", "Parquet de maison", b)
+	ok(s.peint.en(b.x, b.z) == 12, "le parquet se peint sous terre")
+	e.annuler()
+	ok(s.peint.en(b.x, b.z) == 0, "et s'annule")
+	faire.call("Sol", "Carrelage de labo", b)
+	e.ouvrir("")
+	faire.call("Sol", "Sable", p + Vector3(0, 0, 20))
+	ok(w.gen.peint.en(p.x, p.z + 20) == 2, "le sable se peint à la surface")
 	ok(e.enregistrer(), "enregistrée (%d Ko)" % (FileAccess.get_file_as_bytes(Retouches.chemin(r.nom)).size() / 1024))
 	Reseau.retour_menu()
 	await attendre(0.5)
@@ -6303,6 +6358,7 @@ func _souterrains() -> void:
 		s = m.sous_sols.par_id("alpha")
 		if tour == 0:
 			ok(s.espace(roche.x, roche.z) > 3.0, "la galerie creusée est là")
+			ok(s.peint.en(b.x, b.z) == 10 and m.gen.peint.en(p.x, p.z + 20) == 2, "les sols peints aussi")
 			sans_zombies()
 			aller(p + Vector3(0, 0, 3))
 			await attendre(0.5)
@@ -6348,7 +6404,7 @@ func _souterrains() -> void:
 		Reseau.retour_menu()
 		await attendre(0.5)
 	DirAccess.remove_absolute(Monde.chemin(nom))
-	DirAccess.remove_absolute(Retouches.chemin("essai_auto_dessous"))
+	ok(Retouches.supprimer("essai_auto_dessous") != "echec" and not "essai_auto_dessous" in Retouches.cartes(), "la carte se supprime")
 
 
 func _tout_relie(s: SousSol) -> bool:

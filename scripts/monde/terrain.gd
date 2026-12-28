@@ -39,6 +39,7 @@ func construire(g: Generateur, progres: Callable) -> void:
 	_tex_hauteurs = ImageTexture.create_from_image(_image_hauteurs())
 	mat_sol.set_shader_parameter("hauteurs", _tex_hauteurs)
 	regler_matiere(mat_sol)
+	peindre()
 	for f: float in FINESSES:
 		_mailles.append(_plaque(f))
 	nb = int(gen.taille / CARREAU)
@@ -90,6 +91,13 @@ func rafraichir(relief: bool, sols: bool) -> void:
 	if sols:
 		_tex_milieux.update(_image_milieux())
 		_tex_routes.update(_image_routes())
+
+
+## Montre les sols peints dans l'éditeur.
+func peindre() -> void:
+	var m := gen as GenerateurMonde
+	if m and m.peint:
+		m.peint.montrer(mat_sol)
 
 
 ## Refait la collision des carrés touchés par une zone.

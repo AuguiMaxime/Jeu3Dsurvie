@@ -168,8 +168,14 @@ func _matiere(id: String) -> ShaderMaterial:
 		var c: Color = SousSol.PLANS[id]["teinte"]
 		mat.set_shader_parameter("teinte", Vector3(c.r, c.g, c.b))
 		mat.set_shader_parameter("brillant", SousSol.PLANS[id]["brillant"])
+		par_id(id).peint.montrer(mat)
 		_mats[id] = mat
 	return _mats[id]
+
+
+func rafraichir_sol(s: SousSol) -> void:
+	if not monde.headless:
+		s.peint.montrer(_matiere(s.id))
 
 
 # ============================================================ Portes et cartes d'accès

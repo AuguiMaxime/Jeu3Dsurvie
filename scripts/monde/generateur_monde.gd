@@ -27,6 +27,7 @@ var version := 4                    # 2 : parties commencées avant les aérodro
 var remplir := true                 # faux dans l'éditeur, pour une carte dessinée avant le remplissage
 var menagees: Array = []            # x, z, rayon : bases et affaires des joueurs, où une ancienne partie ne reçoit rien de neuf
 var nb_avant := {}                  # nombre de lieux, décors, caisses et maisons avant le remplissage
+var peint: Peinture            # sols peints dans l'éditeur, ou null
 var cote_sol := 513
 var sol := PackedByteArray()        # neige, désert, marais, ville morte par point, de 0 à 255
 var masque_route := PackedByteArray()
@@ -168,7 +169,7 @@ func route_en(x: float, z: float) -> float:
 
 
 func sans_herbe(x: float, z: float) -> bool:
-	if route_en(x, z) > 0.25 or super(x, z):
+	if route_en(x, z) > 0.25 or (peint and peint.en(x, z) > 1) or super(x, z):
 		return true
 	for g in grottes:
 		if Vector2(x - g["pos"].x, z - g["pos"].z).length() < PlanGrotte.RAYON:
@@ -851,6 +852,8 @@ const SEMIS := [
 # ============================================================ Retouches de l'éditeur
 
 func _retoucher() -> void:
+	peint = Peinture.new(-Vector2.ONE * demi, demi * 2.0)
+	peint.importer(retouches.sols.get("surface", {}))
 	var avant := hauteurs
 	hauteurs = hauteurs.duplicate()
 	sol = sol.duplicate()
