@@ -595,7 +595,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or (e is Zombie and (not e.captif or e.mort or e.place >= 0 or e.porteur != 0)) or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
+		if e == j or (e is Zombie and (not e.captif or e.mort or e.place >= 0 or e.porteur != 0)) or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.a_bord or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0

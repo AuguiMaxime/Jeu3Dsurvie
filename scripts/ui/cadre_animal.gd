@@ -89,6 +89,8 @@ static func etat_court(a: Animal, m: Monde) -> String:
 	if a.soin == "alite":
 		return "Couché : réveil dans %d s" % ceili(maxf(a.echeance - m.elevage.heure(), 0.0) * 60.0)
 	var r: String = "%d / %d   " % [roundi(a.pv), roundi(a.pv_max)]
+	if a.a_bord:
+		return r + "Dans le véhicule"
 	if a.pv < a.pv_max * 0.25:
 		return r + "Trop blessé pour se battre"
 	return r + {"suivre": "Te suit", "rester": "T'attend", "base": "À la base", "travailler": "Récolte", "elevage": "À l'enclos"}.get(a.ordre, "") + ("" if a.ordre != "suivre" else ", " + DB.ATTITUDES[a.attitude][0].to_lower())
