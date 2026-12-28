@@ -55,7 +55,7 @@ const GROUPES := {
 	"blober": ["_blober", "_blober_derange", "_blober_loin"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
-	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_sauvegarde"],
+	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"editeur": [],
@@ -7951,9 +7951,24 @@ func _bagne_revolte() -> void:
 	ok(await jusqua(func(): return c.etats[b["id"]]["gardes"] == 5 and c.etats[b["id"]]["esclaves"] == 6, 5), "puis il se repeuple")
 
 
+func _bagne_ou_prison() -> void:
+	print("Camps d'esclaves ou prison")
+	j().fiche["pv"] = 100.0
+	aller(m.ville.plan.monde(Vector2(0, 45), 0.5))
+	ok(await jusqua(func(): return m.ville._corps.values().any(func(c): return c.metier == "garde"), 20), "des gardes en ville")
+	var g: Citoyen = m.ville._corps.values().filter(func(c): return c.metier == "garde")[0]
+	j().repit = 0.0
+	m.actions.blesser_joueur(j(), 9999.0, g, {})
+	await jusqua(func(): return not j().mort, 8)
+	ok(j().fiche["geole"] == "hauteroche" and j().fiche["bagne"] == "", "abattu par un garde en ville : la prison")
+	m.ville.prison._liberer(j())
+	m.ville.prison._fermer.rpc(false)
+
+
 func _bagne_sauvegarde() -> void:
 	print("Camps d'esclaves : sauvegarde")
 	j().fiche["pv"] = 100.0
+	m.actions.donner(j(), "bois", 3)          # la prison vient de lui vider les poches
 	var b := await _prendre("vase")
 	var places := m.gen.bagnes.duplicate(true)
 	var decors := m.gen.decors.size()

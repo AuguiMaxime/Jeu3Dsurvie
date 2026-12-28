@@ -1,6 +1,6 @@
 class_name Bagnes
 extends Node
-## Camps d'esclaves : un par faction, et deux tenus par des pillards. Qui est abattu par des hommes s'y réveille, une pioche en main.
+## Camps d'esclaves : un par faction, et deux tenus par des pillards. Qui est abattu par des brigands ou des soldats s'y réveille, une pioche en main.
 ## Il travaille aux ordres des gardes, ou il est battu. Il s'échappe, soulève les autres esclaves ou abat les gardes ;
 ## ses affaires l'attendent dans une malle, dehors. Un camp vidé se repeuple quelques jours plus tard. L'hôte décide.
 ## La place des camps est choisie une fois par partie, là où rien n'est posé : la carte et ses numéros ne changent pas.
@@ -222,12 +222,10 @@ func _date() -> float:
 
 # ============================================================ Se faire prendre (hôte)
 
-## Retient quels hommes viennent de frapper ce joueur.
+## Retient quels hommes viennent de frapper ce joueur. Les gardes d'une ville, eux, le mettent dans leur prison (voir Actions._geoliers).
 func frappe_par(j: Joueur, source: Entite) -> void:
 	var f := ""
-	if source is Citoyen:
-		f = source.ville.societe.faction if source.ville.societe.proprietaire == "" else ""
-	elif source is Soldat and not source is Voyageur:
+	if source is Soldat and not source is Voyageur:
 		f = source.faction
 	if f != "":
 		_agresseurs[j.ident] = [f, monde.temps_jeu]
