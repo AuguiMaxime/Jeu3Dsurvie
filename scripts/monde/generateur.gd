@@ -98,6 +98,8 @@ func _generer_relief() -> void:
 
 ## Hauteur exacte du sol, avec le même découpage en triangles que le maillage.
 func hauteur(x: float, z: float) -> float:
+	if x < -demi - Arenes.LOIN:
+		return Arenes.SOL
 	if x > demi + 100.0:
 		var s := sous_sol_en(x, z)
 		if s:

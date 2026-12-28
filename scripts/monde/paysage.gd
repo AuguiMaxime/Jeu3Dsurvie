@@ -524,7 +524,7 @@ func abri(p: Vector3) -> float:
 
 ## Dans une grotte ou une carte souterraine : rien de la surface n'y vient.
 func sous_roche(p: Vector3) -> bool:
-	return monde.sous_sols.en(p) != null or grotte_en(p) != null
+	return monde.arenes.en(p) or monde.sous_sols.en(p) != null or grotte_en(p) != null
 
 
 func grotte_en(p: Vector3) -> PlanGrotte:

@@ -35,6 +35,9 @@ var assommades: Assommades
 var captifs: Captifs
 var crochetage: Crochetage
 var prouts: Prouts
+var ivresse: Ivresse
+var arenes: Arenes
+var evenements: Evenements
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -105,6 +108,9 @@ func _ready() -> void:
 	pieges = _enfant(Pieges.new(), "Pieges")
 	pistes = _enfant(Pistes.new(), "Pistes")
 	sous_sols = _enfant(SousSols.new(), "SousSols")
+	ivresse = _enfant(Ivresse.new(), "Ivresse")
+	arenes = _enfant(Arenes.new(), "Arenes")
+	evenements = _enfant(Evenements.new(), "Evenements")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -635,9 +641,9 @@ func _process(delta: float) -> void:
 		terrain.suivre(p)
 		terrain.maj_herbe(p)
 		var dessous := sous_sols.en(p) if not edition or sous_sols.ouvert_edition != "" else null
-		ciel.sous_terre = dessous != null and not (edition and sous_sols.lumiere)
+		ciel.sous_terre = (dessous != null and not (edition and sous_sols.lumiere)) or arenes.en(p)
 		ciel.chantier = edition and dessous != null
-		ciel.ambiance(Vector4.ZERO if dessous else gen.milieux(p.x, p.z), (1.0 if ciel.sous_terre else 0.0) if dessous else paysage.noirceur(p), p, delta)
+		ciel.ambiance(Vector4.ZERO if dessous else gen.milieux(p.x, p.z), (1.0 if ciel.sous_terre else 0.0) if dessous or ciel.sous_terre else paysage.noirceur(p), p, delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -1005,7 +1011,7 @@ func _depart(pair: int) -> void:
 	var j := entites.joueur_de(pair)
 	if j:
 		garage.liberer(j)
-		j.fiche["pos"] = j.global_position
+		j.fiche["pos"] = arenes.position_sure(j)
 		if j.fiche["prison"] >= 0:
 			_cage.rpc(j.fiche["prison"], false)
 		if j.porte != 0:

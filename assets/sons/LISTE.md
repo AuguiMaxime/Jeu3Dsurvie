@@ -44,3 +44,5 @@ Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `p
 | portiere, enfourcher | Monter ou descendre d'un véhicule |
 | klaxon, sonnette, choc_vehicule | Klaxon, sonnette du vélo, choc ou créature renversée |
 | essence, siphon, reparer | Verser un jerrican, fouiller une épave, réparer |
+| vomi | On a trop bu |
+| arene | Le gong et la foule au début d'un combat d'arène |

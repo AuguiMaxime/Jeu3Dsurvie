@@ -238,6 +238,8 @@ func repondre(i: int) -> void:
 			monde.villes[a["ville"]].prison.repondre_boite(j, a["offres"], i)
 		"infirmerie":
 			monde.elevage.repondre(j, a, i)
+		"evenement":
+			monde.evenements.repondre(j, a, i)
 		"rescape", "embaucher":
 			monde.recrues.repondre(j, a, i)
 
@@ -302,6 +304,9 @@ func _payer(j: Joueur, q: Dictionary) -> void:
 		monde.factions.changer(j.ident, f, 5)
 	monde.actions.gagner(j, "resistance", 10.0)
 	monde.actions.salir(j)
+	if q.get("direct", false) and q["genre"] != "colis":
+		monde.actions.prevenir(j, "Contrat rempli pour %s : +%d %s." % [q["nom"], q["gain"], DB.MONNAIE])
+		return
 	monde.actions.montrer_dialogue(j, q["nom"], [{"nettoyer": "On a dormi sans bruit de griffes sur la toile. Merci.", "chef": "Il est tombé ? Alors la route est à tout le monde, maintenant.", "souvenir": "C'est bien elle. Je croyais avoir oublié son visage.",
 		"colis": "Colis bien arrivé.", "escorte": "Arrivée à bon port."}[q["genre"]], "Tiens, comme promis : %d %s." % [q["gain"], DB.MONNAIE]])
 
@@ -345,6 +350,9 @@ func _suivre_services(j: Joueur) -> void:
 					v.societe.en_route.append([v.societe.fait + 0.5, s.fiche])
 					_payer(j, q)
 					continue
+		if q["fini"] and q.get("direct", false):         # demandé par un crieur : la prime est versée sur place
+			_payer(j, q)
+			continue
 		q["ou"] = q["retour"] if q["fini"] else l["pos"]
 		if avant != [q["n"], q["fini"], q["ou"]]:
 			if q["fini"] and not avant[1]:
@@ -530,6 +538,7 @@ func _refermer(r: Dictionary, j: Joueur) -> void:
 		monde.entites.liste[i].surgir(j.ident)
 	monde.entites.crier(j, "embuscade")
 	monde.actions.prevenir(j, dit)
+	monde.evenements.embuscade(j, r["ids"])
 
 
 ## Le joueur aborde quelqu'un d'une rencontre. Vrai si c'est réglé ici.

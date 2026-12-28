@@ -55,6 +55,7 @@ const GROUPES := {
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
+	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"editeur": [],
 	"souterrains": [],
 }
@@ -208,7 +209,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -218,6 +219,7 @@ func _lancer() -> void:
 		m.convois.actifs = false
 		m.convois.liste.clear()
 		m.errants.actifs = false
+		m.evenements.actifs = false
 	ok(m.charge and m.local != null, "monde chargé avec un joueur")
 	if not m.grand:
 		ok(m.entites.de_genre("zombie").size() >= 6, "camp de zombies peuplé")
@@ -5435,6 +5437,262 @@ func _convois_reveil() -> void:
 	m.degager(j(), j().global_position)
 	await attendre(0.3)
 	ok(ids.all(func(i): return not m.entites.liste.has(i)) and m.convois.liste.all(func(x): return x["pos"].distance_to(j().global_position) > 200.0), "les brigands sont partis loin")
+
+
+## Les événements au hasard : alcool, passants, arène, brigands et raids qu'on paie.
+func _alcool() -> void:
+	print("Alcool")
+	var f := j().fiche
+	var servent := m.villes.keys().filter(func(v): return Boutiques.arrivage("auberge", v, "libres", m.villes[v].plan.modele == "ville").has("biere"))
+	ok(servent.size() > 4 and servent.size() < m.villes.size(), "%d villes sur %d servent de l'alcool" % [servent.size(), m.villes.size()])
+	ok(m.commerce.marches[servent[0]]["stock"].get("gnole", 0) > 0, "il y en a en stock")
+	donner("biere", 5)
+	for i in 4:
+		m.actions.utiliser(_case("biere"))
+	ok(absf(f["ivresse"] - 0.84) < 0.02, "quatre bières : ivre à %.2f" % f["ivresse"])
+	f["faim"] = 80.0
+	m.actions.utiliser(_case("biere"))
+	ok(f["ivresse"] < 0.6 and f["faim"] < 75.0, "la cinquième ressort")
+	await attendre(2.0)
+	f["ivresse"] = 0.0
+
+
+func _aller_en_ville() -> Ville:
+	var v := m.ville
+	m.ciel.heure = 17.0
+	aller(v.plan.monde(Vector2(0, 9)))
+	await jusqua(func(): return v.dressee == 2 and v._presente and v._file.is_empty(), 40)
+	calmer()
+	return v
+
+
+func _passant(genre: String, v: Ville) -> Passant:
+	for s in m.evenements.scenes.duplicate():
+		m.evenements._retirer(s, m.entites.liste[s["eid"]])
+	for essai in 30:
+		if m.evenements.provoquer(j(), v, genre):
+			break
+		await attendre(0.5)
+	if m.evenements.scenes.is_empty():
+		return null
+	var e: Passant = m.entites.liste[m.evenements.scenes[-1]["eid"]]
+	await attendre(0.4)
+	aller(e.global_position + Vector3(1.2, 0, 0))
+	await attendre(0.3)
+	return e
+
+
+func _passants() -> void:
+	print("Passants en ville")
+	var v := await _aller_en_ville()
+	var f := j().fiche
+	f["argent"] = 100
+	var e := await _passant("sdf", v)
+	ok(e != null, "un sans-abri est là")
+	m.convois.parler(j(), e)
+	ok(m.interface._dialogue.visible and m.interface._reponses.size() == 4, "il demande une pièce, quatre réponses")
+	m.interface._repondre(2)
+	ok(f["argent"] == 96 and f["demi"], "3,50 : un demi-éclat rendu")
+	m.interface._dialogue.visible = false
+	e = await _passant("sdf", v)
+	m.convois.parler(j(), e)
+	m.interface._repondre(2)
+	ok(f["argent"] == 93 and not f["demi"], "deux fois 3,50 font 7")
+	m.interface._dialogue.visible = false
+	e = await _passant("tournee", v)
+	ok(e != null and v.plan.terrains[v.batiment_a(e.global_position)]["type"] == "taverne", "un fêtard est dans l'auberge")
+	var serre := m.evenements._serre(v)
+	ok(not serre.is_empty() and v.plan.terrains[v.batiment_a(serre["pos"])]["type"] == "taverne", "auberge pleine : il se serre")
+	f["ivresse"] = 0.0
+	m.convois.parler(j(), e)
+	var verres := 0
+	while verres < 6 and m.evenements.scenes[-1]["etat"] == "attend" and m.interface._dialogue.visible:
+		m.interface._repondre(0)
+		verres += 1
+		await attendre(2.0)
+	ok(verres == 4 and f["argent"] == 93, "%d verres offerts, puis tout ressort" % verres)
+	await attendre(3.0)
+	ok(m.evenements.scenes[-1]["etat"] == "part", "il s'en va")
+	f["ivresse"] = 0.0
+	var n := [0]
+	for c in v._corps.values():
+		if not c.enfant() and c.etat != "dort":
+			m.evenements._suite[j().ident] = {}
+			m.evenements.insulter(c, j())
+			n[0] += 1
+			break
+	ok(n[0] == 1 and m.evenements._dites.size() == 1, "un habitant insulte : %s" % m.evenements._dites[0])
+
+
+func _arene() -> void:
+	print("Arène")
+	var v := await _aller_en_ville()
+	var f := j().fiche
+	f["pv"] = f["pv_max"]
+	donner("machette", 1)
+	en_main("machette")
+	var e := await _passant("ivrogne", v)
+	var ici := j().global_position
+	m.convois.parler(j(), e)
+	m.interface._repondre(0)
+	ok(await jusqua(func(): return m.arenes.en(j().global_position), 8), "emmené dans l'arène")
+	ok(m.garage.position_sure(j()).distance_to(ici) < 1.0, "la sauvegarde garde sa place en ville")
+	var c: Dictionary = m.arenes.combats[j().ident]
+	ok(await jusqua(func(): return c["etat"] == "combat", 15), "le combat commence")
+	ok(j().objet_main == "" and j().is_on_floor(), "à mains nues, sur la piste")
+	var pv: float = f["pv"]
+	ok(await jusqua(func(): return f["pv"] < pv, 15), "l'ivrogne frappe")
+	ok(e.global_position.distance_to(m.arenes.centre(c["k"])) < 9.0, "il est sur la piste")
+	f["argent"] = 0
+	for i in 12:
+		if is_instance_valid(e):
+			e.blesser(7.0, j())
+	ok(e.vaincu and not e.mort, "il s'avoue vaincu sans mourir")
+	ok(await jusqua(func(): return not m.arenes.combats.has(j().ident), 15), "le combat se termine")
+	ok(j().global_position.distance_to(ici) < 3.0 and f["argent"] == c["gain"] and j().objet_main == "machette", "ramené en ville avec ses gains (%d) et sa machette" % f["argent"])
+	await _aller_en_ville()
+	var avant: int = f["argent"]
+	m.arenes.lancer(j(), "zombies", 100, "katana", 4)
+	c = m.arenes.combats[j().ident]
+	await jusqua(func(): return c["etat"] == "combat", 20)
+	var zs: Array = c["ids"].map(func(i): return m.entites.liste[i])
+	ok(zs.size() == 4 and j().objet_main == "katana", "quatre zombies, un katana prêté")
+	f["pv"] = f["pv_max"]
+	ok(await jusqua(func(): return f["pv"] < f["pv_max"] - 1.0, 20), "les zombies attaquent")
+	ok(zs.all(func(z): return z.global_position.y > Arenes.SOL - 0.5), "aucun ne tombe")
+	for z in zs:
+		z.blesser(9999.0, j())
+	await jusqua(func(): return not m.arenes.combats.has(j().ident), 15)
+	ok(f["argent"] == avant + c["gain"], "les gains du défi sont versés")
+	m.arenes.lancer(j(), "zombies", 100, "", 2)
+	c = m.arenes.combats[j().ident]
+	await jusqua(func(): return c["etat"] == "combat", 20)
+	var argent: int = f["argent"]
+	j().blesser(9999.0, null)
+	ok(not j().mort and f["pv"] > 1.0, "au tapis, mais vivant")
+	await jusqua(func(): return not m.arenes.combats.has(j().ident), 15)
+	ok(not m.arenes.en(j().global_position) and f["argent"] == argent and c["ids"].is_empty(), "ramené en ville, sans gain")
+
+
+func _quetes_criees() -> void:
+	print("Quêtes criées")
+	var f := j().fiche
+	var vus := {}
+	for essai in 14:
+		var e: Passant
+		for k in 30:
+			_nature_libre()
+			await attendre(0.3)
+			sans_zombies()
+			if m.evenements.heler(j()):
+				break
+		if m.evenements.scenes.is_empty():
+			continue
+		var s: Dictionary = m.evenements.scenes[-1]
+		e = m.entites.liste[s["eid"]]
+		if essai == 0:
+			ok(await jusqua(func(): return e.global_position.distance_to(j().global_position) < 5.5, 30), "l'inconnu vient vers le joueur")
+		aller(e.global_position + Vector3(1.3, 0, 0))
+		await attendre(0.2)
+		m.convois.parler(j(), e)
+		var genre := "objet" if s.has("objet") else "service"
+		if genre == "objet" and not vus.has("objet"):
+			vider_sac()
+			donner(s["objet"], s["nb"])
+			var argent: int = f["argent"]
+			m.interface._repondre(0)
+			ok(f["argent"] == argent + s["gain"] and _compte(s["objet"]) == 0, "%d %s contre %d éclats" % [s["nb"], s["objet"], s["gain"]])
+		elif genre == "service" and not vus.has("service"):
+			m.interface._repondre(0)
+			var q: Dictionary = f["annexes"][-1]
+			ok(q["direct"], "service accepté : " + q["titre"])
+			if q["genre"] != "colis":
+				var argent: int = f["argent"]
+				q["fini"] = true
+				m.annexes._suivre_services(j())
+				ok(f["argent"] > argent and not q in f["annexes"], "prime versée sur place")
+			f["annexes"].clear()
+		else:
+			m.interface._repondre(1)
+			if s["etat"] == "colere":
+				genre = "colere"
+				if not vus.has(genre):
+					j().repit = 0.0
+					f["pv"] = f["pv_max"]
+					ok(await jusqua(func(): return f["pv"] < f["pv_max"] - 1.0, 15), "refuser l'a fâché : il attaque")
+		m.interface._dialogue.visible = false
+		vus[genre] = true
+		for x in m.evenements.scenes.duplicate():
+			m.evenements._retirer(x, m.entites.liste[x["eid"]])
+		if vus.size() == 3:
+			break
+	ok(vus.size() == 3, "vus : %s" % ", ".join(vus.keys()))
+
+
+func _racket() -> void:
+	print("Brigands : la bourse ou la vie")
+	var f := j().fiche
+	for payer in [true, false]:
+		f["pv"] = f["pv_max"]
+		f["argent"] = 200
+		j().repit = 0.0
+		var c := await _groupe("brigands", 18.0)
+		m.evenements._rackets.clear()
+		ok(m.evenements.racketter(j(), c["ids"], c), "ils approchent")
+		var r: Dictionary = m.evenements._rackets[j().ident]
+		ok(await jusqua(func(): return r["etat"] == "offre", 25), "ils demandent %d éclats" % r["prix"])
+		ok(f["pv"] == f["pv_max"] and m.evenements.occupe(c), "sans frapper, le groupe attend")
+		m.interface._repondre(0 if payer else 1)
+		if payer:
+			await attendre(5.0)
+			ok(f["argent"] == 200 - r["prix"] and f["pv"] == f["pv_max"] and not m.evenements.occupe(c), "payés, ils laissent tranquille")
+			m.entites.liste[c["ids"][0]].blesser(1.0, j())
+			ok(r["etat"] == "refus", "les frapper rompt la trêve")
+		else:
+			ok(await jusqua(func(): return f["pv"] < f["pv_max"] - 1.0, 20), "refus : ils attaquent")
+		m.convois.dissoudre(c)
+	m.evenements._rackets.clear()
+	f["pv"] = f["pv_max"]
+
+
+func _raid_paye() -> void:
+	print("Raid contre sa ville")
+	var v: Ville = m.villes["libres_1"]
+	var f := j().fiche
+	_nature_libre()
+	await attendre(0.5)
+	v.societe.proprietaire = j().ident
+	v.societe.tresor = 100
+	f["argent"] = 2000
+	m.evenements.actifs = true
+	for i in 40:
+		if m.evenements.negocier_raid(j().ident, "givre", v, 4):
+			break
+	m.evenements.actifs = false
+	var r: Dictionary = m.evenements._raids[j().ident]
+	m.interface._repondre(0)
+	ok(m.evenements._raids.is_empty() and f["argent"] == 2100 - r["prix"] and v.societe.tresor == 0, "payés %d : trésor puis poche" % r["prix"])
+	m.evenements._raids[j().ident] = r
+	var avant: int = v.societe.journal.size() if "journal" in v.societe else -1
+	m.evenements._repondre_raid(j(), 1)
+	ok(m.evenements._raids.is_empty() and (avant < 0 or v.societe.journal.size() > avant), "refus : la ville est attaquée")
+	v.societe.proprietaire = ""
+
+
+func _hasard() -> void:
+	print("Hasard")
+	var f := j().fiche
+	f["evts"] = []
+	m.evenements._revoir.clear()
+	var suite := []
+	var genres := Evenements.RETOUR.keys()
+	for i in 30:
+		var g := m.evenements.tirer(j(), genres)
+		if g != "":
+			m.evenements._retenir(j(), g)
+			suite.append(g)
+		m.temps_jeu += 300.0
+	ok(suite.size() > 8 and range(2, suite.size()).all(func(i): return suite[i] != suite[i - 1] and suite[i] != suite[i - 2]), "jamais deux fois de suite : %s" % ", ".join(suite))
 
 
 func _nature_libre() -> void:

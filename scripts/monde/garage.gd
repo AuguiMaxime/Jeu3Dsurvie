@@ -264,7 +264,7 @@ func sortie(v: Vehicule, place := 0) -> Vector3:
 
 ## Position à enregistrer pour un joueur : jamais en plein ciel.
 func position_sure(j: Joueur) -> Vector3:
-	return sortie(j.vehicule, j.siege) if j.vehicule else j.global_position
+	return sortie(j.vehicule, j.siege) if j.vehicule else monde.arenes.position_sure(j)
 
 
 # ============================================================ Essence, état, réparation
