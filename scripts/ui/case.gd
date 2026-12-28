@@ -10,8 +10,9 @@ var choisie := false
 var _icone: TextureRect
 var _nb: Label
 var _num: Label
+var _usure: ProgressBar
 
-signal survol(id: String)
+signal survol(id: String, etat: float)
 
 
 func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
@@ -27,6 +28,19 @@ func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
 	_nb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_nb.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	add_child(_nb)
+	_usure = ProgressBar.new()
+	_usure.show_percentage = false
+	_usure.max_value = 1.0
+	_usure.step = 0.0
+	_usure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_usure.add_theme_stylebox_override("background", Style.boite(Color(0, 0, 0, 0.65), 2, 0))
+	_usure.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_usure.offset_left = 8
+	_usure.offset_right = -8
+	_usure.offset_top = -11
+	_usure.offset_bottom = -6
+	_usure.visible = false
+	add_child(_usure)
 	if numero != "":
 		_num = Style.label(numero, 13, Style.DOUX)
 		_num.position = Vector2(6, 2)
@@ -35,7 +49,7 @@ func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
 	mouse_entered.connect(func():
 		_style(true)
 		if contenu != null:
-			survol.emit(contenu["id"]))
+			survol.emit(contenu["id"], Inventaire.etat(contenu)))
 	mouse_exited.connect(func(): _style())
 
 
@@ -49,6 +63,11 @@ func maj(c, sel := false) -> void:
 		choisie = sel
 		_style()
 	_icone.texture = DB.icone(c["id"]) if c != null else null
+	var etat := Inventaire.etat(c)
+	_usure.visible = etat < 1.0
+	if _usure.visible and _usure.value != etat:
+		_usure.value = etat
+		_usure.add_theme_stylebox_override("fill", Style.boite(Color(0.80, 0.22, 0.14).lerp(Color(0.52, 0.68, 0.28), etat), 2, 0))
 	_nb.text = str(c["n"]) if c != null and c["n"] > 1 else ""
 	if c != null and DB.OBJETS[c["id"]].has("gorgees"):
 		_nb.text = ("%dx " % c["n"] if c["n"] > 1 else "") + "%d/%d" % [Inventaire.gorgees(c), DB.OBJETS[c["id"]]["gorgees"]]

@@ -322,6 +322,22 @@ func porteurs(j: Joueur) -> Array:
 	return monde.entites.blobs_de(j.ident).filter(func(b): return b.ordre == "suivre" and b.global_position.distance_to(j.global_position) < PORTEE_PORTEURS)
 
 
+## Un objet usé se vend moins cher : prix au prorata de l'état des n premiers partis.
+static func use(prix: int, etats: Array, n: int) -> int:
+	if etats.is_empty() or n <= 0:
+		return prix
+	var pris := etats.slice(0, n)
+	return floori(prix * pris.reduce(func(a, b): return a + b, 0.0) / pris.size())
+
+
+## États de ce qu'il a à vendre, dans l'ordre où ça part : son sac, puis ses blobs.
+func _etats(j: Joueur, o: String) -> Array:
+	var r := Inventaire.etats(j.fiche["inv"], o)
+	for b: Blob in porteurs(j):
+		r += Inventaire.etats(b.contenu, o)
+	return r
+
+
 func possede(j: Joueur, o: String) -> int:
 	var n := Inventaire.compter(j.fiche["inv"], o)
 	for b: Blob in porteurs(j):
@@ -337,7 +353,7 @@ func _envoyer(j: Joueur, id: String, rayon: String) -> void:
 		var s := stock(id, o)
 		var n := possede(j, o)
 		if s > 0 or n > 0:
-			d["objets"][o] = [n, s, cible(id, o), besoin(id, o)]
+			d["objets"][o] = [n, s, cible(id, o), besoin(id, o), _etats(j, o)]
 	for b: Blob in blobs_a_vendre(id):
 		d["a_vendre"].append([b.eid, b.nom, b.niveau, b.don, b.prix, b.donnees["teinte"]])
 	for b: Blob in porteurs(j):
@@ -368,12 +384,13 @@ func vendre(id: String, o: String, n: int) -> void:
 		return
 	var genre := _genre(j, id)
 	var bourse := caisse(id, genre)
-	var gain := total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o))
+	var etats := _etats(j, o)
+	var gain := use(total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o)), etats, n)
 	if gain > bourse:
 		# Le marchand prend ce qu'il peut payer
 		while n > 0 and gain > bourse:
 			n -= 1
-			gain = total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o))
+			gain = use(total(o, stock(id, o), cible(id, o), besoin(id, o), n, false, prime(genre, o)), etats, n)
 		if n <= 0:
 			monde.actions.prevenir(j, "Ce marchand n'a plus assez d'%s aujourd'hui. Va voir les autres, ou reviens demain." % DB.MONNAIE)
 			return
@@ -452,7 +469,12 @@ func vendre_blob(eid: int, id: String) -> void:
 	# Il rend d'abord ce qu'il portait
 	for i in b.contenu.size():
 		if b.contenu[i] != null:
-			monde.actions.donner(j, b.contenu[i]["id"], b.contenu[i]["n"], false)
+			if b.contenu[i].has("u"):          # donner() rendrait un objet neuf
+				Inventaire.transferer(b.contenu, i, j.fiche["inv"])
+				if b.contenu[i] != null:
+					monde.actions._au_sol(j, [b.contenu[i]])
+			else:
+				monde.actions.donner(j, b.contenu[i]["id"], b.contenu[i]["n"], false)
 			b.contenu[i] = null
 	b.contenu_change()
 	_encaisser(id, genre, -gain)

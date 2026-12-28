@@ -42,7 +42,7 @@ const GROUPES := {
 	"rescapes": ["_rescapes"],
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
-	"tenue": ["_couture", "_vestiaire", "_glisser", "_tenue_sauvegarde"],
+	"tenue": ["_couture", "_vestiaire", "_glisser", "_usure", "_tenue_sauvegarde"],
 	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"nations": ["_nations", "_nations_armes", "_nations_eteinte", "_nations_temps", "_nations_sauvegarde"],
@@ -3506,11 +3506,91 @@ func _glisser() -> void:
 	ui.fermer_menu()
 
 
+func _usure() -> void:
+	print("Usure")
+	var f := j().fiche
+	var a := m.actions
+	ok(DB.OBJETS.keys().all(func(o): return DB.solidite(o) == 0 or DB.OBJETS[o]["pile"] == 1), "ce qui s'use ne s'empile pas")
+	ok(DB.SOLIDITE.keys().all(func(o): return DB.OBJETS.has(o)), "chaque objet de la liste existe")
+	sans_zombies()
+	var p := plat()
+	aller(p)
+	vider_sac()
+	for e: String in DB.EMPLACEMENTS:
+		Actions._porter(f, e, null)
+	donner("epee", 1)
+	en_main("epee")
+	a._recharge.clear()
+	a.attaquer(Vector3.RIGHT, Vector3.RIGHT)
+	await attendre(0.8)
+	ok(not f["inv"][_case("epee")].has("u"), "un coup dans le vide n'use pas l'épée")
+	var z := m.entites.creer("zombie", {"type": "brute"}, p + Vector3(1.5, 0.2, 0)) as Zombie
+	z.sonne = 60.0
+	await attendre(0.1)
+	a._recharge.clear()
+	var d := _viser(z)
+	a.attaquer(d, d)
+	await attendre(0.8)
+	ok(f["inv"][_case("epee")].get("u", 0) == 1, "un coup sur un zombie l'use")
+	var i := _case("epee")
+	a.deplacer("inv", i, "inv", 20, false)
+	ok(f["inv"][20].get("u", 0) == 1, "l'usure suit l'épée dans le sac")
+	a.deplacer("inv", 20, "inv", i, false)
+	donner("epee", 1)
+	Inventaire.retirer(f["inv"], "epee", 1)
+	ok(_compte("epee") == 1 and Inventaire.etat(f["inv"][_case("epee")]) == 1.0, "la plus usée part en premier")
+	f["inv"][_case("epee")]["u"] = DB.solidite("epee") - 1
+	en_main("epee")
+	a._recharge.clear()
+	d = _viser(z)
+	a.attaquer(d, d)
+	await attendre(0.8)
+	ok(_compte("epee") == 0 and j().objet_main == "", "à zéro, l'épée disparaît")
+	donner("fusil_assaut", 1)
+	en_main("fusil_assaut")
+	f["charge"] = {"fusil_assaut": 30}
+	a._recharge.clear()
+	a.attaquer(Vector3.UP, Vector3.UP)
+	await attendre(0.3)
+	ok(not f["inv"][_case("fusil_assaut")].has("u"), "une balle perdue n'use pas le fusil")
+	d = _viser(z)
+	a._recharge.clear()
+	a.attaquer(d, d)
+	await attendre(0.3)
+	ok(f["inv"][_case("fusil_assaut")].get("u", 0) == 1, "une balle qui touche, si")
+	sans_zombies()
+	await attendre(0.2)
+	f["pv"] = 100.0
+	donner("casque_cuir", 1)
+	a.utiliser(_case("casque_cuir"))
+	a.blesser_joueur(j(), 10.0, null, {})
+	ok(Actions.piece_portee(f, "tete").get("u", 0.0) == 10.0, "un coup reçu use le casque")
+	a.retirer_equipement("tete")
+	ok(f["inv"][_case("casque_cuir")].get("u", 0.0) == 10.0 and f["usure"].is_empty(), "l'usure suit le casque enlevé")
+	donner("casque_fer", 1)
+	a.utiliser(_case("casque_fer"))
+	a.utiliser(_case("casque_cuir"))
+	ok(f["usure"].get("tete", 0.0) == 10.0 and not f["inv"][_case("casque_fer")].has("u"), "échanger deux casques garde l'usure de chacun")
+	m.interface.ouvrir_menu("Sac")
+	await attendre(0.3)
+	ok(m.interface._vestiaire._cases["tete"]._usure.visible, "la barre d'usure se voit dans le vestiaire")
+	m.interface.fermer_menu()
+	f["usure"]["tete"] = DB.solidite("casque_cuir") - 5.0
+	a.blesser_joueur(j(), 10.0, null, {})
+	ok(f["tete"] == "" and _compte("casque_cuir") == 0, "à zéro, le casque disparaît")
+	ok(j().donnees["tenue"] == {}, "et tout le monde le voit")
+	f["pv"] = 100.0
+	ok(Commerce.use(100, [0.5, 1.0], 1) == 50 and Commerce.use(100, [], 3) == 100, "un objet usé se vend moins cher")
+
+
 func _tenue_sauvegarde() -> void:
 	print("Tenue et sauvegarde")
 	vider_sac()
 	donner("veste_cuir", 1)
 	m.actions.utiliser(_case("veste_cuir"))
+	j().fiche["usure"] = {"armure": 33.0}
+	donner("epee", 1)
+	j().fiche["inv"][_case("epee")]["u"] = 7
 	# Une partie d'avant les tenues n'a que deux emplacements
 	for e in ["tete", "gants", "jambes", "pieds"]:
 		j().fiche.erase(e)
@@ -3523,6 +3603,7 @@ func _tenue_sauvegarde() -> void:
 	m = get_tree().current_scene as Monde
 	await attendre(0.5)
 	ok(j().fiche["armure"] == "veste_cuir" and j().donnees["tenue"] == {"armure": "veste_cuir"}, "la veste est toujours portée")
+	ok(Actions.piece_portee(j().fiche, "armure").get("u") == 33.0 and j().fiche["inv"][_case("epee")].get("u") == 7, "l'usure est enregistrée")
 	ok(DB.EMPLACEMENTS.keys().all(func(e): return j().fiche.has(e)), "les emplacements manquants sont ajoutés")
 
 

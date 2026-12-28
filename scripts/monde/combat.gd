@@ -129,7 +129,8 @@ func tirer(j: Joueur, id: String, dir: Vector3) -> void:
 		monde.bruit(j.global_position, a["bruit"])
 	if a.has("jet_feu"):
 		monde.entites.montrer_action(j, "tir")
-		_cracher(j, a, dir)
+		if _cracher(j, a, dir):
+			monde.actions.user_arme(j, id)
 		return
 	var de := j.global_position + Vector3.UP * j.hauteur_tir() + dir * 0.4
 	var ecart := dispersion(j, a)
@@ -164,9 +165,14 @@ func tirer(j: Joueur, id: String, dir: Vector3) -> void:
 				tetes[e] = true
 			touches[e] = touches.get(e, 0.0) + n
 	_coup_de_feu.rpc(j.eid, id, fins, genres)
+	var use := false
 	for e: Entite in touches:
-		if atteindre(j, e, touches[e], a, a["cadence"]) and tetes.has(e) and plombs == 1:
-			monde.effets.chiffre.rpc(e.global_position + Vector3.UP * (e.taille + 0.35), "Tête !", Color(1.0, 0.45, 0.2))
+		if atteindre(j, e, touches[e], a, a["cadence"]):
+			use = use or not e is Blob
+			if tetes.has(e) and plombs == 1:
+				monde.effets.chiffre.rpc(e.global_position + Vector3.UP * (e.taille + 0.35), "Tête !", Color(1.0, 0.45, 0.2))
+	if use:
+		monde.actions.user_arme(j, id)
 
 
 ## Plus on bouge, moins on est précis. Viser et s'accroupir aident.
@@ -238,13 +244,16 @@ func _mal(e: Entite, genre: String, duree: float, source: Entite) -> void:
 	_maux[e.eid][genre] = [maxf(duree, _maux[e.eid].get(genre, [0.0])[0]), source.eid if source else 0]
 
 
-func _cracher(j: Joueur, a: Dictionary, dir: Vector3) -> void:
+## Vrai si un ennemi a pris les flammes.
+func _cracher(j: Joueur, a: Dictionary, dir: Vector3) -> bool:
+	var touche := false
 	for e: Entite in monde.entites.liste.values():
 		if e is Joueur or epargne(e):
 			continue
 		var v := e.global_position + Vector3.UP * e.taille * 0.5 - (j.global_position + Vector3.UP * j.hauteur_tir())
 		if v.length() < a["porte"] and (v.length() < 1.2 or dir.angle_to(v) < 0.26) and j.voit(e):
-			atteindre(j, e, a["degats"], a, a["cadence"])
+			touche = (atteindre(j, e, a["degats"], a, a["cadence"]) and not e is Blob) or touche
+	return touche
 
 
 # ============================================================ Projectiles
@@ -305,18 +314,23 @@ func _projectile(num: int, objet: String, arme: String, de: Vector3, vitesse: Ve
 func arrivee(p: Projectile, ou: Vector3, e: Entite) -> void:
 	var d: Dictionary = DB.OBJETS[p.objet]
 	var j = monde.entites.liste.get(p.tireur) as Joueur
+	var use := false
 	if e and not e is Vehicule:
 		var a: Dictionary = DB.OBJETS[p.arme].duplicate()
 		a.merge(d, true)
 		var n := p.degats
 		if n > 0.0 and _a_la_tete(e, ou):
 			n *= TETE
-		if atteindre(j, e, n, a) and n > p.degats:
+		var touche := atteindre(j, e, n, a)
+		use = touche and not e is Blob
+		if touche and n > p.degats:
 			monde.effets.chiffre.rpc(e.global_position + Vector3.UP * (e.taille + 0.35), "Tête !", Color(1.0, 0.45, 0.2))
 	elif p.objet == p.arme or not d.has("explosion"):
 		monde.bruit(ou, 6.0)
 	if d.has("explosion"):
-		exploser(ou, d["explosion"][0], d["explosion"][1], j)
+		use = exploser(ou, d["explosion"][0], d["explosion"][1], j) or use
+	if use and j:
+		monde.actions.user_arme(j, p.arme)
 	if d.has("brasier"):
 		_embraser(ou, d["brasier"][0], d["brasier"][1], j)
 
@@ -363,7 +377,9 @@ func declenche_mine(p: Projectile, rayon: float) -> bool:
 
 # ============================================================ Explosions et feu
 
-func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> void:
+## Vrai si un ennemi est pris dedans.
+func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> bool:
+	var touche := false
 	_explosion.rpc(ou, rayon)
 	monde.detonation(ou, 300.0, 350.0, 700.0, 0.7)
 	var centre := ou + Vector3.UP * 0.4
@@ -384,6 +400,7 @@ func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> void:
 		elif e is Vehicule:
 			monde.garage._abimer(e, n * 0.6)
 		elif not epargne(e):
+			touche = touche or not e is Blob
 			e.blesser(n, source)
 			e.recul = (milieu - centre).normalized() * Vector3(1, 0, 1) * 15.0 * (1.0 - d / rayon) * (0.3 if e is Zombie and e.def.has("boss") else 1.0)
 	for i in monde.nature.autour(ou, rayon * 0.7):
@@ -402,6 +419,7 @@ func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> void:
 	for p: Projectile in projectiles.values():
 		if is_instance_valid(p) and not p.is_queued_for_deletion() and p.dort and DB.OBJETS[p.objet].has("explosion") and p.global_position.distance_to(ou) < rayon:
 			p.sauter_dans(0.18)
+	return touche
 
 
 func _embraser(ou: Vector3, rayon: float, duree: float, j: Joueur) -> void:

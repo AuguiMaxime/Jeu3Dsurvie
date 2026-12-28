@@ -744,8 +744,11 @@ func _tenue() -> void:
 	m.actions.interagir("panneau", sid)
 	await photo("tenue_panneau")
 	m.interface.panneau.fermer()
+	m.local.fiche["usure"] = {"tete": 260.0, "gants": 1080.0, "pieds": 700.0}
+	m.local.fiche["inv"][0]["u"] = 90
+	m.local.fiche["inv"][1]["u"] = 130
 	m.interface.ouvrir_menu("Sac")
-	m.interface._montrer_objet("casque_cuir")
+	m.interface._montrer_objet("casque_cuir", 0.6)
 	await photo("tenue_vestiaire", 10)
 	m.interface.fermer_menu()
 	var coffre := m.structures.poser("coffre", Transform3D(Basis(), p + Vector3(2, 0, 1)))
