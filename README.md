@@ -51,6 +51,8 @@ Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUC
 
 - Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.
 - Tab, « Sac » : glisse une pièce sur son emplacement ou sur le personnage, ou clic droit dessus. Un objet glissé hors des cases tombe au sol (Ctrl : la moitié).
+Armes et tenues s'usent, sans réparation possible : une arme (ou un outil) seulement en touchant un ennemi, une pièce de tenue seulement quand on reçoit des dégâts. À zéro, l'objet disparaît. Une barre dans la case montre l'état ; un objet usé se vend moins cher. Réglages : `DB.SOLIDITE`.
+
 Code : `scripts/entites/tenue.gd` (dessin des pièces, taillées sur le corps par le code), `scripts/ui/vestiaire.gd`. Protection et chaleur dans `DB.OBJETS`, emplacements dans `DB.EMPLACEMENTS`.
 
 ## Potager et eau de pluie

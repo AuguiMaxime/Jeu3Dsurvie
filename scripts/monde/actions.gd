@@ -271,7 +271,9 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 		frappe_par(j, source.ville if source is Citoyen else null)
 		monde.bagnes.frappe_par(j, source)
 	var f := j.fiche
+	var brut := degats
 	degats *= 1.0 - protection(f)
+	_user_tenue(j, minf(brut, f["pv_max"]))          # un coup démesuré n'use pas plus qu'une vie entière
 	f["pv"] -= degats
 	f["infection"] = minf(f["infection"] + infos.get("infection", 0.0), 100.0)
 	f["chaleur"] = maxf(f["chaleur"] - infos.get("froid", 0.0), 0.0)
@@ -291,6 +293,69 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 	salir(j)
 	if f["pv"] <= 0.0:
 		_mourir(j)
+
+
+const FATIGUE := 0.1           # état à partir duquel on prévient que l'objet va lâcher
+
+## L'arme vient de toucher un ennemi. À bout, elle disparaît ; rien ne la répare.
+func user_arme(j: Joueur, id: String) -> void:
+	var inv: Array = j.fiche["inv"]
+	var i: int = j.fiche["main"]
+	if inv[i] == null or inv[i]["id"] != id:          # une flèche arrive parfois après qu'il a rangé son arc
+		i = inv.find_custom(func(c): return c != null and c["id"] == id)
+	if i < 0 or DB.solidite(id) == 0:
+		return
+	var avant := Inventaire.etat(inv[i])
+	inv[i]["u"] = inv[i].get("u", 0) + 1
+	var reste := Inventaire.etat(inv[i])
+	if reste <= 0.0:
+		inv[i] = null
+		prevenir(j, "%s : trop d'usure, l'arme s'est brisée." % DB.nom_objet(id))
+		maj_main(j)
+	elif avant > FATIGUE and reste <= FATIGUE:
+		prevenir(j, "%s : bientôt hors d'usage." % DB.nom_objet(id))
+	salir(j)
+
+
+## Tout ce qu'il porte encaisse le coup. Une pièce à bout tombe en morceaux.
+func _user_tenue(j: Joueur, degats: float) -> void:
+	var f := j.fiche
+	var perdue := false
+	for e: String in Tenue.portee(f):
+		var c: Dictionary = piece_portee(f, e)
+		var avant := Inventaire.etat(c)
+		c["u"] = c.get("u", 0.0) + degats
+		var reste := Inventaire.etat(c)
+		if reste <= 0.0:
+			_porter(f, e, null)
+			perdue = true
+			prevenir(j, "%s : trop d'usure, la pièce tombe en morceaux." % DB.nom_objet(c["id"]))
+			continue
+		_porter(f, e, c)
+		if avant > FATIGUE and reste <= FATIGUE:
+			prevenir(j, "%s : bientôt hors d'usage." % DB.nom_objet(c["id"]))
+	if perdue:
+		maj_tenue(j)
+
+
+## La pièce portée à cet emplacement, comme une case de sac. La fiche garde son usure à part, dans "usure".
+static func piece_portee(f: Dictionary, e: String) -> Variant:
+	if f.get(e, "") == "":
+		return null
+	var c := {"id": f[e], "n": 1}
+	var u: float = f.get("usure", {}).get(e, 0.0)
+	if u > 0.0:
+		c["u"] = u
+	return c
+
+
+static func _porter(f: Dictionary, e: String, c) -> void:
+	f[e] = c["id"] if c != null else ""
+	if not f.has("usure"):
+		f["usure"] = {}
+	f["usure"].erase(e)
+	if c != null and c.has("u"):
+		f["usure"][e] = c["u"]
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -535,8 +600,10 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 		var comp := "force" if arme.has("degats") else "mains"      # selon ce qu'il a en main
 		var degats: float = arme.get("degats", 7.0) * (1.0 + j.niveau(comp) * (0.02 if comp == "force" else 0.04))
 		var effort: float = clampf(arme.get("cadence", 0.6) / 0.6, 0.15, 1.3)
+		var use := false
 		for k in mini(arme.get("cibles", 2), cibles.size()):
 			var e: Entite = cibles[k][1]
+			use = use or not e is Blob
 			var n := degats * (1.0 if k == 0 else (0.75 if arme.has("cibles") else 0.5))
 			if arme.has("surprise") and e is Zombie and e._cible == null and e.avant().dot(e.global_position - j.global_position) > 0.0:
 				n *= arme["surprise"]
@@ -544,6 +611,8 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			e.blesser(n, j)
 			monde.combat.infliger(e, arme, j)
 			_soutien(j, e)
+		if use:
+			user_arme(j, j.objet_main)
 		gagner(j, comp, (2.0 if not cibles[0][1] is Blob else 0.3) * effort)
 		_touche_porte(j, 0.2 if arme.has("moteur") else clampf(arme.get("degats", 7.0) / 34.0, 0.6, 1.5))
 		monde.bruit(j.global_position, 10.0)
@@ -1652,11 +1721,10 @@ func vider_gorgee(j: Joueur, i: int) -> void:
 
 ## Enfile la pièce de cette case. Celle qu'on portait prend sa place.
 func _enfiler(j: Joueur, c: Array, i: int) -> void:
-	var id: String = c[i]["id"]
-	var e: String = DB.OBJETS[id]["emplacement"]
-	var ancien: String = j.fiche[e]
-	j.fiche[e] = id
-	c[i] = {"id": ancien, "n": 1} if ancien != "" else null
+	var e: String = DB.OBJETS[c[i]["id"]]["emplacement"]
+	var ancien = piece_portee(j.fiche, e)
+	_porter(j.fiche, e, c[i])
+	c[i] = ancien
 	maj_tenue(j)
 
 
@@ -1685,20 +1753,23 @@ func retirer_equipement(emplacement: String, cle := "inv", i := -1) -> void:
 	var j := _joueur()
 	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
 		return
-	var id: String = j.fiche[emplacement]
+	var piece = piece_portee(j.fiche, emplacement)
 	var c = cases(j, cle)
 	if c == null:
 		return
 	if i >= 0 and i < c.size() and c[i] == null:
-		c[i] = {"id": id, "n": 1}
+		c[i] = piece
 	elif i >= 0 and i < c.size() and DB.OBJETS[c[i]["id"]].get("emplacement", "") == emplacement:
 		_enfiler(j, c, i)          # deux pièces du même emplacement : on échange
 		_apres_mouvement(j, [cle])
 		return
-	elif Inventaire.ajouter(j.fiche["inv"], id, 1) > 0:
-		prevenir(j, "Sac plein !")
-		return
-	j.fiche[emplacement] = ""
+	else:
+		var libre: int = j.fiche["inv"].find(null)
+		if libre < 0:
+			prevenir(j, "Sac plein !")
+			return
+		j.fiche["inv"][libre] = piece
+	_porter(j.fiche, emplacement, null)
 	maj_tenue(j)
 	_apres_mouvement(j, [cle])
 
@@ -1709,8 +1780,8 @@ func jeter_equipement(emplacement: String) -> void:
 	if j == null or not DB.EMPLACEMENTS.has(emplacement) or j.fiche[emplacement] == "":
 		return
 	var s := Inventaire.vide(8)
-	s[0] = {"id": j.fiche[emplacement], "n": 1}
-	j.fiche[emplacement] = ""
+	s[0] = piece_portee(j.fiche, emplacement)
+	_porter(j.fiche, emplacement, null)
 	_au_sol(j, s)
 	maj_tenue(j)
 	salir(j)

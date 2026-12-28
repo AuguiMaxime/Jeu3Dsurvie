@@ -203,6 +203,9 @@ func _vider_grenier(i: int) -> bool:
 		ville.societe.coffres[k] = []
 	var reste := Inventaire.vide(120)
 	for o: Dictionary in perdu:
+		if o.has("u"):                  # une pièce usée ne redevient pas neuve
+			Inventaire.transferer([o], 0, reste)
+			continue
 		var n := ville.societe.deposer(o["id"], o["n"])
 		if n > 0:
 			Inventaire.ajouter(reste, o["id"], n)

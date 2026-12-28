@@ -162,7 +162,7 @@ func _ligne(o: String, x: Array) -> Control:
 	h.add_child(_colonne(avis[0], 95, 16, avis[1]))
 	h.add_child(_colonne("Tu en as %d" % moi if moi > 0 else "", 105, 17))
 	for q: Array in _paliers(moi):
-		h.add_child(_bouton("Vendre %s" % q[1], Commerce.total(o, etal, x[2], x[3], q[0], false, prime), moi > 0, "vendre", [o, q[0]]))
+		h.add_child(_bouton("Vendre %s" % q[1], Commerce.use(Commerce.total(o, etal, x[2], x[3], q[0], false, prime), x[4], q[0]), moi > 0, "vendre", [o, q[0]]))
 	var e := Control.new()
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(e)

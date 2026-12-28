@@ -909,7 +909,7 @@ func _creer_sac(p: Container) -> void:
 	p.add_child(droite)
 
 
-func _montrer_objet(id: String) -> void:
+func _montrer_objet(id: String, etat := 1.0) -> void:
 	Style.vider(_detail)
 	var o: Dictionary = DB.OBJETS[id]
 	_detail.add_child(Style.image(DB.icone(id), 90))
@@ -923,6 +923,8 @@ func _montrer_objet(id: String) -> void:
 			infos.append("%s : %s%d" % [k[1], "+" if k[0] in ["faim", "soif", "pv", "chaleur", "infection"] and o[k[0]] > 0 else "", o[k[0]]])
 	if o["type"] == "equip":
 		infos.append("%s : coups réduits de %d %%" % [DB.EMPLACEMENTS[o["emplacement"]], roundi(o.get("armure", 0.0) * 100.0)])
+	if DB.solidite(id) > 0:
+		infos.append("État : %d %%. %s, sans réparation possible." % [ceili(etat * 100.0), ("Neuf, encaisse %d points de dégâts" if o["type"] == "equip" else "Neuf, tient %d coups portés à l'ennemi") % DB.solidite(id)])
 	if o.has("gorgees"):
 		infos.append("Pleine, elle sert %d fois (effets d'une fois ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
