@@ -5529,6 +5529,20 @@ func _grand_sauvegarde() -> void:
 	aller(p)
 	await attendre(0.5)
 	var ici := j().global_position
+	# Marqueur : un clic droit sur la carte le pose, un second dessus l'ôte
+	m.interface.ouvrir_menu("Carte")
+	await jusqua(func(): return m.interface.carte._tex != null, 20)
+	var clic := InputEventMouseButton.new()
+	clic.button_index = MOUSE_BUTTON_RIGHT
+	clic.pressed = true
+	clic.position = m.interface.carte.size * 0.4
+	m.interface.carte._gui_input(clic)
+	var pose = m.interface.carte.marqueur
+	ok(pose is Vector3 and m.interface.carte._vers(pose).distance_to(clic.position) < 1.0, "marqueur posé là où on clique")
+	m.interface.carte._gui_input(clic)
+	ok(m.interface.carte.marqueur == null, "un second clic l'ôte")
+	m.interface.carte._gui_input(clic)
+	m.interface.fermer_menu()
 	var t := Time.get_ticks_msec()
 	m.enregistrer()
 	print("  enregistrée en %d ms" % (Time.get_ticks_msec() - t))
@@ -5540,6 +5554,8 @@ func _grand_sauvegarde() -> void:
 	await attendre(0.5)
 	ok(m.grand and m.gen.graine == 42, "même grande carte")
 	ok(j().global_position.distance_to(ici) < 2.0, "position retrouvée")
+	await jusqua(func(): return m.interface.carte.marqueur != null, 3)
+	ok(m.interface.carte.marqueur == pose, "marqueur de la carte retrouvé")
 	ok(not m.boss_vivant("grotte_foret") and m.boss_vivant("grotte_neige"), "le monstre vaincu ne revient pas tout de suite")
 	ok(Inventaire.compter(j().fiche["inv"], "faux") + Inventaire.compter(j().fiche["inv"], "hallebarde") <= 1, "inventaire cohérent")
 	# Une partie d'avant la grande carte garde son île

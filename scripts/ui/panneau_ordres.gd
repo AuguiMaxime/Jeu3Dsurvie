@@ -77,7 +77,7 @@ func _barre(parent: Control, c: Color, h: float) -> ProgressBar:
 	b.show_percentage = false
 	b.custom_minimum_size.y = h
 	b.step = 0.01
-	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	b.add_theme_stylebox_override("fill", Style.plein(c))
 	parent.add_child(b)
 	return b
 
