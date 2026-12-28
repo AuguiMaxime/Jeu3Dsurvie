@@ -7584,7 +7584,7 @@ func _bagne_travail() -> void:
 	m.ciel.heure = 9.0
 	m.crochetage.imposee = -1.0
 	m.actions.donner(j(), "bois", 7)
-	j().fiche["corps"] = "manteau"
+	Actions._porter(j().fiche, "corps", {"id": "manteau", "n": 1, "u": 9.0})
 	var b := await _prendre("libres")
 	var c := m.bagnes
 	ok(j().fiche["bagne"] == b["id"] and not j().en_cage and j().global_position.distance_to(b["pos"]) < 12.0, "réveil dans le camp de la faction")
@@ -7636,7 +7636,7 @@ func _bagne_evasion() -> void:
 	await attendre(0.5)
 	ok(c.cible(j().global_position, c.ici(b, Bagnes.MALLE) - j().global_position, j()).get("id", "") == "malle", "la malle se vise")
 	m.actions.interagir("bagne", "malle")
-	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7 and j().fiche["corps"] == "manteau", "affaires reprises")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7 and j().fiche["corps"] == "manteau" and j().fiche["usure"].get("corps", 0.0) >= 9.0, "affaires reprises, avec leur usure")
 	m.ciel.heure = 9.0
 	j().accroupi = false
 	j().fiche["pv"] = 100000.0

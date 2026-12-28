@@ -1783,7 +1783,7 @@ func _vie_bagne() -> void:
 	aller(c.ici(b, Vector2(-1.0, -4.0)), c.ici(b, Vector2(0, 17)), -0.05)
 	await _sans_dessin(1.0)
 	await photo("b_porte", 12)
-	m.interface.ouvrir_menu("carte")
+	m.interface.ouvrir_menu("Carte")
 	await photo("b_carte", 12)
 	m.interface.fermer_menu()
 

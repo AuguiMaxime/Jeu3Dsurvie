@@ -459,10 +459,10 @@ func confisquer(j: Joueur, saisies: Dictionary) -> void:
 	s["cases"].append_array(f["inv"].filter(func(c): return c != null))
 	for e: String in tenue:
 		if s["tenue"].has(e):
-			s["cases"].append({"id": tenue[e], "n": 1})
+			s["cases"].append(piece_portee(f, e))
 		else:
-			s["tenue"][e] = tenue[e]
-		f[e] = ""
+			s["tenue"][e] = piece_portee(f, e)
+		_porter(f, e, null)
 	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
 	maj_tenue(j)
 
@@ -474,10 +474,13 @@ func restituer(j: Joueur, saisies: Dictionary, ou: Vector3) -> void:
 	var f := j.fiche
 	var cases: Array = s["cases"]
 	for e: String in s["tenue"]:
+		var c = s["tenue"][e]
+		if c is String:              # saisie d'avant l'usure des tenues
+			c = {"id": c, "n": 1}
 		if f[e] == "":
-			f[e] = s["tenue"][e]
+			_porter(f, e, c)
 		else:
-			cases.append({"id": s["tenue"][e], "n": 1})
+			cases.append(c)
 	var trop := []
 	for c: Dictionary in cases:
 		var libre: int = f["inv"].find(null)
