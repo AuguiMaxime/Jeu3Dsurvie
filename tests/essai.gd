@@ -15,7 +15,7 @@ const GROUPES := {
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
-	"assommer": ["_assommer_zombie", "_assommer_humain", "_assommer_ville"],
+	"assommer": ["_assommer_chance", "_assommer_zombie", "_assommer_humain", "_assommer_ville"],
 	"captifs": ["_captifs_zombie", "_captifs_poteau", "_captifs_cellule", "_captifs_ville"],
 	"hordes": ["_reveil_tranquille", "_horde", "_perche"],
 	"defense": ["_ville_defense", "_ville_reveil"],
@@ -42,7 +42,7 @@ const GROUPES := {
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"tenue": ["_couture", "_vestiaire", "_glisser", "_tenue_sauvegarde"],
-	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
+	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
@@ -1327,7 +1327,58 @@ func derriere(e: Entite, devant := false) -> void:
 	await attendre(0.25)
 
 
+func _assommer_chance() -> void:
+	print("Compétences d'assommage et de combat")
+	sans_zombies()
+	sans_fauves()
+	m.ciel.heure = 12.0
+	var f := j().fiche
+	f["pv"] = 100.0
+	vider_sac()
+	var p := plat()
+	aller(p)
+	await attendre(0.3)
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(6, 0.2, 0), PI / 2) as Zombie
+	z.process_mode = Node.PROCESS_MODE_DISABLED
+	await derriere(z)
+	var c := m.actions.trouver_cible(j())
+	ok(c["texte"].contains("55 %"), c["texte"])
+	f["niv"]["assommage"] = 30
+	ok(is_equal_approx(m.assommades.chance(j(), z), 0.85), "au niveau 30 : 85 %")
+	f["niv"]["assommage"] = 0
+	f["xp"]["assommage"] = 0.0
+	m.assommades.imposee = 0.0
+	m.actions.interagir("assommer", z.eid)
+	ok(z.assomme <= 0.0 and z._cible == j() and f["xp"]["assommage"] > 0.0, "raté : il se retourne, et on apprend quand même")
+	sans_zombies()
+	# Un habitant qu'on rate appelle à l'aide
+	calmer()
+	aller(m.ville.plan.centre + Vector3(0, 0, 4))
+	await attendre(3.0)
+	var h: Citoyen = m.ville._corps.values().filter(func(x): return not x.mort and not x.enfant() and x.metier != "garde" and x.etat != "dort")[0]
+	h.process_mode = Node.PROCESS_MODE_DISABLED
+	await derriere(h)
+	m.actions.interagir("assommer", h.eid)
+	ok(h.assomme <= 0.0 and m.ville.ennemi_public(j()), "un habitant raté alerte la ville")
+	h.process_mode = Node.PROCESS_MODE_INHERIT
+	calmer()
+	j().accroupi = false
+	# Chaque arme fait monter la sienne
+	aller(p)
+	await attendre(0.3)
+	var total := func(x: String) -> float: return f["xp"][x] + f["niv"][x] * 1000.0
+	for x: Array in [["", "mains"], ["hache_pierre", "force"]]:
+		var b := m.entites.creer("zombie", {"type": "brute"}, j().global_position + Vector3(0, 0.1, -1.2), 0.0) as Zombie
+		b.process_mode = Node.PROCESS_MODE_DISABLED
+		var avant := {"mains": total.call("mains"), "force": total.call("force")}
+		m.actions._frapper(j(), DB.OBJETS.get(x[0], {}), Vector3(0, 0, -1))
+		var autre := "force" if x[1] == "mains" else "mains"
+		ok(total.call(x[1]) > avant[x[1]] and total.call(autre) == avant[autre], "%s : %s progresse seul" % [x[0] if x[0] != "" else "à main nue", DB.COMPETENCES[x[1]]["nom"]])
+		sans_zombies()
+
+
 func _assommer_zombie() -> void:
+	m.assommades.imposee = 1.0
 	print("Assommer un zombie")
 	sans_zombies()
 	sans_fauves()
@@ -1395,6 +1446,7 @@ func _assommer_zombie() -> void:
 
 
 func _assommer_humain() -> void:
+	m.assommades.imposee = 1.0
 	print("Assommer un pillard")
 	sans_zombies()
 	var f := j().fiche
@@ -1417,6 +1469,7 @@ func _assommer_humain() -> void:
 
 
 func _assommer_ville() -> void:
+	m.assommades.imposee = 1.0
 	print("Assommer un habitant")
 	calmer()
 	sans_zombies()
@@ -5695,6 +5748,29 @@ func _atelier() -> void:
 	m.structures.detruire(sid)
 	await attendre(2.0)
 	ok(m.garage.vehicules().all(func(x): return x.en_air or absf(x.position.y - m.gen.hauteur(x.position.x, x.position.z)) < 0.6), "garage détruit : tout retombe au sol")
+
+
+func _animal_a_bord() -> void:
+	print("Véhicules : l'animal monte avec son maître")
+	var ou := piste()
+	var v: Vehicule = await neuf("voiture", ou[0], ou[1])
+	aller(v.global_position + Vector3(4, 0.2, 0))
+	var a := animal("chien", j().global_position + Vector3(2, 0.3, 0), {"ordre": "suivre", "compagnon": true})
+	var garde := animal("loup", j().global_position + Vector3(3, 0.3, 2), {"ordre": "rester"})
+	await attendre(0.3)
+	await a_bord(v)
+	await attendre(0.3)
+	ok(not a.visible and a.collision_layer == 0 and garde.visible, "il disparaît, celui qui attend reste là")
+	var pv := a.pv
+	a.blesser(30.0, null)
+	ok(a.pv == pv, "à l'abri des coups")
+	v.position += Vector3(0, 0.2, 40)
+	await attendre(0.5)
+	m.garage.liberer(j())
+	await attendre(0.3)
+	ok(a.visible and a.collision_layer == 8 and a.global_position.distance_to(j().global_position) < 5.0, "à la descente, il est à côté de moi (%.1f m)" % a.global_position.distance_to(j().global_position))
+	for e: Entite in [a, garde, v]:
+		m.entites.retirer(e.eid)
 
 
 func _conduite() -> void:

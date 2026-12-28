@@ -27,6 +27,7 @@ var sexe := "m"
 var race := 0              # rang dans les modèles de l'espèce
 var naissance := -1000.0
 var gestation := 0.0       # date de la mise bas, 0 = aucune
+var a_bord := false        # à l'abri dans le véhicule de son maître : ni vu, ni touché
 var _repas := Vector3.INF  # où il est en train d'aller manger
 var _a_table := 0.0
 var repu := 0.0            # nourri jusqu'à cette date
@@ -264,6 +265,8 @@ func _physics_process(delta: float) -> void:
 		_grandir()
 	if porteur != 0:
 		_sur_les_epaules()
+		return
+	if _en_voiture(delta):
 		return
 	animer(delta)
 	if not simule():
@@ -605,6 +608,30 @@ func _suivre(delta: float) -> void:
 		avancer(global_position, 0.0, delta)
 
 
+## Son maître monte dans un véhicule : il disparaît, et réapparaît à côté de lui à la descente.
+## Chaque joueur le voit de lui-même : rien à envoyer.
+func _en_voiture(delta: float) -> bool:
+	var j := monde.entites.joueur_par_id(maitre) if compagnon and ordre == "suivre" and soin == "" else null
+	var dedans := j != null and j.vehicule != null
+	if dedans != a_bord:
+		a_bord = dedans
+		visible = not dedans
+		collision_layer = 0 if dedans else 8
+		_cible = null
+		velocity = Vector3.ZERO
+		if not dedans and simule():
+			j = monde.entites.joueur_par_id(maitre)
+			if j:
+				placer(_pres_de(j), j.rotation.y)
+	if dedans:
+		# Au niveau du sol : une partie enregistrée en plein vol ne le laisse pas dans les airs
+		global_position = Vector3(j.global_position.x, maxf(monde.gen.hauteur(j.global_position.x, j.global_position.z), 0.0) + 0.2, j.global_position.z)
+		if simule():
+			_calme += delta
+			_cicatriser(delta)
+	return dedans
+
+
 ## Une place libre à côté de son maître, jamais derrière un mur.
 func _pres_de(j: Joueur) -> Vector3:
 	var de := j.global_position + Vector3.UP
@@ -738,7 +765,7 @@ func gagner_xp(n: float) -> void:
 
 
 func blesser(coup: float, source: Entite, _infos := {}) -> void:
-	if mort:
+	if mort or a_bord:
 		return
 	if not sauvage():
 		coup *= 1.0 - armure()

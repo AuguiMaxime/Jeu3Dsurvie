@@ -1003,7 +1003,7 @@ func _subalterne_vise() -> int:
 	var meilleur := 0
 	var note := INF
 	for e: Entite in monde.entites.liste.values():
-		if not _a_moi(e) or e.global_position.distance_to(global_position) > 20.0:
+		if not _a_moi(e) or (e is Animal and e.a_bord) or e.global_position.distance_to(global_position) > 20.0:
 			continue
 		var v := e.global_position + Vector3.UP * (1.2 if e is Humain else 0.6) - de
 		var ecart := axe.angle_to(v)

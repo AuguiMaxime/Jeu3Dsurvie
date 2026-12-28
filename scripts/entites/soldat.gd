@@ -149,7 +149,7 @@ func _reflechir() -> void:
 		_ennemi = null
 	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or e.assomme > 0.0 or e.captif or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant or e is Soldat) or e == self or not hait(e):
+		if e.mort or e.assomme > 0.0 or e.captif or not (e is Joueur or e is Citoyen or e is Animal or e is Zombie or e is Survivant or e is Soldat) or e == self or (e is Animal and e.a_bord) or not hait(e):
 			continue
 		var d := global_position.distance_to(e.global_position)
 		if e is Joueur:
