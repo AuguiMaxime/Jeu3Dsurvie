@@ -61,6 +61,12 @@ func maille(nom: String) -> Mesh:
 			for k in 4:
 				parties.append([_sphere(0.1), Transform3D(Basis(Vector3.UP, 0.5) * Basis().scaled(Vector3(2.0, 0.35, 0.45)), Vector3(0, 0.185 - absf(k - 1.5) * 0.03, (k - 1.5) * 0.19)), Color(0.86, 0.68, 0.42)])
 			m = _fait_main(parties)
+		"ressources/flageolets":
+			var fer := Color(0.62, 0.63, 0.64)
+			m = _fait_main([[_cyl(0.24, 0.24, 0.6), Transform3D(Basis(), Vector3(0, 0.3, 0)), fer],
+				[_cyl(0.247, 0.247, 0.42), Transform3D(Basis(), Vector3(0, 0.3, 0)), Color(0.25, 0.46, 0.20)],
+				[_cyl(0.251, 0.251, 0.14), Transform3D(Basis(), Vector3(0, 0.3, 0)), Color(0.88, 0.84, 0.66)],
+				[_cyl(0.255, 0.255, 0.03), Transform3D(Basis(), Vector3(0, 0.015, 0)), fer], [_cyl(0.255, 0.255, 0.03), Transform3D(Basis(), Vector3(0, 0.585, 0)), fer]])
 		"decor/collier":
 			var t := TorusMesh.new()
 			t.inner_radius = 0.3

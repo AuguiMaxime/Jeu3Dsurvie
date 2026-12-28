@@ -47,6 +47,7 @@ const OBJETS := {
 	"citrouille": {"nom": "Citrouille", "type": "conso", "pile": 20, "modele": "nature/crop-pumpkin", "teinte": Color(0.85, 0.36, 0.06), "faim": 30, "soif": 10, "desc": "Lourde, juteuse, nourrissante."},
 	"viande_cuite": {"nom": "Viande cuite", "type": "conso", "pile": 20, "modele": "ressources/viande", "teinte": Color(0.5, 0.28, 0.14), "faim": 45, "pv": 5, "desc": "Un vrai repas."},
 	"soupe": {"nom": "Soupe forestière", "type": "conso", "pile": 10, "modele": "armes/mug-full", "faim": 35, "soif": 25, "chaleur": 25, "desc": "Nourrit, hydrate et réchauffe."},
+	"flageolets": {"nom": "Boîte de flageolets", "type": "conso", "pile": 10, "modele": "ressources/flageolets", "faim": 32, "soif": 4, "gaz": 0.15, "desc": "Ça cale bien. Mais gare aux gaz en te baissant : les zombies ont l'ouïe fine."},
 	"lait": {"nom": "Lait", "type": "conso", "pile": 10, "modele": "armes/potion-medium-blue", "teinte": Color(0.96, 0.93, 0.84), "faim": 22, "soif": 30, "pv": 3, "desc": "Donné par les biches nourries dans un enclos."},
 	"gourde_vide": {"nom": "Gourde vide", "type": "special", "pile": 5, "modele": "armes/potion-medium-orange", "desc": "Remplis-la au bord de l'eau ({interagir}) : une fois pleine, elle sert quatre fois."},
 	"eau_sale": {"nom": "Gourde d'eau sale", "type": "conso", "pile": 1, "gorgees": 4, "modele": "armes/potion-medium-green", "soif": 45, "infection": 5, "rend": "gourde_vide", "desc": "À faire bouillir : approche-toi d'un feu de camp et appuie sur {interagir}."},
@@ -437,7 +438,7 @@ const VALEUR_NIVEAU := 60.0
 # Valeur de base de chaque objet. Le prix réel dépend de ce qu'il reste sur l'étal.
 const VALEURS := {
 	"bois": 5, "branche": 2, "pierre": 4, "fibre": 3, "minerai_fer": 9, "lingot_fer": 28, "planche": 4, "corde": 11, "tissu": 20, "cuir": 22, "ferraille": 14,
-	"lait": 24, "ramure": 45, "epieu": 130,
+	"lait": 24, "flageolets": 14, "ramure": 45, "epieu": 130,
 	"baies": 3, "champignon": 5, "fleur": 7, "viande_crue": 10, "viande_cuite": 17, "soupe": 38, "gourde_vide": 36, "eau_sale": 37, "eau_propre": 45, "bandage": 32, "antidote": 60,
 	"hache_pierre": 28, "pioche_pierre": 32, "hache_fer": 115, "pioche_fer": 140, "torche": 15,
 	"legumes": 4, "pain": 11, "ble": 3, "mais": 4, "citrouille": 7,
@@ -544,7 +545,7 @@ const QUETES := [
 # Table de butin des caisses : [objet, min, max, poids]
 const BUTIN_CAISSES := {
 	"ruine": [["tissu", 1, 3, 5], ["ferraille", 1, 4, 6], ["corde", 1, 2, 3], ["bandage", 1, 1, 3], ["baies", 2, 4, 3], ["gourde_vide", 1, 1, 2], ["cartouche", 1, 3, 1], ["fleche", 3, 6, 2], ["essence", 1, 1, 3], ["trousse_outils", 1, 1, 1],
-		["couteau", 1, 1, 1], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["poele", 1, 1, 1], ["balle_pistolet", 4, 10, 2], ["mecanisme", 1, 1, 1], ["leurre", 1, 1, 1]],
+		["couteau", 1, 1, 1], ["tuyau", 1, 1, 1], ["batte", 1, 1, 1], ["poele", 1, 1, 1], ["balle_pistolet", 4, 10, 2], ["mecanisme", 1, 1, 1], ["leurre", 1, 1, 1], ["flageolets", 1, 2, 3]],
 	"camp": [["ferraille", 3, 6, 6], ["lingot_fer", 1, 3, 4], ["cartouche", 2, 6, 4], ["bandage", 1, 2, 3], ["antidote", 1, 1, 3], ["cuir", 1, 3, 3], ["viande_crue", 1, 3, 2], ["essence", 1, 2, 3],
 		["balle_pistolet", 6, 16, 4], ["balle_fusil", 5, 12, 3], ["mecanisme", 1, 2, 3], ["pied_de_biche", 1, 1, 1], ["batte_barbelee", 1, 1, 1], ["pistolet", 1, 1, 1], ["molotov", 1, 3, 2], ["grenade", 1, 2, 1], ["canon_scie", 1, 1, 1]],
 	"ville": [["ferraille", 3, 7, 6], ["tissu", 2, 4, 4], ["lingot_fer", 1, 4, 3], ["cartouche", 2, 6, 4], ["bandage", 1, 3, 4], ["antidote", 1, 2, 3], ["corde", 1, 3, 2], ["fusil", 1, 1, 1], ["armure", 1, 1, 1], ["manteau", 1, 1, 1], ["casque_fer", 1, 1, 1], ["bottes_cuir", 1, 1, 1], ["essence", 1, 2, 4], ["trousse_outils", 1, 1, 2],

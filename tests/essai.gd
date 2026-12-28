@@ -29,6 +29,7 @@ const GROUPES := {
 	"economie": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
+	"prouts": ["_prouts"],
 	"crochetage": ["_crochetage", "_crochet_coffre", "_crochet_chez_eux"],
 	"panique": ["_panique"],
 	"panique_monde": ["_panique"],     # tous les villages de la grande carte : à demander
@@ -491,6 +492,38 @@ func _gourde() -> void:
 	ok(f["inv"][9]["n"] == 2 and _compte("gourde_vide") == 1, "les anciennes piles de gourdes marchent encore")
 	f["inv"][9] = {"id": "eau_propre", "n": 1, "g": 5}
 	ok(gorgees == 4 and Inventaire.gorgees(f["inv"][9]) == 4, "quatre utilisations, même pour une gourde entamée avant")
+
+
+func _prouts() -> void:
+	print("Prouts")
+	await sans_zombies()
+	await aller(plat())
+	var f := j().fiche
+	for k in range(1, Prouts.SONS + 1):
+		ok(Sons._trouver("prout_%d" % k).size() == 1, "le son %d est là" % k)
+	ok(is_equal_approx(m.prouts.chance(f), 0.005), "0,5 % de chance au départ")
+	donner("flageolets", 1)
+	m.actions.utiliser(_case("flageolets"))
+	ok(absf(m.prouts.chance(f) - 0.155) < 0.002 and _compte("flageolets") == 0, "une boîte de flageolets : %.1f %%" % (m.prouts.chance(f) * 100.0))
+	var z: Zombie = m.entites.creer("zombie", {"type": "rodeur"}, j().global_position + Vector3(22, 0.3, 0), PI / 2)
+	await attendre(0.3)
+	z._cible = null
+	z._curieux = 0.0
+	z._but = Vector3.INF
+	m.prouts.imposee = 0.0
+	j().accroupi = true
+	await attendre(0.2)
+	ok(not z.alerte(), "se baisser sans prout n'attire personne")
+	j().accroupi = false
+	await attendre(0.2)
+	m.prouts.imposee = 1.0
+	j().accroupi = true
+	await attendre(0.2)
+	ok(z.alerte() or z._cible != null, "un prout attire le zombie à 22 m")
+	j().accroupi = false
+	m.prouts.imposee = -1.0
+	f["gaz"] = 0.0
+	m.entites.retirer(z.eid)
 
 
 func _infection() -> void:
