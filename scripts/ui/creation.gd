@@ -64,7 +64,7 @@ func _ready() -> void:
 		var b := Style.bouton(o, func():
 			_onglet = o
 			_maj(), 20)
-		b.add_theme_font_override("font", Style.police(700, true))
+		b.add_theme_font_override("font", Style.police_titre())
 		b.toggle_mode = true
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		onglets.add_child(b)
@@ -83,7 +83,7 @@ func _ready() -> void:
 		queue_free()
 		valide.emit(), 22)
 	ok.size_flags_horizontal = SIZE_EXPAND_FILL
-	ok.add_theme_stylebox_override("normal", Style.boite(Style.ACCENT.darkened(0.45), 6, 10, Style.ACCENT))
+	ok.add_theme_stylebox_override("normal", Style.theme().get_stylebox("pressed", "Button"))
 	bas.add_child(ok)
 	v.add_child(bas)
 	_maj()

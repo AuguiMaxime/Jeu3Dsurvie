@@ -23,9 +23,9 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -160,6 +160,54 @@ func _grand_carte() -> void:
 	m.interface.carte.milieu = Vector2.ZERO
 	await photo("grand_carte", 5)
 	m.interface.fermer_menu()
+
+
+func _service_essai(ou: Vector3) -> Dictionary:
+	return {"donneur": "bivouac_0", "genre": "nettoyer", "cible": "camp", "gain": 60, "nom": "Anselme", "titre": "Nettoyer Villemorte", "court": "Villemorte", "ou": ou, "n": 3, "nb": 12, "fini": false}
+
+
+## La carte seule, avec un service, un marqueur et des villes de tous bords : de près puis en entier.
+func _grand_plan() -> void:
+	get_viewport().disable_3d = true
+	var c := m.interface.carte
+	var f: Dictionary = m.local.fiche
+	f["relations"] = {"sables": -80, "givre": 80}
+	f["annexes"] = [_service_essai(m.lieu_par_id("camp")["pos"])]
+	f["principales"] = [{"ou": m.lieu_par_id("hauteroche")["pos"], "titre": "Quête principale d'essai", "court": "Essai"}]
+	for i in m.gen.lieux.size():
+		c.decouverts[i] = true
+	c.marquer(m.local.global_position + Vector3(420, 0, -260))
+	m.interface.ouvrir_menu("Carte")
+	while c._tex == null:
+		await get_tree().process_frame
+	await photo("grand_plan_pres", 5)
+	c.zoom = 1.0
+	c.milieu = Vector2.ZERO
+	await photo("grand_plan_loin", 5)
+	c.marquer(null)
+	f["annexes"] = []
+	f["principales"] = []
+	m.interface.fermer_menu()
+	get_viewport().disable_3d = false
+
+
+## L'écran de jeu complet : service, marqueur, soif, arme à feu et chien.
+func _hud() -> void:
+	m.ciel.heure = 9.0
+	var p := _clairiere()
+	aller(p, p + Vector3(0, 0, 6), -0.12)
+	donner({"fusil": 1, "cartouche": 24, "hache_pierre": 1, "bandage": 4, "eau_propre": 1, "bois": 34})
+	var f: Dictionary = m.local.fiche
+	f.merge({"main": 4, "pv": 71.0, "faim": 64.0, "soif": 15.0, "infection": 22.0}, true)
+	f["annexes"] = [_service_essai(p + Vector3(-120, 0, 300))]
+	m.interface.carte.marquer(p + Vector3(130, 0, 260))
+	var a := _bete("chien", p + Vector3(1.6, 0, 4.0), PI, {"race": 0, "nom": "Rex", "niveau": 6})
+	m.actions.ordonner(a.eid, "suivre")
+	await _laisser(1.5)
+	m.interface.fiche_changee()
+	await photo("hud", 5)
+	m.interface.carte.marquer(null)
+	f["annexes"] = []
 
 
 # --- Lieux et rencontres (voir Remplissage et Annexes) ---

@@ -21,6 +21,8 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Presque tous les modèles
 | Vélo, scooter, moto, voiture, pick-up, avion, hélicoptère (`vehicules`) | munimtechnologies, paquet npm `munim-maps-vehicles` 0.5.0 ; modèles découpés en pièces mobiles et recolorés (`tools/decoupe_vehicules.py`) | Apache 2.0, à citer (`assets/models/vehicules/LICENCE-APACHE-2.0.txt`) |
 | Épaves et accessoires (`props`) | Kenney et Quaternius | CC0 1.0 |
 | Polices Barlow et Barlow Condensed | The Barlow Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
+| Police Alegreya | The Alegreya Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
+| Textures et pictogrammes de l'interface (`assets/interface`) | Faits pour le jeu (`tools/textures_interface.py`, `tools/pictos_interface.mjs`) | Aucune image extérieure |
 | Moteur Godot | Godot Engine contributors | MIT |
 
 Les modèles ont été récupérés dans les paquets npm `@nice2dev/assets-3d-games` 1.1.0 et `@netforge/asset-library-files` 0.2.0, qui redistribuent ces packs en indiquant leur licence CC0, puis convertis en GLB standard pour Godot. Les meubles et textures de Poly Haven viennent du paquet npm `fitout-assets` 1.2.0, les textures du sol du paquet `aframe-enviropacks` 0.10.0.

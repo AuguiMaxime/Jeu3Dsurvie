@@ -9,10 +9,11 @@ var monde: Monde
 var _racine: Control
 var _hud: Control
 var _barres := {}
+var _ronds := {}              # faim, soif, chaleur, infection -> Medaillon
 var _cases_barre: Array[Case] = []
 var _objectif: Label
 var _objectif_n: Label
-var _heure: Label
+var _releve := {}             # soleil, temperature, argent -> [image, texte]
 var _boussole: Control
 var _invite: PanelContainer
 var _invite_txt: Label
@@ -68,7 +69,7 @@ var _dialogue_suite: Array = []
 var _dialogue_b: Button
 var _dialogue_choix: HBoxContainer
 var _reponses: Array = []
-var _annexes: Label
+var _annexes: VBoxContainer
 var _pause: PanelContainer
 var _registre: Registre
 var ecriteau: Ecriteau
@@ -169,21 +170,23 @@ func _creer_hud() -> void:
 	_hud.add_child(_lunette)
 	_hud.add_child(_viseur)
 	# Jauges de survie
+	var support := _panneau(Style.plaque(16))
+	_hud.add_child(support)
 	var bas := VBoxContainer.new()
-	bas.add_theme_constant_override("separation", 5)
-	_hud.add_child(bas)
+	bas.add_theme_constant_override("separation", 9)
+	support.add_child(bas)
 	cadre = CadreAnimal.new(monde)
 	bas.add_child(cadre)
-	for d in [["pv", "Vie", Style.ROUGE, 260, 16], ["souffle", "Souffle", Color(0.80, 0.78, 0.55), 260, 9]]:
-		bas.add_child(_barre(d[0], d[1], d[2], d[3], d[4]))
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 5)
-	for d in [["faim", "Faim", Color(0.86, 0.60, 0.28)], ["soif", "Soif", Color(0.36, 0.66, 0.86)], ["chaleur", "Chaleur", Color(0.90, 0.42, 0.26)], ["infection", "Infection", Color(0.60, 0.74, 0.25)]]:
-		g.add_child(_barre(d[0], d[1], d[2], 125, 9))
-	bas.add_child(g)
-	_ancrer(bas, Control.PRESET_BOTTOM_LEFT)
+	for d in [["pv", "vie", Style.ROUGE, 18], ["souffle", "souffle", Color(0.84, 0.76, 0.50), 9]]:
+		bas.add_child(_barre(d[0], d[1], d[2], d[3]))
+	var ronds := HBoxContainer.new()
+	ronds.add_theme_constant_override("separation", 8)
+	for d in [["faim", Color(0.80, 0.50, 0.20)], ["soif", Color(0.25, 0.53, 0.75)], ["chaleur", Color(0.82, 0.33, 0.17)], ["infection", Color(0.46, 0.60, 0.17)]]:
+		var r := Medaillon.new(d[0], d[1])
+		_ronds[d[0]] = r
+		ronds.add_child(r)
+	bas.add_child(ronds)
+	_ancrer(support, Control.PRESET_BOTTOM_LEFT, 18)
 	# Barre d'objets
 	var centre := VBoxContainer.new()
 	centre.add_theme_constant_override("separation", 6)
@@ -198,51 +201,74 @@ func _creer_hud() -> void:
 		_suivre_touches(c._num, "{case_%d}" % (i + 1))
 		_cases_barre.append(c)
 		rangee.add_child(c)
-	centre.add_child(rangee)
+	var ceinture := _panneau(Style.plaque(10))
+	ceinture.add_child(rangee)
+	centre.add_child(ceinture)
 	_hud.add_child(centre)
-	_ancrer(centre, Control.PRESET_CENTER_BOTTOM)
+	_ancrer(centre, Control.PRESET_CENTER_BOTTOM, 18)
 	_munitions = Style.ombre(Style.label("", 30, Style.TEXTE, true))
+	var fm := Style.plaque(10)
+	fm.content_margin_left = 50
+	fm.content_margin_right = 18
+	_munitions.add_theme_stylebox_override("normal", fm)
+	var im := Style.image_picto("munitions", 34)
+	im.position = Vector2(12, 12)
+	_munitions.add_child(im)
 	_hud.add_child(_munitions)
-	_ancrer(_munitions, Control.PRESET_BOTTOM_RIGHT, 36)
+	_ancrer(_munitions, Control.PRESET_BOTTOM_RIGHT, 18)
 	# Objectif
 	var obj := VBoxContainer.new()
 	obj.add_theme_constant_override("separation", 0)
-	obj.add_child(Style.ombre(Style.label("OBJECTIF", 16, Style.ACCENT, true)))
-	_objectif = Style.ombre(Style.label("", 20))
-	_objectif.custom_minimum_size.x = 380
+	obj.add_child(Style.label("Objectif", 21, Style.ENCRE_ROUGE, true))
+	_objectif = Style.label("", 18, Style.ENCRE)
+	_objectif.custom_minimum_size.x = 310
 	_objectif.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	obj.add_child(_objectif)
-	_objectif_n = Style.ombre(Style.label("", 17, Style.DOUX))
+	_objectif_n = Style.label("", 17, Style.ENCRE_DOUCE)
 	obj.add_child(_objectif_n)
-	_annexes = Style.ombre(Style.label("", 17, Style.TEXTE))
-	_annexes.custom_minimum_size.x = 380
-	_annexes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_annexes = VBoxContainer.new()
+	_annexes.add_theme_constant_override("separation", 2)
 	obj.add_child(_annexes)
-	_hud.add_child(obj)
-	_ancrer(obj, Control.PRESET_TOP_LEFT)
+	var note := _panneau(Style.matiere("papier", 18, 20))
+	note.add_child(obj)
+	_hud.add_child(note)
+	_ancrer(note, Control.PRESET_TOP_LEFT, 14)
 	# Boussole et heure
 	_boussole = Control.new()
-	_boussole.custom_minimum_size = Vector2(420, 70)
+	_boussole.custom_minimum_size = Vector2(560, 104)
 	_boussole.clip_contents = true
 	_boussole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boussole.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_boussole.draw.connect(_dessiner_boussole)
 	_hud.add_child(_boussole)
-	_ancrer(_boussole, Control.PRESET_CENTER_TOP, 16)
-	_heure = Style.ombre(Style.label("", 18, Style.TEXTE))
-	_hud.add_child(_heure)
-	_ancrer(_heure, Control.PRESET_TOP_RIGHT)
+	_ancrer(_boussole, Control.PRESET_CENTER_TOP, 12)
+	var releve := VBoxContainer.new()
+	releve.add_theme_constant_override("separation", 3)
+	for r: String in ["soleil", "temperature", "argent"]:
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 8)
+		var i := Style.image_picto(r, 24)
+		var t := Style.label("", 18)
+		ligne.add_child(i)
+		ligne.add_child(t)
+		releve.add_child(ligne)
+		_releve[r] = [i, t]
+	var pr := _panneau(Style.plaque(14))
+	pr.add_child(releve)
+	_hud.add_child(pr)
+	_ancrer(pr, Control.PRESET_TOP_RIGHT, 14)
 	# Invite et jauge
 	var milieu := VBoxContainer.new()
 	milieu.add_theme_constant_override("separation", 8)
 	milieu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_invite = PanelContainer.new()
-	_invite.add_theme_stylebox_override("panel", Style.boite(Color(0.04, 0.05, 0.04, 0.78), 6, 8))
+	_invite.add_theme_stylebox_override("panel", Style.plaque(11))
 	_invite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_invite.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var touche := PanelContainer.new()
-	touche.add_theme_stylebox_override("panel", Style.boite(Style.ACCENT, 4, 3))
+	touche.add_theme_stylebox_override("panel", Style.matiere("touche", 7, 3))
 	var lt := _suivre_touches(Style.label("", 17, Color(0.08, 0.07, 0.05), true), " {interagir} ")
 	touche.add_child(lt)
 	h.add_child(touche)
@@ -270,7 +296,7 @@ func _creer_hud() -> void:
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_messages)
 	_messages.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_messages.offset_top = 86
+	_messages.offset_top = 118
 	_gains = VBoxContainer.new()
 	_gains.alignment = BoxContainer.ALIGNMENT_END
 	_gains.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -278,7 +304,7 @@ func _creer_hud() -> void:
 	_ancrer(_gains, Control.PRESET_CENTER_RIGHT)
 	# Aide du mode construction
 	_aide = PanelContainer.new()
-	_aide.add_theme_stylebox_override("panel", Style.boite(Color(0.04, 0.05, 0.04, 0.82), 8, 12))
+	_aide.add_theme_stylebox_override("panel", Style.plaque(14))
 	_aide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_aide_txt = Style.label("", 17)
 	_aide_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -287,64 +313,97 @@ func _creer_hud() -> void:
 	_aide.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_aide.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_aide.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_aide.offset_bottom = -150
-	_aide.offset_top = -150
+	_aide.offset_bottom = -152
+	_aide.offset_top = -152
 	_aide.visible = false
 
 
-func _barre(cle: String, titre: String, c: Color, l: float, h: float) -> Control:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	var t := Style.ombre(Style.label(titre, 14, Style.TEXTE))
-	v.add_child(t)
+func _panneau(fond: StyleBox) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", fond)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+## Une jauge en longueur, son pictogramme à gauche ; la valeur s'écrit dessus si elle est assez haute.
+func _barre(cle: String, dessin: String, c: Color, h: float) -> Control:
+	var v := HBoxContainer.new()
+	v.add_theme_constant_override("separation", 9)
+	v.add_child(Style.image_picto(dessin, 26))
 	var b := ProgressBar.new()
 	b.show_percentage = false
-	b.custom_minimum_size = Vector2(l, h)
-	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	b.custom_minimum_size = Vector2(222, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("fill", Style.plein(c))
 	v.add_child(b)
-	_barres[cle] = [b, t, titre, c]
+	var t := Style.ombre(Style.label("", 15))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.visible = h >= 15.0
+	b.add_child(t)
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_barres[cle] = [b, t]
 	return v
 
 
 func _dessiner_boussole() -> void:
 	if monde.local == null:
 		return
-	var l := _boussole.size.x
-	var f := Style.police(700, true)
+	var milieu := _boussole.size.x / 2
+	var f := Style.police_titre()
 	var cap := monde.local.lacet
-	_boussole.draw_rect(Rect2(l / 2 - 1, 26, 2, 7), Style.ACCENT)
+	# La règle de cuir : graduations et points cardinaux
+	_boussole.draw_texture(Style.texture("ruban"), Vector2(milieu - 230, 0))
+	for k in 24:
+		var a := angle_difference(cap, -k * PI / 12)
+		var x := milieu - a / 1.3 * 205.0
+		if absf(a) > 1.25:
+			continue
+		if k % 3 != 0:
+			_boussole.draw_line(Vector2(x, 13), Vector2(x, 21), Color(Style.DOUX, 0.6), 1.5)
+			continue
+		var t: String = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][k / 3]
+		var taille := 22 if k % 6 == 0 else 15
+		var larg := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille).x
+		_boussole.draw_string(f, Vector2(x - larg / 2, 24 if k % 6 == 0 else 22), t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, Color(1.0, 0.45, 0.32) if k == 0 else (Style.TEXTE if k % 6 == 0 else Style.DOUX))
+	_boussole.draw_colored_polygon(PackedVector2Array([Vector2(milieu - 6, 0), Vector2(milieu + 6, 0), Vector2(milieu, 9)]), Style.ACCENT)
+	# Les lieux, avec leur signe de la carte, les plus pressants d'abord
 	var reperes := []
-	for k in 8:
-		reperes.append([-k * PI / 4, ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][k], Style.TEXTE if k % 2 == 0 else Style.DOUX, 22 if k % 2 == 0 else 15, false])
-	for i: int in carte.decouverts:
-		var d: Vector3 = monde.gen.lieux[i]["pos"] - monde.local.global_position
-		var t: String = monde.gen.lieux[i]["type"]
-		var loin := Vector2(d.x, d.z).length()
-		if not t in ["ruine", "isole"] and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire"] else 900.0)):
-			reperes.append([atan2(-d.x, -d.z), monde.gen.lieux[i]["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.COULEURS[t], 15, true])
-	for q: Dictionary in monde.local.fiche.get("annexes", []):
-		var d: Vector3 = q["ou"] - monde.local.global_position
-		reperes.append([atan2(-d.x, -d.z), "◆ " + (q["nom"] if q["fini"] else q["court"]), Style.ACCENT, 15, true])
+	var ajouter := func(ou: Vector3, nom: String, dessin: String, c: Color, teinte: Color) -> void:
+		var d := ou - monde.local.global_position
+		reperes.append([angle_difference(cap, atan2(-d.x, -d.z)), nom, dessin, c, teinte])
 	if monde.local.fiche.get("appel") is Vector3:
-		var d: Vector3 = monde.local.fiche["appel"] - monde.local.global_position
-		reperes.append([atan2(-d.x, -d.z), "À l'aide !", Style.ROUGE, 17, true])
-	# Points cardinaux sur la première ligne, lieux en dessous ; un nom qui en toucherait un autre descend d'une ligne.
+		ajouter.call(monde.local.fiche["appel"], "À l'aide !", "appel", Color(1.0, 0.55, 0.45), Color.WHITE)
+	if carte.marqueur is Vector3:
+		var d: Vector3 = carte.marqueur - monde.local.global_position
+		ajouter.call(carte.marqueur, "%d m" % roundi(Vector2(d.x, d.z).length()), "marqueur", Color(1.0, 0.66, 0.82), Color.WHITE)
+	for q: Dictionary in monde.local.fiche.get("principales", []):
+		ajouter.call(q["ou"], q["court"], "quete", Color(1.0, 0.82, 0.38), Color.WHITE)
+	for q: Dictionary in monde.local.fiche.get("annexes", []):
+		ajouter.call(q["ou"], q["nom"] if q["fini"] else q["court"], "annexe", Color(0.62, 0.88, 1.0), Color.WHITE)
+	for i: int in carte.decouverts:
+		var l: Dictionary = monde.gen.lieux[i]
+		var d: Vector3 = l["pos"] - monde.local.global_position
+		var t: String = l["type"]
+		var loin := Vector2(d.x, d.z).length()
+		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire"] else 900.0)):
+			ajouter.call(l["pos"], l["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.signe(t), Style.TEXTE, carte.couleur(l))
+	# Un nom qui en toucherait un autre descend d'une ligne
 	var pris: Array[Rect2] = []
-	for r in reperes:
-		var a := angle_difference(cap, r[0])
-		if absf(a) < 1.3:
-			var x: float = l / 2 - a / 1.3 * l / 2
-			var larg := f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3]).x
-			var place := Rect2(x - larg / 2 - 4, 48 if r[4] else 21, larg + 8, 15)
-			if r[4]:
-				while pris.any(func(p: Rect2) -> bool: return p.intersects(place)):
-					place.position.y += 17
-				pris.append(place)
-			var c: Color = r[2]
-			c.a = 1.0 - pow(absf(a) / 1.3, 3)
-			var ou := Vector2(x - larg / 2, place.position.y)
-			_boussole.draw_string_outline(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], 5, Color(0, 0, 0, 0.6 * c.a))
-			_boussole.draw_string(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, r[3], c)
+	for r: Array in reperes:
+		if absf(r[0]) > 1.3:
+			continue
+		var larg := f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var place := Rect2(milieu - r[0] / 1.3 * 205.0 - 11, 38, larg + 32, 20)
+		while pris.any(func(p: Rect2) -> bool: return p.intersects(place)):
+			place.position.y += 22
+		pris.append(place)
+		var o := 1.0 - pow(absf(r[0]) / 1.3, 3)
+		_boussole.draw_texture_rect(Style.picto(r[2]), Rect2(place.position + Vector2(0, -1), Vector2(22, 22)), false, Color(r[4], o))
+		var ou := place.position + Vector2(25, 15)
+		_boussole.draw_string_outline(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0.08, 0.05, 0.03, 0.8 * o))
+		_boussole.draw_string(f, ou, r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(r[3], o))
 
 
 func _process(delta: float) -> void:
@@ -365,13 +424,16 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		carte.reperer()
-		_heure.text = monde.ciel.texte_heure() + "\n%d °C ressentis\n%d %s" % [roundi(j.fiche.get("ressenti", 15.0)), j.fiche["argent"], DB.MONNAIE]
-		_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_releve["soleil"][0].texture = Style.picto("lune" if monde.ciel.nuit() else "soleil")
+		_releve["soleil"][1].text = monde.ciel.texte_heure()
+		_releve["temperature"][1].text = "%d °C ressentis" % roundi(j.fiche.get("ressenti", 15.0))
+		_releve["argent"][1].text = "%d %s" % [j.fiche["argent"], DB.MONNAIE]
 		_maj_boss()
 		_maj_annexes()
 	var lunette := j.dans_lunette() and _onglet == "" and j.vehicule == null
 	if _lunette.visible != lunette:
 		_lunette.visible = lunette
+	_munitions.visible = _munitions.text != "" and not is_instance_valid(_bord_v)
 	_viseur.visible = _onglet == "" and j.vehicule == null and not lunette
 	var ecart := j.imprecision()
 	if absf(ecart - _ecart) > 0.004:
@@ -404,7 +466,7 @@ func _dessiner_lunette() -> void:
 
 # --- Tableau de bord ---
 
-var _bord: VBoxContainer
+var _bord: PanelContainer
 var _bord_vitesse: Label
 var _bord_infos: Label
 var _bord_essence: ProgressBar
@@ -414,31 +476,32 @@ var _bord_v: Vehicule
 func tableau_de_bord(v: Vehicule) -> void:
 	_bord_v = v
 	if _bord == null:
-		_bord = VBoxContainer.new()
-		_bord.add_theme_constant_override("separation", 4)
+		_bord = _panneau(Style.plaque(16))
+		var lignes := VBoxContainer.new()
+		lignes.add_theme_constant_override("separation", 6)
+		_bord.add_child(lignes)
 		_bord_vitesse = Style.ombre(Style.label("", 44, Style.TEXTE, true))
 		_bord_vitesse.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_bord_infos = Style.ombre(Style.label("", 17, Style.DOUX))
 		_bord_infos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_bord.add_child(_bord_infos)
-		_bord.add_child(_bord_vitesse)
+		lignes.add_child(_bord_infos)
+		lignes.add_child(_bord_vitesse)
 		for t: Array in [["Essence", Color(0.90, 0.68, 0.28)], ["État", Color(0.62, 0.72, 0.78)]]:
 			var b := ProgressBar.new()
 			b.show_percentage = false
 			b.custom_minimum_size = Vector2(230, 11)
-			b.add_theme_stylebox_override("fill", Style.boite(t[1], 4))
+			b.add_theme_stylebox_override("fill", Style.plein(t[1]))
 			var n := Style.ombre(Style.label(t[0], 15, Style.DOUX))
 			b.set_meta("nom", n)
-			_bord.add_child(n)
-			_bord.add_child(b)
+			lignes.add_child(n)
+			lignes.add_child(b)
 			if t[0] == "Essence":
 				_bord_essence = b
 			else:
 				_bord_etat = b
 		_hud.add_child(_bord)
-		_ancrer(_bord, Control.PRESET_BOTTOM_RIGHT, 36)
+		_ancrer(_bord, Control.PRESET_BOTTOM_RIGHT, 18)
 	_bord.visible = v != null
-	_munitions.visible = v == null
 	if v == null:
 		return
 	_bord_essence.visible = v.def["reservoir"] > 0.0
@@ -495,11 +558,11 @@ func _maj_boss() -> void:
 		_boss_vie = ProgressBar.new()
 		_boss_vie.show_percentage = false
 		_boss_vie.custom_minimum_size = Vector2(520, 14)
-		_boss_vie.add_theme_stylebox_override("fill", Style.boite(Style.ROUGE, 4))
+		_boss_vie.add_theme_stylebox_override("fill", Style.plein(Style.ROUGE))
 		_boss.add_child(_boss_nom)
 		_boss.add_child(_boss_vie)
 		_hud.add_child(_boss)
-		_ancrer(_boss, Control.PRESET_CENTER_TOP, 130)
+		_ancrer(_boss, Control.PRESET_CENTER_TOP, 145)
 	_boss.visible = z != null
 	if z:
 		_boss_nom.text = z.nom
@@ -507,28 +570,38 @@ func _maj_boss() -> void:
 		create_tween().tween_property(_boss_vie, "value", z.pv, 0.3)
 
 
-## Les services promis aux voyageurs, sous l'objectif.
+## Les services promis aux voyageurs, sous l'objectif, avec le même signe que sur la carte.
 func _maj_annexes() -> void:
 	var l := []
 	for q: Dictionary in monde.local.fiche.get("annexes", []):
 		var d := Vector2(q["ou"].x - monde.local.global_position.x, q["ou"].z - monde.local.global_position.z).length()
 		var etat: String = "Retourne voir %s" % q["nom"] if q["fini"] else q["titre"] + (" (%d / %d)" % [q["n"], q["nb"]] if q["nb"] > 1 else "")
 		l.append("%s, à %d m" % [etat, roundi(d / 10.0) * 10])
-	_annexes.text = ("\nSERVICES\n" + "\n".join(l)) if not l.is_empty() else ""
+	if l == _annexes.get_meta("lignes", []):
+		return
+	_annexes.set_meta("lignes", l)
+	Style.vider(_annexes)
+	for t: String in l:
+		var h := HBoxContainer.new()
+		var i := Style.image_picto("annexe", 24)
+		i.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		h.add_child(i)
+		var n := Style.label(t, 17, Style.ENCRE)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		n.custom_minimum_size.x = 280
+		h.add_child(n)
+		_annexes.add_child(h)
 
 
 func fiche_changee() -> void:
 	if monde.local == null or monde.local.fiche.is_empty():
 		return
 	var f := monde.local.fiche
-	for k in ["pv", "faim", "soif", "chaleur", "infection"]:
-		var b: Array = _barres[k]
-		if k == "pv":
-			b[0].max_value = f["pv_max"]
-		b[0].value = f[k]
-		b[1].text = "%s  %d" % [b[2], roundi(f[k])]
-		var alerte: bool = f[k] < 20.0 if k != "infection" else f[k] > 60.0
-		b[1].add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if alerte else Style.TEXTE)
+	_barres["pv"][0].max_value = f["pv_max"]
+	_barres["pv"][0].value = f["pv"]
+	_barres["pv"][1].text = "%d / %d" % [roundi(f["pv"]), roundi(f["pv_max"])]
+	for k: String in _ronds:
+		_ronds[k].montrer(f[k], f[k] < 20.0 if k != "infection" else f[k] > 60.0)
 	for i in DB.TAILLE_BARRE:
 		_cases_barre[i].maj(f["inv"][i], i == f["main"])
 	var c = f["inv"][f["main"]]
@@ -663,7 +736,7 @@ func sauvegarde_faite() -> void:
 
 func _creer_attente() -> void:
 	_attente = ColorRect.new()
-	_attente.color = Color(0.045, 0.055, 0.048)
+	_attente.color = Color(0.075, 0.055, 0.04)
 	_attente.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_racine.add_child(_attente)
 	var v := VBoxContainer.new()
@@ -721,10 +794,10 @@ func _creer_menu() -> void:
 	for n: Control in [_dehors, _menu]:
 		n.set_drag_forwarding(Callable(), _peut_jeter, _jeter)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_menu.offset_left = 130
-	_menu.offset_right = -130
-	_menu.offset_top = 60
-	_menu.offset_bottom = -60
+	_menu.offset_left = 120
+	_menu.offset_right = -120
+	_menu.offset_top = 48
+	_menu.offset_bottom = -48
 	_menu.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
@@ -734,7 +807,7 @@ func _creer_menu() -> void:
 	v.add_child(h)
 	for o: String in ONGLETS:
 		var b := Style.bouton(o, func(): ouvrir_menu(o), 21)
-		b.add_theme_font_override("font", Style.police(700, true))
+		b.add_theme_font_override("font", Style.police_titre())
 		b.toggle_mode = true
 		h.add_child(b)
 		_boutons_onglets[o] = b
@@ -764,6 +837,7 @@ func _creer_menu() -> void:
 	carte.monde = monde
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pages["Carte"].add_child(carte)
+	_pages["Carte"].add_child(Carte.legende())
 
 
 ## Lâché hors des cases, un objet tombe au sol.
@@ -1037,7 +1111,7 @@ func _maj_competences() -> void:
 	Style.vider(p)
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 50)
+	g.add_theme_constant_override("h_separation", 34)
 	g.add_theme_constant_override("v_separation", 24)
 	p.add_child(Style.label("Tu progresses dans ce que tu fais.", 18, Style.DOUX))
 	p.add_child(g)

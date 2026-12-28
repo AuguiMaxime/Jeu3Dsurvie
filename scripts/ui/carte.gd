@@ -1,11 +1,19 @@
 class_name Carte
 extends Control
-## Carte de l'île avec les lieux connus, la base, les animaux et les joueurs.
+## Carte du monde sur parchemin : lieux connus, quêtes, base, animaux, joueurs, et le marqueur que pose le joueur.
 
 const IMPORTANCE := ["ville", "metropole", "village", "aerodrome", "grotte", "camp", "nid", "infeste", "repaire", "bivouac", "ruine", "isole"]
-const COULEURS := {"village": Color(0.55, 0.78, 0.42), "camp": Color(0.86, 0.30, 0.24), "ruine": Color(0.66, 0.64, 0.58), "ville": Color(0.95, 0.72, 0.32), "metropole": Color(0.62, 0.66, 0.74), "grotte": Color(0.74, 0.52, 0.95), "aerodrome": Color(0.55, 0.80, 0.90),
-	"nid": Color(0.70, 0.42, 0.72), "infeste": Color(0.80, 0.42, 0.26), "repaire": Color(0.90, 0.24, 0.42), "bivouac": Color(0.98, 0.86, 0.50), "isole": Color(0.60, 0.57, 0.50)}
+## Teinte de chaque signe ; le dessin porte le même nom que le type de lieu.
+const COULEURS := {"ville": Color(1.0, 0.80, 0.40), "metropole": Color(0.72, 0.77, 0.88), "village": Color(1.0, 0.80, 0.40), "aerodrome": Color(0.55, 0.85, 0.98), "grotte": Color(0.79, 0.57, 1.0), "nid": Color(0.66, 0.50, 0.80),
+	"camp": Color(0.97, 0.38, 0.30), "infeste": Color(0.70, 0.80, 0.60), "repaire": Color(1.0, 0.56, 0.24), "bivouac": Color(1.0, 0.93, 0.66), "ruine": Color(0.76, 0.72, 0.64), "isole": Color(0.76, 0.72, 0.64)}
+const TAILLES := {"ville": 40.0, "metropole": 44.0, "village": 31.0, "camp": 31.0, "grotte": 31.0, "ruine": 22.0, "isole": 19.0}      # 28 pour les autres
 const PETITS := ["ruine", "isole"]
+const MIENS := Color(0.55, 0.95, 0.92)              # ce qui appartient au joueur
+const LEGENDE := [
+	["Quêtes", [["quete", "Quête principale"], ["annexe", "Quête annexe"], ["appel", "Appel à l'aide"]]],
+	["À toi", [["joueur", "Toi et tes amis"], ["marqueur", "Ton marqueur"], ["base", "Ta base"], ["patte", "Tes animaux"], ["vehicule", "Tes véhicules"], ["sac", "Un sac perdu"]]],
+	["Lieux", [["ville", "Ville"], ["village", "Village"], ["bivouac", "Bivouac"], ["aerodrome", "Aérodrome"], ["metropole", "Ville en ruine"], ["ruine", "Hameau en ruine"], ["isole", "Maison isolée"]]],
+	["Dangers", [["camp", "Camp de zombies"], ["infeste", "Village de zombies"], ["nid", "Nid de zombies"], ["grotte", "Grotte et son monstre"], ["repaire", "Repaire de pillards"]]]]
 const CONNUS := ["refuge", "camp", "hauteroche", "bivouac_0"]        # lieux dont on a entendu parler dès le début
 const FICHIER := "user://decouvertes.cfg"
 
@@ -15,13 +23,27 @@ var zoom := 1.0
 var milieu := Vector2.ZERO        # point du monde au centre de la carte
 var _tex: ImageTexture
 var _fil: Thread
-var _noms := {}
+var _largeurs := {}              # nom écrit -> largeur
+var _fond: Control
+var marqueur = null              # Vector3 posé par le joueur, ou rien
 var _lu := false
 
 
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Le terrain se dessine à part, dessous : lui seul est vieilli en parchemin
+	_fond = Control.new()
+	_fond.show_behind_parent = true
+	_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/carte.gdshader")
+	mat.set_shader_parameter("papier", Style.texture("papier_carte"))
+	_fond.material = mat
+	_fond.draw.connect(_dessiner_fond)
+	add_child(_fond)
 
 
 func _exit_tree() -> void:
@@ -32,15 +54,24 @@ func _exit_tree() -> void:
 func _process(_d: float) -> void:
 	if is_visible_in_tree():
 		queue_redraw()
+		_fond.queue_redraw()
 
 
-## Molette pour zoomer, glisser pour se déplacer.
+## Molette pour zoomer, glisser pour se déplacer, clic droit pour poser ou retirer le marqueur.
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var avant := _depuis(e.position)
 		zoom = clampf(zoom * (1.25 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8), 1.0, 10.0)
 		milieu += avant - _depuis(e.position)
 		_borner()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and _tex:
+		if marqueur is Vector3 and Rect2(_vers(marqueur) - Vector2(17, 36), Vector2(34, 40)).has_point(e.position):
+			marquer(null)
+		else:
+			var p := _depuis(e.position).clamp(-Vector2.ONE * monde.gen.demi, Vector2.ONE * monde.gen.demi)
+			marquer(Vector3(p.x, 0, p.y))
+		Sons.jouer("clic")
+		accept_event()
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		milieu -= e.relative / _echelle()
 		_borner()
@@ -55,6 +86,33 @@ func _cle() -> String:
 	return "%d_%s" % [monde.gen.graine, Reseau.sauvegarde.validate_filename()]
 
 
+## Pose le marqueur ici, ou le retire (null). Il est gardé avec les découvertes de cette partie.
+func marquer(ou: Variant) -> void:
+	marqueur = ou
+	if Reseau.sauvegarde == "":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(FICHIER)
+	cfg.set_value("marqueurs", _cle(), ou)      # une valeur nulle efface la clé
+	cfg.save(FICHIER)
+
+
+## Une ville hostile est en rouge, une ville alliée en vert.
+func couleur(l: Dictionary) -> Color:
+	if monde.local and l.get("faction", "") != "" and l["type"] in ["ville", "village"]:
+		var lien := Factions.relation_de(monde.local.fiche, l["faction"])
+		if lien <= Factions.HOSTILE:
+			return Color(1.0, 0.36, 0.28)
+		if lien >= Factions.ALLIE:
+			return Color(0.58, 0.90, 0.40)
+	return COULEURS.get(l["type"], Color.WHITE)
+
+
+## Dessin d'un type de lieu ; un type qui n'a pas encore le sien prend celui d'une ruine.
+static func signe(type: String) -> String:
+	return type if COULEURS.has(type) else "ruine"
+
+
 func reperer() -> void:
 	if monde.local == null:
 		return
@@ -62,6 +120,8 @@ func reperer() -> void:
 		_lu = true
 		var cfg := ConfigFile.new()
 		cfg.load(FICHIER)
+		if cfg.has_section_key("marqueurs", _cle()):
+			marqueur = cfg.get_value("marqueurs", _cle())
 		# Autrefois notés par numéro : ceux d'après le remplissage de la carte ont pu changer
 		var stables: int = monde.gen.nb_avant.get("lieux", 0) if monde.grand else monde.gen.lieux.size()
 		for i: int in cfg.get_value("lieux", _cle(), []):
@@ -149,6 +209,29 @@ func _depuis(p: Vector2) -> Vector2:
 	return (p - size / 2) / _echelle() + milieu
 
 
+func _dessiner_fond() -> void:
+	_fond.draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.13, 0.16))
+	if _tex:
+		var c := monde.gen.taille * _echelle()
+		_fond.draw_texture_rect(_tex, Rect2(_vers(Vector3(-monde.gen.demi, 0, -monde.gen.demi)), Vector2(c, c)), false)
+
+
+## Un signe centré sur ce point ; « pied » : c'est son bas qui touche le point.
+func _signe(nom: String, p: Vector2, cote: float, c := Color.WHITE, pied := false) -> void:
+	draw_texture_rect(Style.picto(nom), Rect2(p - Vector2(cote / 2, cote * (0.94 if pied else 0.5)), Vector2(cote, cote)), false, c)
+
+
+func _ecrire(p: Vector2, t: String, taille: int, c := Style.ENCRE, bord := Color(0.96, 0.90, 0.76, 0.85)) -> void:
+	draw_string_outline(Style.police_titre(), p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 6, bord)
+	draw_string(Style.police_titre(), p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, c)
+
+
+func _largeur(t: String) -> float:
+	if not _largeurs.has(t):
+		_largeurs[t] = Style.police_titre().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	return _largeurs[t]
+
+
 func _draw() -> void:
 	if not monde.charge:
 		return
@@ -162,82 +245,140 @@ func _draw() -> void:
 				milieu = Vector2(la.x, la.z)
 				_borner()
 		if _fil.is_alive():
-			draw_string(Style.police(600), size / 2 - Vector2(110, 0), "La carte se dessine...", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Style.DOUX)
+			_ecrire(size / 2 - Vector2(95, 0), "La carte se dessine...", 22)
 			return
 		_tex = ImageTexture.create_from_image(_fil.wait_to_finish())
 		_fil = null
-	var c := monde.gen.taille * _echelle()
-	draw_texture_rect(_tex, Rect2(_vers(Vector3(-monde.gen.demi, 0, -monde.gen.demi)), Vector2(c, c)), false)
-	for s in monde.structures.pieces.values():
-		draw_rect(Rect2(_vers(s["t"].origin) - Vector2.ONE * 1.5, Vector2.ONE * 3), Color(1.0, 0.8, 0.45))
-	# Les noms les plus importants d'abord : ceux qui les recouvriraient attendent qu'on zoome
+	var vue := Rect2(Vector2.ZERO, size)
+	var souris := get_local_mouse_position()
+	var sous := ["", 15.0, Vector2.ZERO]           # ce que montre la souris : nom, distance, place
+	var viser := func(nom: String, p: Vector2) -> void:
+		if p.distance_to(souris) < sous[1]:
+			sous[0] = nom
+			sous[1] = p.distance_to(souris)
+			sous[2] = p
+	_dessiner_bases()
+	# Les lieux importants par-dessus les autres
 	var ordre := decouverts.keys()
 	ordre.sort_custom(func(a, b): return IMPORTANCE.find(monde.gen.lieux[a]["type"]) < IMPORTANCE.find(monde.gen.lieux[b]["type"]))
+	var k := clampf(0.68 + zoom * 0.11, 0.78, 1.15) if monde.grand else 1.0
+	var services: Array = monde.local.fiche.get("annexes", []) if monde.local else []
+	for n in range(ordre.size() - 1, -1, -1):
+		var l: Dictionary = monde.gen.lieux[ordre[n]]
+		var p := _vers(l["pos"])
+		if not vue.grow(30).has_point(p):
+			continue
+		viser.call(l["nom"], p)
+		if monde.grand and l["type"] in PETITS and zoom < 2.0:      # de loin, un simple point
+			draw_circle(p, 4.0, Style.ENCRE, true, -1, true)
+			draw_circle(p, 2.6, COULEURS[l["type"]], true, -1, true)
+			continue
+		var cote: float = TAILLES.get(l["type"], 28.0) * k
+		_signe(signe(l["type"]), p, cote, couleur(l))
+		# On y propose des services : un petit point d'interrogation
+		if l["type"] == "bivouac" and services.size() < Annexes.MAX_SERVICES and not services.any(func(q): return q["donneur"] == l["id"]):
+			_signe("annexe", p + Vector2(cote, -cote) * 0.4, 17.0 * k)
+	# Leurs noms : ceux qui en recouvriraient un plus important attendent qu'on zoome
 	var pris: Array[Rect2] = []
 	for i: int in ordre:
 		var l: Dictionary = monde.gen.lieux[i]
 		var p := _vers(l["pos"])
-		var col: Color = COULEURS[l["type"]]
-		# Une ville hostile est en rouge, une ville alliée en vert
-		if monde.local and l.get("faction", "") != "" and l["type"] in ["ville", "village"]:
-			var lien := Factions.relation_de(monde.local.fiche, l["faction"])
-			col = Style.ROUGE if lien <= Factions.HOSTILE else (Style.VERT if lien >= Factions.ALLIE else Style.ACCENT)
-		var gros := 3.0 if l["type"] in ["ville", "metropole"] else (-2.0 if l["type"] in PETITS else 0.0)
-		draw_circle(p, 8 + gros, Color(0, 0, 0, 0.7))
-		draw_circle(p, 6 + gros, col)
-		if l["type"] in Monde.REPAIRES:
-			draw_line(p - Vector2(3, 3), p + Vector2(3, 3), Color.BLACK, 2)
-			draw_line(p - Vector2(3, -3), p + Vector2(3, -3), Color.BLACK, 2)
-		if not _noms.has(i):
-			_noms[i] = Style.ombre(Style.label(l["nom"], 16, col.lightened(0.35)))
-			add_child.call_deferred(_noms[i])
-		_noms[i].position = p - Vector2(_noms[i].size.x / 2, 34 + gros)
-		_noms[i].visible = (not l["type"] in PETITS or zoom > (2.0 if l["type"] == "ruine" else 3.5) or not monde.grand) and Rect2(Vector2.ZERO, size).has_point(p)
-		var r := Rect2(_noms[i].position + Vector2(0, 3), _noms[i].size - Vector2(0, 6))
-		if _noms[i].visible and pris.any(func(q: Rect2): return q.intersects(r)):
-			_noms[i].visible = false
-		if _noms[i].visible:
-			pris.append(r)
+		if not vue.has_point(p) or (monde.grand and l["type"] in PETITS and zoom < (2.0 if l["type"] == "ruine" else 3.5)):
+			continue
+		var bas: float = TAILLES.get(l["type"], 28.0) * k / 2
+		var r := Rect2(p.x - _largeur(l["nom"]) / 2, p.y + bas - 1, _largeur(l["nom"]), 17)
+		if pris.any(func(q: Rect2): return q.intersects(r)):
+			continue
+		pris.append(r)
+		_ecrire(r.position + Vector2(0, 13), l["nom"], 16)
 	# Les portes des grottes à carte d'accès, de la couleur de leur carte ; celle de la ville souterraine reste secrète
-	for i in monde.gen.entrees.size():
-		var niveau := monde.sous_sols.par_id(monde.gen.entrees[i]["niveau"])
+	for x: Dictionary in monde.gen.entrees:
+		var niveau := monde.sous_sols.par_id(x["niveau"])
 		if niveau == null or (niveau.id == "ville" and not monde.sous_sols.ville_ouverte):
 			continue
-		var p := _vers(monde.gen.entrees[i]["pos"])
-		var col: Color = DB.CARTES_ACCES[niveau.carte]
-		draw_rect(Rect2(p - Vector2(9, 9), Vector2(18, 18)), Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), col)
-		draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 10)), Color(0, 0, 0, 0.85))
-		var cle := "entree_%d" % i
-		if not _noms.has(cle):
-			_noms[cle] = Style.ombre(Style.label(niveau.nom, 16, col.lightened(0.45)))
-			add_child.call_deferred(_noms[cle])
-		_noms[cle].position = p - Vector2(_noms[cle].size.x / 2, 38)
-		_noms[cle].visible = Rect2(Vector2.ZERO, size).has_point(p)
-	if monde.local:
-		for q: Dictionary in monde.local.fiche.get("annexes", []):
-			var ou := _vers(q["ou"])
-			var losange := func(r: float) -> PackedVector2Array: return PackedVector2Array([ou + Vector2(0, -r), ou + Vector2(r, 0), ou + Vector2(0, r), ou + Vector2(-r, 0)])
-			draw_colored_polygon(losange.call(13.0), Color(0, 0, 0, 0.8))
-			draw_colored_polygon(losange.call(10.0), Style.ACCENT)
+		var p := _vers(x["pos"])
+		if vue.has_point(p):
+			draw_rect(Rect2(p - Vector2(9, 9), Vector2(18, 18)), Color(0, 0, 0, 0.8))
+			draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), DB.CARTES_ACCES[niveau.carte])
+			draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 10)), Color(0, 0, 0, 0.85))
+			viser.call(niveau.nom, p)
+	# Ce qui bouge
 	for e: Entite in monde.entites.liste.values():
 		if e is Animal and monde.local and e.maitre == monde.local.ident:
-			var ou := _vers(e.global_position)
-			if e.soin == "inconscient":
-				draw_circle(ou, 8, Color(0, 0, 0, 0.7))
-				draw_line(ou - Vector2(5, 0), ou + Vector2(5, 0), Style.ROUGE, 3)
-				draw_line(ou - Vector2(0, 5), ou + Vector2(0, 5), Style.ROUGE, 3)
-			else:
-				draw_circle(ou, 4, Color(0.45, 0.9, 0.95) if e.soin == "" else Style.VERT)
+			var p := _vers(e.global_position)
+			_signe("patte", p, 20, MIENS if e.soin == "" else (Style.ROUGE if e.soin == "inconscient" else Style.VERT))
+			viser.call(e.nom + (", inconscient" if e.soin == "inconscient" else ""), p)
 		elif e is Sac and e.donnees.get("joueur", false):
-			draw_circle(_vers(e.global_position), 5, Color(0.4, 0.7, 1.0))
+			_signe("sac", _vers(e.global_position), 26, MIENS)
+			viser.call("Sac perdu", _vers(e.global_position))
 		elif e is Vehicule and monde.local and e.proprio == monde.local.ident and not e.occupe():
-			var ou := _vers(e.global_position)
-			draw_rect(Rect2(ou - Vector2(6, 4), Vector2(12, 8)), Color(0, 0, 0, 0.75))
-			draw_rect(Rect2(ou - Vector2(5, 3), Vector2(10, 6)), Color(1.0, 0.82, 0.35))
-		elif e is Joueur:
-			var p := _vers(monde.sous_sols.surface(e))
+			_signe("vehicule", _vers(e.global_position), 22, MIENS)
+			viser.call(e.nom, _vers(e.global_position))
+	if monde.local:
+		for q: Dictionary in services:
+			_signe("annexe", _vers(q["ou"]), 38, Color.WHITE, true)
+			viser.call("Retourne voir " + q["nom"] if q["fini"] else q["titre"], _vers(q["ou"]) - Vector2(0, 18))
+		# Réservé à l'histoire : même forme que les services (« ou », « court », « titre »)
+		for q: Dictionary in monde.local.fiche.get("principales", []):
+			_signe("quete", _vers(q["ou"]), 44, Color.WHITE, true)
+			viser.call(q["titre"], _vers(q["ou"]) - Vector2(0, 20))
+		if monde.local.fiche.get("appel") is Vector3:
+			_signe("appel", _vers(monde.local.fiche["appel"]), 30)
+			viser.call("Quelqu'un appelle à l'aide", _vers(monde.local.fiche["appel"]))
+	if marqueur is Vector3:
+		var p := _vers(marqueur)
+		_signe("marqueur", p, 38, Color.WHITE, true)
+		if monde.local:
+			var d: Vector3 = marqueur - monde.sous_sols.surface(monde.local)
+			viser.call("Ton marqueur, à %d m" % roundi(Vector2(d.x, d.z).length()), p - Vector2(0, 18))
+	for e: Entite in monde.entites.liste.values():
+		if e is Joueur:
 			var a: float = -e.rotation.y if not e.local else -(e.lacet + PI)
-			var d := Vector2(0, 1).rotated(a)
-			var g := d.orthogonal()
-			draw_colored_polygon(PackedVector2Array([p + d * 12, p - d * 7 + g * 7, p - d * 3, p - d * 7 - g * 7]), Color.WHITE if e.local else Color(0.6, 0.85, 1.0))
+			draw_set_transform(_vers(monde.sous_sols.surface(e)), a + PI)
+			_signe("joueur", Vector2.ZERO, 30, Color.WHITE if e.local else MIENS)
+			draw_set_transform(Vector2.ZERO)
+	# Bord usé, puis le nom de ce qu'on vise
+	for n in 14:
+		draw_rect(vue.grow(-n - 0.5), Color(0.13, 0.08, 0.04, 0.75 * pow(1.0 - n / 14.0, 1.6)), false, 1.0)
+	if sous[0] != "" and vue.has_point(souris):
+		var l := _largeur(sous[0]) + 24
+		var p: Vector2 = sous[2] + Vector2(-l / 2, -52)
+		p = p.clamp(Vector2(4, 4), Vector2(maxf(size.x - l - 4, 4), size.y - 34))
+		draw_style_box(Style.plaque(), Rect2(p, Vector2(l, 32)))
+		draw_string(Style.police_titre(), p + Vector2(12, 21), sous[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Style.TEXTE)
+
+
+## Chaque construction est un point ; un drapeau marque chaque base (lit, coffre ou établi loin du drapeau précédent).
+func _dessiner_bases() -> void:
+	var drapeaux: Array[Vector3] = []
+	for s: Dictionary in monde.structures.pieces.values():
+		var o: Vector3 = s["t"].origin
+		draw_rect(Rect2(_vers(o) - Vector2.ONE * 1.5, Vector2.ONE * 3), Color(0.35, 0.12, 0.05))
+		if s["type"] in ["lit", "coffre", "etabli"] and not drapeaux.any(func(d: Vector3): return d.distance_to(o) < 90.0):
+			drapeaux.append(o)
+	for d in drapeaux:
+		_signe("base", _vers(d) + Vector2(9, 0), 32, MIENS, true)
+
+
+## Colonne à droite de la carte : à quoi correspond chaque signe.
+static func legende() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.matiere("papier", 18, 20))
+	p.custom_minimum_size.x = 250
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	p.add_child(v)
+	for g: Array in LEGENDE:
+		v.add_child(Style.label(g[0], 18, Style.ENCRE_ROUGE, true))
+		for x: Array in g[1]:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 9)
+			var i := Style.image_picto(x[0], 23)
+			i.modulate = COULEURS.get(x[0], MIENS if x[0] in ["base", "patte", "vehicule", "sac"] else Color.WHITE)
+			h.add_child(i)
+			h.add_child(Style.label(x[1], 15, Style.ENCRE))
+			v.add_child(h)
+	var aide := Style.label("Villes : vert alliées, rouge hostiles.\nClic droit : poser ou ôter le marqueur.\nMolette : zoomer. Glisser : bouger.", 13, Style.ENCRE_DOUCE)
+	aide.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	v.add_child(aide)
+	return p

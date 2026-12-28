@@ -148,7 +148,7 @@ func _barre(valeur: float, c: Color, largeur := 260.0) -> ProgressBar:
 	b.value = valeur
 	b.custom_minimum_size = Vector2(largeur, 10)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	b.add_theme_stylebox_override("fill", Style.plein(c))
 	return b
 
 

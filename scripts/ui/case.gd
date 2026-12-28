@@ -40,7 +40,7 @@ func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
 
 
 func _style(survolee := false) -> void:
-	add_theme_stylebox_override("panel", Style.boite(Style.CASE_ if not choisie else Color(0.28, 0.22, 0.13, 0.95), 6, 0, Style.ACCENT if choisie or survolee else Style.BORD))
+	add_theme_stylebox_override("panel", Style.matiere("case_choisie" if choisie else ("case_survol" if survolee else "case"), 12, 0))
 
 
 func maj(c, sel := false) -> void:

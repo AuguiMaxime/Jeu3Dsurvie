@@ -131,8 +131,7 @@ func _ligne(a: Animal, moi: Vector3) -> Control:
 	barre.max_value = a.pv_max
 	barre.value = a.pv
 	var part := a.pv / maxf(a.pv_max, 1.0)
-	barre.add_theme_stylebox_override("fill", Style.boite(Style.VERT if part > 0.5 else (Style.ACCENT if part > 0.25 else Style.ROUGE), 3))
-	barre.add_theme_stylebox_override("background", Style.boite(Style.CASE_, 3))
+	barre.add_theme_stylebox_override("fill", Style.plein(Style.VERT if part > 0.5 else (Style.ACCENT if part > 0.25 else Style.ROUGE)))
 	t.add_child(barre)
 	var e := _etat(a)
 	t.add_child(Style.label(("Vie %d / %d" % [roundi(a.pv), roundi(a.pv_max)] if a.soin == "" else "") + ("   " if a.soin == "" and e != "" else "") + e, 15, Style.ROUGE if a.soin == "inconscient" else Style.DOUX))

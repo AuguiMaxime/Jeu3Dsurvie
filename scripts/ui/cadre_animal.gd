@@ -32,7 +32,7 @@ func _ready() -> void:
 	_bouton = Style.bouton("Ordres", func(): monde.interface.ordres.ouvrir(_animal), 14)
 	for b: Button in [_soin, _bouton]:
 		for e: String in ["normal", "hover", "pressed"]:
-			var s: StyleBoxFlat = Style.theme().get_stylebox(e, "Button").duplicate()
+			var s: StyleBox = Style.theme().get_stylebox(e, "Button").duplicate()
 			s.set_content_margin_all(3)
 			s.content_margin_left = 8
 			s.content_margin_right = 8
@@ -51,7 +51,7 @@ func _barre(c: Color, h: float) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(260, h)
-	b.add_theme_stylebox_override("fill", Style.boite(c, 4))
+	b.add_theme_stylebox_override("fill", Style.plein(c))
 	b.step = 0.01
 	add_child(b)
 	return b
@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 	_vie.max_value = a.pv_max
 	_vie.value = a.pv
 	var part := a.pv / maxf(a.pv_max, 1.0)
-	(_vie.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Style.VERT if part > 0.5 else (Style.ACCENT if part > 0.25 else Style.ROUGE)
+	(_vie.get_theme_stylebox("fill") as StyleBoxTexture).modulate_color = Style.VERT if part > 0.5 else (Style.ACCENT if part > 0.25 else Style.ROUGE)
 	_xp.max_value = a.xp_requis()
 	_xp.value = a.xp
 	_soin.visible = not a.mort and part < 0.95 and Inventaire.compter(monde.local.fiche.get("inv", []), "bandage") > 0 and a.global_position.distance_to(monde.local.global_position) < 7.0
