@@ -20,6 +20,12 @@ const COFFRES := 7          # réserves d'une ville ; chaque grenier ajouté en 
 # Ce que la forge fabrique : [combien en garder, ce que ça coûte]
 const ATELIER := {"hache_fer": [2, {"ferraille": 4, "bois": 2}], "pioche_fer": [2, {"ferraille": 4, "bois": 2}], "machette": [2, {"ferraille": 5}], "massue": [2, {"bois": 6}],
 	"lance": [3, {"bois": 4}], "fleche": [60, {"bois": 1}], "epee": [1, {"ferraille": 7}], "carreau": [30, {"bois": 1}], "balle_pistolet": [48, {"ferraille": 1}], "armure": [1, {"ferraille": 8, "tissu": 2}], "torche": [6, {"bois": 2}], "planche": [40, {"bois": 1}]}
+# Ce que la forge d'une ville possédée sait fondre en plus
+const FONTE := {"lingot_fer": [40, {"minerai_fer": 2, "bois": 1}], "lingot_cuivre": [40, {"minerai_cuivre": 2, "bois": 1}]}
+const PAR_LOT := {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}
+# Heures de travail d'un forgeron pour un lot ; les armes et les outils en demandent PIECE_LONGUE
+const FACONS := {"lingot_fer": 0.5, "lingot_cuivre": 0.5, "planche": 1.0, "fleche": 1.0, "carreau": 1.0, "balle_pistolet": 1.0, "torche": 1.0}
+const PIECE_LONGUE := 3.5
 # Ce que les marchands ramènent de leurs tournées : [combien en garder, combien par voyage]
 const IMPORTS := {"cartouche": [30, 6], "balle_fusil": [40, 10], "poudre": [12, 4], "mecanisme": [3, 1], "arbalete": [1, 1], "revolver": [1, 1], "carabine": [1, 1], "mitraillette": [1, 1], "fusil_assaut": [1, 1], "grenade": [4, 1], "mine": [2, 1], "katana": [1, 1], "arc": [2, 1], "manteau": [2, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
 const COUT_MAISON := {"bois": 40, "pierre": 25}
@@ -37,8 +43,8 @@ const HUMEUR := 0.7
 const REVOLTE := 0.18      # sous ce niveau trois jours de suite, la ville chasse son propriétaire
 const REGLABLES := ["garde", "bucheron", "macon", "ferrailleur", "forgeron", "marchand", "boulanger", "soignant"]
 const MAX_POSTES := 24
-# Ce qu'un blob sait faire en ville : tout, sauf monter la garde (les zombies l'ignorent et il aime tout le monde) et tenir un commerce
-const CORVEES := ["fermier", "bucheron", "macon", "ferrailleur", "boulanger", "forgeron", "soignant", "aubergiste", "magasinier", "instituteur"]
+# Ce qu'un blob sait faire en ville : tout, sauf monter la garde (les zombies l'ignorent et il aime tout le monde)
+const CORVEES := ["fermier", "bucheron", "macon", "ferrailleur", "boulanger", "forgeron", "soignant", "aubergiste", "magasinier", "instituteur", "marchand"]
 const BRAS_PAR_CHAMP := 8
 
 # --- Champs d'une ville possédée : semer, arroser, récolter, heure par heure ---
@@ -74,7 +80,9 @@ var portion := 1
 var humeur := HUMEUR        # ce que les habitants pensent de leur propriétaire
 var colere := 0             # jours d'humeur noire d'affilée
 var voulus := {}            # postes fixés par le propriétaire : métier -> nombre ; les autres se règlent seuls
-var commande := ""          # ce que la forge fabrique en priorité
+var commande := ""          # parties d'avant : ce que la forge fabriquait en priorité
+var commandes: Array = []   # ce que la forge fabrique tant qu'il y a de quoi ; vide = ce qui manque
+var blobs := 0              # blobs qui vivent ici ; recompté par Gouvernement
 var defenses := {}          # structure -> niveau
 var travaux := {}           # structure en construction : {quoi, avance}
 var partage := true         # les compagnons du propriétaire se servent aussi dans les réserves
@@ -551,6 +559,20 @@ func lits_libres() -> int:
 	return n
 
 
+## Lits où quelqu'un de plus peut s'installer : un blob compte comme un habitant.
+func places_libres() -> int:
+	return maxi(mini(lits_libres(), lits_total() - gens.size() - enfants.size() - blobs), 0)
+
+
+func blobs_dehors() -> int:
+	return clampi(blobs - (lits_total() - gens.size() - enfants.size() + sans_lit()), 0, blobs)
+
+
+## Marchands, humains et blobs.
+func marchands() -> int:
+	return effectif("marchand") + roundi(ouvriers.get("marchand", 0.0) / 0.6)
+
+
 ## Donne un lit à chacun. Les gardes dorment à la caserne (les autres aussi, faute de mieux, si le propriétaire manque de place), l'aubergiste et le boulanger au-dessus de leur salle.
 func _loger() -> void:
 	for g in gens.values() + enfants.values():
@@ -833,6 +855,8 @@ func _heure(h: int, jour: int) -> void:
 		_produire("bois", bras("bucheron") * 5.0 * ardeur)
 		_produire("pierre", bras("macon") * 4.0 * ardeur)
 		_produire("ferraille", bras("ferrailleur") * 3.0 * ardeur)
+		if proprietaire != "":
+			_forger(bras("forgeron") * ardeur * 11.0)
 		# Le pain nourrit mieux que les légumes dont il est fait
 		var fours := int(bras("boulanger"))
 		while fours > 0 and stock("ble") >= 2:      # le blé d'abord : deux gerbes, une miche
@@ -966,6 +990,7 @@ func changer_de_mains(ident: String, jour: int, texte: String) -> void:
 	colere = 0
 	voulus = {}
 	commande = ""
+	commandes = []
 	impot = 2
 	portion = 1
 	noter(jour, texte)
@@ -1015,19 +1040,51 @@ func subir(force: float, jour: int, cause: String) -> Dictionary:
 	return {"tenu": tenu, "morts": morts, "pille": pille}
 
 
+## Ce que coûte un lot : dans la forge d'une ville possédée.
+static func facon(o: String) -> Dictionary:
+	return (ATELIER[o] if ATELIER.has(o) else FONTE[o])[1]
+
+
+func place(objet: String) -> int:
+	return coffres.reduce(func(n: int, c: Array) -> int: return n + Inventaire.place(c, objet), 0)
+
+
+func a_de_quoi(cout: Dictionary) -> bool:
+	return cout.keys().all(func(o: String) -> bool: return stock(o) >= cout[o])
+
+
+## Heure par heure dans une ville possédée : la forge fait ce qu'on lui a demandé tant que les réserves ont de quoi, le moins fourni d'abord.
+func _forger(force: float) -> void:
+	if force <= 0.0:
+		return
+	_reste["forge"] = _reste.get("forge", 0.0) + force
+	while true:
+		var liste := commandes if not commandes.is_empty() else (FONTE.keys() + ATELIER.keys()).filter(func(o): return stock(o) < (ATELIER[o] if ATELIER.has(o) else FONTE[o])[0])
+		var choix := liste.filter(func(o): return a_de_quoi(facon(o)) and place(o) >= PAR_LOT.get(o, 1))
+		if choix.is_empty():
+			_reste["forge"] = 0.0          # rien à faire : on ne prend pas d'avance
+			return
+		choix.sort_custom(func(a, b): return stock(a) < stock(b))
+		var o: String = choix[0]
+		var heures: float = FACONS.get(o, PIECE_LONGUE)
+		if _reste["forge"] < heures:
+			return
+		_reste["forge"] -= heures
+		_payer(facon(o))
+		var n: int = PAR_LOT.get(o, 1)
+		deposer(o, n)
+		produit[o] = produit.get(o, 0) + n
+
+
 ## La forge travaille la ferraille, les marchands rentrent de tournée.
 func _garnir_etals() -> void:
-	for k in int(bras("forgeron") * 3.0):
-		# La commande du propriétaire d'abord, jusqu'à six fois la réserve habituelle
-		if ATELIER.has(commande) and stock(commande) < ATELIER[commande][0] * 6 and _payer(ATELIER[commande][1]):
-			deposer(commande, {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}.get(commande, 1))
-			continue
+	for k in int(bras("forgeron") * 3.0) if proprietaire == "" else 0:        # sinon, voir _forger
 		var manque := ATELIER.keys().filter(func(o): return stock(o) < ATELIER[o][0])
 		if manque.is_empty():
 			break
 		var o: String = manque.pick_random()
 		if _payer(ATELIER[o][1]):
-			deposer(o, {"fleche": 10, "planche": 6, "carreau": 10, "balle_pistolet": 10}.get(o, 1))
+			deposer(o, PAR_LOT.get(o, 1))
 	for k in mini(int(bras("marchand") * 2.0), 10):
 		var manque := IMPORTS.keys().filter(func(o): return stock(o) < IMPORTS[o][0])
 		if manque.is_empty() or peur > 0.6:
@@ -1097,7 +1154,7 @@ func _famine(jour: int) -> void:
 ## Une ville qui mange bien attire du monde, sauf si la peur y règne.
 func _grandir(jour: int) -> void:
 	var vivres := jours_de_vivres()
-	var libres := lits_libres()
+	var libres := places_libres()
 	if vivres < 3.5 or libres <= 0:
 		return
 	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur) * (0.4 + humeur * 0.857 if proprietaire != "" else 1.0)
@@ -1131,7 +1188,7 @@ func empeche_naissances() -> String:
 		return "Tu as demandé d'attendre."
 	if couples() == 0:
 		return "Il faut au moins un homme et une femme qui ont chacun un lit."
-	if lits_libres() <= 0:
+	if places_libres() <= 0:
 		return "Plus un lit libre."
 	if jours_de_vivres() < 2.5:
 		return "Pas assez de vivres."
@@ -1144,7 +1201,7 @@ func fecondite() -> float:
 
 
 func _naissances(jour: int) -> void:
-	var n := mini(int(fecondite() + randf()), mini(lits_libres(), 3)) if fecondite() > 0.0 else 0
+	var n := mini(int(fecondite() + randf()), mini(places_libres(), 3)) if fecondite() > 0.0 else 0
 	for k in n:
 		var libres := gens.values().filter(_peut_enfanter)
 		var mere: Dictionary = libres.filter(func(g): return g["femme"]).pick_random()
@@ -1281,7 +1338,7 @@ func mettre_en_vente() -> void:
 # ============================================================ Sauvegarde
 
 const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
-	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente",
+	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "commandes", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente",
 	"cultures", "choix_plantes", "eau", "naissances", "produit", "produit_hier", "marchands_venus"]
 
 func exporter() -> Dictionary:
@@ -1295,6 +1352,9 @@ func importer(d: Dictionary) -> void:
 	for c: String in CHAMPS:
 		if d.has(c) and not (c == "enfants" and d[c] is Array):
 			set(c, d[c])
+	if commande != "":
+		commandes = [commande]
+		commande = ""
 	if d.get("enfants") is Array:          # partie d'avant : les enfants n'étaient que des âges
 		for age: int in d["enfants"]:
 			_naitre(age, int(fait) / 24 - age)
@@ -1327,7 +1387,7 @@ func resume() -> Dictionary:
 ## Tout ce qu'il faut pour gouverner : le registre, plus les réglages.
 func dossier() -> Dictionary:
 	var r := resume()
-	r.merge({"tresor": tresor, "impot": impot, "portion": portion, "humeur": humeur, "humeur_visee": humeur_visee(), "colere": colere, "voulus": voulus.duplicate(), "commande": commande,
+	r.merge({"tresor": tresor, "impot": impot, "portion": portion, "humeur": humeur, "humeur_visee": humeur_visee(), "colere": colere, "voulus": voulus.duplicate(), "commandes": commandes.duplicate(), "blobs": blobs, "places": places_libres(),
 		"defenses": defenses.duplicate(), "travaux": travaux.duplicate(), "partage": partage, "bilan": bilan.duplicate(), "force": force_de_defense(), "faction": faction, "gardes": gardes_presents().size(), "niveaux": DEFENSES.keys().reduce(func(d, q):
 			d[q] = niveau_max(q)
 			return d, {}), "adultes": gens.size(), "fondee": fondee, "chantiers": lots.filter(func(l): return l["etat"] == "chantier").size(), "en_route": en_route.size(), "stats": _stats(),
@@ -1350,5 +1410,5 @@ func _stats() -> Dictionary:
 	for e: Dictionary in enfants.values():
 		petits.append({"nom": e["nom"], "age": e["age"], "parents": e.get("parents", "")})
 	return {"champs": champs, "eau": roundi(eau), "eau_max": roundi(eau_max()), "citernes": citernes + pieces_eau, "stocks": stocks, "produit": produit.duplicate(), "hier": produit_hier.duplicate(), "besoin": besoin_par_jour(),
-		"lits": lits_total(), "sans_lit": sans_lit(), "petits": petits, "couples": couples(), "naissances": naissances, "fecondite": fecondite(), "non_naissance": empeche_naissances(),
+		"lits": lits_total(), "sans_lit": sans_lit(), "blobs_dehors": blobs_dehors(), "petits": petits, "couples": couples(), "naissances": naissances, "fecondite": fecondite(), "non_naissance": empeche_naissances(),
 		"blobs": ouvriers.duplicate(), "praticables": TACHES.filter(praticable)}

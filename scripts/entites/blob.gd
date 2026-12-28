@@ -528,7 +528,7 @@ func _citadin(delta: float) -> void:
 		return
 	if b.has("porte") or b.has("puise"):
 		_t = 4.0
-	_geste_ville = "dort" if not jour else ("repos" if b.has("porte") and b["porte"] == "porte" else ("cueille" if tache in ["fermier", "boulanger", "soignant", "aubergiste", "instituteur"] else "frappe"))
+	_geste_ville = "dort" if not jour else ("repos" if tache == "marchand" or (b.has("porte") and b["porte"] == "porte") else ("cueille" if tache in ["fermier", "boulanger", "soignant", "aubergiste", "instituteur"] else "frappe"))
 	charge = 2 if b.has("porte") else 0
 	if _geste_ville != "dort" and global_position.y > v.sol(global_position) + 0.3:       # il descend de son lit
 		global_position.y = v.sol(global_position)

@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -1525,6 +1525,39 @@ func _logis() -> void:
 	for x: Array in [["lit", -9, -9, 0.0], ["coffre", 9, -9, 0.0], ["etabli", 1, -9, 0.0], ["couture", 9, 0.5, -PI / 2]]:
 		m.actions.construire(x[0], v.caler(i, x[0], r * Transform3D(Basis(Vector3.UP, x[3]), Vector3(x[1], 0, x[2]))))
 	await _vue_ville("logis_dedans", 11.0, r * Vector3(-b.l / 2 + 0.7, 2.2, b.p / 2 - 0.7) - m.gen.ville.centre, r * Vector3(b.l / 4, 0.4, -b.p / 4) - m.gen.ville.centre, 8)
+
+
+## Le coffre de la mairie, les postes de travail et les boutiques d'une ville à soi.
+func _gestion() -> void:
+	await _entrer_en_ville(10.0)
+	var v := m.ville
+	m.local.en_cage = false
+	v.mairie.prendre(m.local.ident, "Essai.")
+	for k in 5:
+		var d := Blob.neuf()
+		d.merge({"maitre": m.local.ident, "ordre": "suivre"})
+		m.entites.creer("blob", d, m.local.global_position + Vector3(k - 2, 0.3, 2))
+	for x in ["forgeron", "forgeron", "marchand", "fermier"]:
+		v.mairie.affecter_blob(x, true)
+	v.societe.deposer("minerai_cuivre", 60)
+	v.societe.deposer("lingot_cuivre", 24)
+	v.mairie.regler("commande", "lingot_cuivre")
+	var i: int = range(v.plan.terrains.size()).filter(func(x): return v.plan.terrains[x]["type"] == "mairie")[0]
+	var r := v.plan.repere(v.plan.terrains[i])
+	var ou := v._place_coffre(v._plans[i])
+	m.interface._hud.visible = true
+	m.actions.teleporter(m.local, r * (ou + Vector3(-0.5, 0.1, -1.3)))
+	var vers := r * ou - m.local.global_position
+	m.local.lacet = atan2(-vers.x, -vers.z)
+	m.local.rotation.y = m.local.lacet + PI
+	await get_tree().create_timer(1.0).timeout
+	await photo("gestion_mairie", 9)
+	v.ouvrir_coffre(m.local)
+	for x in ["Coffre", "Travail", "Commerce", "Vue d'ensemble"]:
+		m.interface.page_royaume._rayon = x
+		m.interface.page_royaume._hash = 0
+		await photo("gestion_" + x.left(3).to_lower(), 9)
+	m.interface.fermer_menu()
 
 
 func _registre() -> void:

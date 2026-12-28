@@ -15,7 +15,7 @@ const GENRES := {
 	"cuir": {"nom": "Cuirs et vêtements", "enseigne": "TANNERIE", "titres": ["tanneur", "tanneuse"], "toile": Color(0.45, 0.28, 0.16), "etal": ["ressources/textiles-a", "ressources/textiles-b"],
 		"types": ["equip"], "objets": ["cuir", "tissu", "corde", "fibre", "ramure", "collier"], "arrivage": {"cuir": 14, "tissu": 10, "corde": 8, "collier": 2}},
 	"outils": {"nom": "Outils et matériaux", "enseigne": "QUINCAILLERIE", "titres": ["quincaillier", "quincaillière"], "toile": Color(0.52, 0.42, 0.20), "etal": ["ressources/containers-crate-small-grey", "ressources/parts-pile-small"],
-		"types": ["outil"], "objets": ["bois", "branche", "pierre", "planche", "ferraille", "minerai_fer", "lingot_fer", "mecanisme", "pieces_moteur", "trousse_outils", "essence", "corde"],
+		"types": ["outil"], "objets": ["bois", "branche", "pierre", "planche", "ferraille", "minerai_fer", "lingot_fer", "minerai_cuivre", "lingot_cuivre", "mecanisme", "pieces_moteur", "trousse_outils", "essence", "corde"],
 		"arrivage": {"hache_fer": 1, "pioche_fer": 1, "torche": 4, "essence": 6, "trousse_outils": 2, "pieces_moteur": 2, "lingot_fer": 6}},
 	"soins": {"nom": "Remèdes", "enseigne": "APOTHICAIRE", "titres": ["apothicaire", "apothicaire"], "toile": Color(0.33, 0.24, 0.35), "etal": ["ressources/containers-box-small", "ressources/textiles-c"],
 		"types": [], "objets": ["bandage", "antidote", "fleur", "champignon", "eau_propre", "gourde_vide"], "arrivage": {"bandage": 8, "antidote": 4, "fleur": 8, "eau_propre": 4}},

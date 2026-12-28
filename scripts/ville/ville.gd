@@ -23,6 +23,7 @@ var portes: Array = []       # par terrain : {battants, ouverte, t, x} ou null
 var verrous := {}            # maisons fermées à clé en ce moment (voir Blobage)
 var coffres := {}            # numéro de réserve -> position de sa caisse
 var registre := Vector3.INF
+var coffre_mairie := Vector3.INF     # il donne accès à toutes les réserves, pour le maître de la ville
 var bureaux: Array[Vector3] = []     # à la mairie, là où l'on s'assoit pour diriger la ville
 var vus := {}                # champ -> ce qu'on en voit (voir Societe.vue_champ)
 var _plants := {}            # champ -> ses plantes à l'écran
@@ -149,7 +150,39 @@ func _reperer_reserves() -> void:
 				registre = plan.repere(plan.terrains[i]) * p["pos"]
 			elif p["meuble"] == "bureau" and plan.terrains[i]["type"] == "mairie" and p["pos"].y < 1.0:
 				bureaux.append(plan.repere(plan.terrains[i]) * p["pos"])
+		if plan.terrains[i]["type"] == "mairie":
+			coffre_mairie = plan.repere(plan.terrains[i]) * _place_coffre(_plans[i])
 		rang += int(plan.terrains[i]["type"] == "entrepot")
+
+
+## Le coffre de la mairie, à droite en entrant. Repère du bâtiment.
+func _place_coffre(b: Batiment) -> Vector3:
+	return b.degager(Vector3(b.porte.x + 2.6, Batiment.SOL, b.p / 2 - 1.05), "habitee", 0.7)
+
+
+func _poser_coffre(b: Batiment, racine: Node3D) -> void:
+	var t := Transform3D(Basis(Vector3.UP, PI), _place_coffre(b))
+	var m := Maillage.new()
+	m.boites.append([Vector3(1.2, 0.8, 0.8), t * Transform3D(Basis(), Vector3(0, 0.4, 0))])
+	_ajouter(m, racine)
+	if monde.headless:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = Pieces.obtenir("coffre")["maille"]
+	mi.transform = t
+	mi.layers = 3
+	mi.visibility_range_end = DEDANS
+	racine.add_child(mi)
+	var n := Label3D.new()
+	n.text = "Coffre de la ville"
+	n.font = Style.police(700, true)
+	n.font_size = 44
+	n.pixel_size = 0.0035
+	n.outline_size = 12
+	n.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	n.visibility_range_end = 9.0
+	n.position = t.origin + Vector3(0, 1.25, 0)
+	racine.add_child(n)
 
 
 func _sol() -> void:
@@ -248,6 +281,8 @@ func _poser(i: int) -> void:
 		_modele(racine, o[0], o[1], 3, 28.0, o[2] if o.size() > 2 else 0.0, false)
 	if etat != "chantier":
 		_porte(i, b, racine, etat)
+	if t["type"] == "mairie" and etat == "habitee":
+		_poser_coffre(b, racine)
 	if etat in Batiment.EN_VENTE:
 		_enseigne_maison(i, b, racine)
 	if etat in ["habitee", "vente", "vendue"] and not monde.headless:
@@ -1687,11 +1722,35 @@ func _au_travail(c: Entite, metier: String) -> Dictionary:
 			return l
 	if metier == "fermier" and fait.get("puise", "") != "" and plan.cles.has(fait["puise"]):       # de la cuve au champ
 		return _au_champ(fait["puise"]).merged({"porte": "porte_eau"})
+	if metier == "marchand" and c is Blob:
+		var k := _comptoir_blob(c)
+		var e: Dictionary = plan.boutiques()[k] if k >= 0 else {}
+		return _point(e["pos"], e["rot"], "repos", 90.0) if k >= 0 else _point(plan.groupes[c.eid % plan.groupes.size()], randf() * TAU, "repos")
 	var dehors := poste_dehors(c.id if c is Citoyen else c.eid, ou)
 	if not dehors.is_empty():
 		return dehors
 	var b := _dans(ou, ["travail"], c)
 	return b if not b.is_empty() else _dans(ou, ["debout", "assis", "soin"], c)
+
+
+## Le commerce que tient un blob : le premier que n'occupe aucun habitant, dans l'ordre d'arrivée des blobs. -1 : tous pris.
+func _comptoir_blob(b: Blob) -> int:
+	var pris := societe.gens.values().map(func(g): return g.get("comptoir", -1))
+	var libres := range(plan.boutiques().size()).filter(func(k): return not k in pris)
+	var eux := monde.entites.de_genre("blob").filter(func(x): return x.cite == plan.id and x.tache == "marchand").map(func(x): return x.eid)
+	eux.sort()
+	var rang := eux.find(b.eid)
+	return libres[rang] if rang >= 0 and rang < libres.size() else -1
+
+
+## Le commerce que tient ce blob en ce moment, ou "".
+func commerce_du_blob(b: Blob) -> String:
+	if plan == null or b.cite != plan.id or b.tache != "marchand":
+		return ""
+	for x: Dictionary in plan.boutiques():
+		if plan.local(b.global_position).distance_to(x["pos"]) < 1.0:
+			return x["genre"]
+	return ""
 
 
 ## Le poste de ceux qui travaillent dehors, habitants ou blobs. Rien pour ceux qui travaillent dans un bâtiment.
@@ -1885,6 +1944,8 @@ func cible(p: Vector3, dir: Vector3) -> Dictionary:
 				"texte": "Aider au chantier : %s (%d %%)" % [plan.terrains[i]["nom"].to_lower(), roundi(etats[i][1] * 100)]}
 	if registre.distance_to(p) < note:
 		meilleur = {"genre": "registre", "id": plan.id, "texte": "Lire le registre de la ville"}
+	if coffre_mairie.distance_to(p) < 1.7:
+		meilleur = {"genre": "coffre_ville", "id": plan.id, "texte": "Ouvrir le coffre de la ville"}
 	for b in bureaux:
 		if b.distance_to(p) < 1.6:
 			meilleur = {"genre": "registre", "id": plan.id, "texte": "Bureau de la mairie : diriger la ville"}
@@ -2173,9 +2234,9 @@ func a_son_etal(c: Citoyen) -> bool:
 
 ## Sans marchand vivant à son étal, ou fâchée avec le joueur, la ville ne commerce pas. genre vide : n'importe quel commerce.
 func marche_ouvert(j: Joueur, genre := "") -> bool:
-	return not ennemi_public(j) and _corps.values().any(func(c: Citoyen):
-		var g := commerce_de(c)
-		return g != "" and (genre == "" or g == genre) and c.global_position.distance_to(j.global_position) < Commerce.PORTEE + (14.0 if genre == "" else 1.0))
+	var sert := func(e: Entite, g: String) -> bool: return g != "" and (genre == "" or g == genre) and e.global_position.distance_to(j.global_position) < Commerce.PORTEE + (14.0 if genre == "" else 1.0)
+	return not ennemi_public(j) and (_corps.values().any(func(c: Citoyen): return sert.call(c, commerce_de(c)))
+		or monde.entites.de_genre("blob").any(func(b: Blob): return sert.call(b, commerce_du_blob(b))))
 
 
 ## Pourquoi personne ne sert ce joueur ici.
@@ -2223,6 +2284,16 @@ func lire_registre(j: Joueur) -> void:
 		_registre(d)
 	else:
 		_registre.rpc_id(j.pair, d)
+
+
+## Le coffre de la mairie n'obéit qu'au maître des lieux.
+func ouvrir_coffre(j: Joueur) -> void:
+	if coffre_mairie.distance_to(j.global_position) > 4.0:
+		return
+	if societe.proprietaire == j.ident:
+		monde.factions.envoyer(j, plan.id + ":Coffre")
+	else:
+		monde.actions.prevenir(j, "Il est fermé à clé : seul le maître de la ville peut l'ouvrir.")
 
 
 func au_bureau(p: Vector3) -> bool:

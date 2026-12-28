@@ -37,7 +37,7 @@ const GROUPES := {
 	"factions": ["_dons", "_traque"],
 	"gouverner": ["_achat", "_gestion", "_renoncer", "_conquete", "_gouverner_sauvegarde"],
 	"batir": ["_batir_logis", "_batir_achat", "_batir_piece", "_batir_maison", "_batir_parcelles", "_batir_sauvegarde"],
-	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_ville_vivante", "_palissade", "_fonder_sauvegarde"],
+	"fonder": ["_fonder", "_fonder_maison", "_peupler", "_enlever", "_ouvriers", "_ateliers", "_ville_vivante", "_palissade", "_fonder_sauvegarde"],
 	"acheteurs": ["_acheteurs"],
 	"rescapes": ["_rescapes"],
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
@@ -4411,7 +4411,7 @@ func _finances() -> void:
 	s.avancer(4, 8.0)
 	ok(s.defenses.get("archers", 0) == 1, "les maçons le terminent")
 	ok(s.batir_defense("cloche") == "" and s.batir_defense("pieux") != "", "un seul chantier de défense à la fois")
-	s.commande = "machette"
+	s.commandes = ["machette"]
 	s.deposer("ferraille", 60)
 	s.avancer(7, 8.0)
 	ok(s.stock("machette") > 2, "la forge suit la commande (%d machettes)" % s.stock("machette"))
@@ -6858,6 +6858,66 @@ func _ouvriers() -> void:
 	ok(await jusqua(func(): return b.etat == "frappe", 40.0), "il va à son poste et travaille")
 	m.actions.ordonner_blob(b.eid, "cite:hauteroche:bucheron")
 	ok(b.cite == "fondee_1", "pas dans une ville qui n'est pas à moi")
+
+
+func _ateliers() -> void:
+	print("Ma ville : forge, boutique et coffre tenus par des blobs")
+	var s := cite.societe
+	materiaux()
+	s.batir_un_peu(batir(cite, "forge"), 9.0, 1)
+	materiaux()
+	batir(cite, "etal")
+	cite._appliquer()
+	var d := Blob.neuf()
+	d.merge({"maitre": j().ident, "ordre": "suivre"})
+	aller(cite.plan.centre + Vector3(3, 0, 6))
+	for k in 2:
+		m.entites.creer("blob", d.duplicate(true), j().global_position + Vector3(1 + k, 0.3, 0))
+	var g := cite.mairie
+	g.affecter_blob("forgeron", true)
+	g.affecter_blob("marchand", true)
+	g.affecter_blob("marchand", true)
+	ok(s.ouvriers.get("forgeron", 0.0) > 0.4 and s.marchands() == 1 and s.blobs == 3, "un blob à la forge, un à la boutique, et plus aucun de libre")
+	m.actions.teleporter(j(), cite.coffre_mairie + Vector3(0, 0.3, 0).lerp(cite.plan.centre + Vector3(0, 0.3, 0) - cite.coffre_mairie, 0.1))
+	await attendre(0.4)
+	var c := cite.cible(j().global_position, j().avant())
+	ok(c.get("genre", "") == "coffre_ville", "le coffre de la mairie : %s" % c.get("texte", ""))
+	m.actions.interagir("coffre_ville", cite.plan.id)
+	await attendre(0.3)
+	ok(m.interface._onglet == "Royaume" and m.interface.page_royaume._rayon == "Coffre", "il s'ouvre sur les réserves")
+	vider_sac()
+	donner("minerai_cuivre", 40)
+	donner("bois", 30)
+	var bois := s.stock("bois")
+	g.ranger_au_coffre("", 9999)
+	ok(s.stock("minerai_cuivre") == 40 and s.stock("bois") == bois + 30 and _compte("bois") == 0, "tout mon minerai et mon bois y entrent")
+	g.regler("commande", "lingot_cuivre")
+	for h in 30:
+		s.avancer(0, s.fait + 1.0)
+	var barres := s.stock("lingot_cuivre")
+	ok(barres > 3 and s.stock("minerai_cuivre") == 40 - barres * 2, "le blob fond le cuivre : %d barres" % barres)
+	for h in 96:
+		s.avancer(0, s.fait + 1.0)
+	ok(s.stock("lingot_cuivre") == 20 and s.stock("minerai_cuivre") == 0, "jusqu'à la dernière miette de minerai")
+	ok(not s.a_vendre().has("lingot_cuivre"), "les barres ne partent pas sans mon accord")
+	g.mettre_en_vente("lingot_cuivre", true)
+	ok(s.a_vendre().get("lingot_cuivre", 0) == 20, "je les mets en vente")
+	g.prendre_au_coffre("lingot_cuivre", 5)
+	ok(_compte("lingot_cuivre") == 5 and s.stock("lingot_cuivre") == 15, "j'en reprends cinq au coffre")
+	for r: String in PageRoyaume.RAYONS:
+		m.interface.page_royaume._rayon = r
+		m.interface.page_royaume._afficher()
+	m.interface.fermer_menu()
+	m.ciel.heure = 10.0
+	var vendeur: Blob = m.entites.blobs_de(j().ident).filter(func(b): return b.tache == "marchand")[0]
+	ok(await jusqua(func(): return cite.commerce_du_blob(vendeur) != "", 60.0), "le blob tient sa boutique : %s" % cite.commerce_du_blob(vendeur))
+	m.actions.teleporter(j(), vendeur.global_position + vendeur.global_basis.z * 1.5 + Vector3(0, 0.2, 0))
+	await attendre(0.2)
+	m.actions.interagir("blob", vendeur.eid)
+	await attendre(0.3)
+	ok(m.interface.commerce.visible, "je commerce avec lui")
+	m.interface.commerce.fermer()
+	g.regler("commande", "")
 
 
 func _ville_vivante() -> void:
