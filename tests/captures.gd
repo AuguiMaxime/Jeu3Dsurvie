@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
-			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "potager",
+			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -1974,6 +1974,13 @@ func _fuite() -> void:
 
 ## Tous les styles de zombies côte à côte, de face puis de près.
 ## Une horde en marche, dont les premiers ont sauté sur la voiture où l'on se croyait à l'abri.
+func _competences() -> void:
+	m.interface.ouvrir_menu("Compétences")
+	await get_tree().create_timer(0.8).timeout
+	await photo("competences", 6)
+	m.interface.fermer_menu()
+
+
 func _perche() -> void:
 	m.ciel.heure = 17.0
 	for z in m.entites.de_genre("zombie"):

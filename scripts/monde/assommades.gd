@@ -8,7 +8,17 @@ const PORTEE_FOUILLE := 2.8
 const APPUI := 0.6
 const DOS := 0.1                  # cosinus : au-delà, on est devant lui
 
+# Chance de réussir d'un débutant, ce qu'ajoute chaque niveau d'Assommage, et ce que change la cible
+const CHANCE := 0.55
+const PAR_NIVEAU := 0.01
+const SUR := 0.97
+const ENDORMI := 0.30
+const COSTAUD := {"brute": -0.20, "blinde": -0.20, "chef": -0.20, "garde": -0.10}
+const REUSSI := 30.0             # expérience
+const RATE := 14.0
+
 var monde: Monde
+var imposee := -1.0              # chance imposée par les essais automatiques
 
 
 ## Ceux que l'on peut surprendre. Ni les monstres des grottes, ni les enfants, ni les gens du Refuge, ni ses propres compagnons.
@@ -33,6 +43,20 @@ func dans_le_dos(j: Joueur, e: Entite) -> bool:
 	return v.length() < 0.2 or e.etat == "dort" or e.avant().dot(v.normalized()) < DOS
 
 
+## Chance de réussir, de 0 à 1 : la même à l'affichage et au tirage.
+func chance(j: Joueur, e: Entite) -> float:
+	var genre := ""
+	if e is Zombie:
+		genre = e.type
+	elif e is Citoyen:
+		genre = e.metier
+	elif e is Bandit:
+		genre = "chef" if e.chef else ""
+	elif e is Soldat and not e is Voyageur:
+		genre = "garde"
+	return clampf(CHANCE + j.niveau("assommage") * PAR_NIVEAU + COSTAUD.get(genre, 0.0) + (ENDORMI if e.etat == "dort" else 0.0), 0.1, SUR)
+
+
 ## Chez le joueur : qui surprendre, ou qui fouiller. Rien si personne n'est à portée.
 func viser(j: Joueur, dir: Vector3) -> Dictionary:
 	var trouve: Entite = null
@@ -53,7 +77,7 @@ func viser(j: Joueur, dir: Vector3) -> Dictionary:
 	if trouve == null:
 		return {}
 	if trouve.assomme <= 0.0:
-		return {"genre": "assommer", "id": trouve.eid, "texte": "Assommer " + trouve.nom, "maintenir": APPUI}
+		return {"genre": "assommer", "id": trouve.eid, "texte": "Maintenir pour assommer %s (%d %%)" % [trouve.nom, roundi(chance(j, trouve) * 100.0)], "maintenir": APPUI}
 	return {"genre": "conteneur", "id": "e:%d" % trouve.eid, "texte": Commandes.texte("Fouiller : %s (assommé)\n{interagir} maintenu : emporter%s" % [trouve.nom, " et ligoter" if Inventaire.compter(j.fiche.get("inv", []), "corde") > 0 else ""]),
 		"tenir": ["emporter", trouve.eid]}
 
@@ -68,11 +92,39 @@ func tenter(j: Joueur, e: Entite) -> void:
 		return
 	j.repit = 0.0
 	monde.entites.montrer_action(j, "attaque")
+	if randf() >= (chance(j, e) if imposee < 0.0 else imposee):
+		monde.actions.gagner(j, "assommage", RATE)
+		_rater(j, e)
+		return
+	monde.actions.gagner(j, "assommage", REUSSI)
 	assommer(e)
 	monde.actions.gagner(j, "discretion", 12.0)
 	var v := ville_de(e)
 	if v == null or e is Zombie or v.est_ennemi(e) or not _vu(v, j, e):
 		monde.actions.prevenir(j, "%s est au sol pour deux minutes. Approche-toi pour fouiller ses poches ({interagir})." % e.nom)
+
+
+## Le coup n'a pas suffi : la victime se retourne, et réagit selon qui elle est.
+func _rater(j: Joueur, e: Entite) -> void:
+	monde.actions.prevenir(j, "Raté ! %s se retourne." % e.nom)
+	if e is Citoyen:
+		e.interrompre()
+		e.reprendre_ses_esprits()
+	var v := j.global_position - e.global_position
+	e.rotation.y = atan2(v.x, v.z)
+	if e is Zombie:
+		e._cible = j
+	elif e is Voyageur:
+		for k in Voyageur.PATIENCE:
+			monde.convois.facher(e, j)
+	elif e is Soldat:
+		if e is Bandit and e.cache:
+			e.surgir(j.ident)
+		e._ennemi = j
+	elif e is Acheteur:
+		e.fuir()
+	if e is Citoyen or e is Acheteur:
+		e.ville.delit(j, "coup", 0, "À l'aide ! On m'attaque !")      # cette fois, la victime est témoin
 
 
 func _sur_ses_gardes(j: Joueur, e: Entite) -> bool:
@@ -85,11 +137,7 @@ func _sur_ses_gardes(j: Joueur, e: Entite) -> bool:
 
 ## Quelqu'un de la ville l'a-t-il vu faire ? Si oui, elle réagit comme pour un vol.
 func _vu(v: Ville, j: Joueur, victime: Entite) -> bool:
-	if v.has_method("delit"):
-		return v.call("delit", j, "coup", 0, "À l'aide ! On l'a assommé !", victime) != null
-	var avant := v.ennemi_public(j)
-	v.vol(j, 5)
-	return v.ennemi_public(j) and not avant
+	return v.delit(j, "coup", 0, "À l'aide ! On l'a assommé !", victime) != null
 
 
 ## La ville dont les gens s'indigneraient : la sienne, ou celle où il se trouve.

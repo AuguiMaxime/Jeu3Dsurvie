@@ -476,7 +476,8 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			cibles.append([d, e])
 	cibles.sort_custom(func(a, b): return a[0] < b[0])
 	if not cibles.is_empty():
-		var degats: float = arme.get("degats", 7.0) * (1.0 + j.niveau("force") * 0.02)
+		var comp := "force" if arme.has("degats") else "mains"      # selon ce qu'il a en main
+		var degats: float = arme.get("degats", 7.0) * (1.0 + j.niveau(comp) * (0.02 if comp == "force" else 0.04))
 		var effort: float = clampf(arme.get("cadence", 0.6) / 0.6, 0.15, 1.3)
 		for k in mini(arme.get("cibles", 2), cibles.size()):
 			var e: Entite = cibles[k][1]
@@ -487,7 +488,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			e.blesser(n, j)
 			monde.combat.infliger(e, arme, j)
 			_soutien(j, e)
-		gagner(j, "force", (2.0 if not cibles[0][1] is Blob else 0.3) * effort)
+		gagner(j, comp, (2.0 if not cibles[0][1] is Blob else 0.3) * effort)
 		_touche_porte(j, 0.2 if arme.has("moteur") else clampf(arme.get("degats", 7.0) / 34.0, 0.6, 1.5))
 		monde.bruit(j.global_position, 10.0)
 		return

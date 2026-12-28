@@ -494,13 +494,15 @@ const PEINTURES := [["Rouge", Color(0.45, 0.05, 0.04)], ["Orange", Color(0.62, 0
 
 const COMPETENCES := {
 	"endurance": {"nom": "Endurance", "desc": "Monte en courant. Plus de souffle et un peu plus de vitesse."},
-	"force": {"nom": "Force", "desc": "Monte en frappant au corps à corps. Plus de dégâts."},
-	"tir": {"nom": "Tir", "desc": "Monte en touchant à distance. Plus de dégâts."},
+	"mains": {"nom": "Combat à main nue", "desc": "Monte en frappant sans arme. Coups de poing bien plus forts."},
+	"force": {"nom": "Combat au corps à corps", "desc": "Monte en frappant avec une arme ou un outil. Plus de dégâts."},
+	"tir": {"nom": "Combat à distance", "desc": "Monte en touchant avec un arc, une arme à feu ou une arme de jet. Plus de dégâts et de précision."},
 	"resistance": {"nom": "Résistance", "desc": "Monte en encaissant. Moins de dégâts reçus et plus de vie."},
 	"recolte": {"nom": "Récolte", "desc": "Monte en coupant et minant. Plus rapide."},
 	"artisanat": {"nom": "Artisanat", "desc": "Monte en fabriquant et construisant. Chances d'économiser des matériaux."},
 	"dressage": {"nom": "Dressage", "desc": "Monte en apprivoisant. Les prochains animaux sont plus forts dès le départ."},
 	"discretion": {"nom": "Discrétion", "desc": "Monte en marchant accroupi près des ennemis. Moins repérable."},
+	"assommage": {"nom": "Assommage", "desc": "Monte en assommant par derrière, accroupi. Plus de chances de réussir."},
 	"crochetage": {"nom": "Crochetage", "desc": "Monte en crochetant cages, cellules et coffres. Plus rapide, plus sûr et moins bruyant."},
 }
 const NIVEAU_MAX := 50
