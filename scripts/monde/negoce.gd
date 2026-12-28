@@ -51,8 +51,8 @@ func _nouveau_jour(v: Ville) -> void:
 	if avant.get("argent", 0) > 0:
 		s.noter(avant["jour"], "Des visiteurs ont acheté pour %d %s." % [avant["argent"], DB.MONNAIE])
 	var heures := []
-	if s.gens.size() >= 3:           # une ville qui a des marchands attire plus de monde
-		for k in mini(randi_range(1, 2) + int(s.effectif("marchand") / 2.0), 4):
+	if s.gens.size() >= 3 or s.marchands() > 0:           # une ville qui a des marchands attire plus de monde
+		for k in mini(randi_range(1, 2) + ceili(s.marchands() / 2.0), 6):
 			heures.append(randf_range(OUVERTURE[0], OUVERTURE[1]))
 	heures.sort()
 	# On arrive en cours de journée : ceux du matin sont déjà passés

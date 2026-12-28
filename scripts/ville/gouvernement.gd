@@ -36,7 +36,7 @@ func _jour() -> int:
 
 ## Devant le registre, ou à côté du maire quand la ville n'est pas fâchée.
 func a_portee(j: Joueur) -> bool:
-	if ville.registre.distance_to(j.global_position) < PORTEE or ville.au_bureau(j.global_position):
+	if ville.registre.distance_to(j.global_position) < PORTEE or ville.au_bureau(j.global_position) or ville.coffre_mairie.distance_to(j.global_position) < 4.0:
 		return true
 	return not ville.ennemi_public(j) and ville._corps.values().any(func(c: Citoyen): return c.metier == "maire" and not c.mort and c.global_position.distance_to(j.global_position) < PORTEE)
 
@@ -74,6 +74,11 @@ func dossier(j: Joueur) -> Dictionary:
 		"noms": _gens(j), "ouvriers": _ouvriers(j) if _societe().proprietaire == j.ident else [], "maitre": ville.monde.fiches.get(_societe().proprietaire, {}).get("nom", ""), "assaut": not _assaut.is_empty()})
 	if d["a_moi"]:
 		d["commerce"] = _societe().dossier_commerce()
+		var sac := {}
+		for c in j.fiche["inv"]:
+			if c != null:
+				sac[c["id"]] = sac.get(c["id"], 0) + c["n"]
+		d["sac"] = sac
 	return d
 
 
@@ -94,7 +99,7 @@ func _ouvriers(j: Joueur) -> Array:
 	var r := []
 	for b: Blob in ville.monde.entites.blobs_de(j.ident):
 		if b.cite == ville.plan.id or (b.cite == "" and b.global_position.distance_to(ville.plan.centre) < 120.0):
-			r.append({"eid": b.eid, "nom": b.nom, "niveau": b.niveau, "ici": b.cite != "", "tache": b.tache if b.cite != "" else ""})
+			r.append({"eid": b.eid, "nom": b.nom, "niveau": b.niveau, "ici": b.cite != "", "tache": b.tache if b.cite != "" else "", "libre": b.cite == "" and b.ordre in ["suivre", "rester"]})
 	return r
 
 
@@ -205,8 +210,12 @@ func regler(cle: String, valeur: Variant) -> void:
 		"partage":
 			s.partage = valeur == true
 		"commande":
-			if valeur is String and (valeur == "" or Societe.ATELIER.has(valeur)):
-				s.commande = valeur
+			if valeur is String and valeur == "":
+				s.commandes = []
+			elif valeur is String and valeur in s.commandes:
+				s.commandes.erase(valeur)
+			elif valeur is String and (Societe.ATELIER.has(valeur) or Societe.FONTE.has(valeur)):
+				s.commandes.append(valeur)
 	ville.monde.factions.envoyer(j)
 
 
@@ -225,13 +234,14 @@ func choisir_plante(cle: String, plante: String) -> void:
 	ville.monde.factions.envoyer(j)
 
 
-## Ce que les visiteurs peuvent acheter, ou ce que la ville garde.
+## Ce que les boutiques vendent, ou ce que la ville garde. Objet vide : tout à la fois.
 @rpc("any_peer", "call_local", "reliable")
 func mettre_en_vente(objet: String, oui: bool) -> void:
 	var j := _maitre()
-	if j == null or not DB.VALEURS.has(objet):
+	if j == null or (objet != "" and not DB.VALEURS.has(objet)):
 		return
-	_societe().en_vente[objet] = oui
+	for o: String in ([objet] if objet != "" else DB.VALEURS.keys()):
+		_societe().en_vente[o] = oui
 	ville.monde.factions.envoyer(j)
 
 
@@ -246,6 +256,80 @@ func affecter(metier: String, n: int) -> void:
 	else:
 		_societe().voulus[metier] = clampi(n, 0, Societe.MAX_POSTES)
 	_societe()._embaucher()
+	ville.monde.factions.envoyer(j)
+
+
+## Un blob de plus ou de moins à ce métier. On prend d'abord celui qui suit son maître ou qui attend sans travail près de la ville.
+@rpc("any_peer", "call_local", "reliable")
+func affecter_blob(metier: String, plus: bool) -> void:
+	var j := _maitre()
+	if j == null or not metier in Societe.CORVEES or (plus and not _societe().praticable(metier)):
+		return
+	var l := _ouvriers(j).filter(func(b): return b["libre"] if plus else b["tache"] == metier)
+	if l.is_empty():
+		if plus:
+			ville.monde.actions.prevenir(j, "Aucun blob libre près de la ville : amène-en un, ou retire-le d'un autre poste.")
+		return
+	var b: Blob = ville.monde.entites.liste[l[0]["eid"]]
+	if plus:
+		b.employer(ville.plan.id, metier)
+		ville.monde.actions.evenement(j, "employer", "", 1)
+	else:
+		b.changer_ordre("rester", b.global_position)
+		ville.monde.entites.synchro_blob(b)
+	_compter_ouvriers()
+	ville.monde.factions.envoyer(j)
+
+
+# --- Le coffre de la mairie : toutes les réserves de la ville d'un coup ---
+
+@rpc("any_peer", "call_local", "reliable")
+func prendre_au_coffre(objet: String, n: int) -> void:
+	var j := _maitre()
+	if j == null or not DB.OBJETS.has(objet) or not _pres_du_coffre(j):
+		return
+	n = mini(clampi(n, 0, _societe().stock(objet)), Inventaire.place(j.fiche["inv"], objet))
+	if n <= 0:
+		ville.monde.actions.prevenir(j, "Plus de place dans ton sac.")
+		return
+	ville.monde.actions.donner(j, objet, _societe().prelever(objet, n), false)
+	_coffre_change(j)
+
+
+## Objet vide : toutes les ressources du sac.
+@rpc("any_peer", "call_local", "reliable")
+func ranger_au_coffre(objet: String, n: int) -> void:
+	var j := _maitre()
+	if j == null or (objet != "" and not DB.OBJETS.has(objet)) or not _pres_du_coffre(j):
+		return
+	var inv: Array = j.fiche["inv"]
+	var plein := false
+	for o: String in ([objet] if objet != "" else DB.OBJETS.keys().filter(func(x): return DB.OBJETS[x]["type"] == "ressource")):
+		var veut := mini(maxi(n, 0), Inventaire.compter(inv, o))
+		var k := mini(veut, _societe().place(o))
+		if k > 0:
+			Inventaire.retirer(inv, o, k)
+			var reste := _societe().deposer(o, k)
+			k -= reste
+			if reste > 0:
+				Inventaire.ajouter(inv, o, reste)
+		plein = plein or k < veut
+	if plein:
+		ville.monde.actions.prevenir(j, "Les réserves sont pleines : bâtis un grenier.")
+	ville.monde.actions.maj_main(j)
+	ville.monde.actions.salir(j)
+	_coffre_change(j)
+
+
+func _pres_du_coffre(j: Joueur) -> bool:
+	if a_portee(j):
+		return true
+	ville.monde.actions.prevenir(j, "Va à la mairie pour ouvrir le coffre.")
+	return false
+
+
+func _coffre_change(j: Joueur) -> void:
+	ville.reserve_changee(j)
 	ville.monde.factions.envoyer(j)
 
 
@@ -331,6 +415,7 @@ func battement(delta: float) -> void:
 	if s.defenses != _montre:
 		maj()
 	_compter_ouvriers()
+	_attirer_blob()
 	if s.revoltee():
 		var j := s.proprietaire
 		ville.monde.factions.changer(j, s.faction, -40)
@@ -355,6 +440,7 @@ func battement(delta: float) -> void:
 func _compter_ouvriers() -> void:
 	var s := _societe()
 	s.ouvriers.clear()
+	s.blobs = 0
 	if s.proprietaire == "" and not _avait_ouvriers:
 		return
 	_avait_ouvriers = false
@@ -365,10 +451,33 @@ func _compter_ouvriers() -> void:
 			b.changer_ordre("rester", b.global_position)
 			continue
 		_avait_ouvriers = true
+		s.blobs += 1
 		s.ouvriers[b.tache] = s.ouvriers.get(b.tache, 0.0) + b.force_en_ville()
 		# Envoyé de loin, il arrive quand personne ne regarde
 		if not ville.contient(b.global_position, 30.0) and not ville.monde.joueur_proche(b.global_position, 45.0):
 			b.global_position = ville.plan.monde(ville.plan.portes.pick_random()["pos"] * 0.92, 0.1)
+	# Ceux qui n'ont pas de lit travaillent moins bien, comme les habitants
+	if s.blobs > 0:
+		for m: String in s.ouvriers:
+			s.ouvriers[m] *= 1.0 - 0.15 * s.blobs_dehors() / s.blobs
+
+
+const BLOBS_MAX := 30            # au-delà, plus aucun ne vient de lui-même
+const VENUE_BLOB := 0.3          # chance par jour, s'il y a un lit libre et déjà un blob en ville
+
+## Là où des blobs ont un toit et du travail, d'autres finissent par arriver.
+func _attirer_blob() -> void:
+	var s := _societe()
+	if s._reste.get("jour_blob", -1) == _jour():
+		return
+	s._reste["jour_blob"] = _jour()
+	if s.proprietaire == "" or s.blobs < 1 or s.blobs >= BLOBS_MAX or s.places_libres() < 1 or randf() > VENUE_BLOB:
+		return
+	var d := Blob.neuf()
+	d["maitre"] = s.proprietaire
+	var b := ville.monde.entites.creer("blob", d, ville.plan.monde(ville.plan.portes.pick_random()["pos"] * 0.92, 0.1)) as Blob
+	b.employer(ville.plan.id, "fermier")
+	s.noter(_jour(), "Un blob sans maître s'est installé en ville : il aide aux champs.")
 
 
 var _avait_ouvriers := true

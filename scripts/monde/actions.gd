@@ -629,6 +629,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				var genre_blob := "blob"
 				if e.a_vendre():
 					texte = "Voir les blobs à vendre"
+				elif e.tache == "marchand" and monde.villes.has(e.cite) and monde.villes[e.cite].commerce_du_blob(e) != "":
+					texte = "Commercer avec " + e.nom
 				elif e.maitre == j.ident:
 					texte = "Donner un ordre à " + e.nom
 					genre_blob = "ordres"
@@ -924,6 +926,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"ecriteau":
 			if id is String and monde.villes.has(id.get_slice(":", 0)):
 				monde.villes[id.get_slice(":", 0)].ouvrir_panneau(j, int(id.get_slice(":", 1)))
+		"coffre_ville":
+			if id is String and monde.villes.has(id):
+				monde.villes[id].ouvrir_coffre(j)
 		"registre":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].lire_registre(j)
@@ -1141,6 +1146,9 @@ func _ordre(j: Joueur, a: Animal, ordre: String) -> void:
 func _aborder_blob(j: Joueur, b: Blob) -> void:
 	if b.a_vendre():
 		monde.commerce.ouvrir(j, b.maitre.substr(1), "Blobs", "blobs" if monde.villes.has(b.maitre.substr(1)) else "")
+	elif monde.villes.has(b.cite) and monde.villes[b.cite].commerce_du_blob(b) != "":
+		b.saluer(j)
+		monde.commerce.ouvrir(j, b.cite, "", monde.villes[b.cite].commerce_du_blob(b), b.nom)
 	else:
 		b.saluer(j)
 
