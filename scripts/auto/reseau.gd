@@ -14,6 +14,7 @@ var message_menu := ""    # message affiché au retour au menu
 var en_ligne := false
 var carte: Retouches              # carte faite dans l'éditeur pour le nouveau monde, ou null
 var petite_ile := false           # nouvelle partie sur l'ancienne île de 1 km (essais)
+var essai := ""                   # partie lancée depuis l'éditeur : la carte où commencer, « surface » ou une grotte
 var edition: Retouches            # carte ouverte dans l'éditeur, ou null
 
 signal connexion_echouee

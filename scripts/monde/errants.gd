@@ -37,7 +37,7 @@ func battement() -> void:
 		var p: Vector3 = j.global_position
 		var arrive: bool = not _derniere.has(j.eid) or _derniere[j.eid].distance_to(p) > 90.0
 		_derniere[j.eid] = p
-		if j.protege() or monde.paysage.grotte_en(p) != null:
+		if j.protege() or monde.paysage.sous_roche(p):
 			_derniere.erase(j.eid)       # à sa sortie, le pays sera déjà peuplé
 			continue
 		_peupler(p, MINIMUM if arrive else HORS_VUE)

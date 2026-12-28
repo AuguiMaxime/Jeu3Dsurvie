@@ -166,6 +166,8 @@ func _pleuvoir(oeil: Vector3, delta: float) -> void:
 
 var _milieu := Vector4.ZERO
 var _noir := 0.0
+var chantier := false            # éditeur, carte souterraine ouverte : fond noir et air limpide
+var sous_terre := false          # dans une carte souterraine : ni soleil ni lune
 var _flocons: CPUParticles3D
 
 func ambiance(m: Vector4, noir: float, oeil: Vector3, delta: float) -> void:
@@ -260,6 +262,16 @@ func _appliquer() -> void:
 		env.fog_light_color = env.fog_light_color.lerp(Color(0.05, 0.06, 0.08).lerp(Color(0.50, 0.54, 0.57), c), 0.75 * _pluie)
 		env.fog_density += 0.0022 * _pluie
 		env.fog_sky_affect = lerpf(env.fog_sky_affect, 0.6, _pluie)
+	if chantier:
+		_ciel_mat.set_shader_parameter("haut", Color(0.012, 0.013, 0.016))
+		_ciel_mat.set_shader_parameter("bas", Color(0.012, 0.013, 0.016))
+		_ciel_mat.set_shader_parameter("clarte", 0.0)
+		env.fog_density = 0.0
+	if sous_terre:
+		soleil.light_energy = 0.0
+		_ciel_mat.set_shader_parameter("haut", Color.BLACK)
+		_ciel_mat.set_shader_parameter("bas", Color.BLACK)
+		_ciel_mat.set_shader_parameter("clarte", 0.0)
 	if _noir > 0.0:
 		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.10, _noir)
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.45, 0.50, 0.65), _noir)

@@ -22,6 +22,8 @@ var batiments: Array[Dictionary] = []   # maisons isolées où l'on peut entrer 
 var grottes: Array[Dictionary] = []
 var presences: Array[Dictionary] = []        # créatures posées dans l'éditeur {type, nombre, pos, rot, source}, voir Presences
 var vehicules_poses: Array[Dictionary] = []  # véhicules posés dans l'éditeur {type, etat, pos, rot, source}
+var entrees: Array[Dictionary] = []          # portes des cartes souterraines {niveau, pos, rot, source}, voir SousSols
+var sous_sols: Array[SousSol] = []           # leurs plans, loin à l'est du monde
 var routes: Array[PackedVector3Array] = []
 var retouches: Retouches                # ce que l'éditeur de carte a changé, ou null
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
@@ -96,6 +98,10 @@ func _generer_relief() -> void:
 
 ## Hauteur exacte du sol, avec le même découpage en triangles que le maillage.
 func hauteur(x: float, z: float) -> float:
+	if x > demi + 100.0:
+		var s := sous_sol_en(x, z)
+		if s:
+			return s.hauteur(x, z)
 	var fx := clampf((x + demi) / PAS, 0.0, points - 1.001)
 	var fz := clampf((z + demi) / PAS, 0.0, points - 1.001)
 	var ix := int(fx)
@@ -110,6 +116,14 @@ func hauteur(x: float, z: float) -> float:
 		return h00 + (h10 - h00) * fx + (h01 - h00) * fz
 	var h11 := hauteurs[i + points + 1]
 	return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
+
+
+func sous_sol_en(x: float, z: float) -> SousSol:
+	if x > demi + 100.0:
+		for s in sous_sols:
+			if s.contient(Vector3(x, 0, z)):
+				return s
+	return null
 
 
 func normale(x: float, z: float) -> Vector3:

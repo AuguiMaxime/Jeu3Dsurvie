@@ -40,6 +40,7 @@ var fouille: Fouille
 var combat: Combat
 var pieges: Pieges
 var pistes: Pistes
+var sous_sols: SousSols
 var ciel: Ciel
 var interface: Interface
 var villes := {}                 # id -> Ville, dans l'ordre de gen.villes
@@ -101,6 +102,7 @@ func _ready() -> void:
 	combat = _enfant(Combat.new(), "Combat")
 	pieges = _enfant(Pieges.new(), "Pieges")
 	pistes = _enfant(Pistes.new(), "Pistes")
+	sous_sols = _enfant(SousSols.new(), "SousSols")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
 	multiplayer.peer_disconnected.connect(_depart)
@@ -194,8 +196,15 @@ func _demarrer_hote() -> void:
 	var pres := ville_en(ici, 30.0) if ici is Vector3 else null
 	if pres:
 		await pres.dresser(func(_v: float): pass)
+	sous_sols.importer(s.get("sous_sols", {}))
 	_accueillir(1, Reglages.identifiant, Reglages.pseudo, Reglages.apparence)
 	interface.chargement(-1.0)
+	if Reseau.essai != "":           # « Jouer pour essayer » : la ville souterraine s'ouvre, et on commence là où l'éditeur était
+		sous_sols.ouvrir_ville()
+		var ou := sous_sols.par_id(Reseau.essai)
+		Reseau.essai = ""
+		if ou:
+			sous_sols.voyager(entites.joueur_par_id(Reglages.identifiant), ou.nom, ou)
 
 
 ## Une partie commencée avant l'arrivée de la ville : elle se pose loin de ce que les joueurs ont bâti.
@@ -235,6 +244,7 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 		await get_tree().process_frame
 	fil.wait_to_finish()
 	ciel.graine = gen.graine
+	sous_sols.construire()
 	for f: Dictionary in fondees:
 		gen.fonder(f)
 	if gen.refuge.is_empty():        # l'invité a déjà reçu le choix de l'hôte
@@ -337,6 +347,7 @@ func _par_ville(fonction: String) -> Dictionary:
 
 ## Rend solide tout ce qui entoure un point avant d'y poser un joueur.
 func preparer(p: Vector3) -> void:
+	sous_sols.preparer(p)
 	nature.preparer(p)
 	paysage.preparer(p)
 
@@ -559,7 +570,7 @@ func _vie_sauvage() -> void:
 			entites.retirer(e.eid)
 	for j in entites.joueurs():
 		var p := j.global_position
-		if paysage.grotte_en(p) != null:
+		if paysage.sous_roche(p):
 			continue
 		var m := gen.milieu_en(p.x, p.z)
 		var autour := betes.filter(func(a): return is_instance_valid(a) and a.global_position.distance_to(p) < 220.0).size()
@@ -621,7 +632,10 @@ func _process(delta: float) -> void:
 		var p := cam.global_position
 		terrain.suivre(p)
 		terrain.maj_herbe(p)
-		ciel.ambiance(gen.milieux(p.x, p.z), paysage.noirceur(p), p, delta)
+		var dessous := sous_sols.en(p) if not edition or sous_sols.ouvert_edition != "" else null
+		ciel.sous_terre = dessous != null and not (edition and sous_sols.lumiere)
+		ciel.chantier = edition and dessous != null
+		ciel.ambiance(Vector4.ZERO if dessous else gen.milieux(p.x, p.z), (1.0 if ciel.sous_terre else 0.0) if dessous else paysage.noirceur(p), p, delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -671,7 +685,7 @@ func _battement() -> void:
 				voulu += 5
 			elif not ruine.is_empty() and ruine["pos"].distance_to(j.global_position) < ruine["rayon"] + 50.0:
 				voulu += 2
-			if paysage.grotte_en(j.global_position) != null:
+			if paysage.sous_roche(j.global_position):
 				voulu = 0
 		if j.protege():
 			voulu = 0
@@ -770,7 +784,7 @@ func _lancer_raid() -> void:
 
 ## Tombé en ville ou juste à côté, on y est soigné : {pos, nom, hostile}, ou rien si tout est trop loin.
 func refuge_de(j: Joueur) -> Dictionary:
-	var p := j.global_position
+	var p := sous_sols.surface(j)
 	var v := ville_en(p, PRES_VILLE)
 	if v:
 		return {"pos": v.reveil(j), "nom": v.plan.nom, "hostile": v.ennemi_public(j)}
@@ -885,7 +899,10 @@ func contenu_caisse(i: int) -> Array:
 	if not _contenus.has(i) or temps_jeu >= _contenus[i].get("t", -RETOUR_LOOT) + RETOUR_LOOT:
 		var cases: Array = _contenus[i]["cases"] if _contenus.has(i) else Inventaire.vide(8)
 		var nom_table: String = gen.caisses[i]["table"]
-		if nom_table == "boss":
+		if nom_table.begins_with("carte_"):      # une carte d'accès posée dans l'éditeur
+			if Inventaire.compter(cases, nom_table) == 0:
+				Inventaire.ajouter(cases, nom_table, 1)
+		elif nom_table == "boss":
 			_tresor(gen.lieu_proche(gen.caisses[i]["pos"], ["grotte"]), cases, not _contenus.has(i))
 		elif nom_table == "chef":
 			if not _contenus.has(i):
@@ -1038,13 +1055,14 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite()})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _etat(e: Dictionary) -> void:
 	charge = true
+	sous_sols.importer(e["sous_sols"])
 	ciel.regler(e["jour"], e["heure"])
 	nature.charger(e["vides"])
 	structures.importer(e["structures"])
@@ -1135,7 +1153,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter(), "sous_sols": sous_sols.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["annexes"] = annexes.exporter()

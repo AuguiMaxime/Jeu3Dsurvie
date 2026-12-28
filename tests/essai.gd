@@ -55,8 +55,9 @@ const GROUPES := {
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"editeur": [],
+	"souterrains": [],
 }
-const SANS_MONDE := ["generation", "economie", "editeur", "refuge"]
+const SANS_MONDE := ["generation", "economie", "editeur", "souterrains", "refuge"]
 var echecs := 0
 var m: Monde
 
@@ -73,6 +74,8 @@ func _ready() -> void:
 		DirAccess.remove_absolute(Monde.chemin(NOM))
 	if "generation" in choix:
 		await _generation()
+	if "souterrains" in choix:
+		await _souterrains()
 	if "editeur" in choix:
 		await _editeur()
 	if "refuge" in choix:
@@ -6166,6 +6169,141 @@ func _editeur() -> void:
 	Reseau.retour_menu()
 	await attendre(0.5)
 	await _carte_jouee(q)
+
+
+## Cartes souterraines : creuser, garnir, enregistrer, puis jouer avec porte et carte d'accès.
+func _souterrains() -> void:
+	print("Cartes souterraines")
+	var r := Retouches.new()
+	r.graine = 42
+	r.nom = "essai_auto_dessous"
+	r.generation = 4
+	r.objets = [{"genre": "decor", "modele": "decor/table-medium", "pos": Vector3(900, 20, 900), "rot": 0.0, "ech": 1.0}]
+	# Une carte enregistrée avant les grottes n'a pas ce champ
+	var ancienne := r.exporter()
+	ancienne.erase("sous_sols")
+	r = Retouches.importer(ancienne)
+	ok(r.objets.size() == 1 and r.sous_sols.is_empty(), "une carte d'avant s'ouvre")
+	Reseau.editer(r)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 60)
+	var w: Monde = get_tree().current_scene
+	var e: Editeur = w.get_node("Editeur")
+	var faire := func(categorie: String, outil: String, q: Vector3) -> void:
+		e._choisir(categorie, outil)
+		e._curseur = q
+		e._commencer()
+		if categorie == "Relief":
+			e._niveau = q.y
+			for i in 4:
+				e._brosser()
+		else:
+			e._cliquer()
+		e._finir()
+	var p := w.gen.depart + Vector3(60, 0, 30)
+	p.y = w.gen.hauteur(p.x, p.z)
+	faire.call("Accès", "Porte : Grotte Alpha", p)
+	faire.call("Accès", "Carte d'accès Alpha (verte)", p + Vector3(0, 0, 9))
+	for s in w.gen.sous_sols:
+		e.ouvrir(s.id)
+		var a := s.arrivee()
+		ok(s.espace(a.x, a.z) > 4.0 and s.espace(s.porte().x, s.porte().z) > 3.9, "%s : on tient debout à l'arrivée (%.1f m), %d m² ouverts" % [s.nom, s.espace(a.x, a.z), Array(s.vide).filter(func(v): return v > 0.0).size() * s.pas * s.pas])
+		ok(_tout_relie(s), "%s : toutes les salles se rejoignent" % s.nom)
+	e.ouvrir("alpha")
+	var s := e.dessous
+	var a := s.arrivee()
+	var roche := Vector3.INF
+	for k in 200:
+		var q := s.centre + Vector3(-s.demi + 30 + (k % 20) * 10, 0, s.demi - 40 - (k / 20) * 10)
+		if s.espace(q.x, q.z) <= 0.0 and roche == Vector3.INF:
+			roche = Vector3(q.x, w.gen.hauteur(q.x, q.z), q.z)
+	faire.call("Relief", "Creuser la roche", roche)
+	ok(s.espace(roche.x, roche.z) > 3.0, "le pinceau creuse la roche")
+	e.annuler()
+	ok(s.espace(roche.x, roche.z) == 0.0, "annuler la rebouche")
+	faire.call("Relief", "Creuser la roche", roche)
+	faire.call("Labo", "Table d'opération", a + Vector3(4, 0, -4))
+	faire.call("Horreur", "Corps décapité", a + Vector3(-4, 0, -4))
+	faire.call("Blobs", "Blob zombie", a + Vector3(0, 0, -12))
+	var rates := []
+	for c: String in Editeur.A_POSER:
+		if c in ["Véhicules", "Zombies", "Humains", "Animaux"]:
+			continue
+		e._choisir(c, "")
+		for texte: String in e._liste.get_children().map(func(b): return b.text):
+			if texte == "Retirer":
+				continue
+			var avant := w.paysage._choses.size()
+			faire.call(c, texte, a + Vector3(6, 0, 2))
+			if w.paysage._choses.size() == avant:
+				rates.append(texte)
+			await get_tree().process_frame
+			e.annuler()
+	ok(rates.is_empty(), "tout se pose sous terre" + ("" if rates.is_empty() else ", ratés : " + ", ".join(rates)))
+	ok(e.enregistrer(), "enregistrée (%d Ko)" % (FileAccess.get_file_as_bytes(Retouches.chemin(r.nom)).size() / 1024))
+	Reseau.retour_menu()
+	await attendre(0.5)
+	var nom := "essai auto dessous"
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	for tour in 2:
+		Reseau.carte = Retouches.lire("essai_auto_dessous")
+		Reseau.jouer_solo(nom, 42)
+		await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 90)
+		m = get_tree().current_scene
+		m.ciel.heure = 12.0
+		j().pv = 1000.0
+		s = m.sous_sols.par_id("alpha")
+		if tour == 0:
+			ok(s.espace(roche.x, roche.z) > 3.0, "la galerie creusée est là")
+			sans_zombies()
+			aller(p + Vector3(0, 0, 3))
+			await attendre(0.5)
+			var vers := Vector3(0, 0, -1)
+			ok(m.sous_sols.cible(j().global_position, vers, j())["texte"].contains("verrouillée"), "sans carte, la porte reste fermée")
+			m.actions.interagir("entree_grotte", 0)
+			await attendre(0.8)
+			ok(m.sous_sols.en(j().global_position) == null, "et on n'entre pas")
+			var i := range(m.gen.caisses.size()).filter(func(k): return m.gen.caisses[k]["table"] == "carte_alpha")[0] as int
+			ok(Inventaire.compter(m.contenu_caisse(i), "carte_alpha") == 1, "la carte attend là où elle est posée")
+			donner("carte_alpha", 1)
+			m.actions.interagir("entree_grotte", 0)
+			ok(m.sous_sols.ouverts.has("alpha") and m.sous_sols.cible(j().global_position, vers, j())["texte"].begins_with("Entrer"), "la carte est validée, on propose d'entrer")
+			m.actions.interagir("entree_grotte", 0)
+			await jusqua(func(): return m.sous_sols.en(j().global_position) != null, 5)
+		await attendre(2.0)
+		ok(m.sous_sols.en(j().global_position) == s and absf(j().global_position.y - m.gen.hauteur(j().global_position.x, j().global_position.z)) < 0.6, "le joueur est debout dans la grotte%s (%.2f m du sol)" % [", partie rechargée" if tour else "", j().global_position.y - m.gen.hauteur(j().global_position.x, j().global_position.z)])
+		if tour == 0:
+			var blobs := func() -> Array: return m.entites.de_genre("zombie").filter(func(z): return z.type == "blob_zombie" and not z.mort)
+			await jusqua(func(): return blobs.call().size() == 1, 6)
+			ok(blobs.call().size() == 1, "le blob zombie est là")
+			var z: Zombie = blobs.call()[0]
+			await jusqua(func(): return z.global_position.distance_to(j().global_position) < 3.0, 12)
+			ok(z.global_position.distance_to(j().global_position) < 3.0, "il vient attaquer (%.1f m)" % z.global_position.distance_to(j().global_position))
+			var pv := z.pv
+			z.blesser(10.0, null)
+			var perdu := pv - z.pv
+			pv = z.pv
+			z.blesser(10.0, null, {"mal": "feu"})
+			ok(pv - z.pv > perdu * 3.0, "le feu lui fait bien plus mal (%.0f contre %.0f)" % [pv - z.pv, perdu])
+			z.blesser(999.0, j())
+			ok(z.mort, "il meurt")
+			m.enregistrer()
+		else:
+			var porte := s.porte()
+			m.actions.teleporter(j(), porte + Vector3(0, 0.3, -2.5))
+			await attendre(0.4)
+			m.actions.interagir("sortie_grotte", 0)
+			await jusqua(func(): return m.sous_sols.en(j().global_position) == null, 5)
+			await attendre(1.5)
+			ok(Vector2(j().global_position.x - p.x, j().global_position.z - p.z).length() < 8.0, "il ressort devant la porte")
+			ok(m.sous_sols._la.is_empty(), "la grotte s'efface derrière lui")
+		Reseau.retour_menu()
+		await attendre(0.5)
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	DirAccess.remove_absolute(Retouches.chemin("essai_auto_dessous"))
+
+
+func _tout_relie(s: SousSol) -> bool:
+	return s.coeurs.all(func(c): return s.espace(s.centre.x + c.x, s.centre.z + c.y) > 3.0)
 
 
 func _garni(g: Generateur, b: Dictionary) -> bool:

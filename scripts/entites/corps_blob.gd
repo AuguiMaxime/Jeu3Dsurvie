@@ -15,6 +15,7 @@ static var _peaux := {}
 static var _formes := {}         # les mêmes formes servent à tous les blobs : la carte graphique les dessine d'un coup
 
 var couleur := Color.WHITE
+var teinte_libre = null         # couleur hors des sept teintes des gentils blobs
 var yeux := 1
 var tout := Node3D.new()        # écrasement et bonds, pivot aux pieds
 var bascule := Node3D.new()     # roulades, pivot au centre du corps
@@ -44,7 +45,7 @@ var _regard := Vector2.ZERO
 
 
 func construire(teinte: String, nb_yeux: int, antennes: int) -> void:
-	couleur = COULEURS.get(teinte, COULEURS["violet"])
+	couleur = teinte_libre if teinte_libre != null else COULEURS.get(teinte, COULEURS["violet"])
 	yeux = nb_yeux
 	add_child(tout)
 	bascule.position.y = 0.42

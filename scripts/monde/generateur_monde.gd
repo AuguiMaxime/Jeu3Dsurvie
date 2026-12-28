@@ -983,8 +983,12 @@ func poser_objet(o: Dictionary) -> Array:
 			d["nombre"] = o.get("nombre", 1)
 			presences.append(d)
 			return ["presence", d]
+		"entree":
+			d["niveau"] = o["modele"]
+			entrees.append(d)
+			return ["entree", d]
 	d["modele"] = o["modele"]
 	d["ech"] = o["ech"]
-	d["solide"] = true
+	d["solide"] = not Labo.traversable(o["modele"])
 	decors.append(d)
 	return ["decor", d]

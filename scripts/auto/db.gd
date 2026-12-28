@@ -28,6 +28,12 @@ const OBJETS := {
 	"lingot_fer": {"nom": "Lingot de fer", "type": "ressource", "pile": 50, "modele": "ressources/iron-bar", "desc": "Métal solide pour les bons outils."},
 	"planche": {"nom": "Planche", "type": "ressource", "pile": 50, "modele": "ressources/wood-plank-a", "desc": "Bois scié à l'établi."},
 	"corde": {"nom": "Corde", "type": "ressource", "pile": 30, "modele": "ressources/textiles-c", "desc": "Trois fibres tressées."},
+	"carte_alpha": {"nom": "Carte d'accès Alpha (verte)", "type": "cle", "pile": 1, "modele": "acces/carte_alpha", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
+	"carte_beta": {"nom": "Carte d'accès Bêta (bleue)", "type": "cle", "pile": 1, "modele": "acces/carte_beta", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
+	"carte_gamma": {"nom": "Carte d'accès Gamma (jaune)", "type": "cle", "pile": 1, "modele": "acces/carte_gamma", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
+	"carte_delta": {"nom": "Carte d'accès Delta (violette)", "type": "cle", "pile": 1, "modele": "acces/carte_delta", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
+	"carte_epsilon": {"nom": "Carte d'accès Epsilon (rouge)", "type": "cle", "pile": 1, "modele": "acces/carte_epsilon", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
+	"carte_ville": {"nom": "Carte d'accès noire", "type": "cle", "pile": 1, "modele": "acces/carte_ville", "desc": "Noire, sans marque. Aucune porte connue ne la reconnaît."},
 	"tissu": {"nom": "Tissu", "type": "ressource", "pile": 30, "modele": "ressources/textiles-b", "desc": "Trouvé dans les ruines ou tissé."},
 	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
 	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},
@@ -358,6 +364,8 @@ const NATURE := {
 	"fleur": {"nom": "Fleur médicinale", "outil": "main", "repousse": 1.5, "butin": {"fleur": [1, 2]}},
 }
 
+const CARTES_ACCES := {"carte_alpha": Color(0.25, 0.80, 0.35), "carte_beta": Color(0.25, 0.55, 1.0), "carte_gamma": Color(1.0, 0.80, 0.20), "carte_delta": Color(0.70, 0.35, 1.0), "carte_epsilon": Color(1.0, 0.25, 0.20), "carte_ville": Color(0.62, 0.62, 0.66)}
+
 const ZOMBIES := {
 	"rodeur": {"nom": "Rôdeur", "modele": "personnages/worker", "hauteur": 1.8, "pv": 60, "degats": 9, "vitesse": 1.5, "course": 2.9, "cadence": 1.4, "infection": 7, "peau": Color(0.42, 0.52, 0.36), "habits": Color(0.30, 0.28, 0.24), "butin": {"tissu": [0, 1], "ferraille": [0, 1]}},
 	"coureur": {"nom": "Coureur", "modele": "personnages/adventurer", "hauteur": 1.75, "largeur": 0.9, "pv": 40, "degats": 7, "vitesse": 2.2, "course": 5.3, "cadence": 0.9, "infection": 6, "peau": Color(0.55, 0.55, 0.45), "habits": Color(0.35, 0.18, 0.16), "look": {"sac": 0, "bas": 0}, "butin": {"tissu": [0, 2]}},
@@ -379,6 +387,16 @@ const ZOMBIES := {
 	"ecorcheur": {"nom": "L'Écorcheur", "boss": true, "modele": "personnages/worker", "hauteur": 3.2, "largeur": 1.5, "pv": 1050, "degats": 36, "vitesse": 1.5, "course": 4.0, "cadence": 1.8, "infection": 10, "peau": Color(0.62, 0.24, 0.16), "habits": Color(0.30, 0.16, 0.08), "lueur": Color(1.0, 0.45, 0.1), "tresor": "hache_ecorcheur", "renforts": "coureur", "butin": {"cuir": [6, 12], "cartouche": [6, 12], "antidote": [1, 3]}},
 	"noyeur": {"nom": "Le Noyeur", "boss": true, "modele": "personnages/hooded_adventurer", "hauteur": 3.3, "largeur": 1.45, "pv": 950, "degats": 28, "vitesse": 1.4, "course": 3.9, "cadence": 1.5, "infection": 18, "peau": Color(0.28, 0.42, 0.26), "habits": Color(0.10, 0.14, 0.08), "lueur": Color(0.4, 1.0, 0.3), "tresor": "lame_noyee", "renforts": "rodeur", "butin": {"fleur": [4, 8], "champignon": [4, 8], "antidote": [2, 4]}},
 	"contremaitre": {"nom": "Le Contremaître", "boss": true, "modele": "personnages/worker", "hauteur": 3.4, "largeur": 1.6, "pv": 1400, "degats": 38, "vitesse": 1.2, "course": 3.3, "cadence": 2.0, "infection": 10, "peau": Color(0.40, 0.42, 0.44), "habits": Color(0.55, 0.32, 0.05), "lueur": Color(1.0, 0.8, 0.2), "tresor": "masse_chantier", "renforts": "rodeur", "butin": {"ferraille": [10, 20], "lingot_fer": [4, 8], "antidote": [1, 3]}},
+	# Blobs ennemis : ils ne vivent que là où on les pose. Le feu les dévore, le reste s'y enfonce.
+	# blob : yeux, antennes, large, et ce que Labo.meurtrir y ajoute (sang, tumeurs, membres, pointes, couronne)
+	"blob_zombie": {"nom": "Blob zombie", "blob": {"yeux": 1, "antennes": 1, "sang": 7, "tumeurs": 2}, "hauteur": 1.15, "pv": 70, "degats": 10, "vitesse": 1.4, "course": 3.9, "cadence": 1.2, "infection": 12, "peau": Color(0.34, 0.40, 0.27), "butin": {"tissu": [0, 1], "champignon": [0, 2]}},
+	"blob_moyen": {"nom": "Blob moyen", "blob": {"yeux": 2, "antennes": 0, "large": 1.1, "sang": 5}, "hauteur": 1.8, "largeur": 1.1, "pv": 150, "degats": 16, "vitesse": 1.4, "course": 3.4, "cadence": 1.4, "infection": 8, "peau": Color(0.42, 0.20, 0.22), "butin": {"cuir": [0, 2], "champignon": [0, 2]}},
+	"blob_gros": {"nom": "Gros blob", "blob": {"yeux": 1, "antennes": 0, "large": 1.45, "lourd": true, "sang": 9, "tumeurs": 5}, "hauteur": 2.7, "largeur": 1.7, "pv": 380, "degats": 30, "vitesse": 1.1, "course": 2.7, "cadence": 2.0, "infection": 10, "peau": Color(0.24, 0.27, 0.34), "butin": {"cuir": [1, 3], "antidote": [0, 1]}},
+	"blob_malforme": {"nom": "Blob malformé", "blob": {"yeux": 3, "antennes": 2, "sang": 6, "tumeurs": 9, "membres": 4}, "hauteur": 1.6, "crache": 13.0, "pv": 110, "degats": 12, "vitesse": 1.2, "course": 2.9, "cadence": 1.3, "infection": 14, "peau": Color(0.52, 0.42, 0.34), "butin": {"fleur": [0, 2], "champignon": [0, 3]}},
+	"blob_ecorche": {"nom": "Blob écorché", "blob": {"yeux": 2, "antennes": 0, "large": 0.8, "sang": 14, "membres": 2}, "hauteur": 1.4, "pv": 60, "degats": 14, "vitesse": 2.0, "course": 5.0, "cadence": 1.0, "infection": 9, "peau": Color(0.50, 0.09, 0.09), "butin": {"cuir": [0, 1]}},
+	"sujet_zero": {"nom": "Le Sujet Zéro", "boss": true, "blob": {"yeux": 3, "antennes": 2, "large": 1.15, "sang": 14, "tumeurs": 14, "membres": 6}, "hauteur": 4.0, "largeur": 2.0, "crache": 15.0, "pv": 1500, "degats": 34, "vitesse": 1.4, "course": 3.8, "cadence": 1.6, "infection": 14, "peau": Color(0.46, 0.50, 0.30), "lueur": Color(0.6, 1.0, 0.3), "tresor": "lance_flammes", "renforts": "blob_malforme", "butin": {"mecanisme": [3, 6], "antidote": [2, 4]}},
+	"pondeuse": {"nom": "La Pondeuse", "boss": true, "blob": {"yeux": 1, "antennes": 0, "large": 1.7, "lourd": true, "sang": 10, "tumeurs": 26}, "hauteur": 4.4, "largeur": 2.8, "pv": 2000, "degats": 38, "vitesse": 0.9, "course": 2.4, "cadence": 2.1, "infection": 18, "peau": Color(0.55, 0.30, 0.42), "lueur": Color(1.0, 0.35, 0.6), "tresor": "lance_flammes", "renforts": "blob_zombie", "butin": {"mecanisme": [3, 6], "antidote": [2, 4]}},
+	"grand_blob": {"nom": "Le Grand Blob", "boss": true, "blob": {"yeux": 1, "antennes": 2, "large": 1.3, "couronne": true, "pointes": 10, "sang": 6}, "hauteur": 6.0, "largeur": 3.2, "pv": 4500, "degats": 48, "vitesse": 1.4, "course": 3.6, "cadence": 1.8, "infection": 12, "peau": Color(0.13, 0.09, 0.17), "lueur": Color(0.75, 0.25, 1.0), "tresor": "lance_flammes", "renforts": "blob_gros", "butin": {"mecanisme": [8, 14], "antidote": [4, 6]}},
 }
 
 # Qui rôde dehors : [poids, premier jour, milieu où il vit ("" = partout)]

@@ -448,7 +448,7 @@ func _physics_process(delta: float) -> void:
 				_maux[id].erase(genre)
 			var n := BRULURE if genre == "feu" else SAIGNEMENT
 			# Pas de source tant qu'il tient debout : la douleur ne le pousse pas
-			e.blesser(n, monde.entites.liste.get(mal[1]) if e.pv <= n else null, {"mal": true})
+			e.blesser(n, monde.entites.liste.get(mal[1]) if e.pv <= n else null, {"mal": genre})
 			if e.mort:
 				break
 

@@ -22,7 +22,13 @@ static func catalogue(onglet: String) -> Dictionary:
 		"Zombies":
 			r["Au hasard, selon l'endroit"] = "zombie/hasard"
 			for t: String in DB.ZOMBIES:
+				if DB.ZOMBIES[t].has("blob"):
+					continue
 				r[DB.ZOMBIES[t]["nom"] + (" (monstre)" if DB.ZOMBIES[t].has("boss") else "")] = "zombie/" + t
+		"Blobs":
+			for t: String in DB.ZOMBIES:
+				if DB.ZOMBIES[t].has("blob"):
+					r[DB.ZOMBIES[t]["nom"] + (" (monstre)" if DB.ZOMBIES[t].has("boss") else "")] = "zombie/" + t
 		"Humains":
 			r["Pillard (attaque à vue)"] = "humain/pillard"
 			r["Chef pillard"] = "humain/chef"
@@ -113,7 +119,7 @@ static func ecart(i: int, serre: bool) -> Vector3:
 
 
 static func nom_de(type: String) -> String:
-	for o: String in ["Zombies", "Humains", "Animaux"]:
+	for o: String in ["Zombies", "Blobs", "Humains", "Animaux"]:
 		var k = catalogue(o).find_key(type)
 		if k != null:
 			return k

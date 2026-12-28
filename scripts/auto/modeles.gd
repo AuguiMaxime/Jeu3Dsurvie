@@ -32,6 +32,15 @@ func maille(nom: String) -> Mesh:
 	if nom.begins_with("armurerie/"):
 		_mailles[nom] = Armurerie.maille(nom.get_slice("/", 1))
 		return _mailles[nom]
+	if nom.begins_with("acces/"):       # carte d'accès : de la couleur de sa porte, avec sa puce et sa bande
+		var c: Color = DB.CARTES_ACCES[nom.get_slice("/", 1)]
+		var plat := func(x: float, y: float) -> BoxMesh:
+			var b := BoxMesh.new()
+			b.size = Vector3(x, 0.012, y)
+			return b
+		_mailles[nom] = _fait_main([[plat.call(0.34, 0.21), Transform3D.IDENTITY, Color(0.10, 0.11, 0.13)], [plat.call(0.34, 0.07), Transform3D(Basis(), Vector3(0, 0.003, -0.05)), c],
+			[plat.call(0.06, 0.05), Transform3D(Basis(), Vector3(-0.10, 0.003, 0.04)), Color(0.80, 0.62, 0.22)], [plat.call(0.14, 0.015), Transform3D(Basis(), Vector3(0.07, 0.003, 0.03)), Color(0.75, 0.76, 0.78)], [plat.call(0.14, 0.015), Transform3D(Basis(), Vector3(0.07, 0.003, 0.06)), Color(0.75, 0.76, 0.78)]])
+		return _mailles[nom]
 	if nom.begins_with("tenue/"):
 		_mailles[nom] = Tenue.posee(nom.get_slice("/", 1))
 		return _mailles[nom]

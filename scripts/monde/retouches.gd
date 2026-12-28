@@ -18,6 +18,7 @@ var plantes: Array = []       # [type, modele, x, z, rot, ech]
 var objets: Array = []        # {genre, modele, pos, rot, ech, ...} posés à la main ; null = retiré
 var lieux: Array = []         # camps, grottes et hameaux ajoutés {type, nom, x, z}
 var retires := {}             # choses générées enlevées : cle_objet -> vrai
+var sous_sols := {}           # cartes souterraines creusées : id -> {sol, vide}
 var deplaces := {}            # identifiant d'un lieu généré -> Vector2
 
 
@@ -31,16 +32,16 @@ static func cle_objet(genre: String, p: Vector3) -> String:
 
 
 func vide() -> bool:
-	return relief.is_empty() and sol.is_empty() and routes.is_empty() and arraches.is_empty() and plantes.is_empty() and objets.is_empty() and lieux.is_empty() and deplaces.is_empty() and retires.is_empty()
+	return relief.is_empty() and sol.is_empty() and routes.is_empty() and arraches.is_empty() and plantes.is_empty() and objets.is_empty() and lieux.is_empty() and deplaces.is_empty() and retires.is_empty() and sous_sols.is_empty()
 
 
 func exporter() -> Dictionary:
-	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires}
+	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires, "sous_sols": sous_sols}
 
 
 static func importer(d: Dictionary) -> Retouches:
 	var r := Retouches.new()
-	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires"]:
+	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires", "sous_sols"]:
 		if d.has(c):
 			r.set(c, d[c])
 	return r

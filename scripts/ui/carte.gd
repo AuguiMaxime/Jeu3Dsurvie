@@ -158,7 +158,8 @@ func _draw() -> void:
 			_fil.start(fabriquer.bind(monde.gen))
 			if monde.local:
 				zoom = 2.5 if monde.grand else 1.0
-				milieu = Vector2(monde.local.global_position.x, monde.local.global_position.z)
+				var la := monde.sous_sols.surface(monde.local)
+				milieu = Vector2(la.x, la.z)
 				_borner()
 		if _fil.is_alive():
 			draw_string(Style.police(600), size / 2 - Vector2(110, 0), "La carte se dessine...", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Style.DOUX)
@@ -197,6 +198,22 @@ func _draw() -> void:
 			_noms[i].visible = false
 		if _noms[i].visible:
 			pris.append(r)
+	# Les portes des grottes à carte d'accès, de la couleur de leur carte ; celle de la ville souterraine reste secrète
+	for i in monde.gen.entrees.size():
+		var niveau := monde.sous_sols.par_id(monde.gen.entrees[i]["niveau"])
+		if niveau == null or (niveau.id == "ville" and not monde.sous_sols.ville_ouverte):
+			continue
+		var p := _vers(monde.gen.entrees[i]["pos"])
+		var col: Color = DB.CARTES_ACCES[niveau.carte]
+		draw_rect(Rect2(p - Vector2(9, 9), Vector2(18, 18)), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), col)
+		draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 10)), Color(0, 0, 0, 0.85))
+		var cle := "entree_%d" % i
+		if not _noms.has(cle):
+			_noms[cle] = Style.ombre(Style.label(niveau.nom, 16, col.lightened(0.45)))
+			add_child.call_deferred(_noms[cle])
+		_noms[cle].position = p - Vector2(_noms[cle].size.x / 2, 38)
+		_noms[cle].visible = Rect2(Vector2.ZERO, size).has_point(p)
 	if monde.local:
 		for q: Dictionary in monde.local.fiche.get("annexes", []):
 			var ou := _vers(q["ou"])
@@ -219,7 +236,7 @@ func _draw() -> void:
 			draw_rect(Rect2(ou - Vector2(6, 4), Vector2(12, 8)), Color(0, 0, 0, 0.75))
 			draw_rect(Rect2(ou - Vector2(5, 3), Vector2(10, 6)), Color(1.0, 0.82, 0.35))
 		elif e is Joueur:
-			var p := _vers(e.global_position)
+			var p := _vers(monde.sous_sols.surface(e))
 			var a: float = -e.rotation.y if not e.local else -(e.lacet + PI)
 			var d := Vector2(0, 1).rotated(a)
 			var g := d.orthogonal()

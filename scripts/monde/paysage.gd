@@ -3,7 +3,7 @@ extends Node3D
 ## Ce que le monde d'avant a laissé : maisons isolées, tours, grottes, épaves et caisses.
 ## Rien n'existe loin des joueurs : tout se construit quand on approche et se retire quand on part.
 
-const PORTEES := {"maison": 850.0, "tour": 1150.0, "grotte": 760.0, "decor": 330.0, "caisse": 120.0, "vehicule": 330.0, "presence": 220.0}
+const PORTEES := {"maison": 850.0, "tour": 1150.0, "grotte": 760.0, "decor": 330.0, "caisse": 120.0, "vehicule": 330.0, "presence": 220.0, "entree": 700.0}
 const CHOC := 160.0          # l'hôte n'a besoin des murs que près des autres joueurs
 
 var monde: Monde
@@ -34,6 +34,8 @@ func construire(m: Monde) -> void:
 			_ranger("tour", gen.tours[i], i)
 	for i in gen.grottes.size():
 		_ranger("grotte", gen.grottes[i], i)
+	for i in gen.entrees.size():
+		_ranger("entree", gen.entrees[i], i)
 	if monde.edition:            # en jeu, le garage et les présences en font de vrais véhicules et de vraies créatures
 		for d in gen.vehicules_poses:
 			_ranger("vehicule", d, -1)
@@ -270,6 +272,11 @@ func _creer(k: int) -> void:
 		"grotte": _creer_grotte(n, c)
 		"decor": _creer_decor(n, d)
 		"caisse": _creer_caisse(n, d)
+		"entree":
+			var porte := _corps(n)
+			Structures._habiller(porte, "#entree_" + d["niveau"])
+			if not monde.headless:
+				porte.add_child(Labo.lueur(Color(1.0, 0.85, 0.6), 9.0, Vector3(0, 3.4, 2.5), 1.2))
 		"vehicule", "presence": figurer(n, c["genre"], d)
 
 
@@ -388,6 +395,9 @@ static func traces(d: Dictionary) -> Array:
 
 
 func _creer_decor(n: Node3D, d: Dictionary) -> void:
+	if Labo.connait(d["modele"]):
+		Labo.poser(self, n, d["modele"], d["ech"])
+		return
 	var corps := _corps(n)
 	if d["modele"].begins_with("#"):
 		Structures._habiller(corps, d["modele"])
@@ -410,6 +420,13 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 
 func _creer_caisse(n: Node3D, d: Dictionary) -> void:
 	if monde.headless:
+		return
+	if d["table"].begins_with("carte_"):
+		var carte := _montrer(n, Modeles.maille("acces/" + d["table"]), 1)
+		carte.scale = Vector3.ONE * 2.4       # debout au-dessus de l'herbe, pour qu'on la voie
+		carte.position.y = 0.55
+		carte.rotation.x = PI / 2.0 - 0.25
+		n.add_child(Labo.lueur(DB.CARTES_ACCES[d["table"]], 2.2, Vector3(0, 0.5, 0), 0.9))
 		return
 	var nom: String = "props/chest" if d["table"] in ["chef", "boss", "nid"] else ["ressources/containers-crate-medium-wood", "ressources/containers-crate-large"][int(d["table"] == "camp")]
 	var mi := _montrer(n, Modeles.maille(nom), 1, 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
@@ -502,7 +519,12 @@ func abri(p: Vector3) -> float:
 			var q := v.rotated(Vector3.UP, -b["rot"])
 			if absf(q.x) < b["t"]["l"] / 2 and absf(q.z) < b["t"]["p"] / 2 and q.y > -1.0 and q.y < b["t"]["etages"] * 4.0:
 				return 0.7 if b["etat"] == "habitee" else 0.4
-	return 0.4 if grotte_en(p) != null else 0.0
+	return 0.4 if sous_roche(p) else 0.0
+
+
+## Dans une grotte ou une carte souterraine : rien de la surface n'y vient.
+func sous_roche(p: Vector3) -> bool:
+	return monde.sous_sols.en(p) != null or grotte_en(p) != null
 
 
 func grotte_en(p: Vector3) -> PlanGrotte:
@@ -538,7 +560,9 @@ func plus_proche(p: Vector3) -> int:
 		var v: Vector3 = _choses[k]["pos"] - p
 		if genre in ["maison", "tour"] or absf(v.y) < 1.5:       # deux étages d'une maison ne se confondent pas
 			v.y = 0.0
-		var d: float = v.length() / {"maison": 8.0, "tour": 11.0, "decor": 4.0, "caisse": 2.5, "vehicule": 4.0, "presence": 3.5}[genre]
+		elif genre in ["decor", "caisse"]:                        # un néon se retire en visant le sol dessous
+			v.y *= 0.2
+		var d: float = v.length() / {"maison": 8.0, "tour": 11.0, "decor": 4.0, "caisse": 2.5, "vehicule": 4.0, "presence": 3.5, "entree": 6.0}[genre]
 		if d < mieux:
 			mieux = d
 			r = k

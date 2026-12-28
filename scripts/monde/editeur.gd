@@ -19,7 +19,11 @@ const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "p
 	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
 	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
 const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
-const A_POSER := ["Maisons", "Objets", "Loot", "Véhicules", "Zombies", "Humains", "Animaux"]
+const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux"]
+const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux"]
+const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot"]      # on choisit leur hauteur et leur taille
+const SURFACE := ["Sol", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
+const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
 const ETATS_VEHICULE := {"bon": "en bon état, réservoir plein", "use": "usé, un peu d'essence", "panne": "en panne, réservoir vide"}
 const SOLS := {"Herbe": Vector4.ZERO, "Neige": Vector4(1, 0, 0, 0), "Sable": Vector4(0, 1, 0, 0), "Marais": Vector4(0, 0, 1, 0), "Ville morte": Vector4(0, 0, 0, 1)}
 const B := Retouches.BLOC
@@ -39,6 +43,12 @@ var etat_vehicule := "bon"
 var nombre := 1                 # créatures posées d'un clic
 var heure := 10.0
 var modifiee := false
+var eleve := 0.0                # hauteur au-dessus du sol de ce qu'on pose
+var grandeur := 1.0             # taille de ce qu'on pose
+var dessous: SousSol            # carte souterraine ouverte, ou null à la surface
+
+var _camera_surface := Transform3D()
+var _cercle: MeshInstance3D     # taille du pinceau, sous terre
 
 var _curseur := Vector3.INF
 var _peint := false
@@ -61,6 +71,9 @@ var _etat: Label
 var _curseurs: VBoxContainer
 var _pause: PanelContainer
 var _quitter_sur := false
+var _ouvrir_sur: Label
+var _lumiere: Button
+var _aller: OptionButton
 
 
 func _ready() -> void:
@@ -85,6 +98,18 @@ func _ready() -> void:
 	add_child(_fantome)
 	_apercu = Node3D.new()
 	add_child(_apercu)
+	_cercle = MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.985
+	t.outer_radius = 1.0
+	t.rings = 48
+	t.ring_segments = 4
+	var jaune := Modeles.materiau(Color(1.0, 0.75, 0.3), 2.0).duplicate()
+	jaune.no_depth_test = true
+	t.material = jaune
+	_cercle.mesh = t
+	_cercle.visible = false
+	add_child(_cercle)
 	monde.interface.cacher()
 	_creer_ui()
 	_choisir("Relief", "Monter")
@@ -104,9 +129,11 @@ func _process(delta: float) -> void:
 			dir.y -= 1.0
 		var haut := maxf(cam.position.y - gen.hauteur(cam.position.x, cam.position.z), 6.0)
 		cam.position += dir * delta * clampf(haut * 1.1, 14.0, 160.0) * (3.0 if Input.is_action_pressed("courir") else 1.0)
-	cam.position.x = clampf(cam.position.x, -gen.demi, gen.demi)
-	cam.position.z = clampf(cam.position.z, -gen.demi, gen.demi)
-	cam.position.y = clampf(cam.position.y, maxf(gen.hauteur(cam.position.x, cam.position.z), 0.0) + 1.8, 700.0)
+	var milieu := dessous.centre if dessous else Vector3.ZERO
+	var bord := dessous.demi if dessous else gen.demi
+	cam.position.x = clampf(cam.position.x, milieu.x - bord, milieu.x + bord)
+	cam.position.z = clampf(cam.position.z, milieu.z - bord, milieu.z + bord)
+	cam.position.y = clampf(cam.position.y, maxf(gen.hauteur(cam.position.x, cam.position.z), 0.0) + (0.6 if dessous else 1.8), 700.0)
 	for v: Ville in monde.villes.values():
 		if v.dressee == 0 and v.plan.centre.distance_to(cam.position) < Ville.APPROCHE:
 			v.dresser()
@@ -127,7 +154,7 @@ func _viser() -> void:
 		var t := 1.0
 		while t < 900.0:
 			var p := de + d * t
-			if absf(p.x) >= gen.demi or absf(p.z) >= gen.demi:
+			if (not dessous.contient(p) and t > 2.0) if dessous else (absf(p.x) >= gen.demi or absf(p.z) >= gen.demi):
 				break
 			if p.y < gen.hauteur(p.x, p.z):
 				var a := t - maxf(1.0, t * 0.02)
@@ -148,17 +175,24 @@ func _viser() -> void:
 			var touche := get_world_3d().direct_space_state.intersect_ray(q)
 			if not touche.is_empty() and touche["normal"].y > 0.7:
 				_curseur = touche["position"]
+			elif not touche.is_empty() and dessous:        # au pied de la paroi qu'on regarde
+				var ou: Vector3 = touche["position"] + touche["normal"] * 0.3
+				_curseur = Vector3(ou.x, gen.hauteur(ou.x, ou.z), ou.z)
 	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
 	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else 3.0)
 	if monde.terrain.mat_sol:
 		monde.terrain.mat_sol.set_shader_parameter("pinceau", Vector4(_curseur.x, _curseur.z, large, 1.0) if _curseur != Vector3.INF else Vector4.ZERO)
+	_cercle.visible = dessous != null and pinceau and _curseur != Vector3.INF
+	if _cercle.visible:
+		_cercle.position = _curseur + Vector3.UP * 0.3
+		_cercle.scale = Vector3(taille, 1.0, taille)
 	_fantome.visible = _curseur != Vector3.INF and _fantome.mesh != null and not pinceau
 	if _fantome.visible:
-		_fantome.position = _curseur
+		_fantome.position = _curseur + Vector3.UP * _surelever()
 		_fantome.rotation.y = rot
 	_apercu.visible = _curseur != Vector3.INF
 	if _apercu.visible:
-		_apercu.position = _curseur
+		_apercu.position = _curseur + Vector3.UP * _surelever()
 		_apercu.rotation.y = rot
 
 
@@ -218,11 +252,11 @@ func _commencer() -> void:
 func _finir() -> void:
 	if _geste.is_empty():
 		return
-	if not _geste["relief"].is_empty():
+	if not _geste["relief"].is_empty() or _geste.has("creuse"):
 		_reposer()
 	elif categorie == "Nature":
 		monde.nature.redessiner(_zone)
-	if not _geste["relief"].is_empty() or not _geste["sol"].is_empty() or not _geste["route"].is_empty() or not _geste["inverse"].is_empty():
+	if _geste.has("creuse") or not _geste["relief"].is_empty() or not _geste["sol"].is_empty() or not _geste["route"].is_empty() or not _geste["inverse"].is_empty():
 		_passe.append(_geste)
 		if _passe.size() > 40:
 			_passe.pop_front()
@@ -281,6 +315,16 @@ func annuler() -> void:
 	inverses.reverse()
 	for f: Callable in inverses:
 		f.call()
+	if g.has("creuse"):
+		var s: SousSol = g["creuse"][0]
+		var z := Rect2(s.centre.x - s.demi, s.centre.z - s.demi, s.taille, s.taille)
+		var appuis := _appuis(z)
+		s.sol = g["creuse"][1]
+		s.vide = g["creuse"][2]
+		_remettre(appuis)
+		_zone = g["creuse"][3]
+		monde.sous_sols.refaire(s, _zone)
+		monde.paysage.redresser()
 	if not g["relief"].is_empty():
 		var appuis := _appuis(_rect_tuiles(g["relief"].keys()))
 		for c: Vector2i in g["relief"]:
@@ -311,6 +355,9 @@ func _rect_tuiles(l: Array) -> Rect2:
 func _brosser() -> void:
 	var p := _curseur
 	_zone = _zone.merge(Rect2(p.x - taille, p.z - taille, taille * 2, taille * 2))
+	if dessous:
+		_creuser(p)
+		return
 	match categorie:
 		"Relief": _sculpter(p, taille, func(h: float, f: float, i: int) -> float:
 			match outil:
@@ -322,6 +369,77 @@ func _brosser() -> void:
 		"Sol": _peindre_sol(p)
 		"Routes": _peindre_route(p)
 		"Nature": _planter(p)
+
+
+## Sous terre : creuse ou rebouche la roche, bouge le sol ou la voûte.
+func _creuser(p: Vector3) -> void:
+	var s := dessous
+	if not _geste.has("creuse"):
+		_geste["creuse"] = [s, s.sol.duplicate(), s.vide.duplicate(), Rect2()]
+	s.modifie = true
+	var cadre := Rect2(p.x - taille, p.z - taille, taille * 2, taille * 2)
+	_geste["creuse"][3] = _zone
+	var appuis := _appuis(cadre)
+	var o := Vector2(s.centre.x - s.demi, s.centre.z - s.demi)
+	var avant := s.sol.duplicate()
+	for iz in range(maxi(int((cadre.position.y - o.y) / s.pas), 2), mini(int((cadre.end.y - o.y) / s.pas) + 1, s.n - 3) + 1):
+		for ix in range(maxi(int((cadre.position.x - o.x) / s.pas), 2), mini(int((cadre.end.x - o.x) / s.pas) + 1, s.n - 3) + 1):
+			var d := Vector2(ix * s.pas + o.x - p.x, iz * s.pas + o.y - p.z).length() / taille
+			if d >= 1.0:
+				continue
+			var i := iz * s.n + ix
+			var f := (1.0 - d * d) * (1.0 - d * d)
+			match outil:
+				"Creuser la roche":
+					var h := (3.0 + force * maxf(taille, 6.0)) * (1.0 - pow(d, 4.0))
+					if s.vide[i] < h and h > SousSol.ROC:
+						s.vide[i] = h if s.vide[i] <= 0.0 else minf(s.vide[i] + 1.0 + force * 2.0, h)
+				"Reboucher": s.vide[i] = 0.0
+				"Monter le sol", "Baisser le sol":
+					var dy := f * force * 0.9 * (1.0 if outil == "Monter le sol" else -1.0)
+					dy = clampf(s.sol[i] + dy, 6.0, 140.0) - s.sol[i]
+					if s.vide[i] > 0.0:                # la voûte ne bouge pas
+						dy = minf(dy, s.vide[i] - SousSol.ROC - 0.4)
+						s.vide[i] -= dy
+					s.sol[i] += dy
+				"Aplanir le sol", "Lisser le sol":
+					var vers := _niveau
+					if outil == "Lisser le sol":
+						vers = (avant[i - 1] + avant[i + 1] + avant[i - s.n] + avant[i + s.n]) / 4.0
+					var dy := (vers - s.sol[i]) * f * (0.15 + force * 0.6)
+					if s.vide[i] > 0.0:
+						dy = minf(dy, s.vide[i] - SousSol.ROC - 0.4)
+						s.vide[i] -= dy
+					s.sol[i] += dy
+				_:
+					if s.vide[i] > 0.0:
+						s.vide[i] = clampf(s.vide[i] + f * force * (1.2 if outil == "Monter le plafond" else -1.2), SousSol.ROC + 0.8, 90.0)
+	_remettre(appuis)
+	monde.sous_sols.refaire(s, cadre)
+
+
+## Ouvre une carte souterraine, ou revient à la surface ("").
+func ouvrir(id: String) -> void:
+	if dessous == null:
+		_camera_surface = cam.transform
+	dessous = monde.sous_sols.par_id(id)
+	monde.sous_sols.ouvert_edition = id
+	if dessous:
+		monde.sous_sols.charger(dessous)
+		cam.position = dessous.arrivee() + Vector3(0, 34, 22)
+		cam.rotation = Vector3(-0.75, 0, 0)
+	else:
+		cam.transform = _camera_surface
+	for c: String in SURFACE:
+		_onglets[c].visible = dessous == null
+	_ouvrir_sur.text = "Tu es dans : " + dessous.nom if dessous else "Tu es à la surface"
+	_lumiere.visible = dessous != null
+	_aller.visible = dessous == null
+	_choisir("Relief" if categorie in SURFACE or categorie == "Relief" else categorie, "")
+
+
+func _surelever() -> float:
+	return eleve if categorie in REGLABLES else 0.0
 
 
 ## Applique f(hauteur, force du pinceau, indice) dans un cercle.
@@ -459,7 +577,7 @@ func _arracher(p: Vector3, rayon: float, tout: bool) -> void:
 
 func _cliquer() -> void:
 	match categorie:
-		"Maisons", "Objets", "Loot", "Véhicules", "Zombies", "Humains", "Animaux":
+		_ when categorie in A_POSER:
 			if outil == "Retirer":
 				_retirer()
 			else:
@@ -473,7 +591,12 @@ func _cliquer() -> void:
 
 func _poser() -> void:
 	var p := _curseur
-	var o := {"pos": p, "rot": rot, "ech": 1.0, "genre": "decor", "modele": ""}
+	var o := {"pos": p + Vector3.UP * _surelever(), "rot": rot, "ech": grandeur if categorie in REGLABLES else 1.0, "genre": "decor", "modele": ""}
+	if categorie == "Accès" and outil.begins_with("Porte"):
+		if dessous:
+			_dire("Les portes des grottes se posent à la surface.")
+			return
+		_aplanir_sous(p, 7.0)
 	if categorie == "Maisons":
 		var type := _type_maison()
 		if type == "tour":
@@ -490,8 +613,8 @@ func _poser() -> void:
 		o["loot"] = garni
 	else:
 		o.merge(_choix(), true)
-	if o["genre"] in ["maison", "tour"]:
-		_arracher(p, 9.0 if o["genre"] == "maison" else 12.0, true)
+	if o["genre"] in ["maison", "tour", "entree"]:
+		_arracher(p, {"maison": 9.0, "tour": 12.0, "entree": 7.0}[o["genre"]], true)
 	r.objets.append(o)
 	var d := gen.poser_objet(o)
 	monde.paysage.ajouter(d[0], d[1], -1)
@@ -511,8 +634,18 @@ func _choix() -> Dictionary:
 			for t: String in DB.VEHICULES:
 				if DB.VEHICULES[t]["nom"] == outil:
 					return {"genre": "vehicule", "modele": t, "etat": etat_vehicule}
-		"Zombies", "Humains", "Animaux":
+		"Zombies", "Blobs", "Humains", "Animaux":
 			return {"genre": "presence", "modele": Presences.catalogue(categorie)[outil], "nombre": nombre}
+		"Labo": return {"modele": Labo.MATOS[outil]}
+		"Horreur": return {"modele": Labo.HORREUR[outil]}
+		"Lumières": return {"modele": Labo.LUMIERES[outil]}
+		"Accès":
+			for id: String in SousSol.PLANS:
+				if outil == "Porte : " + SousSol.PLANS[id]["nom"]:
+					return {"genre": "entree", "modele": id}
+			for c: String in DB.CARTES_ACCES:
+				if outil == DB.OBJETS[c]["nom"]:
+					return {"genre": "caisse", "modele": c}
 		"Loot":
 			var t = _caisses().find_key(outil)
 			if t != null:
@@ -530,7 +663,7 @@ static func _caisses() -> Dictionary:
 
 
 func _liste_de(genre: String) -> Array:
-	return {"maison": gen.batiments, "tour": gen.tours, "caisse": gen.caisses, "decor": gen.decors, "vehicule": gen.vehicules_poses, "presence": gen.presences}[genre]
+	return {"maison": gen.batiments, "tour": gen.tours, "caisse": gen.caisses, "decor": gen.decors, "vehicule": gen.vehicules_poses, "presence": gen.presences, "entree": gen.entrees}[genre]
 
 
 ## Fait disparaître une chose de la carte et de l'écran, avec les caisses qu'elle contient.
@@ -555,6 +688,8 @@ func _oublier(genre: String, d: Dictionary) -> void:
 
 
 func _aplanir_sous(p: Vector3, rayon: float) -> void:
+	if dessous:
+		return
 	_zone = _zone.merge(Rect2(p.x - rayon * 1.7, p.z - rayon * 1.7, rayon * 3.4, rayon * 3.4))
 	var large := rayon * 1.7
 	_sculpter(p, large, func(h: float, f: float, _i: int) -> float:
@@ -676,7 +811,10 @@ func rassembler() -> void:
 	r.routes = {}
 	for c: Vector2i in _touches_route:
 		r.routes[c] = _lire("route", c)
-	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors, gen.vehicules_poses, gen.presences]:
+	for s in gen.sous_sols:
+		if s.modifie:
+			r.sous_sols[s.id] = {"sol": s.sol.duplicate(), "vide": s.vide.duplicate()}
+	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors, gen.vehicules_poses, gen.presences, gen.entrees]:
 		for d: Dictionary in l:
 			if d.has("source"):
 				d["source"]["pos"] = d["pos"]
@@ -708,6 +846,7 @@ func tester() -> void:
 	var nom := "Essai de " + r.nom
 	DirAccess.remove_absolute(Monde.chemin(nom))
 	Reseau.carte = Retouches.lire(r.nom)
+	Reseau.essai = dessous.id if dessous else "surface"
 	Reseau.jouer_solo(nom, r.graine)
 
 
@@ -734,12 +873,14 @@ func peut_quitter() -> bool:
 
 const OUTILS := {
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": ["Herbe", "Neige", "Sable", "Marais", "Ville morte"], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Loot": [], "Véhicules": [], "Zombies": [], "Humains": [], "Animaux": [], "Lieux": []}
+	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Lieux": []}
 const AIDES := {
 	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
 	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche : poser      Molette ou R : tourner", "Loot": "Clic gauche : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
 	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche : poser      Les pillards attaquent, les rescapés demandent de l'aide",
-	"Animaux": "Clic gauche : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
+	"Labo": "Clic gauche : poser      Molette ou R : tourner      Murs, sols et plafonds font 4 m", "Horreur": "Clic gauche : poser      Molette ou R : tourner      Le sang épouse le sol ou le mur qu'il touche",
+	"Lumières": "Clic gauche : poser      Molette ou R : tourner      Règle la hauteur à gauche", "Accès": "Clic gauche : poser      Molette ou R : tourner      Chaque porte s'ouvre avec la carte de sa couleur",
+	"Blobs": "Clic gauche : poser      Blobs ennemis : seul le feu leur fait vraiment mal", "Animaux": "Clic gauche : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
 
 
 func _creer_ui() -> void:
@@ -769,6 +910,7 @@ func _creer_ui() -> void:
 		g.add_child(b)
 		_onglets[c] = b
 	v.add_child(g)
+	g.add_theme_constant_override("v_separation", 3)
 	_curseurs = VBoxContainer.new()
 	v.add_child(_curseurs)
 	var s := ScrollContainer.new()
@@ -797,7 +939,24 @@ func _creer_ui() -> void:
 	vd.add_child(Style.bouton("Annuler (Ctrl + Z)", annuler, 17))
 	vd.add_child(Style.bouton("Jouer pour essayer", tester, 17))
 	vd.add_child(Style.bouton("En faire la carte du jeu", donner, 17))
+	_ouvrir_sur = Style.label("Tu es à la surface", 17, Style.ACCENT)
+	vd.add_child(_ouvrir_sur)
+	var ouvrir_menu := OptionButton.new()
+	ouvrir_menu.focus_mode = Control.FOCUS_NONE
+	for t: String in ["Ouvrir une carte...", "Surface"] + SousSol.PLANS.values().map(func(x): return x["nom"]):
+		ouvrir_menu.add_item(t)
+	ouvrir_menu.item_selected.connect(func(i: int):
+		ouvrir_menu.selected = 0
+		if i > 0:
+			ouvrir("" if i == 1 else SousSol.PLANS.keys()[i - 2]))
+	vd.add_child(ouvrir_menu)
+	_lumiere = Style.bouton("Lumière de travail : oui", func():
+		monde.sous_sols.lumiere = not monde.sous_sols.lumiere
+		_lumiere.text = "Lumière de travail : " + ("oui" if monde.sous_sols.lumiere else "non, comme en jeu"), 16)
+	_lumiere.visible = false
+	vd.add_child(_lumiere)
 	var aller := OptionButton.new()
+	_aller = aller
 	aller.focus_mode = Control.FOCUS_NONE
 	aller.add_item("Aller à...")
 	for l in gen.lieux:
@@ -851,14 +1010,19 @@ func _choisir(c: String, o: String) -> void:
 	categorie = c
 	for k: String in _onglets:
 		_onglets[k].set_pressed_no_signal(k == c)
-	var l: Array = OUTILS[c]
+	var l: Array = OUTILS[c] if c != "Relief" or dessous == null else RELIEF_DESSOUS
 	match c:
+		"Labo": l = ["Retirer"] + Labo.MATOS.keys()
+		"Horreur": l = ["Retirer"] + Labo.HORREUR.keys()
+		"Lumières": l = ["Retirer"] + Labo.LUMIERES.keys()
+		"Accès":
+			l = ["Retirer"] + ([] if dessous else SousSol.PLANS.values().map(func(x): return "Porte : " + x["nom"])) + DB.CARTES_ACCES.keys().map(func(x): return DB.OBJETS[x]["nom"])
 		"Nature": l = ["Tout arracher"] + ARBRES.keys()
 		"Maisons": l = ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
 		"Objets": l = ["Retirer"] + DECORS.keys()
 		"Loot": l = ["Retirer"] + _caisses().values() + FOUILLES.keys()
 		"Véhicules": l = ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
-		"Zombies", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
+		"Zombies", "Blobs", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
 		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
 	outil = o if o in l else l[0 if c in ["Relief", "Sol", "Routes", "Lieux"] else 1]
 	Style.vider(_liste)
@@ -866,14 +1030,23 @@ func _choisir(c: String, o: String) -> void:
 	for n: String in l:
 		var b := Style.bouton(n, func():
 			outil = n
+			_proposer()
 			_maj_fantome(), 17)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.toggle_mode = true
 		b.button_group = groupe
 		b.button_pressed = n == outil
 		_liste.add_child(b)
+	_proposer()
 	_maj_curseurs()
 	_maj_fantome()
+
+
+## Un néon va au plafond, une éclaboussure à hauteur d'homme : l'éditeur propose, on règle ensuite.
+func _proposer() -> void:
+	if categorie in REGLABLES and outil != "Retirer":
+		eleve = Labo.EN_HAUTEUR.get(_choix()["modele"], 0.0)
+		_maj_curseurs()
 
 
 func _maj_curseurs() -> void:
@@ -907,7 +1080,22 @@ func _maj_curseurs() -> void:
 			_maj_curseurs(), 16)
 		b.text = "État : " + b.text
 		_curseurs.add_child(b)
-	elif categorie in ["Zombies", "Humains", "Animaux"]:
+	elif categorie in REGLABLES:
+		for q: Array in [["Hauteur : %.1f m", 0.0, 30.0, eleve, func(x: float): eleve = x], ["Taille : x %.1f", 0.3, 5.0, grandeur, func(x: float): grandeur = x]]:
+			var t := Style.label(q[0] % q[3], 15, Style.DOUX)
+			_curseurs.add_child(t)
+			var h := HSlider.new()
+			h.min_value = q[1]
+			h.max_value = q[2]
+			h.step = 0.1
+			h.value = q[3]
+			h.focus_mode = Control.FOCUS_NONE
+			h.value_changed.connect(func(x: float):
+				q[4].call(x)
+				t.text = q[0] % x
+				_maj_fantome())
+			_curseurs.add_child(h)
+	elif categorie in CREATURES:
 		var t := Style.label("Nombre par clic : %d" % nombre, 15, Style.DOUX)
 		_curseurs.add_child(t)
 		var h := HSlider.new()
@@ -958,7 +1146,7 @@ func _maj_fantome() -> void:
 		st.append_from(f, 0, Transform3D(Basis(), Vector3(0, 0, b.size.z / 2 + 0.6)))
 		st.commit(m)
 		_fantome.mesh = m
-	elif categorie in ["Véhicules", "Zombies", "Humains", "Animaux"]:
+	elif categorie == "Véhicules" or categorie in CREATURES:
 		var o := _choix()
 		var n := Node3D.new()
 		_apercu.add_child(n)
@@ -966,7 +1154,14 @@ func _maj_fantome() -> void:
 	elif categorie in A_POSER:
 		var o := _choix()
 		var n: String = "ressources/containers-crate-medium-wood" if o.get("genre", "") == "caisse" else o["modele"]
-		if n.begins_with("#"):
+		if o.get("genre", "") == "entree":
+			n = "#entree_" + n
+		elif DB.CARTES_ACCES.has(o["modele"]):
+			n = "acces/" + o["modele"]
+		_fantome.scale = Vector3.ONE * (grandeur if categorie in REGLABLES else 1.0)
+		if n.begins_with("#l_sang") or n.begins_with("#l_mort"):
+			Labo.poser(monde.paysage, _apercu, n, grandeur)
+		elif n.begins_with("#"):
 			_fantome.mesh = Pieces.obtenir(n)["maille"]
 		else:
 			_fantome.mesh = Modeles.maille(n)

@@ -50,6 +50,9 @@ func initialiser() -> void:
 	# Même hasard chez tous les joueurs : chaque zombie garde son allure
 	var alea := RandomNumberGenerator.new()
 	alea.seed = hash(donnees.get("allure", eid))
+	if def.has("blob"):
+		_naitre_blob(alea)
+		return
 	var fichier: String = def["modele"]
 	if type == "rodeur" and alea.randf() < 0.65:
 		fichier = Apparence.MODELE
@@ -269,6 +272,14 @@ var _geste_t := 0.0
 var _bras := 0.0
 var _voir := 0.0
 func animer(delta: float) -> void:
+	if _gelee:
+		mesurer_vitesse(delta)
+		if monde.headless or _fige:
+			return
+		var inerte := mort or assomme > 0.0 or (captif and etat == "mort")
+		_gelee.regard = Vector2.ZERO
+		_gelee.animer(delta, "dort" if inerte else ("marche" if etat == "course" and def["blob"].get("lourd", false) else etat), Vector2(_vitesse.x, _vitesse.z).length() / maxf(_gelee.scale.y, 0.6), 0)
+		return
 	super(delta)
 	if posture == null:
 		return
@@ -337,6 +348,13 @@ func animer(delta: float) -> void:
 func geste(cle: String, vitesse := 1.0) -> void:
 	if cle == "hurler":
 		_hurle = 1.4
+	elif _gelee:
+		_gelee.gifler(1.0)
+		_gelee.parler(0.6)
+		if cle == "attaque":         # il se jette en avant de tout son poids
+			var tw := create_tween()
+			tw.tween_property(modele, "position", Vector3(0, 0.12, 0.45) * _gelee.scale.y, 0.22)
+			tw.tween_property(modele, "position", Vector3.ZERO, 0.3)
 	elif cle == "attaque" and posture:
 		_geste = "griffer" if type == "brute" or def.has("boss") or randf() < 0.45 else "gifler"
 		_geste_t = 0.0
@@ -858,6 +876,8 @@ func blesser(degats: float, source: Entite, infos := {}) -> void:
 		return
 	if def.has("armure") and not infos.has("mal"):      # les petits coups ricochent, les gros passent ; le feu aussi
 		degats = maxf(degats - def["armure"], degats * 0.3)
+	if def.has("blob"):          # de la gelée : les coups s'y perdent, mais le feu la dévore
+		degats *= 3.5 if str(infos.get("mal", "")) == "feu" else 0.6
 	var offert := monde.captifs.au_poteau(self)
 	pv -= degats * (0.35 if offert and source is Zombie else 1.0)
 	repu = 0.0
@@ -935,3 +955,29 @@ func _paliers() -> void:
 		for i in 3:
 			var p := camp + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(7.0, 11.0) + Vector3.UP * 0.4
 			monde.entites.creer("zombie", {"type": def["renforts"], "camp": camp, "lieu": donnees.get("lieu", ""), "renfort": true}, p)
+
+
+# ============================================================ Blobs des profondeurs
+
+var _gelee: CorpsBlob
+
+## Même corps que les gentils blobs, en malade : sang, moignons, yeux en trop. Tout vient de def["blob"].
+func _naitre_blob(alea: RandomNumberGenerator) -> void:
+	var b: Dictionary = def["blob"]
+	taille = def["hauteur"] * (1.0 if def.has("boss") else alea.randf_range(0.92, 1.08))
+	_phase = randf() * 10.0
+	_boite = randf_range(-1.0, 1.0)
+	_flanc = randf_range(-1.0, 1.0)
+	modele = Node3D.new()
+	add_child(modele)
+	_gelee = CorpsBlob.new()
+	modele.add_child(_gelee)
+	_gelee.teinte_libre = def["peau"].lerp(Color(0.2, 0.2, 0.2), alea.randf() * 0.25)
+	_gelee.construire("", b.get("yeux", 1), b.get("antennes", 0))
+	_gelee.scale = Vector3(b.get("large", 1.0), 1.0, b.get("large", 1.0)) * taille / 0.95
+	if not monde.headless:
+		Labo.meurtrir(_gelee, b, def["peau"], alea)
+		if def.has("boss"):
+			add_child(Labo.lueur(def["lueur"], 9.0, Vector3(0, taille * 0.7, taille * 0.5), 2.0))
+	capsule(0.28 * taille * b.get("large", 1.0), taille)
+	menager(taille * 0.6 * b.get("large", 1.0), taille)

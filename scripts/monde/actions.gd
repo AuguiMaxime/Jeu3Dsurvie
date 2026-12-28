@@ -346,7 +346,7 @@ func _mourir(j: Joueur) -> void:
 		ou = geole.prison.enfermer(j)
 		texte = "Tu es dans la prison de %s. Tes affaires sont dans le coffre, devant la grille." % geole.plan.nom
 	elif refuge.is_empty():
-		var camp := monde.camp_de(j.global_position)
+		var camp := monde.camp_de(monde.sous_sols.surface(j))
 		if not Inventaire.est_vide(f["inv"]):
 			# Près des cages, du côté de la sortie : on peut le reprendre en passant
 			var p: Vector3 = camp["pos"] + Vector3(6.0 + randf_range(-0.6, 0.6), 0, -8.0 + randf_range(-0.6, 0.6))
@@ -665,7 +665,11 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		var d := v.length()
 		if d < note and (d < 1.0 or dir.angle_to(v) < 0.8):
 			note = d
-			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] in ["chef", "nid"] else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
+			meilleur = {"genre": "conteneur", "id": "c:%d" % i, "texte": "Prendre la carte d'accès" if monde.gen.caisses[i]["table"].begins_with("carte_") else "Fouiller la caisse" + (" du chef" if monde.gen.caisses[i]["table"] in ["chef", "nid"] else "") if monde.gen.caisses[i]["table"] != "boss" else "Ouvrir le trésor"}
+	if meilleur.is_empty():
+		meilleur = monde.sous_sols.cible(p, dir, j)
+		if not meilleur.is_empty():
+			return meilleur
 	var piece := monde.structures.a_portee(p, dir, minf(note, 2.6))
 	if piece < 0 and meilleur.get("genre", "") == "ordres" and monde.entites.liste[meilleur["id"]].get("ordre") == "elevage":
 		# Une bête qui se presse autour de la mangeoire ne la cache pas
@@ -851,6 +855,10 @@ func interagir(genre: String, id: Variant) -> void:
 					"conduire": monde.garage.monter(j, v)
 					"plein": monde.garage.remplir(j, v)
 					"reparer": monde.garage.reparer(j, v)
+		"entree_grotte":
+			monde.sous_sols.utiliser(j, id)
+		"sortie_grotte":
+			monde.sous_sols.sortir(j)
 		"epave":
 			if id is int:
 				monde.garage.fouiller(j, id)
