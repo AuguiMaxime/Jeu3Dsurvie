@@ -2,6 +2,7 @@ class_name Inventaire
 extends RefCounted
 ## Fonctions sur les listes de cases. Une case vaut null ou {"id": String, "n": int}.
 ## Une gourde entamée porte aussi "g" : les gorgées qui restent dans celle du dessus.
+## Une arme ou une tenue qui a servi porte "u" : l'usure déjà subie (voir DB.SOLIDITE).
 
 static func vide(taille: int) -> Array:
 	var a := []
@@ -47,6 +48,21 @@ static func gorgees(c) -> int:
 	return mini(c.get("g", pleine), pleine) if c != null else 0
 
 
+## État d'un objet, de 1 (neuf) à 0 (détruit).
+static func etat(c) -> float:
+	var solide := DB.solidite(c["id"]) if c != null else 0
+	return clampf(1.0 - float(c.get("u", 0)) / solide, 0.0, 1.0) if solide > 0 else 1.0
+
+
+## États des objets de cette sorte, du plus usé au plus neuf ; vide s'ils ne s'usent pas.
+static func etats(cases: Array, id: String) -> Array:
+	if DB.solidite(id) == 0:
+		return []
+	var r := cases.filter(func(c): return c != null and c["id"] == id).map(func(c): return etat(c))
+	r.sort()
+	return r
+
+
 static func compter(cases: Array, id: String) -> int:
 	var t := 0
 	for c in cases:
@@ -55,8 +71,19 @@ static func compter(cases: Array, id: String) -> int:
 	return t
 
 
-## Retire des objets. Renvoie ce qui manquait.
+## Retire des objets, les plus usés d'abord. Renvoie ce qui manquait.
 static func retirer(cases: Array, id: String, n: int) -> int:
+	if DB.solidite(id) > 0:
+		while n > 0:
+			var pire := -1
+			for i in cases.size():
+				if cases[i] != null and cases[i]["id"] == id and (pire < 0 or etat(cases[i]) < etat(cases[pire])):
+					pire = i
+			if pire < 0:
+				return n
+			cases[pire] = null
+			n -= 1
+		return 0
 	for i in range(cases.size() - 1, -1, -1):
 		if n <= 0:
 			return 0
@@ -88,6 +115,8 @@ static func deplacer(de: Array, i: int, vers: Array, j: int, moitie := false) ->
 		if a.has("g"):          # la gourde entamée part avec ce qu'on prend
 			vers[j]["g"] = a["g"]
 			a.erase("g")
+		if a.has("u"):
+			vers[j]["u"] = a["u"]
 	elif b["id"] == a["id"]:
 		n = clampi(DB.OBJETS[a["id"]]["pile"] - b["n"], 0, n)
 		b["n"] += n
@@ -105,7 +134,7 @@ static func deplacer(de: Array, i: int, vers: Array, j: int, moitie := false) ->
 static func transferer(de: Array, i: int, vers: Array) -> void:
 	if i < 0 or i >= de.size() or de[i] == null:
 		return
-	if de[i].has("g"):
+	if de[i].has("g") or de[i].has("u"):
 		var k := vers.find(null)
 		if k >= 0:
 			vers[k] = de[i]

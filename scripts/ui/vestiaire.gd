@@ -3,7 +3,7 @@ extends VBoxContainer
 ## Dans l'onglet « Sac » : le personnage avec ce qu'il porte, et une case par emplacement.
 ## On y glisse une pièce depuis le sac, ou on la lâche sur le personnage.
 
-signal survol(id: String)
+signal survol(id: String, etat: float)
 
 const GAUCHE := ["tete", "armure", "corps"]
 const DROITE := ["gants", "jambes", "pieds"]
@@ -42,7 +42,7 @@ func _colonne(emplacements: Array) -> Container:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 		var c := CaseTenue.new(monde, e)
-		c.survol.connect(func(id: String): survol.emit(id))
+		c.survol.connect(func(id: String, etat: float): survol.emit(id, etat))
 		v.add_child(c)
 		_cases[e] = c
 	return v
@@ -53,7 +53,7 @@ func maj() -> void:
 	var tenue := Tenue.portee(f)
 	var chaleur := 0
 	for e: String in _cases:
-		_cases[e].maj({"id": f[e], "n": 1} if tenue.has(e) else null)
+		_cases[e].maj(Actions.piece_portee(f, e))
 		if tenue.has(e):
 			chaleur += DB.OBJETS[f[e]].get("chaleur", 0)
 	_bilan.text = "Coups réduits de %d %%      Chaleur +%d °C" % [roundi(Actions.protection(f) * 100.0), chaleur]

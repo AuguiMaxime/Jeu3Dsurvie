@@ -58,6 +58,8 @@ Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUC
 
 - Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.
 - Tab, « Sac » : glisse une pièce sur son emplacement ou sur le personnage, ou clic droit dessus. Un objet glissé hors des cases tombe au sol (Ctrl : la moitié).
+Armes et tenues s'usent, sans réparation possible : une arme (ou un outil) seulement en touchant un ennemi, une pièce de tenue seulement quand on reçoit des dégâts. À zéro, l'objet disparaît. Une barre dans la case montre l'état ; un objet usé se vend moins cher. Réglages : `DB.SOLIDITE`.
+
 Code : `scripts/entites/tenue.gd` (dessin des pièces, taillées sur le corps par le code), `scripts/ui/vestiaire.gd`. Protection et chaleur dans `DB.OBJETS`, emplacements dans `DB.EMPLACEMENTS`.
 
 ## Potager et eau de pluie
@@ -100,6 +102,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
 - `scripts/monde/crochetage.gd` : compétence de crochetage (durée, chance, bruit par sorte de serrure). Les coffres fermés des maisons sont le dernier meuble de `batiment.gd` (`_coffre`) et s'ouvrent par `fouille.gd`.
+- `scripts/monde/nations.gd` : la vie du monde sans le joueur (PIB, équipement des gardes selon la richesse, commerce entre voisines, guerres entre factions, villes éteintes puis repeuplées). Tous les réglages sont en haut du fichier.
 - `scripts/ville/prison.gd` : la prison de chaque ville (cellule, gardien, affaires saisies, évasion, amende) et les boîtes aux lettres devant ses portes, où on paie la faction. Les durées et les prix sont en haut du fichier.
 - `scripts/ville/chantiers.gd` : ce que le maître d'une ville y bâtit et démolit (coûts dans `db.gd`, `BATISSES`). `scripts/monde/fondations.gd` : fonder une ville. `scripts/monde/recrues.gd` et `scripts/entites/survivant.gd` : rescapés à aider, habitants enlevés.
 - `scripts/monde/generateur_monde.gd` : la grande carte (relief, milieux, routes, emplacement des lieux). `retouches.gd` : ce que l'éditeur y change. `editeur.gd` : l'éditeur. `presences.gd` : les créatures qu'on y a posées, vivantes en jeu. Un nouveau véhicule, zombie, animal ou butin ajouté à `DB` apparaît tout seul dans l'éditeur.

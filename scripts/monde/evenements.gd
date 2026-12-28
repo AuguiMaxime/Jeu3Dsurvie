@@ -66,7 +66,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _disponible(j: Joueur) -> bool:
-	return not j.mort and not j.en_cage and j.vehicule == null and j.fiche.get("geole", "") == "" and not monde.arenes.en(j.global_position) and not monde.arenes.combats.has(j.ident) and not monde.paysage.sous_roche(j.global_position)
+	return not j.mort and not j.en_cage and j.vehicule == null and j.fiche.get("geole", "") == "" and j.fiche.get("bagne", "") == "" and not monde.arenes.en(j.global_position) and not monde.arenes.combats.has(j.ident) and not monde.paysage.sous_roche(j.global_position)
 
 
 ## Quelques mots au-dessus de sa tête, chez tous les joueurs.

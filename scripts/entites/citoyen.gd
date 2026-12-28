@@ -67,7 +67,8 @@ func initialiser() -> void:
 	if enfant():
 		_assise.grosse_tete = lerpf(1.45, 1.12, clampf((taille - 0.85) / 0.8, 0.0, 1.0))
 	if metier == "garde":
-		_tenir(sq, ["lance", "machette", "epee", "sabre"][id % 4])
+		if donnees.get("arme", "lance") != "":       # une ville trop pauvre ne les arme pas
+			_tenir(sq, donnees.get("arme", "lance"))
 	elif OUTILS.has(metier):
 		_tenir(sq, OUTILS[metier][0])
 	_etiquette = Label3D.new()
@@ -347,6 +348,14 @@ func _se_battre(delta: float) -> void:
 			fuir()
 		return
 	var d := global_position.distance_to(_ennemi.global_position)
+	if d >= 2.0 and metier == "garde" and a_portee_de_tir(_ennemi):
+		etat = "repos"
+		_perdu = 0.0
+		avancer(global_position, 0.0, delta)
+		tourner_vers(_ennemi.global_position - global_position, delta, 12.0)
+		if _coup <= 0.0:
+			_coup = faire_feu(_ennemi)
+		return
 	if d < 2.0 and atteint(_ennemi):
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
@@ -357,7 +366,7 @@ func _se_battre(delta: float) -> void:
 			var vise := _ennemi
 			await get_tree().create_timer(0.35).timeout
 			if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
-				vise.blesser(17.0 if metier == "garde" else 10.0, self)
+				vise.blesser(17.0 if metier == "garde" and _arme else 10.0, self)
 		return
 	etat = "course"
 	_piste -= delta
