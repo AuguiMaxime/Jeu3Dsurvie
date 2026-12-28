@@ -17,6 +17,22 @@ const RAYON_BASE := 30.0
 # explosion : [rayon, dégâts] ; reprise : chances de récupérer le projectile ; meche : secondes avant l'effet, 0 = au choc
 # Tenues. emplacement : voir EMPLACEMENTS ; armure : part des dégâts arrêtée ; chaleur : degrés gagnés ; dessin dans tenue.gd
 const EMPLACEMENTS := {"tete": "Tête", "armure": "Torse", "corps": "Manteau", "gants": "Mains", "jambes": "Jambes", "pieds": "Pieds"}
+# Solidité : coups portés à un ennemi pour une arme, points de dégâts reçus pour une tenue. À zéro, l'objet disparaît ;
+# rien ne le répare. Celle qui n'est pas dans la liste prend SOLIDITE_ARME, sauf ce qui se lance.
+const SOLIDITE_ARME := 200
+const SOLIDITE := {
+	"hache_pierre": 90, "pioche_pierre": 90, "hache_fer": 220, "pioche_fer": 220, "torche": 40,
+	"massue": 130, "lance": 120, "epieu": 180, "machette": 240, "poing_americain": 350, "couteau": 220, "poele": 260, "tuyau": 220, "batte": 150,
+	"batte_barbelee": 180, "pied_de_biche": 320, "matraque_electrique": 180, "sabre": 260, "epee": 300, "rapiere": 280, "katana": 320, "masse": 260,
+	"hache_guerre": 280, "espadon": 300, "tronconneuse": 1200,
+	"faux": 450, "hallebarde": 450, "hache_ecorcheur": 450, "lame_noyee": 500, "masse_chantier": 450,
+	"fronde": 120, "arc": 150, "arc_long": 200, "arbalete_poing": 180, "arbalete": 200, "pistolet": 350, "pistolet_silencieux": 300, "revolver": 250,
+	"canon_scie": 150, "fusil_double": 200, "fusil": 250, "mitraillette": 900, "fusil_assaut": 900, "carabine": 220, "fusil_precision": 200,
+	"mitrailleuse": 1500, "lance_flammes": 1200, "lance_grenades": 60, "lance_roquettes": 40,
+	"manteau": 700, "bonnet": 300, "veste_matelassee": 400, "mitaines": 300, "pantalon_matelasse": 350, "bottes_fourrees": 350,
+	"casque_cuir": 650, "veste_cuir": 800, "gants_cuir": 600, "jambieres_cuir": 700, "bottes_cuir": 700,
+	"casque_fer": 1300, "armure": 1600, "gantelets_fer": 1200, "jambieres_fer": 1400, "bottes_fer": 1400,
+}
 const OBJETS := {
 	# --- Ressources ---
 	"eclats": {"nom": "Éclats", "type": "ressource", "pile": 500, "modele": "ressources/iron-nuggets", "teinte": Color(0.45, 0.85, 0.95, 1.0), "desc": "La monnaie. Prends-les : ils rejoignent ta bourse."},
@@ -578,6 +594,11 @@ const BUTIN_CAISSES := {
 		["fusil", 1, 1, 2], ["fusil_double", 1, 1, 2], ["revolver", 1, 1, 2], ["mitraillette", 1, 1, 2], ["carabine", 1, 1, 2], ["katana", 1, 1, 2], ["hache_guerre", 1, 1, 1], ["pistolet_silencieux", 1, 1, 1], ["fusil_assaut", 1, 1, 1]],
 	"chef": [["fusil", 1, 1, 1]],
 }
+
+
+## Usure qu'un objet supporte avant de disparaître ; 0 s'il ne s'use pas.
+static func solidite(id: String) -> int:
+	return SOLIDITE.get(id, SOLIDITE_ARME if OBJETS.get(id, {}).get("type", "") in ["arme", "tir"] else 0)
 
 
 ## Tout ce qu'une bête ou une autre peut manger.

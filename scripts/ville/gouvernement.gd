@@ -292,8 +292,24 @@ func prendre_au_coffre(objet: String, n: int) -> void:
 	if n <= 0:
 		ville.monde.actions.prevenir(j, "Plus de place dans ton sac.")
 		return
-	ville.monde.actions.donner(j, objet, _societe().prelever(objet, n), false)
+	if DB.solidite(objet) > 0:
+		for c: Array in _societe().coffres:
+			n -= _passer(c, j.fiche["inv"], objet, n)
+		ville.monde.actions.maj_main(j)
+		ville.monde.actions.salir(j)
+	else:
+		ville.monde.actions.donner(j, objet, _societe().prelever(objet, n), false)
 	_coffre_change(j)
+
+
+## Passe des armes ou des tenues d'une liste à l'autre avec leur usure. Renvoie combien.
+static func _passer(de: Array, vers: Array, objet: String, n: int) -> int:
+	var faits := 0
+	for i in de.size():
+		if faits < n and de[i] != null and de[i]["id"] == objet:
+			Inventaire.transferer(de, i, vers)
+			faits += int(de[i] == null)
+	return faits
 
 
 ## Objet vide : toutes les ressources du sac.
@@ -307,7 +323,12 @@ func ranger_au_coffre(objet: String, n: int) -> void:
 	for o: String in ([objet] if objet != "" else DB.OBJETS.keys().filter(func(x): return DB.OBJETS[x]["type"] == "ressource")):
 		var veut := mini(maxi(n, 0), Inventaire.compter(inv, o))
 		var k := mini(veut, _societe().place(o))
-		if k > 0:
+		if k > 0 and DB.solidite(o) > 0:
+			var manque := k
+			for c: Array in _societe().coffres:
+				manque -= _passer(inv, c, o, manque)
+			k -= manque
+		elif k > 0:
 			Inventaire.retirer(inv, o, k)
 			var reste := _societe().deposer(o, k)
 			k -= reste
