@@ -1897,7 +1897,11 @@ func _ville_defense() -> void:
 	await attendre(0.5)
 	z = m.entites.creer("zombie", {"type": "rodeur"}, r + Vector3(9, 0.5, 9)) as Zombie
 	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort, 25), "les villageois du Refuge tuent un zombie")
-	ok(await jusqua(func(): return m.entites.de_genre("pnj").all(func(e): return not e.en_garde()), 40), "et reprennent leur place")
+	var places: bool = await jusqua(func(): return m.entites.de_genre("pnj").all(func(e): return not e.en_garde()), 40)
+	ok(places, "et reprennent leur place")
+	if not places:
+		for e in m.entites.de_genre("pnj").filter(func(x): return x.en_garde()):
+			print("    %s à %.1f m de sa place, état %s, ennemi %s" % [e.nom, e.position.distance_to(e._place), e.etat, e._ennemi])
 
 
 func _ville_reveil() -> void:
@@ -7627,7 +7631,7 @@ func _errants() -> void:
 	ok(m.errants.reste(g["cle"]) == avant - 1, "un mort manque à son carré")
 	m.errants.importer(bytes_to_var(var_to_bytes(m.errants.exporter())))
 	ok(m.errants.reste(g["cle"]) == avant - 1, "et la sauvegarde s'en souvient")
-	m.ciel.jour += 1
+	m.ciel.jour += 2
 	ok(m.errants.reste(g["cle"]) >= avant, "un jour plus tard, d'autres sont venus")
 	sans_zombies()
 

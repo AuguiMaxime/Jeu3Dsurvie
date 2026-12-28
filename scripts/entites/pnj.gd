@@ -7,6 +7,7 @@ const GARDE := 24.0            # distance de sa place jusqu'où il se bat
 var _place := Vector3.INF
 var _angle := 0.0
 var _ennemi: Zombie
+var _retour := 0.0           # secondes passées à revenir
 var _guet := randf()
 var _coup := 0.0
 
@@ -76,6 +77,7 @@ func _defendre(delta: float) -> void:
 	if is_instance_valid(_ennemi) and not _ennemi.mort:
 		if global_position.distance_to(_ennemi.global_position) > 1.9:
 			etat = "course"
+			_retour = 0.0
 			avancer(_ennemi.global_position, 4.2, delta)
 			return
 		etat = "repos"
@@ -93,7 +95,8 @@ func _defendre(delta: float) -> void:
 	if Vector2(position.x - _place.x, position.z - _place.z).length() > 0.3:
 		etat = "marche"
 		avancer(_place, 1.6, delta)
-		if bloque > 4.0:             # coincé derrière une maison
+		_retour += delta
+		if bloque > 4.0 or _retour > 20.0:      # coincé derrière une maison, ou il tourne autour d'un étal
 			_rentrer()
 	elif etat != "repos":
 		_rentrer()
@@ -101,6 +104,7 @@ func _defendre(delta: float) -> void:
 
 func _rentrer() -> void:
 	etat = "repos"
+	_retour = 0.0
 	bloque = 0.0
 	velocity = Vector3.ZERO
 	position = _place
