@@ -47,6 +47,13 @@ Construction, Défense : barbelés, tapis de pointes, mâchoires, tronc balancie
 
 Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUCTIONS`. Essais : `tests/lancer.sh pieges`. Images : `etabli pieges` avec `--fixed-fps 60`.
 
+## Événements au hasard
+
+- En ville, de temps en temps : un ivrogne qui veut se battre, un sans-abri, un défi contre des zombies dans l'arène, un fêtard qui paie sa tournée à l'auberge, quelqu'un qui crie une quête. Sur les routes, un inconnu peut proposer un marché : lui dire non peut mal finir.
+- Des brigands ou une faction peuvent réclamer de l'argent avant d'attaquer.
+- Jamais deux fois de suite le même événement. Réglages en haut de `scripts/monde/evenements.gd`.
+- Bière et gnôle, dans certaines auberges : la vue tangue, et le verre de trop ressort.
+
 ## Tenues
 
 - Construction, « Production » : la machine à coudre. On y fabrique casque, torse, gants, jambières et bottes, en tissu (le plus chaud), en cuir ou en ferraille (la plus solide). Le manteau se porte par-dessus.

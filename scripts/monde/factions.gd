@@ -501,7 +501,9 @@ func _attaquer(ident: String, f: String, cible: String) -> void:
 		if peut_etre_traque(j):
 			traquer(j, f, randi_range(3, 4))
 		return
-	v.mairie.assaut(f, mini(taille_raid(f), 2 + v.societe.gens.size() / 6))
+	var n := mini(taille_raid(f), 2 + v.societe.gens.size() / 6)
+	if not monde.evenements.negocier_raid(ident, f, v, n):
+		v.mairie.assaut(f, n)
 
 
 ## Quelques hommes partent aux trousses d'un joueur.

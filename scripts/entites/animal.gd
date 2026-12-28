@@ -612,7 +612,7 @@ func _suivre(delta: float) -> void:
 ## Chaque joueur le voit de lui-même : rien à envoyer.
 func _en_voiture(delta: float) -> bool:
 	var j := monde.entites.joueur_par_id(maitre) if compagnon and ordre == "suivre" and soin == "" else null
-	var dedans := j != null and j.vehicule != null
+	var dedans := j != null and (j.vehicule != null or monde.arenes.en(j.global_position))      # pas de bête dans l'arène
 	if dedans != a_bord:
 		a_bord = dedans
 		visible = not dedans

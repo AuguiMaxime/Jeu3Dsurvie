@@ -147,6 +147,7 @@ func _nouvelle(genre: String) -> Entite:
 		"voyageur": return Voyageur.new()
 		"geolier": return Geolier.new()
 		"esclave": return Esclave.new()
+		"passant": return Passant.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
 		"acheteur": return Acheteur.new()
@@ -438,6 +439,8 @@ func _table_poches(e: Entite) -> Dictionary:
 		if e.chef:
 			return {"antidote": [1, 2], "bandage": [1, 3], e._objet: [1, 1], "mecanisme": [1, 3], "balle_fusil": [6, 16], "cartouche": [4, 10], "grenade": [0, 2]}
 		return {"viande_cuite": [0, 1], "bandage": [0, 1], e._objet: [0, 1], "ferraille": [0, 3], "balle_pistolet": [0, 8], "cartouche": [0, 3], "molotov": [0, 1]}
+	if e is Passant:
+		return {"pain": [0, 1], "tissu": [0, 1], "biere": [0, 1]}
 	if e is Voyageur:
 		return {"viande_cuite": [0, 2], "bandage": [0, 2], e._objet: [0, 1], "tissu": [0, 3], "corde": [0, 1], "balle_pistolet": [0, 6]}
 	if e is Soldat:

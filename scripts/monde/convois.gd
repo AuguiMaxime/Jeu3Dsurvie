@@ -118,6 +118,8 @@ func _avancer(c: Dictionary, dt: float) -> void:
 	elif monde.joueur_proche(c["pos"], APPARAIT):
 		_prendre_corps(c)
 		gens = _gens(c)
+	if monde.evenements.occupe(c):              # ils rançonnent quelqu'un
+		return
 	if gens.any(func(e): return e._ennemi != null):
 		c["combat"] = monde.temps_jeu
 		return
@@ -231,6 +233,9 @@ func flairer(p: Vector3) -> Vector3:
 func parler(j: Joueur, v: Voyageur) -> void:
 	if v is Esclave:
 		monde.bagnes.parler(j, v)
+		return
+	if v is Passant:
+		monde.evenements.parler(j, v)
 		return
 	if v.mort or v._ennemi != null:
 		return

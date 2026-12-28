@@ -299,6 +299,8 @@ const FATIGUE := 0.1           # état à partir duquel on prévient que l'objet
 
 ## L'arme vient de toucher un ennemi. À bout, elle disparaît ; rien ne la répare.
 func user_arme(j: Joueur, id: String) -> void:
+	if monde.arenes.combats.has(j.ident):             # celle de l'arène est prêtée
+		return
 	var inv: Array = j.fiche["inv"]
 	var i: int = j.fiche["main"]
 	if inv[i] == null or inv[i]["id"] != id:          # une flèche arrive parfois après qu'il a rangé son arc
@@ -386,7 +388,7 @@ const REPIT := 40.0            # secondes où personne ne s'en prend à celui qu
 
 ## À zéro, on ne meurt pas : une ville proche le recueille, sinon les zombies le ramènent dans leur camp.
 func _mourir(j: Joueur) -> void:
-	if j.mort:
+	if j.mort or monde.arenes.perdre(j):
 		return
 	monde.garage.liberer(j)
 	if j.porte != 0:
@@ -539,7 +541,7 @@ func choisir(i: int) -> void:
 
 func maj_main(j: Joueur) -> void:
 	var c = j.fiche["inv"][j.fiche["main"]]
-	var id: String = c["id"] if c != null else ""
+	var id: String = monde.arenes.arme_imposee(j, c["id"] if c != null else "")
 	if id != j.objet_main:
 		monde.entites.tenir.rpc(j.eid, id)
 
@@ -1682,6 +1684,8 @@ func utiliser(i: int) -> void:
 				donner(j, o["rend"], 1, false)
 			if o.has("gaz"):
 				monde.prouts.manger(j, o["gaz"])
+			if o.has("alcool"):
+				monde.ivresse.boire(j, o["alcool"])
 			monde.entites.montrer_action(j, "manger")
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":
@@ -1850,6 +1854,8 @@ func fabriquer(id: String, fois: int) -> void:
 
 ## Pourquoi on ne bâtit pas là, ou "" : les villes ont leurs règles. Sert aussi à l'aperçu chez le joueur.
 func refus_piece(type: String, t: Transform3D, j: Joueur) -> String:
+	if monde.arenes.en(t.origin):
+		return "On ne bâtit pas dans l'arène."
 	var points := [t.origin]
 	if type == "garage":
 		for c: Vector3 in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:

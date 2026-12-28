@@ -178,7 +178,7 @@ func oublier(j: Joueur = null) -> void:
 
 func _combattre(delta: float) -> void:
 	var d := global_position.distance_to(_ennemi.global_position)
-	if d >= 2.0:
+	if d >= 2.0 or not atteint(_ennemi):          # tout près mais derrière un tronc : il contourne
 		if not a_portee_de_tir(_ennemi):
 			_aller(_ennemi.global_position, delta)
 			return

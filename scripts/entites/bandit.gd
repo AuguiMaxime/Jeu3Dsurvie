@@ -64,11 +64,11 @@ func hait(e: Entite) -> bool:
 	if _poste != Vector3.INF and e.global_position.distance_to(_poste) > LAISSE:
 		return false
 	if e is Joueur:
-		return not e.en_cage and not e.protege()
+		return not e.en_cage and not e.protege() and not monde.evenements.epargne(self, e.ident)
 	if e is Animal:
-		return not e.sauvage() and not e.a_vendre()
+		return not e.sauvage() and not e.a_vendre() and not monde.evenements.epargne(self, e.maitre)
 	if e is Survivant:
-		return e.maitre != "" and not e.a_terre()
+		return e.maitre != "" and not e.a_terre() and not monde.evenements.epargne(self, e.maitre)
 	if e is Voyageur:
 		return true
 	return e is Zombie and global_position.distance_to(e.global_position) < (14.0 if allure > 0.0 else 9.0)
@@ -83,6 +83,7 @@ func _reflechir() -> void:
 func blesser(degats: float, source: Entite, infos := {}) -> void:
 	if cache:
 		surgir(source.ident if source is Joueur else "")
+	monde.evenements.rompre(self, source)
 	super(degats, source, infos)
 
 

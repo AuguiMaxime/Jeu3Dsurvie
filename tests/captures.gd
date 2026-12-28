@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
+			"arene", "blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -2360,3 +2360,25 @@ func _sans_dessin(s: float) -> void:
 	RenderingServer.render_loop_enabled = false
 	await get_tree().create_timer(s).timeout
 	RenderingServer.render_loop_enabled = true
+
+
+## L'arène, puis la vue de quelqu'un qui a trop bu.
+func _arene() -> void:
+	var v: Ville = m.ville
+	m.ciel.heure = 17.0
+	aller(v.plan.monde(Vector2(0, 9)), v.plan.monde(Vector2(0, -20)))
+	await _sans_dessin(6.0)
+	await photo("arene_sobre", 9)
+	m.local.fiche["ivresse"] = 0.9
+	await _sans_dessin(1.0)
+	await photo("arene_ivre", 9)
+	m.ivresse.vomir(m.local, 0.0)
+	await photo("arene_vomi", 6)
+	m.local.fiche["ivresse"] = 0.0
+	m.arenes.lancer(m.local, "zombies", 100, "katana", 4)
+	var c: Dictionary = m.arenes.combats[m.local.ident]
+	for i in 40:
+		await _sans_dessin(0.3)
+		if c["etat"] == "combat":
+			break
+	await photo("arene_combat", 9)
