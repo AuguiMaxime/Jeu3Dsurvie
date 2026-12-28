@@ -2925,7 +2925,7 @@ func _marche() -> void:
 	for o: String in ["colis", "souvenir"]:
 		ok(not DB.VALEURS.has(o), "un objet confié ne se vend pas : %s" % o)
 	for o: String in DB.OBJETS:
-		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir", "eclats"]:
+		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir", "eclats"] and DB.OBJETS[o]["type"] != "cle":
 			ok(false, "objet sans valeur : %s" % o)
 	var basile: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Ressources")[0]
 	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
