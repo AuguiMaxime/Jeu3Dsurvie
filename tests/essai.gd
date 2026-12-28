@@ -42,7 +42,7 @@ const GROUPES := {
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"tenue": ["_couture", "_vestiaire", "_glisser", "_tenue_sauvegarde"],
-	"vehicules": ["_garage", "_conduite", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
+	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
@@ -5732,6 +5732,29 @@ func _atelier() -> void:
 	m.structures.detruire(sid)
 	await attendre(2.0)
 	ok(m.garage.vehicules().all(func(x): return x.en_air or absf(x.position.y - m.gen.hauteur(x.position.x, x.position.z)) < 0.6), "garage détruit : tout retombe au sol")
+
+
+func _animal_a_bord() -> void:
+	print("Véhicules : l'animal monte avec son maître")
+	var ou := piste()
+	var v: Vehicule = await neuf("voiture", ou[0], ou[1])
+	aller(v.global_position + Vector3(4, 0.2, 0))
+	var a := animal("chien", j().global_position + Vector3(2, 0.3, 0), {"ordre": "suivre", "compagnon": true})
+	var garde := animal("loup", j().global_position + Vector3(3, 0.3, 2), {"ordre": "rester"})
+	await attendre(0.3)
+	await a_bord(v)
+	await attendre(0.3)
+	ok(not a.visible and a.collision_layer == 0 and garde.visible, "il disparaît, celui qui attend reste là")
+	var pv := a.pv
+	a.blesser(30.0, null)
+	ok(a.pv == pv, "à l'abri des coups")
+	v.position += Vector3(0, 0.2, 40)
+	await attendre(0.5)
+	m.garage.liberer(j())
+	await attendre(0.3)
+	ok(a.visible and a.collision_layer == 8 and a.global_position.distance_to(j().global_position) < 5.0, "à la descente, il est à côté de moi (%.1f m)" % a.global_position.distance_to(j().global_position))
+	for e: Entite in [a, garde, v]:
+		m.entites.retirer(e.eid)
 
 
 func _conduite() -> void:
