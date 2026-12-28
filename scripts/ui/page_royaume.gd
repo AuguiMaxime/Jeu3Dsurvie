@@ -194,10 +194,11 @@ func _afficher_factions() -> void:
 	var h := _ligne(22)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_corps.add_child(h)
-	var liste := VBoxContainer.new()
-	liste.custom_minimum_size.x = 400
+	var liste := _defilant()
+	liste.get_parent().custom_minimum_size.x = 410
+	liste.get_parent().size_flags_horizontal = Control.SIZE_FILL
 	liste.add_theme_constant_override("separation", 10)
-	h.add_child(liste)
+	h.add_child(liste.get_parent())
 	for f: String in Factions.FACTIONS:
 		liste.add_child(_carte_faction(f))
 	liste.add_child(_texte("Aider une faction plaît un peu à son amie et déplaît à sa rivale.", Style.DOUX, 15))
@@ -242,6 +243,7 @@ func _detail_faction(v: VBoxContainer, f: String) -> void:
 	var def: Dictionary = Factions.FACTIONS[f]
 	v.add_child(Style.label(def["nom"], 30, (def["couleur"] as Color).lightened(0.25), true))
 	v.add_child(_texte("%s\nTerritoire : %s. Amis : %s. Rivaux : %s." % [def["desc"], def["lieu"].to_lower(), Factions.FACTIONS[def["ami"]]["nom"], Factions.FACTIONS[def["rival"]]["nom"]], Style.TEXTE))
+	_richesse(v, x["monde"])
 	# Dette et dons
 	var c := _carte()
 	v.add_child(c[0])
@@ -293,13 +295,26 @@ func _detail_faction(v: VBoxContainer, f: String) -> void:
 	elif x.has("guerre"):
 		_guerre(g, f, x)
 	else:
-		g.add_child(_texte("Leur force : environ %d hommes. En guerre, ils attaqueront tes villes et tu pourras envoyer tes gardes chez eux jusqu'à ce qu'ils se rendent." % x["force"]))
+		g.add_child(_texte("Leur force militaire : %d. En guerre, ils attaqueront tes villes et tu pourras envoyer tes gardes chez eux jusqu'à ce qu'ils se rendent." % x["force"]))
 		if x["non_guerre"] != "":
 			g.add_child(_texte(x["non_guerre"], Style.ACCENT))
 		else:
 			var b := _grave("Déclarer la guerre", "guerre_" + f, func(): monde.factions.declarer_guerre.rpc_id(1, f))
 			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			g.add_child(b)
+
+
+## Ce que vaut la faction, ville par ville. Elle vit sa vie, que le joueur s'en mêle ou non.
+func _richesse(v: VBoxContainer, m: Dictionary) -> void:
+	var c := _carte()
+	v.add_child(c[0])
+	var g: VBoxContainer = c[1]
+	g.add_child(Style.label("PIB : %d %s par jour%s" % [m["pib"], DB.MONNAIE, ["", ", en hausse", ", en baisse"][m["tendance"]]], 22, Style.TEXTE, true))
+	if not m["contre"].is_empty():
+		g.add_child(_texte("En guerre contre : %s." % ", ".join(m["contre"]), Style.ROUGE))
+	for l: Array in m["villes"]:
+		g.add_child(_texte("%s : PIB %d, %d habitants. %s." % l, Style.DOUX, 16))
+	g.add_child(_texte("Commerce avec une ville pour l'enrichir : plus de gardes, mieux armés." if not m["villes"].is_empty() else "Ils n'ont plus aucune ville.", Style.DOUX, 15))
 
 
 func _guerre(g: VBoxContainer, f: String, x: Dictionary) -> void:

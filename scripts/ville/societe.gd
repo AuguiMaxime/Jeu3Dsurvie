@@ -98,6 +98,9 @@ var produit := {}           # ce qui est entré dans les réserves aujourd'hui
 var produit_hier := {}
 var meteo := func(_h: float) -> float: return 0.0       # force de la pluie à une heure donnée ; voir Ville
 var champs_origine := 0
+var richesse := 1.0          # selon son PIB, et l'équipement de ses gardes (voir Nations)
+var armement := 1
+var eteinte := false         # plus personne : elle attend qu'une faction la reprenne
 var pieces_eau := 0         # récupérateurs posés en ville par les joueurs
 var lots: Array = []        # un par terrain : {etat, avance, vide}, et {maitre, nom} pour une maison achetée par un joueur
 var maisons_a_vendre := 0           # maisons que la ville propose aux joueurs, celles déjà achetées comprises
@@ -200,6 +203,8 @@ func praticable(metier: String) -> bool:
 	match METIERS[metier][2]:
 		"halle":
 			return not fondee or etals_plus > 0
+		"caserne":                     # un village a ses gardes, même sans caserne
+			return not fondee or debout("caserne") > 0
 		"champs", "chantier", "bois", "epaves":
 			return true
 	return debout(METIERS[metier][2]) > 0
@@ -587,7 +592,7 @@ func _postes() -> Dictionary:
 	var n := gens.size()
 	if fondee:
 		return _postes_neufs(n)
-	var r := {"maire": 1, "garde": clampi(n / 9, 1, 12), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
+	var r := {"maire": 1, "garde": clampi(int(n / 9.0 * (richesse if proprietaire == "" else 1.0)), 1, 18), "soignant": clampi(n / 25, 1, 3), "boulanger": clampi(n / 25, 1, 3), "aubergiste": clampi(n / 30, 1, 2), "magasinier": 1,
 		"macon": clampi(n / 25, 1, 3), "bucheron": clampi(n / 18, 1, 5), "forgeron": clampi(n / 30, 0, 2), "marchand": _marchands_voulus(), "ferrailleur": clampi(n / 28, 0, 3), "instituteur": int(n > 25), "pretre": int(n > 35)}
 	# Ce que le propriétaire a fixé passe avant, tant qu'il reste des bras
 	var libres := n - 1
@@ -982,7 +987,7 @@ func gardes_presents() -> Array:
 
 
 func force_de_defense() -> float:
-	return gardes_presents().size() * (1.0 + 0.15 * defenses.get("cloche", 0)) + 2.0 * defenses.get("archers", 0) + 1.2 * defenses.get("pieux", 0) + 2.0 * defenses.get("palissade", 0)
+	return gardes_presents().size() * Nations.EQUIPEMENT[armement][2] * (1.0 + 0.15 * defenses.get("cloche", 0)) + 2.0 * defenses.get("archers", 0) + 1.2 * defenses.get("pieux", 0) + 2.0 * defenses.get("palissade", 0)
 
 
 ## Assaut que personne ne voit : le calcul remplace le combat. Renvoie les morts et si la ville a tenu.
@@ -1098,9 +1103,9 @@ func _famine(jour: int) -> void:
 func _grandir(jour: int) -> void:
 	var vivres := jours_de_vivres()
 	var libres := lits_libres()
-	if vivres < 3.5 or libres <= 0:
+	if eteinte or vivres < 3.5 or libres <= 0:
 		return
-	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur) * (0.4 + humeur * 0.857 if proprietaire != "" else 1.0)
+	var elan := clampf((vivres - 2.5) / 5.0, 0.2, 1.3) * (1.0 - peur) * (0.4 + humeur * 0.857 if proprietaire != "" else richesse)
 	if randf() < peur * 1.2:
 		return
 	var n := mini(int(elan * (0.8 + gens.size() * 0.02) + randf()), mini(libres, 4))

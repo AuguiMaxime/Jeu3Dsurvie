@@ -48,7 +48,11 @@ func initialiser() -> void:
 		mi.layers = 3
 		mi.visibility_range_end = Citoyen.PORTEE
 	creer_posture()
-	_tenir(modele.find_child("Skeleton3D", true, false), ARMES[eid % ARMES.size()])
+	var arme_: String = donnees.get("arme", ARMES[eid % ARMES.size()])
+	if arme_ == "":
+		force = 8.0
+	else:
+		_tenir(modele.find_child("Skeleton3D", true, false), arme_)
 	var l := Label3D.new()
 	l.text = nom
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -175,7 +179,14 @@ func oublier(j: Joueur = null) -> void:
 func _combattre(delta: float) -> void:
 	var d := global_position.distance_to(_ennemi.global_position)
 	if d >= 2.0:
-		_aller(_ennemi.global_position, delta)
+		if not a_portee_de_tir(_ennemi):
+			_aller(_ennemi.global_position, delta)
+			return
+		etat = "repos"
+		avancer(global_position, 0.0, delta)
+		tourner_vers(_ennemi.global_position - global_position, delta, 12.0)
+		if _coup <= 0.0:
+			_coup = faire_feu(_ennemi)
 		return
 	etat = "repos"
 	_chemin = PackedVector3Array()

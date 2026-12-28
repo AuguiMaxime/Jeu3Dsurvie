@@ -386,6 +386,7 @@ func vendre(id: String, o: String, n: int) -> void:
 	_bouger_stock(id, o, n)
 	_encaisser(id, genre, -gain)
 	_payer(j, gain)
+	monde.nations.commercer(id, gain)
 	monde.actions.evenement(j, "vendre", "", gain)
 	_conclure(j, id, "vente")
 
@@ -406,6 +407,7 @@ func acheter(id: String, o: String, n: int) -> void:
 	_bouger_stock(id, o, -n)
 	_encaisser(id, genre, cout)
 	_payer(j, -cout)
+	monde.nations.commercer(id, cout)
 	monde.actions.donner(j, o, n, false)
 	_conclure(j, id, "achat")
 

@@ -23,6 +23,7 @@ var blobage: Blobage
 var elevage: Elevage
 var cultures: Cultures
 var factions: Factions
+var nations: Nations
 var fondations: Fondations
 var recrues: Recrues
 var presences: Presences
@@ -86,6 +87,7 @@ func _ready() -> void:
 	elevage = _enfant(Elevage.new(), "Elevage")
 	cultures = _enfant(Cultures.new(), "Cultures")
 	factions = _enfant(Factions.new(), "Factions")
+	nations = _enfant(Nations.new(), "Nations")
 	fondations = _enfant(Fondations.new(), "Fondations")
 	recrues = _enfant(Recrues.new(), "Recrues")
 	annexes = _enfant(Annexes.new(), "Annexes")
@@ -711,6 +713,7 @@ func _battement() -> void:
 	elevage.battement()
 	cultures.battement()
 	factions.battement()
+	nations.battement()
 	recrues.battement()
 	captifs.battement()
 	annexes.battement()
@@ -1057,7 +1060,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite()})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "nations": nations.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -1078,6 +1081,7 @@ func _etat(e: Dictionary) -> void:
 	for id: String in e["villes"]:
 		villes[id].recevoir_etat(e["villes"][id])
 	blobage.recevoir(e["blobage"])
+	nations.recevoir(e["nations"])
 	_declarer_soigneurs()
 	for i in e["cages"].size():
 		_cage(i, e["cages"][i])
@@ -1154,7 +1158,7 @@ func enregistrer() -> void:
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "illimite": illimite, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
-		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
+		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "nations": nations.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
 		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter(), "sous_sols": sous_sols.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
@@ -1201,6 +1205,7 @@ func _restaurer(s: Dictionary) -> void:
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))
+	nations.importer(s.get("nations", {}))
 	recrues.importer(s.get("recrues", {}))
 	captifs.importer(s.get("captifs", []))
 	presences.importer(s.get("presences", {}))

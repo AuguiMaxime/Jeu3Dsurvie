@@ -1260,7 +1260,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.qui(id)
-	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g), "arme": Nations.arme(societe.armement, id)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c

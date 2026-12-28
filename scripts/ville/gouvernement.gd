@@ -455,6 +455,8 @@ func _suivre_assaut(delta: float) -> void:
 		_societe().tresor -= pris
 		_societe().noter(_jour(), "Les assaillants repartent avec %d %s." % [pris, DB.MONNAIE])
 		_crier("Les assaillants repartent avec %d %s du trésor." % [pris, DB.MONNAIE])
+	if not seuls:
+		ville.monde.nations.apres_assaut(ville, genre, vivants.size())
 
 
 func _conclure(genre: String, n: int, _nb: int, qui: String) -> void:
@@ -474,6 +476,8 @@ func _conclure(genre: String, n: int, _nb: int, qui: String) -> void:
 	var j := ville.monde.entites.joueur_par_id(s.proprietaire)
 	if j:
 		ville.monde.actions.prevenir(j, "%s : %s" % [ville.plan.nom, texte])
+	if not r["tenu"]:
+		ville.monde.nations.apres_assaut(ville, genre, n)
 	if r["tenu"] and genre != "zombies":
 		ville.monde.factions.victoire(s.proprietaire, genre)
 

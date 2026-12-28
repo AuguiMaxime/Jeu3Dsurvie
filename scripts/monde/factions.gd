@@ -1,6 +1,6 @@
 class_name Factions
 extends Node
-## Les quatre factions : ce qu'elles pensent de chaque joueur, les dettes, les dons et les guerres.
+## Les factions : ce qu'elles pensent de chaque joueur, les dettes, les dons et les guerres.
 ## L'hôte décide. Les relations d'un joueur sont dans sa fiche, donc chez lui aussi et dans la sauvegarde.
 
 # tenue : numéros d'Apparence imposés aux soldats
@@ -13,6 +13,15 @@ const FACTIONS := {
 		"tenue": {"haut": 1, "c_haut": 7, "bas": 1, "c_bas": 4, "chaussures": 1, "gants": 1, "sac": 0}, "desc": "Ils vendent de tout, à tout le monde. Surtout les secrets."},
 	"vase": {"nom": "Les Gens de la Vase", "lieu": "Marais", "couleur": Color(0.55, 0.40, 0.62), "soldat": "Pillard de la Vase", "force": 20, "ami": "sables", "rival": "libres",
 		"tenue": {"haut": 1, "c_haut": 10, "bas": 1, "c_bas": 2, "chaussures": 1, "gants": 0, "sac": 0}, "desc": "Ils vivent où personne n'ose entrer, et prennent ce qui passe."},
+	# Nées de villages qui se sont émancipés (voir Nations.EMANCIPES)
+	"loups": {"nom": "Les Fils du Loup", "lieu": "Forêt", "couleur": Color(0.52, 0.36, 0.22), "soldat": "Fils du Loup", "force": 14, "ami": "veilleurs", "rival": "libres",
+		"tenue": {"haut": 1, "c_haut": 3, "bas": 1, "c_bas": 0, "chaussures": 1, "gants": 0, "sac": 0}, "desc": "Des chasseurs qui ne paient plus d'impôts à personne, et qui le font savoir."},
+	"veilleurs": {"nom": "Les Veilleurs Blancs", "lieu": "Neige", "couleur": Color(0.88, 0.90, 0.92), "soldat": "Veilleur Blanc", "force": 14, "ami": "loups", "rival": "givre",
+		"tenue": {"haut": 2, "c_haut": 12, "bas": 0, "c_bas": 11, "chaussures": 1, "gants": 1, "sac": 0}, "desc": "Des déserteurs de la Garde. Ils brûlent leurs morts et ne dorment jamais tous en même temps."},
+	"rouges": {"nom": "Les Lames Rouges", "lieu": "Désert", "couleur": Color(0.72, 0.20, 0.16), "soldat": "Lame Rouge", "force": 16, "ami": "brume", "rival": "sables",
+		"tenue": {"haut": 1, "c_haut": 5, "bas": 1, "c_bas": 0, "chaussures": 1, "gants": 1, "sac": 0}, "desc": "Anciens gardes de caravane. Ils ont compris qu'il rapportait plus d'attaquer que de protéger."},
+	"brume": {"nom": "Ceux de la Brume", "lieu": "Marais", "couleur": Color(0.26, 0.56, 0.54), "soldat": "Homme de la Brume", "force": 14, "ami": "rouges", "rival": "vase",
+		"tenue": {"haut": 2, "c_haut": 8, "bas": 1, "c_bas": 2, "chaussures": 1, "gants": 0, "sac": 0}, "desc": "Des guérisseurs, disent-ils. Personne n'est revenu pour confirmer."},
 }
 const HOSTILE := -30
 const ALLIE := 50
@@ -293,13 +302,13 @@ func _soumettre_si_brisee(ident: String, f: String) -> void:
 ## Toutes les factions soumises ou leur ville conquise : le joueur règne sur le monde.
 func verifier_roi(ident: String) -> bool:
 	for f: String in FACTIONS:
-		var tenue: bool = etats[f]["soumise"] == ident or (villes_libres(f).is_empty() and villes_de(ident).any(func(v: Ville): return v.societe.faction == f))
+		var tenue: bool = etats[f]["soumise"] == ident or (villes_libres(f).is_empty() and villes_de(ident).any(func(v: Ville): return monde.grand or v.societe.faction == f))
 		if not tenue:
 			return false
 	var fiche: Dictionary = monde.fiches.get(ident, {})
 	if not fiche.get("roi", false):
 		fiche["roi"] = true
-		monde.actions.annoncer("%s règne sur les quatre factions. Le monde a un roi !" % fiche.get("nom", ""))
+		monde.actions.annoncer("%s règne sur toutes les factions. Le monde a un roi !" % fiche.get("nom", ""))
 	return true
 
 
@@ -508,7 +517,7 @@ func traquer(j: Joueur, f: String, n: int) -> void:
 func recruter(f: String, p: Vector3, d: Dictionary) -> Soldat:
 	p.y = monde.gen.hauteur(p.x, p.z) + 0.2
 	var a := Apparence.hasard()
-	d.merge({"faction": f, "apparence": a, "taille": randf_range(1.70, 1.88)})
+	d.merge({"faction": f, "apparence": a, "taille": randf_range(1.70, 1.88), "arme": Nations.arme(monde.nations.armement(f), randi())})
 	return monde.entites.creer("soldat", d, p, randf() * TAU) as Soldat
 
 
@@ -550,7 +559,7 @@ func page(j: Joueur) -> Dictionary:
 	var fs := {}
 	for f: String in FACTIONS:
 		var x := {"relation": relation(j.ident, f), "dette": dette(j.ident, f), "statut": statut(j.ident, f), "force": force(f), "soumise": etats[f]["soumise"] == j.ident,
-			"non_guerre": empeche_guerre(j.ident, f), "ici": f in ici["factions"]}
+			"non_guerre": empeche_guerre(j.ident, f), "ici": f in ici["factions"], "monde": monde.nations.dossier(f)}
 		if en_guerre(j.ident, f):
 			var g: Dictionary = guerres[j.ident + "|" + f]
 			x["guerre"] = {"depuis": g["depuis"], "victoires": g["victoires"], "paix": prix_paix(j.ident, f), "expedition": maxf(g["expedition"]["retour"] - heure(), 0.0) if not g["expedition"].is_empty() else -1.0}
@@ -570,7 +579,7 @@ func exporter() -> Dictionary:
 
 
 func importer(d: Dictionary) -> void:
-	etats.merge(d.get("etats", {}), true)
+	etats.merge(d.get("etats", {}), true)       # une partie d'avant ne connaît pas les nouvelles factions
 	guerres = d.get("guerres", {})
 	_chasses = d.get("chasses", {})
 	_jour = d.get("jour", 0)

@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -1732,6 +1732,33 @@ func _commerce() -> void:
 
 
 ## Les pages de l'onglet Royaume.
+func _nations() -> void:
+	m.ciel.heure = 10.0
+	var n := m.nations
+	await _sans_dessin(3.0)
+	n.declarer("libres", "vase")
+	for k in 8:
+		n.commercer("hauteroche", 600)
+	m.factions.envoyer(m.local, "factions")
+	m.interface.page_royaume._faction = "libres"
+	m.interface.page_royaume._hash = 0
+	await photo("n_faction", 9)
+	m.interface.fermer_menu()
+	var p := m.ville.plan.monde(Vector2(0, 62), 0.2)
+	p.y = m.gen.hauteur(p.x, p.z) + 0.2
+	aller(p + Vector3(0.9, 0, 2.6), p, -0.05)
+	m.local.modele.visible = false
+	var k := 0
+	for a: String in ["mitraillette", "carabine", "pistolet"]:
+		var s := m.factions.recruter("givre", p + Vector3(k * 1.5 - 1.5, 0, 0), {"arme": a})
+		s._penser = 1000.0
+		s.rotation.y = 0.9
+		s._epaule = 1000.0
+		k += 1
+	await _sans_dessin(0.6)
+	await photo("n_soldats", 12)
+
+
 func _royaume() -> void:
 	m.ciel.heure = 10.0
 	var f := m.local.fiche

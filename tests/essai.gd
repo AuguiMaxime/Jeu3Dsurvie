@@ -45,6 +45,7 @@ const GROUPES := {
 	"tenue": ["_couture", "_vestiaire", "_glisser", "_tenue_sauvegarde"],
 	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
+	"nations": ["_nations", "_nations_armes", "_nations_eteinte", "_nations_temps", "_nations_sauvegarde"],
 	"monde": ["_grand_monde", "_grand_entrer", "_grand_fouilles", "_grand_grottes", "_grand_boss", "_grand_mort", "_grand_sauvegarde"],
 	"aerodromes": ["_grand_vehicules"],
 	"vie": ["_vie_lieux", "_vie_nid", "_vie_ancienne"],
@@ -208,7 +209,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -4729,8 +4730,9 @@ func _roi() -> void:
 	var tresor := m.ville.societe.tresor
 	f._nouveau_jour()
 	ok(m.ville.societe.tresor == tresor + Factions.TRIBUT, "le tribut tombe chaque jour")
-	for autre in ["givre", "sables"]:
-		f.etats[autre]["soumise"] = moi
+	for autre: String in Factions.FACTIONS:
+		if not autre in ["libres", "vase"]:
+			f.etats[autre]["soumise"] = moi
 	ok(f.verifier_roi(moi) and j().fiche.get("roi", false), "roi du monde")
 
 
@@ -4753,7 +4755,7 @@ func _grand_monde() -> void:
 	ok(m.villes.size() == 20, "quatre villes et seize villages")
 	ok(m.villes.values().all(func(v): return v.prison.existe() and v.prison.boites.size() > 0), "une prison et une boîte aux lettres partout, sauf : %s" % [m.villes.values().filter(func(v): return not v.prison.existe() or v.prison.boites.is_empty()).map(func(v): return v.plan.nom)])
 	for f: String in Factions.FACTIONS:
-		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 3, "territoire de la faction « %s »" % f)
+		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 2, "territoire de la faction « %s »" % f)
 	ok(m.gen.grottes.size() == 15 and m.gen.batiments.size() > 100 and m.gen.tours.size() > 5, "%d grottes, %d maisons, %d tours" % [m.gen.grottes.size(), m.gen.batiments.size(), m.gen.tours.size()])
 	var milieux := {}
 	for k in 3000:
@@ -7282,3 +7284,122 @@ func _errants_reveil() -> void:
 	m.hordes.maximum = 0
 	m.hordes.liste.clear()
 	sans_zombies()
+
+
+# ============================================================ Vie du monde sans le joueur
+
+func _nations() -> void:
+	print("Nations : richesse et factions")
+	var n := m.nations
+	m.actions.teleporter(j(), Vector3(0, 60, 0))
+	await jusqua(func(): return n._reparti, 10)
+	ok(m.villes["libres_2"].societe.faction == "loups" and m.gen.lieu_id("libres_2")["faction"] == "loups", "les villages émancipés ont leur faction")
+	print("    PIB : ", m.villes.values().map(func(v): return "%s %d (%s, %d gardes)" % [v.plan.nom, n.pib(v.plan.id), Nations.EQUIPEMENT[v.societe.armement][1], v.societe.gardes_presents().size()]))
+	ok(n.pib("hauteroche") > n.pib("libres_1"), "une grande ville est plus riche qu'un village")
+	var v: Ville = m.villes["libres_1"]
+	var avant := n.pib("libres_1")
+	for k in 12:
+		n.commercer("libres_1", 400)
+	ok(n.pib("libres_1") > avant + 300 and v.societe.armement >= 3, "commercer l'enrichit : %d puis %d, %s" % [avant, n.pib("libres_1"), Nations.EQUIPEMENT[v.societe.armement][1]])
+	var riche := n.pib("libres_1")
+	v.societe.peur = 1.0
+	for id: int in v.societe.gens.keys().slice(0, 8):
+		v.societe.deces(id, 1, "meurtre")
+	n._fiche("libres_1")["jour"] = 0.0
+	n._estimer(v, 0.5)
+	ok(n.pib("libres_1") < riche * 0.75, "massacres et peur l'appauvrissent : %d" % n.pib("libres_1"))
+	m.villes["libres_1"].societe.deposer("legumes", 300)
+	m.villes["libres_3"].societe.prelever("legumes", 9999)
+	v.societe.peur = 0.2
+	n._commerce_du_jour()
+	ok(n._fiche("libres_1")["jour"] > 0.0 and m.villes.values().any(func(x): return n._fiche(x.plan.id)["jour"] > 20.0), "les villes voisines commercent")
+	n.declarer("libres", "vase")
+	ok(n.en_guerre("vase", "libres"), "guerre entre factions")
+	n.annexer(v, "vase")
+	ok(v.societe.faction == "vase" and n.dossier("vase")["villes"].any(func(l): return l[0] == v.societe.nom), "une ville prise change de camp")
+	m.interface.ouvrir_menu("Royaume")
+	m.factions.envoyer(j(), "factions")
+	await attendre(0.3)
+	m.interface.fermer_menu()
+
+
+func _nations_armes() -> void:
+	print("Nations : armes à feu")
+	var ou := plat()
+	aller(ou + Vector3(0, 0, 70))
+	var s := m.entites.creer("soldat", {"faction": "givre", "apparence": Apparence.hasard(), "taille": 1.8, "arme": "mitraillette"}, ou + Vector3(0, 0.3, 0)) as Soldat
+	var z := m.entites.creer("zombie", {"type": "rodeur"}, ou + Vector3(12, 0.3, 0)) as Zombie
+	ok(await jusqua(func(): return not is_instance_valid(z) or z.mort or z.pv < z.pv_max * 0.6, 12), "un soldat tire à la mitraillette")
+	ok(s.global_position.distance_to(ou) < 6.0, "sans courir au contact")
+	m.entites.retirer(s.eid)
+	s = m.entites.creer("soldat", {"faction": "givre", "apparence": Apparence.hasard(), "taille": 1.8, "arme": ""}, ou + Vector3(0, 0.3, 0)) as Soldat
+	await attendre(0.3)
+	ok(s._arme == null and s.force < 10.0, "un pauvre se bat à mains nues")
+	m.entites.retirer(s.eid)
+	sans_zombies()
+
+
+func _nations_eteinte() -> void:
+	print("Nations : ville éteinte")
+	var n := m.nations
+	var v: Ville = m.villes["sables_1"]
+	n.eteindre(v, "zombies")
+	ok(v.societe.gens.is_empty() and n.pib("sables_1") == 0, "plus personne")
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, 45), 0.5))
+	j().fiche["pv"] = 100000.0
+	ok(await jusqua(func(): return not n.eteintes["sables_1"]["ids"].is_empty(), 10), "les zombies l'occupent (%d)" % n.eteintes["sables_1"]["reste"])
+	for i: int in n.eteintes["sables_1"]["ids"]:
+		m.entites.liste[i].blesser(9999.0, j())
+	ok(await jusqua(func(): return n.eteintes["sables_1"]["reste"] == 0, 6) and n.eteintes["sables_1"]["sauveur"] == j().ident, "le joueur la nettoie")
+	m.actions.teleporter(j(), Vector3(0, 60, 0))
+	await attendre(0.5)
+	n.eteintes["sables_1"]["fin"] = 0.0
+	ok(await jusqua(func(): return not n.eteintes.has("sables_1"), 6), "une faction la reprend : %s" % v.societe.faction)
+	ok(v.societe.gens.size() >= 8 and m.factions.relation(j().ident, v.societe.faction) > 0, "%d colons, et ils sont reconnaissants" % v.societe.gens.size())
+
+
+## Quarante jours sans rien faire.
+func _nations_temps() -> void:
+	print("Nations : quarante jours")
+	var n := m.nations
+	m.hordes.maximum = 0
+	var drapeaux := {}
+	for v: Ville in m.villes.values():
+		drapeaux[v.plan.id] = v.societe.faction
+	var prises := 0
+	var mortes := {}
+	for jour in 40:
+		for h in 6:
+			m.ciel.heure += 4.0
+			if m.ciel.heure >= 24.0:
+				m.ciel.heure -= 24.0
+				m.ciel.jour += 1
+			for v: Ville in m.villes.values():
+				v.societe.avancer(m.ciel.jour, m.ciel.heure)
+				v.societe.arrives.clear()
+				v.societe.partants.clear()
+			n.battement()
+			for v: Ville in m.villes.values():
+				if n.eteintes.has(v.plan.id):
+					mortes[v.plan.id] = true
+				if drapeaux[v.plan.id] != v.societe.faction:
+					prises += 1
+					drapeaux[v.plan.id] = v.societe.faction
+		if jour % 10 == 9:
+			print("    jour %d : habitants %s ; PIB %s ; guerres %s ; éteintes %s" % [m.ciel.jour, m.villes.values().map(func(v): return v.societe.gens.size()), Factions.FACTIONS.keys().map(func(f): return "%s %d/%d" % [f, n._villes_de(f).size(), n.pib_faction(f)]), n.guerres.keys(), n.eteintes.keys()])
+			await attendre(0.05)
+	ok(prises >= 1, "%d villes ont changé de drapeau, %d se sont éteintes" % [prises, mortes.size()])
+	ok(Factions.FACTIONS.keys().filter(func(f): return not n._villes_de(f).is_empty()).size() >= 3, "plusieurs factions tiennent encore debout")
+	ok(m.villes.values().filter(func(v): return v.societe.gens.size() > 5).size() >= 12, "le monde reste habité")
+
+
+func _nations_sauvegarde() -> void:
+	print("Nations : sauvegarde")
+	m.nations.eteindre(m.villes["givre_1"], "zombies")
+	var avant := {}
+	for v: Ville in m.villes.values():
+		avant[v.plan.id] = [v.societe.faction, m.nations.pib(v.plan.id)]
+	await _recharger()
+	var bon := m.villes.values().filter(func(v): return avant[v.plan.id][0] == v.societe.faction and absi(avant[v.plan.id][1] - m.nations.pib(v.plan.id)) <= maxi(avant[v.plan.id][1] / 3, 60)).size()
+	ok(bon == m.villes.size(), "drapeaux et richesses retrouvés (%d sur %d)" % [bon, m.villes.size()])
+	ok(m.nations.eteintes.has("givre_1") and m.villes["givre_1"].societe.eteinte, "la ville éteinte l'est toujours")
