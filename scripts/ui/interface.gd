@@ -388,7 +388,7 @@ func _dessiner_boussole() -> void:
 		var t: String = l["type"]
 		var loin := Vector2(d.x, d.z).length()
 		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire"] else 900.0)):
-			ajouter.call(l["pos"], l["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], t, Style.TEXTE, carte.couleur(l))
+			ajouter.call(l["pos"], l["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.signe(t), Style.TEXTE, carte.couleur(l))
 	# Un nom qui en toucherait un autre descend d'une ligne
 	var pris: Array[Rect2] = []
 	for r: Array in reperes:
@@ -1111,7 +1111,7 @@ func _maj_competences() -> void:
 	Style.vider(p)
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 50)
+	g.add_theme_constant_override("h_separation", 34)
 	g.add_theme_constant_override("v_separation", 24)
 	p.add_child(Style.label("Tu progresses dans ce que tu fais.", 18, Style.DOUX))
 	p.add_child(g)

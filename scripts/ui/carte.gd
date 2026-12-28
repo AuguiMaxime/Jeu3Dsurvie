@@ -105,7 +105,12 @@ func couleur(l: Dictionary) -> Color:
 			return Color(1.0, 0.36, 0.28)
 		if lien >= Factions.ALLIE:
 			return Color(0.58, 0.90, 0.40)
-	return COULEURS[l["type"]]
+	return COULEURS.get(l["type"], Color.WHITE)
+
+
+## Dessin d'un type de lieu ; un type qui n'a pas encore le sien prend celui d'une ruine.
+static func signe(type: String) -> String:
+	return type if COULEURS.has(type) else "ruine"
 
 
 func reperer() -> void:
@@ -268,7 +273,7 @@ func _draw() -> void:
 			draw_circle(p, 2.6, COULEURS[l["type"]], true, -1, true)
 			continue
 		var cote: float = TAILLES.get(l["type"], 28.0) * k
-		_signe(l["type"], p, cote, couleur(l))
+		_signe(signe(l["type"]), p, cote, couleur(l))
 		# On y propose des services : un petit point d'interrogation
 		if l["type"] == "bivouac" and services.size() < Annexes.MAX_SERVICES and not services.any(func(q): return q["donneur"] == l["id"]):
 			_signe("annexe", p + Vector2(cote, -cote) * 0.4, 17.0 * k)
