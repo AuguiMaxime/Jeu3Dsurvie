@@ -5735,7 +5735,7 @@ func _grand_sauvegarde() -> void:
 	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.READ)
 	var d: Dictionary = f.get_var()
 	f.close()
-	for c in ["carte", "camps", "factions", "retouches", "villes", "garage"]:
+	for c in ["carte", "camps", "factions", "retouches", "villes", "garage", "bagnes"]:
 		d.erase(c)
 	d["camp"] = {"rodeur": 4, "coureur": 1, "brute": 1}
 	d["jour_camp"] = 1

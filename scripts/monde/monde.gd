@@ -262,7 +262,7 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 		gen.refuge = Refuge.choisir(gen, pieces)
 	if not edition:                  # l'éditeur montre la carte telle qu'elle est dessinée
 		Refuge.appliquer(gen)
-		if _bagnes_a_choisir:
+		if _bagnes_a_choisir and grand:
 			gen.bagnes = Bagnes.choisir(gen, _occupe)
 		Bagnes.appliquer(gen)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
