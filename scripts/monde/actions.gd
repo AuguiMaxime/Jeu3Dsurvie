@@ -23,7 +23,7 @@ const INFECTION_GRAVE := 85.0
 static func fiche_neuve(id: String, nom: String) -> Dictionary:
 	var f := {"id": id, "nom": nom, "inv": Inventaire.vide(DB.TAILLE_INVENTAIRE), "main": 0,
 		"pv": 100.0, "pv_max": 100.0, "faim": 85.0, "soif": 85.0, "chaleur": 100.0, "infection": 0.0,
-		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "geole": "", "pos": null, "argent": DB.ARGENT_DEPART}
+		"niv": {}, "xp": {}, "quete": 0, "quete_n": 0, "prison": -1, "geole": "", "bagne": "", "pos": null, "argent": DB.ARGENT_DEPART}
 	for e: String in DB.EMPLACEMENTS:
 		f[e] = ""
 	for c in DB.COMPETENCES:
@@ -269,6 +269,7 @@ func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary)
 		return          # la carrosserie a pris le coup
 	if source:
 		frappe_par(j, source.ville if source is Citoyen else null)
+		monde.bagnes.frappe_par(j, source)
 	var f := j.fiche
 	degats *= 1.0 - protection(f)
 	f["pv"] -= degats
@@ -328,9 +329,12 @@ func _mourir(j: Joueur) -> void:
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
+	var bagne := monde.bagnes.preneur(j)
 	var geole := _geoliers(j)
+	if not bagne.is_empty():         # des hommes l'ont eu : le camp d'esclaves plutôt que la prison
+		geole = null
 	var refuge := monde.refuge_de(j)
-	_ecran_capture(j, "Les gardes te traînent par les pieds..." if geole else "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
+	_ecran_capture(j, "Une corde aux poignets, on te pousse dans une carriole..." if not bagne.is_empty() else "Les gardes te traînent par les pieds..." if geole else "Des mains glacées te traînent dans la nuit..." if refuge.is_empty() else ("On te jette hors des murs..." if refuge["hostile"] else "Des voix, des bras qui te portent..."))
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
@@ -342,7 +346,9 @@ func _mourir(j: Joueur) -> void:
 	j.pv = 1.0
 	var ou: Vector3
 	var texte: String
-	if geole:
+	if not bagne.is_empty():
+		ou = monde.bagnes.capturer(j, bagne)
+	elif geole:
 		ou = geole.prison.enfermer(j)
 		texte = "Tu es dans la prison de %s. Tes affaires sont dans le coffre, devant la grille." % geole.plan.nom
 	elif refuge.is_empty():
@@ -361,17 +367,65 @@ func _mourir(j: Joueur) -> void:
 	monde.entites._relever.rpc(j.eid)
 	j.collision_layer = 4
 	teleporter(j, ou + Vector3.UP * 0.2)
-	monde.degager(j, ou)
-	if not j.en_cage:
+	if bagne.is_empty():
+		monde.degager(j, ou)
+	if not j.en_cage and bagne.is_empty():
 		j.repit = monde.temps_jeu + REPIT
 	maj_main(j)
 	salir(j)
+	if not bagne.is_empty():
+		monde.bagnes.accueil(j, bagne)
+		return
 	prevenir(j, texte)
 	if geole:
 		prevenir(j, "Près de la grille, maintiens {interagir} pour crocheter la serrure, quand aucun garde ne regarde.")
 		prevenir(j, "Au fond de la cellule, {interagir} pour payer ou attendre la nuit.")
 	if j.protege():
 		prevenir(j, "Personne ne t'attaquera pendant %d secondes, sauf si tu frappes." % REPIT)
+
+
+## Tout ce qu'il a, sur le dos compris, sauf sa bourse. saisies : joueur -> {cases, tenue}.
+func confisquer(j: Joueur, saisies: Dictionary) -> void:
+	var f := j.fiche
+	var tenue := Tenue.portee(f)
+	if Inventaire.est_vide(f["inv"]) and tenue.is_empty():
+		return
+	var s: Dictionary = saisies.get_or_add(j.ident, {"cases": [], "tenue": {}})
+	s["cases"].append_array(f["inv"].filter(func(c): return c != null))
+	for e: String in tenue:
+		if s["tenue"].has(e):
+			s["cases"].append({"id": tenue[e], "n": 1})
+		else:
+			s["tenue"][e] = tenue[e]
+		f[e] = ""
+	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	maj_tenue(j)
+
+
+## Il remet ce qu'il portait ; ce qui ne tient plus dans son sac est posé « ou ».
+func restituer(j: Joueur, saisies: Dictionary, ou: Vector3) -> void:
+	var s: Dictionary = saisies[j.ident]
+	saisies.erase(j.ident)
+	var f := j.fiche
+	var cases: Array = s["cases"]
+	for e: String in s["tenue"]:
+		if f[e] == "":
+			f[e] = s["tenue"][e]
+		else:
+			cases.append({"id": s["tenue"][e], "n": 1})
+	var trop := []
+	for c: Dictionary in cases:
+		var libre: int = f["inv"].find(null)
+		if libre >= 0:
+			f["inv"][libre] = c
+		else:
+			trop.append(c)
+	if not trop.is_empty():
+		monde.entites.creer_sac(ou, trop, "Sac de " + j.nom, true)
+	maj_tenue(j)
+	maj_main(j)
+	salir(j)
+	prevenir(j, "Tu as repris tes affaires." if trop.is_empty() else "Tu as repris tes affaires. Ce qui ne tenait plus est dans un sac, à tes pieds.")
 
 
 func _ecran_capture(j: Joueur, texte: String) -> void:
@@ -459,6 +513,8 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 
 func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	var portee: float = arme.get("portee", 2.0)
+	if monde.bagnes.coup_de_pioche(j, regard, arme):
+		return
 	var plat := Vector3(regard.x, 0, regard.z).normalized()
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
@@ -698,6 +754,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				meilleur = v.cible(p, dir)
 			if meilleur.is_empty() and monde.elevage.infirmerie_ici(p) != "" and monde.elevage.a_soigner(j):
 				meilleur = {"genre": "infirmerie", "id": v.plan.id, "texte": "Se faire soigner"}
+	if meilleur.is_empty():
+		meilleur = monde.bagnes.cible(p, dir, j)
 	if meilleur.is_empty():
 		meilleur = monde.auberges.cible(p, dir, j)
 	if meilleur.is_empty():
@@ -1002,6 +1060,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"serrure", "geole", "saisie", "offrande":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].prison.utiliser(j, genre)
+		"bagne":
+			if id is String:
+				monde.bagnes.utiliser(j, id)
 		"cage":
 			if id is int and id == j.fiche["prison"] and monde.crochetage.tenter(j, "cage", p):
 				monde.ouvrir_cage(id, false)

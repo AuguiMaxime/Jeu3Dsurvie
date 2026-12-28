@@ -387,7 +387,7 @@ func _dessiner_boussole() -> void:
 		var d: Vector3 = l["pos"] - monde.local.global_position
 		var t: String = l["type"]
 		var loin := Vector2(d.x, d.z).length()
-		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire"] else 900.0)):
+		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire", "bagne"] else 900.0)):
 			ajouter.call(l["pos"], l["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.signe(t), Style.TEXTE, carte.couleur(l))
 	# Un nom qui en toucherait un autre descend d'une ligne
 	var pris: Array[Rect2] = []
@@ -617,7 +617,11 @@ func fiche_changee() -> void:
 			_munitions.text = "%s  %s" % [DB.nom_objet(m), _munitions.text]
 	elif c != null and DB.OBJETS[c["id"]]["type"] == "jet":
 		_munitions.text = "%d" % c["n"]
-	if f["quete"] < DB.QUETES.size():
+	if f.get("bagne", "") != "":           # esclave : on ne pense plus qu'à l'ordre reçu
+		var o: Dictionary = f.get("ordre", {})
+		_objectif.text = Commandes.texte(o.get("texte", "Esclave : attends les ordres"))
+		_objectif_n.text = "%d / %d" % [o["n"], o["nb"]] if o.get("nb", 1) > 1 else ""
+	elif f["quete"] < DB.QUETES.size():
 		var q: Dictionary = DB.QUETES[f["quete"]]
 		_objectif.text = Commandes.texte(q["titre"])
 		_objectif_n.text = "%d / %d" % [f["quete_n"], q["nb"]] if q["nb"] > 1 else ""

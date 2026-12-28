@@ -23,6 +23,7 @@ const P = {
 	camp: p("M48 10c24 0 36 16 36 34 0 12-6 18-12 22v16H24V66c-6-4-12-10-12-22 0-18 12-34 36-34z") + trou("M24 46a10 10 0 1 0 20 0 10 10 0 1 0-20 0zM52 46a10 10 0 1 0 20 0 10 10 0 1 0-20 0zM48 56l6 10H42zM36 72h4v10h-4zM46 72h4v10h-4zM56 72h4v10h-4z"),
 	infeste: p("M22 84V40c0-16 10-28 26-28s26 12 26 28v44z") + p("M12 80h72v10H12z", S) + trou("M44 26h8v12h11v8H52v24h-8V46H33v-8h11z"),
 	repaire: p("M12 10l18 6 48 54-8 8L16 28z") + p("M84 10l-18 6-48 54 8 8 54-50z") + p("M58 66l8-8 8 8 12 12-10 10-12-14zM38 66l-8-8-8 8-12 12 10 10 12-14z", S),
+	bagne: p("M8 34C28 12 68 12 88 34c-22-10-58-10-80 0z") + p("M43 22h10v64H43z", S) + `<g fill="none" stroke="${C}" stroke-width="6"><ellipse cx="24" cy="62" rx="12" ry="8"/><ellipse cx="72" cy="62" rx="12" ry="8"/></g>`,
 	bivouac: p("M48 18 90 82H6z") + p("M48 18 90 82H62z", S, 'class="nu"') + trou("M48 44l14 38H34z") + `<path d="M48 22 40 8M48 22l8-14" stroke="${C}" stroke-width="5" stroke-linecap="round"/>`,
 	ruine: p("M14 82V34l12 6 8-14v22l12-6 6 14 14-8v14l16 6v14z") + trou("M24 56h9v12h-9zM50 64h9v9h-9z"),
 	isole: p("M48 26 78 50v30H18V50z") + trou("M41 80V62h14v18z"),

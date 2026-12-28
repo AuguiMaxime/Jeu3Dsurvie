@@ -334,7 +334,8 @@ func detenus() -> Array:
 ## Renvoie où il se réveille.
 func enfermer(j: Joueur) -> Vector3:
 	var f := j.fiche
-	_saisir(j)
+	ville.monde.actions.confisquer(j, saisies)
+	_affaires.rpc(saisies.keys())
 	f["geole"] = ville.plan.id
 	j.en_cage = true
 	if not fermee:
@@ -345,51 +346,10 @@ func enfermer(j: Joueur) -> Vector3:
 	return _repere() * CELLULE
 
 
-## Tout ce qu'il a, sur le dos compris, sauf sa bourse : elle peut payer sa sortie.
-func _saisir(j: Joueur) -> void:
-	var f := j.fiche
-	var tenue := Tenue.portee(f)
-	if Inventaire.est_vide(f["inv"]) and tenue.is_empty():
-		return
-	var s: Dictionary = saisies.get_or_add(j.ident, {"cases": [], "tenue": {}})
-	s["cases"].append_array(f["inv"].filter(func(c): return c != null))
-	for e: String in tenue:
-		if s["tenue"].has(e):
-			s["cases"].append({"id": tenue[e], "n": 1})
-		else:
-			s["tenue"][e] = tenue[e]
-		f[e] = ""
-	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
-	ville.monde.actions.maj_tenue(j)
-	_affaires.rpc(saisies.keys())
-
-
 ## Il remet ce qu'il portait ; ce qui ne tient plus dans son sac est posé à côté.
 func rendre(j: Joueur) -> void:
-	var s: Dictionary = saisies[j.ident]
-	saisies.erase(j.ident)
+	ville.monde.actions.restituer(j, saisies, _repere() * Vector3(0, 0.1, 2.2))
 	_affaires.rpc(saisies.keys())
-	var f := j.fiche
-	var cases: Array = s["cases"]
-	for e: String in s["tenue"]:
-		if f[e] == "":
-			f[e] = s["tenue"][e]
-		else:
-			cases.append({"id": s["tenue"][e], "n": 1})
-	var trop := []
-	for c: Dictionary in cases:
-		var libre: int = f["inv"].find(null)
-		if libre >= 0:
-			f["inv"][libre] = c
-		else:
-			trop.append(c)
-	if not trop.is_empty():
-		ville.monde.entites.creer_sac(_repere() * Vector3(0, 0.1, 2.2), trop, "Sac de " + j.nom, true)
-	var a := ville.monde.actions
-	a.maj_tenue(j)
-	a.maj_main(j)
-	a.salir(j)
-	a.prevenir(j, "Tu as repris tes affaires." if trop.is_empty() else "Tu as repris tes affaires. Ce qui ne tenait plus est dans un sac, à tes pieds.")
 
 
 func _liberer(j: Joueur) -> void:

@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte"]:
+			"blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -1765,6 +1765,26 @@ func _commerce() -> void:
 
 
 ## Les pages de l'onglet Royaume.
+func _vie_bagne() -> void:
+	m.ciel.heure = 10.0
+	var c := m.bagnes
+	var b: Dictionary = m.gen.bagnes[0]
+	aller(c.ici(b, Vector2(9, 36)), b["pos"], -0.1)
+	await _sans_dessin(5.0)
+	await photo("b_dehors", 12)
+	c.capturer(m.local, b)
+	m.actions.maj_main(m.local)
+	aller(c.ici(b, Vector2(-1.0, 1.0)), c.ici(b, Vector2(1, -13)), -0.08)
+	await _sans_dessin(9.0)
+	await photo("b_dedans", 12)
+	aller(c.ici(b, Vector2(-1.0, -4.0)), c.ici(b, Vector2(0, 17)), -0.05)
+	await _sans_dessin(1.0)
+	await photo("b_porte", 12)
+	m.interface.ouvrir_menu("carte")
+	await photo("b_carte", 12)
+	m.interface.fermer_menu()
+
+
 func _nations() -> void:
 	m.ciel.heure = 10.0
 	var n := m.nations

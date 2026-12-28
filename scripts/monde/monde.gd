@@ -34,6 +34,7 @@ var convois: Convois
 var negoce: Negoce
 var assommades: Assommades
 var captifs: Captifs
+var bagnes: Bagnes
 var crochetage: Crochetage
 var prouts: Prouts
 var ramassage: Ramassage
@@ -63,6 +64,8 @@ var _camps := {}                 # camps et grottes : id -> {"vivants": {type: n
 var grand := false               # vrai sur la grande carte, faux sur l'île des premières parties
 var edition := false             # l'éditeur de carte est ouvert : personne ne vit ici
 var _nuit_raid := 0
+var _bagnes_a_choisir := false
+var _occupe := []               # ce que les joueurs ont bâti ou laissé, pour poser les camps ailleurs
 var _t := 0.0
 var _t_sauve := 0.0
 var _t_demande := 0.0
@@ -96,6 +99,7 @@ func _ready() -> void:
 	convois = _enfant(Convois.new(), "Convois")
 	negoce = _enfant(Negoce.new(), "Negoce")
 	captifs = _enfant(Captifs.new(), "Captifs")
+	bagnes = _enfant(Bagnes.new(), "Bagnes")
 	assommades = _enfant(Assommades.new(), "Assommades")
 	crochetage = _enfant(Crochetage.new(), "Crochetage")
 	prouts = _enfant(Prouts.new(), "Prouts")
@@ -180,6 +184,9 @@ func _demarrer_hote() -> void:
 	gen.eviter = s["eviter"] if s.has("eviter") else _bases_existantes(s)
 	if grand:
 		gen.menagees = s["menagees"] if s.has("menagees") else _terrains_pris(s)
+	gen.bagnes = s.get("bagnes", {}).get("places", [])
+	_bagnes_a_choisir = not s.has("bagnes")
+	_occupe = _terrains_pris(s) if grand and _bagnes_a_choisir else []
 	await _construire(g, s.get("fondees", []), s.get("structures", []).map(func(p): return p["t"].origin))
 	charge = true
 	if s.is_empty():
@@ -255,6 +262,9 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 		gen.refuge = Refuge.choisir(gen, pieces)
 	if not edition:                  # l'éditeur montre la carte telle qu'elle est dessinée
 		Refuge.appliquer(gen)
+		if _bagnes_a_choisir:
+			gen.bagnes = Bagnes.choisir(gen, _occupe)
+		Bagnes.appliquer(gen)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
 	interface.chargement(0.75, "Plantation des forêts...")
 	await get_tree().process_frame
@@ -265,6 +275,7 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 	paysage.construire(self)
 	_construire_cages()
 	_dresser_refuge()
+	bagnes.construire()
 	for i in gen.villes.size():
 		var p := gen.villes[i]
 		var v: Ville = get_node("Ville_" + p.id)
@@ -995,6 +1006,8 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 			villes[f["geole"]].prison.revenir(j)
 		else:
 			f["geole"] = ""
+	if f.get("bagne", "") != "":
+		bagnes.revenir(j)
 	if f["pos"] is Vector3:           # il reprend sa partie : le temps de voir où il est
 		j.repit = temps_jeu + 15.0
 	actions.salir(j)
@@ -1037,17 +1050,18 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [], gen.refuge)
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [], gen.refuge, gen.bagnes)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array, refuge: Dictionary) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array, refuge: Dictionary, camps: Array) -> void:
 	if gen.graine != 0:
 		return
 	_choisir_carte(version, Retouches.depuis_paquet(retouches))
 	gen.graine = g
 	gen.eviter = eviter
 	gen.refuge = refuge
+	gen.bagnes = camps
 	if grand:
 		gen.menagees = menagees
 	await _construire(g, fondees)
@@ -1060,7 +1074,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "nations": nations.pour_invite()})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "nations": nations.pour_invite(), "bagnes": bagnes.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -1082,6 +1096,7 @@ func _etat(e: Dictionary) -> void:
 		villes[id].recevoir_etat(e["villes"][id])
 	blobage.recevoir(e["blobage"])
 	nations.recevoir(e["nations"])
+	bagnes.malles = e["bagnes"]
 	_declarer_soigneurs()
 	for i in e["cages"].size():
 		_cage(i, e["cages"][i])
@@ -1162,6 +1177,7 @@ func enregistrer() -> void:
 		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter(), "sous_sols": sous_sols.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
+		s["bagnes"] = bagnes.exporter()
 		s["annexes"] = annexes.exporter()
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()
@@ -1208,6 +1224,7 @@ func _restaurer(s: Dictionary) -> void:
 	nations.importer(s.get("nations", {}))
 	recrues.importer(s.get("recrues", {}))
 	captifs.importer(s.get("captifs", []))
+	bagnes.importer(s.get("bagnes", {}))
 	presences.importer(s.get("presences", {}))
 	annexes.importer(s.get("annexes", {}))
 	hordes.importer(s.get("hordes", []))

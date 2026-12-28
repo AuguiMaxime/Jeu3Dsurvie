@@ -226,6 +226,8 @@ func repondre(i: int) -> void:
 	if j.mort or j.en_cage:
 		return
 	match a["genre"]:
+		"bagne":
+			monde.bagnes.repondre(j, a, i)
 		"offre":
 			if i == 0:
 				_accepter(j, a["service"])
@@ -413,7 +415,7 @@ func bandit(p: Vector3, chef := false, d := {}) -> Bandit:
 func _provoquer(j: Joueur) -> void:
 	if not _prochaine.has(j.ident):
 		_prochaine[j.ident] = monde.temps_jeu + randf_range(PREMIERE[0], PREMIERE[1])
-	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.protege() or j.vehicule != null or monde.paysage.sous_roche(j.global_position):
+	if monde.temps_jeu < _prochaine[j.ident] or j.mort or j.en_cage or j.fiche.get("bagne", "") != "" or j.protege() or j.vehicule != null or monde.paysage.sous_roche(j.global_position):
 		return
 	if monde.zone_sure(j.global_position) or _rencontres.any(func(r): return r["pos"].distance_to(j.global_position) < 300.0):
 		return

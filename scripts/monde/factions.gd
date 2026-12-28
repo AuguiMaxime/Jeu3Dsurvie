@@ -465,7 +465,7 @@ var _repit := {}                 # joueur -> heure où l'on peut de nouveau le t
 
 
 func peut_etre_traque(j: Joueur) -> bool:
-	return j != null and not j.mort and not j.en_cage and heure() >= _repit.get(j.ident, -1.0)
+	return j != null and not j.mort and not j.en_cage and j.fiche.get("bagne", "") == "" and heure() >= _repit.get(j.ident, -1.0)
 
 
 ## Ils visent une ville du joueur, ou le joueur lui-même. Une ville est prévenue un peu avant.

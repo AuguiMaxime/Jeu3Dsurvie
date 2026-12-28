@@ -229,6 +229,9 @@ func flairer(p: Vector3) -> Vector3:
 # ============================================================ Avec les joueurs
 
 func parler(j: Joueur, v: Voyageur) -> void:
+	if v is Esclave:
+		monde.bagnes.parler(j, v)
+		return
 	if v.mort or v._ennemi != null:
 		return
 	if v.coleres.get(j.ident, 0) > 0:
@@ -246,6 +249,8 @@ func parler(j: Joueur, v: Voyageur) -> void:
 
 ## Un coup malheureux passe ; au deuxième, tout le groupe riposte.
 func facher(v: Voyageur, source: Entite) -> void:
+	if v is Esclave:
+		return
 	var ident := ""
 	if source is Joueur:
 		ident = source.ident

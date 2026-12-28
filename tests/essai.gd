@@ -55,6 +55,7 @@ const GROUPES := {
 	"blober": ["_blober", "_blober_derange", "_blober_loin"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
+	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"editeur": [],
 	"souterrains": [],
@@ -209,7 +210,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -7463,3 +7464,158 @@ func _nations_sauvegarde() -> void:
 	var bon := m.villes.values().filter(func(v): return avant[v.plan.id][0] == v.societe.faction and absi(avant[v.plan.id][1] - m.nations.pib(v.plan.id)) <= maxi(avant[v.plan.id][1] / 3, 60)).size()
 	ok(bon == m.villes.size(), "drapeaux et richesses retrouvés (%d sur %d)" % [bon, m.villes.size()])
 	ok(m.nations.eteintes.has("givre_1") and m.villes["givre_1"].societe.eteinte, "la ville éteinte l'est toujours")
+
+
+# ============================================================ Camps d'esclaves
+
+func _bagne_places() -> void:
+	print("Camps d'esclaves : où ils sont")
+	var l := m.gen.bagnes
+	ok(l.size() == Bagnes.CAMPS.size(), "%d camps placés" % l.size())
+	for b: Dictionary in l:
+		var bas := INF
+		var haut := -INF
+		for k in 12:
+			var h: float = m.bagnes.ici(b, Vector2.from_angle(k * TAU / 12) * 17.0).y
+			bas = minf(bas, h)
+			haut = maxf(haut, h)
+		var pres := m.gen.lieux.filter(func(x): return x["type"] != "bagne" and Vector2(x["pos"].x - b["pos"].x, x["pos"].z - b["pos"].z).length() < x["rayon"] + 50.0)
+		ok(pres.is_empty() and haut - bas < 7.0, "%s : à l'écart, dénivelé %.1f m" % [b["nom"], haut - bas])
+
+
+func _prendre(f: String) -> Dictionary:
+	var b: Dictionary = m.gen.bagnes.filter(func(x): return x["faction"] == f)[0]
+	var ou := m._point_autour(b["pos"], 60.0, 80.0)
+	aller(ou if ou != Vector3.INF else b["pos"] + Vector3(60, 0, 0))
+	await attendre(0.3)
+	j().repit = 0.0
+	var s := (m.annexes.bandit(j().global_position + Vector3(0, 0.2, 14)) if f == "pillards" else m.factions.recruter(f, j().global_position + Vector3(0, 0, 14), {})) as Soldat
+	s.set_physics_process(false)
+	m.actions.blesser_joueur(j(), 9999.0, s, {})
+	await jusqua(func(): return not j().mort, 8)
+	if is_instance_valid(s):
+		m.entites.retirer(s.eid)
+	return b
+
+
+func _bagne_travail() -> void:
+	print("Camps d'esclaves : le travail")
+	m.ciel.heure = 9.0
+	m.crochetage.imposee = -1.0
+	m.actions.donner(j(), "bois", 7)
+	j().fiche["corps"] = "manteau"
+	var b := await _prendre("libres")
+	var c := m.bagnes
+	ok(j().fiche["bagne"] == b["id"] and not j().en_cage and j().global_position.distance_to(b["pos"]) < 12.0, "réveil dans le camp de la faction")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == 0 and Inventaire.compter(j().fiche["inv"], "pioche_pierre") == 1 and j().objet_main == "pioche_pierre", "une pioche en main, et plus rien d'autre")
+	await attendre(1.0)
+	var v: Dictionary = c._vif(b)
+	ok(v["g"].size() == 5 and v["e"].size() == 6, "5 gardes, 6 esclaves")
+	ok(await jusqua(func(): return j().fiche["ordre"].get("genre", "") == "miner", 14), "un garde ordonne de miner")
+	ok(m.entites.liste[v["g"][0]]._ennemi == null, "personne ne le frappe")
+	var f: Vector3 = c.ici(b, Bagnes.FILONS[2])
+	aller(c.ici(b, Bagnes.FILONS[2] * 0.8))
+	await attendre(0.3)
+	for k in 40:
+		if j().fiche["ordre"].get("genre", "") != "miner":
+			break
+		m.actions.attaquer((f - j().global_position).normalized(), (f - j().global_position).normalized())
+		await attendre(0.75)
+	ok(j().fiche["ordre"]["genre"] == "porter", "huit coups de pioche, puis porter les pierres")
+	aller(c.ici(b, Bagnes.TAS + Vector2(0, -2.6)))
+	await attendre(0.3)
+	var cible := c.cible(j().global_position, c.ici(b, Bagnes.TAS) - j().global_position, j())
+	ok(cible.get("id", "") == "tas", "le tas de pierres se vise")
+	m.actions.interagir("bagne", "tas")
+	ok(j().fiche["ordre"]["genre"] == "repos", "il souffle")
+	c._ordonner(j(), "miner", "Mine")
+	j().fiche["ordre"]["reste"] = 2.0
+	j().fiche["pv"] = 100.0
+	ok(await jusqua(func(): return j().fiche["pv"] < 95.0, 25), "désobéir : un garde vient le frapper")
+	ok(await jusqua(func(): return not c.puni(b["id"], j()), 30) and not j().mort and j().fiche["pv"] > 1.0, "la rossée s'arrête (%d pv)" % j().fiche["pv"])
+	await attendre(3.0)
+	var pv: float = j().fiche["pv"]
+	await attendre(3.0)
+	ok(j().fiche["pv"] >= pv, "ensuite, on le laisse")
+
+
+func _bagne_evasion() -> void:
+	print("Camps d'esclaves : s'évader")
+	var c := m.bagnes
+	var b := c.par_id(j().fiche["bagne"])
+	var v: Dictionary = c._vif(b)
+	m.ciel.heure = 1.0
+	await attendre(6.0)
+	ok(_dormeurs_du_camp(v) == 2, "la nuit, deux gardes dorment")
+	j().accroupi = true
+	aller(c.ici(b, Vector2.from_angle(Bagnes.BRECHE[0]) * 22.0))
+	ok(await jusqua(func(): return j().fiche["bagne"] == "", 4), "sorti par la brèche")
+	ok(not v["fuyards"].get(j().ident, true), "sans être vu")
+	aller(c.ici(b, Bagnes.MALLE + Vector2(0, 1.4)))
+	await attendre(0.5)
+	ok(c.cible(j().global_position, c.ici(b, Bagnes.MALLE) - j().global_position, j()).get("id", "") == "malle", "la malle se vise")
+	m.actions.interagir("bagne", "malle")
+	ok(Inventaire.compter(j().fiche["inv"], "bois") == 7 and j().fiche["corps"] == "manteau", "affaires reprises")
+	m.ciel.heure = 9.0
+	j().accroupi = false
+	j().fiche["pv"] = 100000.0
+	aller(c.ici(b, Vector2(0, 22)))
+	ok(await jusqua(func(): return v["fuyards"].get(j().ident, false), 10), "revu devant la porte, il est pourchassé")
+	ok(await jusqua(func(): return j().fiche["pv"] < 100000.0, 15), "et frappé")
+	aller(c.ici(b, Vector2(0, 120)))
+	ok(await jusqua(func(): return not v["fuyards"].has(j().ident), 5), "semé")
+
+
+func _dormeurs_du_camp(v: Dictionary) -> int:
+	return v["g"].filter(func(i): return m.entites.liste[i].dort()).size()
+
+
+func _bagne_revolte() -> void:
+	print("Camps d'esclaves : la révolte")
+	j().fiche["pv"] = 100.0
+	var c := m.bagnes
+	var b := await _prendre("pillards")
+	ok(j().fiche["bagne"] == b["id"], "abattu par un pillard : camp des pillards")
+	await attendre(1.5)
+	var v: Dictionary = c._vif(b)
+	var x := m.entites.liste[v["e"][0]] as Esclave
+	j().fiche["pv"] = 100000.0
+	aller(x.global_position + Vector3(1.0, 0, 0))
+	m.actions.interagir("voyageur", x.eid)
+	ok(m.annexes._attente.get(j().ident, {}).get("genre", "") == "bagne", "on peut lui parler")
+	for i: int in v["e"]:
+		m.entites.liste[i].gagne = true
+	aller(x.global_position + Vector3(1.0, 0, 0))
+	m.actions.interagir("voyageur", x.eid)
+	m.annexes.repondre(0)
+	ok(v["e"].all(func(i): return m.entites.liste[i].revolte), "tous se soulèvent")
+	ok(await jusqua(func(): return v["g"].any(func(i): return not m.entites.liste.has(i) or m.entites.liste[i].pv < m.entites.liste[i].pv_max), 20), "ils frappent les gardes")
+	for i: int in v["g"].duplicate():
+		if m.entites.liste.has(i):
+			m.entites.liste[i].blesser(9999.0, j())
+	ok(await jusqua(func(): return j().fiche["bagne"] == "", 5), "plus de garde : libre")
+	ok(c.etats[b["id"]]["gardes"] == 0 and c.etats[b["id"]]["retour"] > c._date() + 2.0, "le camp reste vide quelques jours")
+	ok(c.preneur(j()).is_empty() and not c.tenu(b["id"]), "personne n'y est plus enfermé")
+	aller(b["pos"] + Vector3(400, 0, 0))
+	await attendre(2.5)
+	c.etats[b["id"]]["retour"] = c._date() - 0.1
+	ok(await jusqua(func(): return c.etats[b["id"]]["gardes"] == 5 and c.etats[b["id"]]["esclaves"] == 6, 5), "puis il se repeuple")
+
+
+func _bagne_sauvegarde() -> void:
+	print("Camps d'esclaves : sauvegarde")
+	j().fiche["pv"] = 100.0
+	var b := await _prendre("vase")
+	var places := m.gen.bagnes.duplicate(true)
+	var decors := m.gen.decors.size()
+	m.enregistrer()
+	Reseau.sauvegarde = ""
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 90)
+	m = get_tree().current_scene as Monde
+	ok(m.gen.bagnes == places and m.gen.decors.size() == decors, "les camps n'ont pas bougé")
+	ok(j().fiche["bagne"] == b["id"] and j().global_position.distance_to(b["pos"]) < 20.0, "toujours esclave")
+	ok(j().ident in m.bagnes.malles[b["id"]], "ses affaires sont toujours dans la malle")
+	ok(await jusqua(func(): return not m.bagnes._vif(b)["g"].is_empty() and j().fiche["ordre"].get("genre", "") != "", 15), "les gardes et leurs ordres aussi")

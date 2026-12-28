@@ -29,6 +29,7 @@ var retouches: Retouches                # ce que l'éditeur de carte a changé, 
 var eviter: Array = []                  # points où elle ne doit pas se poser (bases d'une ancienne partie)
 var fondees: Array = []                 # fiches des villes fondées par les joueurs {id, nom, faction, centre, quart, graine}
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
+var bagnes: Array = []                 # camps d'esclaves {id, nom, faction, pos, rot} (voir Bagnes)
 var refuge := {}                        # qui se tient où au refuge (voir Refuge)
 
 # Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)

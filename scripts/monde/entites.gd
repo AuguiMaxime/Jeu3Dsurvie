@@ -145,6 +145,8 @@ func _nouvelle(genre: String) -> Entite:
 		"soldat": return Soldat.new()
 		"bandit": return Bandit.new()
 		"voyageur": return Voyageur.new()
+		"geolier": return Geolier.new()
+		"esclave": return Esclave.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()
 		"acheteur": return Acheteur.new()

@@ -200,6 +200,8 @@ func _combattre(delta: float) -> void:
 	await get_tree().create_timer(0.35).timeout
 	if is_instance_valid(self) and not mort and is_instance_valid(vise) and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
 		vise.blesser(force, self)
+		if self is Geolier and vise is Joueur:
+			monde.bagnes.coup_porte(get("bagne"), vise)
 
 
 ## Droit devant en pleine nature ; par les rues et les portes dès qu'il approche d'une ville.
