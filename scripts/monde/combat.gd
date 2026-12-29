@@ -200,12 +200,42 @@ static func epargne(e: Entite) -> bool:
 	return e.mort or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage())
 
 
+const PVP := 0.6                 # part des dégâts entre joueurs : les armes sont réglées pour les zombies
+
+## En PvP : un autre joueur, ou la bête d'un autre joueur.
+func rival(e: Entite, ident: String) -> bool:
+	return (e is Joueur and not e.en_cage and monde.adversaires(ident, e.ident)) or (e is Animal and not e.sauvage() and not e.a_vendre() and monde.adversaires(ident, e.maitre))
+
+
+## Ce que les coups de ce joueur (ou de personne) épargnent.
+func intouchable(e: Entite, j: Joueur) -> bool:
+	if not e.mort and j and rival(e, j.ident):
+		return false
+	return e is Joueur or epargne(e)
+
+
+static func adouci(e: Entite) -> float:
+	return PVP if e is Joueur else 1.0
+
+
+## En PvP, tirer sur un véhicule occupé : la carrosserie prend, ou son conducteur s'il est à découvert.
+func _tirer_sur_vehicule(j: Joueur, v: Vehicule, degats: float) -> bool:
+	for o: int in v.occupants:
+		var e = monde.entites.liste.get(o)
+		if j and e is Joueur and not intouchable(e, j):
+			e.blesser(degats * PVP, j)
+			return true
+	return false
+
+
 ## Un projectile ou une balle touche. Renvoie faux si la cible ne craint rien.
 func atteindre(j: Joueur, e: Entite, degats: float, a: Dictionary, cadence := 0.7) -> bool:
-	if e is Joueur or epargne(e):
+	if e is Vehicule:
+		return _tirer_sur_vehicule(j, e, degats)
+	if intouchable(e, j):
 		return false
 	if degats > 0.0:
-		e.blesser(degats, j)
+		e.blesser(degats * adouci(e), j)
 	infliger(e, a, j)
 	if j:
 		monde.actions.gagner(j, "tir", (3.0 if not e is Blob else 0.4) * clampf(cadence / 0.7, 0.12, 1.0))
@@ -223,7 +253,7 @@ func infliger(e: Entite, a: Dictionary, source: Entite) -> void:
 		_mal(e, "saigne", a["saigne"], source)
 	if a.has("feu"):
 		enflammer(e, a["feu"], source)
-	if a.has("sonne"):
+	if a.has("sonne") and not e is Joueur:
 		var n: float = a["sonne"] * (0.25 if e is Zombie and e.def.has("boss") else 1.0)
 		e.sonne = maxf(e.sonne, n)
 		_etourdi.rpc(e.eid, n)
@@ -248,7 +278,7 @@ func _mal(e: Entite, genre: String, duree: float, source: Entite) -> void:
 func _cracher(j: Joueur, a: Dictionary, dir: Vector3) -> bool:
 	var touche := false
 	for e: Entite in monde.entites.liste.values():
-		if e is Joueur or epargne(e):
+		if intouchable(e, j) or e == j:
 			continue
 		var v := e.global_position + Vector3.UP * e.taille * 0.5 - (j.global_position + Vector3.UP * j.hauteur_tir())
 		if v.length() < a["porte"] and (v.length() < 1.2 or dir.angle_to(v) < 0.26) and j.voit(e):
@@ -315,7 +345,7 @@ func arrivee(p: Projectile, ou: Vector3, e: Entite) -> void:
 	var d: Dictionary = DB.OBJETS[p.objet]
 	var j = monde.entites.liste.get(p.tireur) as Joueur
 	var use := false
-	if e and not e is Vehicule:
+	if e and (not e is Vehicule or monde.pvp):
 		var a: Dictionary = DB.OBJETS[p.arme].duplicate()
 		a.merge(d, true)
 		var n := p.degats
@@ -367,10 +397,11 @@ func ramasser(p: Projectile) -> void:
 			return
 
 
-## Qui fait sauter une mine : jamais un joueur, ni ses bêtes, ni un passant.
+## Qui fait sauter une mine : jamais un joueur, ni ses bêtes, ni un passant. En PvP, les rivaux de celui qui l'a posée.
 func declenche_mine(p: Projectile, rayon: float) -> bool:
+	var j = monde.entites.liste.get(p.tireur) as Joueur
 	for e: Entite in monde.entites.liste.values():
-		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())) and e.global_position.distance_to(p.global_position) < rayon:
+		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage()) or (j and rival(e, j.ident))) and e.global_position.distance_to(p.global_position) < rayon:
 			return true
 	return false
 
@@ -397,9 +428,11 @@ func exploser(ou: Vector3, rayon: float, degats: float, source: Joueur) -> bool:
 		if e is Joueur:
 			if e == source:             # ses propres explosifs lui font mal, pas ceux de ses amis
 				monde.actions.blesser_joueur(e, n * 0.4, null, {})
+			elif not intouchable(e, source):
+				e.blesser(n * PVP, source)
 		elif e is Vehicule:
 			monde.garage._abimer(e, n * 0.6)
-		elif not epargne(e):
+		elif not intouchable(e, source):
 			touche = touche or not e is Blob
 			e.blesser(n, source)
 			e.recul = (milieu - centre).normalized() * Vector3(1, 0, 1) * 15.0 * (1.0 - d / rayon) * (0.3 if e is Zombie and e.def.has("boss") else 1.0)
@@ -450,8 +483,10 @@ func _physics_process(delta: float) -> void:
 					if absf(e.global_position.y - z["pos"].y) > 2.0 or Vector2(e.global_position.x - z["pos"].x, e.global_position.z - z["pos"].z).length() > z["rayon"]:
 						continue
 					if e is Joueur:
+						if source:
+							monde.actions.accuser(e, source)
 						monde.actions.blesser_joueur(e, 3.5, null, {})
-					elif not epargne(e):
+					elif not intouchable(e, source as Joueur):
 						enflammer(e, 3.0, source)
 	_zones = _zones.filter(func(z): return z["reste"] > 0.0)
 	for id: int in _maux.keys():

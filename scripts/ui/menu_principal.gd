@@ -78,6 +78,7 @@ func _choix_monde(heberge: bool) -> void:
 	_contenu.add_child(Style.label("Héberger" if heberge else "Jouer seul", 32, Style.TEXTE, true))
 	if heberge:
 		_pseudo()
+		_mode()
 	_liste_mondes(heberge)
 	_contenu.add_child(Style.label("Nouveau monde", 20, Style.DOUX))
 	var champ := LineEdit.new()
@@ -231,6 +232,16 @@ func _lancer(nom: String, g: int, heberge: bool) -> void:
 		Reseau.jouer_solo(nom, g)
 	elif Reseau.heberger(nom, g) != OK:
 		_info.text = "Impossible d'héberger : une partie est peut-être déjà ouverte sur ce PC."
+
+
+## Coop ou PvP : l'hôte choisit, et peut encore changer dans le menu Échap.
+func _mode() -> void:
+	var b := Style.bouton("", func(): Reseau.pvp = not Reseau.pvp, 20)
+	b.tooltip_text = "En PvP, les joueurs peuvent se blesser, se tuer et se prendre leur sac."
+	var maj := func(): b.text = "Mode : " + ("PvP, chacun pour soi" if Reseau.pvp else "coop, entre alliés")
+	b.pressed.connect(maj)
+	maj.call()
+	_contenu.add_child(b)
 
 
 func _pseudo() -> void:

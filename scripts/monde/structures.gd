@@ -81,11 +81,17 @@ func a_portee(p: Vector3, dir: Vector3, portee: float) -> int:
 	return r
 
 
-func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE) -> Array:
+## En PvP : bâti par un autre joueur que celui-ci. Côté hôte.
+func a_autrui(sid: int, qui: String) -> bool:
+	return monde.adversaires(pieces[sid].get("par", ""), qui)
+
+
+## « qui » : l'identifiant de celui qui s'en sert ; en PvP, les coffres des autres ne comptent pas.
+func coffres_autour(p: Vector3, rayon := DB.RAYON_BASE, qui := "") -> Array:
 	var r := []
 	for sid: int in pieces:
 		# Une mangeoire garde la nourriture des animaux : ni le craft ni les récoltes n'y touchent
-		if pieces[sid].has("contenu") and not pieces[sid]["type"] in MANGEOIRES and pieces[sid]["t"].origin.distance_to(p) < rayon:
+		if pieces[sid].has("contenu") and not pieces[sid]["type"] in MANGEOIRES and pieces[sid]["t"].origin.distance_to(p) < rayon and not a_autrui(sid, qui):
 			r.append(sid)
 	return r
 
@@ -341,13 +347,14 @@ func _occupe(type: String, t: Transform3D) -> bool:
 
 # --- Côté hôte ---
 
-func poser(type: String, t: Transform3D) -> int:
+func poser(type: String, t: Transform3D, par := "") -> int:
 	if type == "garage":           # les touffes et les branches passeraient à travers la dalle
 		for i in monde.nature.autour(t.origin, 6.5):
 			monde.nature.recolter(i)
 	var sid := _suivant
 	_suivant += 1
 	_ajouter.rpc(sid, type, t, float(DB.CONSTRUCTIONS[type]["pv"]), false)
+	pieces[sid]["par"] = par
 	return sid
 
 
@@ -644,6 +651,8 @@ func exporter(avec_contenu: bool) -> Array:
 				e[k] = s[k]
 		if avec_contenu and s.has("contenu"):
 			e["contenu"] = s["contenu"]
+		if avec_contenu:                # reste chez l'hôte
+			e["par"] = s.get("par", "")
 		r.append(e)
 	return r
 
@@ -651,6 +660,7 @@ func exporter(avec_contenu: bool) -> Array:
 func importer(liste: Array) -> void:
 	for e: Dictionary in liste:
 		_ajouter(e["sid"], e["type"], e["t"], e["pv"], true)
+		pieces[e["sid"]]["par"] = e.get("par", Reglages.identifiant)       # sauvegarde d'avant : à l'hôte
 		if e.has("contenu"):
 			pieces[e["sid"]]["contenu"] = e["contenu"]
 		if e["type"] in ["potager", "recuperateur"]:

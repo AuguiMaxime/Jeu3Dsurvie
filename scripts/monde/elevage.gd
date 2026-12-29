@@ -176,7 +176,7 @@ func _garde_manger(p: Vector3) -> Array:
 
 ## Range la production dans le coffre le plus proche, sinon dans la mangeoire.
 func _produire(a: Animal, sid: int) -> void:
-	var coffres := monde.structures.coffres_autour(a.poste, 40.0)
+	var coffres := monde.structures.coffres_autour(a.poste, 40.0, a.maitre)
 	coffres.sort_custom(func(x, y): return monde.structures.pieces[x]["t"].origin.distance_squared_to(a.poste) < monde.structures.pieces[y]["t"].origin.distance_squared_to(a.poste))
 	coffres.append(sid)
 	for o: String in a.def["produit"]:

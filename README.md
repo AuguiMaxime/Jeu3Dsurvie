@@ -82,6 +82,12 @@ Code : `scripts/entites/vehicule.gd` (mouvement) et `scripts/monde/garage.gd` (r
 L'hôte choisit « Héberger une partie » ; les autres « Rejoindre un ami » avec son adresse IP.
 En dehors du même réseau, l'hôte doit ouvrir le port UDP 24545 sur sa box, ou tout le monde peut utiliser un réseau privé du type Tailscale ou Radmin VPN.
 
+En hébergeant, le bouton « Mode » choisit coop ou PvP ; l'hôte peut encore changer dans le menu Échap. En PvP :
+
+- Coups, balles, flèches, explosifs, pièges, véhicules et compagnons blessent les autres joueurs, à 60 % des dégâts habituels (`PVP` dans `scripts/monde/combat.gd`).
+- Tué par un joueur, on laisse son sac sur place et on se relève au point de départ, protégé 40 secondes ou jusqu'à son premier coup.
+- Les autres joueurs n'apparaissent pas sur la carte. Leurs portes sont verrouillées et leurs constructions ne se démontent pas : il faut les faire sauter. Leurs coffres s'ouvrent si on arrive jusqu'à eux.
+
 ## Ajouter ses sons
 
 Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des noms de [la liste](assets/sons/LISTE.md). Il est joué automatiquement.

@@ -60,6 +60,7 @@ var cages_fermees: Array[bool] = []
 var _portes: Array[Node3D] = []
 var _t_cage: Array[float] = []
 const RETOUR_LOOT := 3600.0     # une heure de jeu réelle : caisses et épaves ont de nouveau du butin
+var pvp := false                 # les joueurs peuvent se blesser ; l'hôte décide, les invités le savent
 var illimite := false            # mode essai : fabriquer et construire ne coûte rien (réglage de l'hôte, gardé avec le monde)
 var temps_jeu := 0.0             # secondes passées dans ce monde, sauvegardées
 var _contenus := {}              # caisses déjà ouvertes : i -> {t: instant du dernier remplissage, cases}
@@ -195,6 +196,7 @@ func _demarrer_hote() -> void:
 	_occupe = _terrains_pris(s) if grand and _bagnes_a_choisir else []
 	await _construire(g, s.get("fondees", []), s.get("structures", []).map(func(p): return p["t"].origin))
 	charge = true
+	pvp = Reseau.pvp and Reseau.en_ligne
 	if s.is_empty():
 		_peupler()
 	else:
@@ -802,6 +804,25 @@ func _lancer_raid() -> void:
 		return
 
 
+# ============================================================ PvP
+
+## Vrai si ces deux joueurs (identifiants) peuvent s'en prendre l'un à l'autre. Côté hôte.
+func adversaires(a: String, b: String) -> bool:
+	return pvp and a != "" and b != "" and a != b
+
+
+@rpc("authority", "call_local", "reliable")
+func regler_pvp(oui: bool) -> void:
+	if oui != pvp and charge:
+		interface.message(TEXTE_PVP if oui else "Partie en coop : les joueurs ne peuvent plus se blesser.")
+	pvp = oui
+	for j in entites.joueurs():
+		j.montrer_nom()
+
+
+const TEXTE_PVP := "Partie en PvP : les autres joueurs peuvent te tuer et prendre ton sac."
+
+
 # ============================================================ Cages
 
 ## Tombé en ville ou juste à côté, on y est soigné : {pos, nom, hostile}, ou rien si tout est trop loin.
@@ -1016,6 +1037,9 @@ func _accueillir(pair: int, id: String, pseudo: String, apparence := {}) -> void
 		bagnes.revenir(j)
 	if f["pos"] is Vector3:           # il reprend sa partie : le temps de voir où il est
 		j.repit = temps_jeu + 15.0
+	if pvp:
+		j.repit = temps_jeu + Actions.REPIT
+		actions.prevenir(j, TEXTE_PVP)
 	actions.salir(j)
 	if pair != 1:
 		actions.annoncer("%s a rejoint la partie." % pseudo)
@@ -1079,7 +1103,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	var pair := Reseau.expediteur()
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
-	_etat.rpc_id(pair, {"jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
+	_etat.rpc_id(pair, {"pvp": pvp, "jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
 		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "nations": nations.pour_invite(), "bagnes": bagnes.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
@@ -1087,6 +1111,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _etat(e: Dictionary) -> void:
 	charge = true
+	pvp = e["pvp"]
 	sous_sols.importer(e["sous_sols"])
 	ciel.regler(e["jour"], e["heure"])
 	nature.charger(e["vides"])

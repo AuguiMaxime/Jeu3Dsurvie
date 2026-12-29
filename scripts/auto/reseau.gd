@@ -12,6 +12,7 @@ var sauvegarde := ""      # nom du monde à charger ou à créer
 var graine := 0           # graine de génération d'un nouveau monde
 var message_menu := ""    # message affiché au retour au menu
 var en_ligne := false
+var pvp := false          # choisi en hébergeant : les joueurs peuvent se blesser et se tuer
 var carte: Retouches              # carte faite dans l'éditeur pour le nouveau monde, ou null
 var petite_ile := false           # nouvelle partie sur l'ancienne île de 1 km (essais)
 var essai := ""                   # partie lancée depuis l'éditeur : la carte où commencer, « surface » ou une grotte

@@ -28,6 +28,13 @@ if [ $# -eq 0 ] || [[ " $* " == *" coop_ville "* ]]; then
 		P[$!]=v$g
 	done
 fi
+# PvP : deux joueurs s'affrontent
+if [ $# -eq 0 ] || [[ " $* " == *" coop_pvp "* ]]; then
+	for g in hote invite; do
+		XDG_DATA_HOME=$D/p$g timeout 150 $GODOT --headless --path . res://tests/coop.tscn -- $g pvp > $D/p$g.txt 2>&1 &
+		P[$!]=p$g
+	done
+fi
 R=0
 for p in ${!P[@]}; do
 	wait $p || R=1

@@ -681,7 +681,7 @@ func contenu_change() -> void:
 func _coffre() -> int:
 	var meilleur := -1
 	var dmin := INF
-	for sid: int in monde.structures.coffres_autour(poste, PORTEE_TRAVAIL):
+	for sid: int in monde.structures.coffres_autour(poste, PORTEE_TRAVAIL, maitre):
 		var s: Dictionary = monde.structures.pieces[sid]
 		var d: float = s["t"].origin.distance_to(global_position)
 		if d < dmin and s["contenu"].any(func(c): return c == null):
@@ -714,7 +714,7 @@ func _livrer(delta: float) -> void:
 
 func _stock(o: String) -> int:
 	var n := 0
-	for sid: int in monde.structures.coffres_autour(poste):
+	for sid: int in monde.structures.coffres_autour(poste, DB.RAYON_BASE, maitre):
 		n += Inventaire.compter(monde.structures.pieces[sid]["contenu"], o)
 	return n
 
@@ -930,7 +930,7 @@ func _preleve(cout: Dictionary) -> bool:
 			return false
 	for o: String in cout:
 		var reste: int = cout[o]
-		for sid: int in monde.structures.coffres_autour(poste):
+		for sid: int in monde.structures.coffres_autour(poste, DB.RAYON_BASE, maitre):
 			if reste > 0:
 				reste = Inventaire.retirer(monde.structures.pieces[sid]["contenu"], o, reste)
 				monde.actions.conteneur_change("s:%d" % sid)

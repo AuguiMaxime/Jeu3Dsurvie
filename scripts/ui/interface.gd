@@ -1322,6 +1322,13 @@ func _creer_pause() -> void:
 	illimite.pressed.connect(maj)
 	_pause.visibility_changed.connect(maj)
 	v.add_child(illimite)
+	var pvp := Style.bouton("", func(): monde.regler_pvp.rpc(not monde.pvp), 20)
+	pvp.tooltip_text = "En PvP, les joueurs peuvent se blesser, se tuer et se prendre leur sac."
+	pvp.visible = multiplayer.is_server() and Reseau.en_ligne
+	var maj_pvp := func(): pvp.text = "Mode : " + ("PvP" if monde.pvp else "coop")
+	pvp.pressed.connect(maj_pvp)
+	_pause.visibility_changed.connect(maj_pvp)
+	v.add_child(pvp)
 	v.add_child(Style.bouton("Sauvegarder", func(): monde.enregistrer(), 20))
 	v.add_child(Style.bouton("Quitter vers le menu", func(): monde.quitter(), 20))
 	v.add_child(_suivre_touches(Style.label("", 16, Style.DOUX), ""))

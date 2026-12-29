@@ -14,6 +14,9 @@ func _ready() -> void:
 	var grande := "grande" in OS.get_cmdline_user_args()
 	if "ville" in OS.get_cmdline_user_args():
 		Reseau.port += 1          # les deux essais de coop tournent en même temps
+	if "pvp" in OS.get_cmdline_user_args():
+		Reseau.port += 2
+		Reseau.pvp = hote
 	Reglages.apparence = Apparence.DEFAUT.duplicate() if hote else Apparence.FEMME.duplicate()
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
@@ -29,7 +32,7 @@ func _ready() -> void:
 	if m == null:
 		get_tree().quit(1)
 		return
-	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ("_ville" if "ville" in OS.get_cmdline_user_args() else "")))
+	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ("_ville" if "ville" in OS.get_cmdline_user_args() else ("_pvp" if "pvp" in OS.get_cmdline_user_args() else ""))))
 	print("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs)
 	get_tree().quit(mini(echecs, 1))
 
@@ -246,6 +249,113 @@ func _invite() -> void:
 	m.factions.declarer_guerre.rpc_id(1, "vase")
 	ok(await jusqua(func(): return Factions.relation_de(j.fiche, "vase") == -100, 5), "mes relations arrivent chez moi")
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").size() > 40, 12), "j'approche de la ville : ses %d habitants sont là" % m.entites.de_genre("citoyen").size())
+	await attendre(1.0)
+
+
+# ============================================================ PvP
+
+func _hote_pvp() -> void:
+	for z in m.entites.de_genre("zombie"):
+		m.entites.retirer(z.eid)
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 40), "l'invité est arrivé")
+	var h := m.local
+	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	ok(m.pvp and inv.protege(), "partie en PvP, le nouveau venu est protégé")
+	var p := _terrain_libre()
+	m.actions.teleporter(h, p + Vector3.UP * 0.2)
+	m.actions.teleporter(inv, p + Vector3(1.4, 0.2, 0))
+	await attendre(1.0)
+	var vers := func() -> Vector3: return (inv.global_position + Vector3.UP - h.global_position - Vector3.UP * h.hauteur_tir()).normalized()
+	h.fiche["inv"][0] = {"id": "epee", "n": 1}
+	h.fiche["inv"][1] = {"id": "pistolet", "n": 1}
+	h.fiche["inv"][2] = {"id": "arc", "n": 1}
+	m.actions.donner(h, "fleche", 20, false)
+	h.fiche["charge"] = {"pistolet": 12}
+	h.fiche["main"] = 0
+	m.actions.maj_main(h)
+	m.actions._frapper(h, DB.OBJETS["epee"], vers.call())
+	ok(inv.fiche["pv"] >= 99.0, "protégé, il ne sent rien")
+	inv.repit = 0.0
+	m.regler_pvp.rpc(false)
+	m.actions._frapper(h, DB.OBJETS["epee"], vers.call())
+	m.combat.tirer(h, "pistolet", vers.call())
+	ok(inv.fiche["pv"] >= 99.0, "en coop non plus")
+	m.regler_pvp.rpc(true)
+	var pv: float = inv.fiche["pv"]
+	m.actions._frapper(h, DB.OBJETS["epee"], vers.call())
+	ok(inv.fiche["pv"] < pv - 10.0, "l'épée le blesse (%.0f)" % (pv - inv.fiche["pv"]))
+	inv.fiche["pv"] = 100.0
+	for k in 3:
+		m.combat.tirer(h, "pistolet", vers.call())
+	ok(inv.fiche["pv"] < 90.0, "le pistolet aussi (%.0f)" % (100.0 - inv.fiche["pv"]))
+	inv.fiche["pv"] = 100.0
+	for k in 4:
+		m.combat.tirer(h, "arc", vers.call())
+	await attendre(0.5)
+	ok(inv.fiche["pv"] < 95.0, "les flèches aussi (%.0f)" % (100.0 - inv.fiche["pv"]))
+	inv.fiche["pv"] = 100.0
+	h.fiche["pv"] = 100.0
+	m.combat.exploser(inv.global_position, 6.5, 60.0, h)
+	ok(inv.fiche["pv"] < 90.0, "une explosion aussi (%.0f)" % (100.0 - inv.fiche["pv"]))
+	inv.fiche["pv"] = 100.0
+	h.fiche["pv"] = 100.0
+	h.repit = 0.0          # je frappe : plus de protection
+	# Son chien défend son maître
+	var chien := m.entites.creer("animal", {"type": "chien", "maitre": inv.ident, "nom": "Rex", "ordre": "rester", "poste": inv.global_position}, inv.global_position + Vector3(0, 0.3, 1)) as Animal
+	m.actions._frapper(h, DB.OBJETS["epee"], vers.call())
+	ok(await jusqua(func(): return h.fiche["pv"] < 100.0, 8), "son chien me mord")
+	m.entites.retirer(chien.eid)
+	# Mon piège, ma porte et mon coffre
+	var c := m.structures.poser("coffre", Transform3D(Basis(), p + Vector3(0, 0, 3)), h.ident)
+	Inventaire.ajouter(m.structures.pieces[c]["contenu"], "bois", 50)
+	m.actions._maj_base(inv)
+	m.actions._maj_base(h)
+	ok(inv.fiche["stock"].get("bois", 0) == 0 and h.fiche["stock"].get("bois", 0) == 50, "mon coffre ne sert pas à ses fabrications")
+	ok(m.structures.exporter(true).any(func(e): return e.get("par", "") == h.ident) and not m.structures.exporter(false).any(func(e): return e.has("par")), "le propriétaire est sauvegardé, et reste chez l'hôte")
+	m.structures.poser("mur_porte", Transform3D(Basis(), p + Vector3(0, 0, -3)), h.ident)
+	await attendre(3.0)
+	ok(m.structures.pieces.has(c) and m.structures.pieces.values().all(func(s): return not s.get("ouverte", false)), "il n'a pu ni démonter mon coffre ni ouvrir ma porte")
+	inv.fiche["pv"] = 100.0
+	m.pieges._agir(m.structures.poser("machoires", Transform3D(Basis(), inv.global_position), h.ident), DB.CONSTRUCTIONS["machoires"]["piege"], [inv] as Array[Entite])
+	ok(inv.fiche["pv"] < 100.0, "mon piège le blesse")
+	# Il meurt : son sac reste sur place
+	m.actions.donner(inv, "fibre", 7, false)
+	var ici := inv.global_position
+	inv.fiche["pv"] = 1.0
+	m.combat._maux.clear()
+	m.actions._frapper(h, DB.OBJETS["epee"], vers.call())
+	ok(inv.mort, "je le tue")
+	ok(m.entites.de_genre("sac").any(func(s): return s.global_position.distance_to(ici) < 3.0 and Inventaire.compter(s.contenu, "fibre") >= 7), "son sac tombe là")
+	ok(await jusqua(func(): return not inv.mort, 8), "il se relève")
+	ok(inv.protege() and not inv.en_cage and inv.global_position.distance_to(m.gen.depart) < 6.0, "au point de départ, protégé")
+	# À son tour de frapper
+	h.repit = 0.0
+	h.fiche["pv"] = 100.0
+	m.actions.teleporter(h, inv.global_position + Vector3(1.2, 0.1, 0))
+	ok(await jusqua(func(): return h.fiche["pv"] < 100.0, 10), "il me frappe à son tour")
+	ok(not inv.protege(), "et perd sa protection")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 25), "il quitte, l'hôte continue")
+
+
+func _invite_pvp() -> void:
+	var j := m.local
+	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
+	ok(m.pvp, "je sais que la partie est en PvP")
+	var hote: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	ok(not hote._etiquette.no_depth_test, "son nom ne se lit pas à travers les murs")
+	var piece := func(t: String): return m.structures.pieces.keys().filter(func(s): return m.structures.pieces[s]["type"] == t)
+	ok(await jusqua(func(): return not piece.call("mur_porte").is_empty(), 60), "je vois sa porte")
+	m.actions.interagir.rpc_id(1, "porte", piece.call("mur_porte")[0])
+	for s: int in piece.call("coffre"):
+		m.actions.demolir.rpc_id(1, s)
+	ok(await jusqua(func(): return j.mort, 30), "il me tue")
+	ok(await jusqua(func(): return not j.mort, 10), "je me relève")
+	ok(await jusqua(func(): return hote.global_position.distance_to(j.global_position) < 2.5, 10), "il revient")
+	await attendre(0.5)
+	for k in 4:
+		var d := (hote.global_position - j.global_position).normalized()
+		m.actions.attaquer.rpc_id(1, d, d)
+		await attendre(0.8)
 	await attendre(1.0)
 
 

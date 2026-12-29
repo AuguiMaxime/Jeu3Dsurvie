@@ -393,7 +393,7 @@ func _renverser(v: Vehicule) -> void:
 	var allure := absf(v.vitesse)
 	var sens := v.global_basis.z * signf(v.vitesse)
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or e.porteur != 0 or not (e is Zombie or e is Soldat or e is Citoyen or e is Blob or (e is Animal and e.sauvage())):
+		if e.mort or e.porteur != 0 or not (e is Zombie or e is Soldat or e is Citoyen or e is Blob or (e is Animal and e.sauvage()) or (e is Joueur and e.vehicule == null and v.pilote() and monde.adversaires(v.pilote().ident, e.ident))):
 			continue
 		var ecart := e.global_position - v.position
 		if absf(ecart.y) > 2.2 or absf(ecart.x) > 8.0 or absf(ecart.z) > 8.0 or sens.dot(ecart) < 0.0 or _heurtes.get(e.eid, 0.0) > t or v.distance(e.global_position) > 0.55:

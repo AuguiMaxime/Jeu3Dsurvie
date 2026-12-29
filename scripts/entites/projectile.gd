@@ -74,7 +74,8 @@ func _physics_process(delta: float) -> void:
 		return
 	vitesse.y -= chute * delta
 	var fin := global_position + vitesse * delta
-	var q := PhysicsRayQueryParameters3D.create(global_position, fin, MASQUE)
+	var lui = monde.entites.liste.get(tireur) as Joueur
+	var q := PhysicsRayQueryParameters3D.create(global_position, fin, MASQUE | (4 if monde.pvp else 0), [lui.get_rid()] if lui else [])
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	if vitesse.length() > 0.3 and not _def.has("piege"):
 		look_at(global_position + vitesse, Vector3.UP if absf(vitesse.normalized().y) < 0.99 else Vector3.RIGHT, true)

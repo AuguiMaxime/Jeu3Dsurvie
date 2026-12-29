@@ -61,6 +61,7 @@ var _phase := 0.0
 var _attache_g: BoneAttachment3D
 var _fleche: Node3D
 var _trainee: Trainee
+var _etiquette: Label3D
 
 
 func initialiser() -> void:
@@ -106,6 +107,8 @@ func initialiser() -> void:
 		l.pixel_size = 0.005
 		l.no_depth_test = true
 		add_child(l)
+		_etiquette = l
+		montrer_nom()
 	tenir(donnees.get("main", ""))
 
 
@@ -721,6 +724,13 @@ func niveau(comp: String) -> int:
 
 ## Facteur de repérage par les ennemis.
 ## Il vient de se relever : aucun ennemi ne s'en prend à lui.
+## En PvP, le nom ne se lit que de près, jamais à travers un mur.
+func montrer_nom() -> void:
+	if _etiquette:
+		_etiquette.no_depth_test = not monde.pvp
+		_etiquette.visibility_range_end = 20.0 if monde.pvp else 0.0
+
+
 func protege() -> bool:
 	return monde.temps_jeu < repit
 

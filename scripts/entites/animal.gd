@@ -417,7 +417,7 @@ func _reflechir_dompte() -> void:
 		return
 	var j := monde.entites.joueur_par_id(maitre)
 	var avec := compagnon and ordre == "suivre" and j != null
-	if _cible and (not is_instance_valid(_cible) or _cible.mort or not hostile(_cible)):
+	if _cible and (not is_instance_valid(_cible) or _cible.mort or not (hostile(_cible) or _rival(_cible))):
 		_cible = null
 	if _cible and (global_position.distance_to(_cible.global_position) > (50.0 if _expres else 30.0) or (avec and not _expres and _cible.global_position.distance_to(j.global_position) > 35.0)):
 		_cible = null
@@ -450,7 +450,12 @@ static func _proie_de(e: Entite) -> Entite:
 	return p if is_instance_valid(p) else null
 
 
-## Ce qu'il accepte de mordre : jamais un joueur, ni une bête, un blob ou une recrue.
+## En PvP, il s'en prend aussi aux autres joueurs et à leurs bêtes, quand son maître se bat.
+func _rival(e: Entite) -> bool:
+	return monde.combat.rival(e, maitre) and not (e is Joueur and e.protege())
+
+
+## Ce qu'il accepte de mordre d'habitude : jamais un joueur, ni une bête, un blob ou une recrue.
 static func hostile(e: Entite) -> bool:
 	return e is Zombie or e is Soldat or e is Citoyen or (e is Animal and e.sauvage())
 
@@ -469,7 +474,7 @@ func _flairer() -> void:
 
 ## Appelé quand son maître frappe ou reçoit un coup ; « exprès » si le joueur lui désigne l'ennemi.
 func aider(e: Entite, expres := false) -> void:
-	if mort or not is_instance_valid(e) or not hostile(e) or affaibli() or (not expres and (attitude == "passif" or (_expres and _cible))):
+	if mort or not is_instance_valid(e) or not (hostile(e) or _rival(e)) or affaibli() or (not expres and (attitude == "passif" or (_expres and _cible))):
 		return
 	_cible = e
 	_expres = expres
@@ -688,7 +693,7 @@ func _travailler(delta: float) -> void:
 		total += n
 	if total >= 10 or (_tache < 0 and total > 0):
 		var sid := -1
-		for s: int in monde.structures.coffres_autour(poste, 40.0):
+		for s: int in monde.structures.coffres_autour(poste, 40.0, maitre):
 			if sid < 0 or monde.structures.pieces[s]["t"].origin.distance_to(global_position) < monde.structures.pieces[sid]["t"].origin.distance_to(global_position):
 				sid = s
 		if sid < 0:

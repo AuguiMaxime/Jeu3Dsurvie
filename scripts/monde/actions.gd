@@ -70,7 +70,7 @@ func _physics_process(delta: float) -> void:
 ## Ce que la base apporte au craft : contenu des coffres et stations proches.
 func _maj_base(j: Joueur) -> void:
 	var stock := {}
-	for sid: int in monde.structures.coffres_autour(j.global_position):
+	for sid: int in monde.structures.coffres_autour(j.global_position, DB.RAYON_BASE, j.ident):
 		for c in monde.structures.pieces[sid]["contenu"]:
 			if c != null:
 				stock[c["id"]] = stock.get(c["id"], 0) + c["n"]
@@ -263,11 +263,12 @@ static func protection(f: Dictionary) -> float:
 
 
 func blesser_joueur(j: Joueur, degats: float, source: Entite, infos: Dictionary) -> void:
-	if j.mort or j.en_cage or (j.etat == "roulade" and source) or (j.protege() and source and not source is Joueur):
+	if j.mort or j.en_cage or (j.etat == "roulade" and source) or (j.protege() and source):
 		return
 	if j.vehicule and source and monde.garage.frapper(j.vehicule, degats, source):
 		return          # la carrosserie a pris le coup
 	if source:
+		accuser(j, source)
 		frappe_par(j, source.ville if source is Citoyen else null)
 		monde.bagnes.frappe_par(j, source)
 	var f := j.fiche
@@ -368,6 +369,60 @@ func _coup_recu(degats: float) -> void:
 	Sons.jouer("joueur_blesse")
 
 
+var _bourreaux := {}           # joueur -> [l'autre joueur qui l'a blessé en dernier, quand]
+const RANCUNE := 20.0          # secondes pendant lesquelles sa mort lui est encore due
+
+## Retient quel joueur l'a blessé, lui-même ou par sa bête.
+func accuser(j: Joueur, source: Entite) -> void:
+	var qui: String = source.ident if source is Joueur else source.maitre if source is Animal else ""
+	if monde.adversaires(qui, j.ident):
+		_bourreaux[j.ident] = [qui, monde.temps_jeu]
+
+
+## Le joueur à qui l'on doit cette mort, ou null.
+func _bourreau(j: Joueur) -> Joueur:
+	var b: Array = _bourreaux.get(j.ident, ["", 0.0])
+	_bourreaux.erase(j.ident)
+	return monde.entites.joueur_par_id(b[0]) if monde.pvp and monde.temps_jeu - b[1] < RANCUNE else null
+
+
+## Tué par un autre joueur : son sac reste où il tombe, il se relève au point de départ.
+func _mourir_en_duel(j: Joueur, tueur: Joueur) -> void:
+	var f := j.fiche
+	var chute := j.global_position
+	annoncer("%s a tué %s." % [tueur.nom, j.nom])
+	_agresseurs.erase(j.ident)
+	if not Inventaire.est_vide(f["inv"]):
+		monde.entites.creer_sac(chute, f["inv"], "Sac de " + j.nom, true)
+	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	maj_main(j)
+	salir(j)
+	_ecran_capture(j, "%s t'a eu..." % tueur.nom)
+	await get_tree().create_timer(4.5).timeout
+	if not is_instance_valid(j) or not j.is_inside_tree():
+		return
+	_ranimer(j)
+	var ou: Vector3 = monde.gen.depart
+	ou.y = maxf(ou.y, monde.gen.hauteur(ou.x, ou.z))
+	monde.entites._relever.rpc(j.eid)
+	teleporter(j, ou + Vector3.UP * 0.2)
+	monde.degager(j, ou)
+	j.repit = monde.temps_jeu + REPIT
+	maj_main(j)
+	salir(j)
+	prevenir(j, "Ton sac est resté là où tu es tombé. Personne ne peut te blesser pendant %d secondes, sauf si tu frappes." % REPIT)
+
+
+func _ranimer(j: Joueur) -> void:
+	var f := j.fiche
+	f["pv"] = 1.0             # à deux doigts de la mort : à lui de se soigner
+	f["faim"] = maxf(f["faim"], 40.0)
+	f["soif"] = maxf(f["soif"], 40.0)
+	f["chaleur"] = maxf(f["chaleur"], 70.0)
+	f["infection"] = minf(f["infection"], 45.0)
+	j.pv = 1.0
+
+
 var _agresseurs := {}          # joueur -> [ville dont les gardes l'ont frappé en dernier, quand]
 
 func frappe_par(j: Joueur, v: Ville) -> void:
@@ -396,6 +451,10 @@ func _mourir(j: Joueur) -> void:
 	var f := j.fiche
 	f["pv"] = 0.0
 	monde.entites._mourir.rpc(j.eid)
+	var tueur := _bourreau(j)
+	if tueur and f.get("bagne", "") == "":
+		_mourir_en_duel(j, tueur)
+		return
 	var bagne := monde.bagnes.preneur(j)
 	var geole := _geoliers(j)
 	if not bagne.is_empty():         # des hommes l'ont eu : le camp d'esclaves plutôt que la prison
@@ -405,12 +464,7 @@ func _mourir(j: Joueur) -> void:
 	await get_tree().create_timer(4.5).timeout
 	if not is_instance_valid(j) or not j.is_inside_tree():
 		return
-	f["pv"] = 1.0             # à deux doigts de la mort : à lui de se soigner
-	f["faim"] = maxf(f["faim"], 40.0)
-	f["soif"] = maxf(f["soif"], 40.0)
-	f["chaleur"] = maxf(f["chaleur"], 70.0)
-	f["infection"] = minf(f["infection"], 45.0)
-	j.pv = 1.0
+	_ranimer(j)
 	var ou: Vector3
 	var texte: String
 	if not bagne.is_empty():
@@ -588,7 +642,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 	var plat := Vector3(regard.x, 0, regard.z).normalized()
 	var cibles := []
 	for e: Entite in monde.entites.liste.values():
-		if e.mort or e is Joueur or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage()):
+		if monde.combat.intouchable(e, j) or ((e is Joueur or (e is Animal and not e.sauvage())) and not j.atteint(e)):
 			continue
 		var v := e.global_position - j.global_position
 		if absf(v.y) > 2.5:
@@ -613,7 +667,7 @@ func _frapper(j: Joueur, arme: Dictionary, regard: Vector3) -> void:
 			if arme.has("surprise") and e is Zombie and e._cible == null and e.avant().dot(e.global_position - j.global_position) > 0.0:
 				n *= arme["surprise"]
 				monde.effets.chiffre.rpc(e.global_position + Vector3.UP * (e.taille + 0.35), "Par surprise !", Color(1.0, 0.45, 0.2))
-			e.blesser(n, j)
+			e.blesser(n * Combat.adouci(e), j)
 			monde.combat.infliger(e, arme, j)
 			_soutien(j, e)
 		if use:
@@ -669,7 +723,7 @@ func _soutien(j: Joueur, e: Entite) -> void:
 
 
 func _rayon(de: Vector3, a: Vector3, j: Joueur) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(de, a, 1 | 2 | 8 | Blob.COUCHE, [j.get_rid()] if is_instance_valid(j) else [])
+	var q := PhysicsRayQueryParameters3D.create(de, a, (1 | 2 | 8 | Blob.COUCHE) | (4 if monde.pvp else 0), [j.get_rid()] if is_instance_valid(j) else [])
 	return j.get_world_3d().direct_space_state.intersect_ray(q)
 
 
@@ -1010,7 +1064,9 @@ func interagir(genre: String, id: Variant) -> void:
 				monde.pieges.retendre(id)
 				monde.entites.montrer_action(j, "utiliser")
 		"porte":
-			if _structure_proche(id, p):
+			if _structure_proche(id, p) and monde.structures.a_autrui(id, j.ident):
+				prevenir(j, "Porte verrouillée : elle est à un autre joueur. Un explosif en viendrait à bout.")
+			elif _structure_proche(id, p):
 				monde.structures.basculer_porte(id, p)
 		"porte_ville":
 			var q := porte_ville(id)
@@ -1266,7 +1322,7 @@ func _ordre(j: Joueur, a: Animal, ordre: String) -> void:
 	a.sac = {}
 	a._tache = -1
 	monde.entites.synchro_animal(a)
-	if ordre == "travailler" and monde.structures.coffres_autour(a.poste, 40.0).is_empty():
+	if ordre == "travailler" and monde.structures.coffres_autour(a.poste, 40.0, a.maitre).is_empty():
 		prevenir(j, "%s va récolter, mais il lui faut un coffre à moins de 40 m." % a.nom)
 	elif ordre == "base" and not monde.elevage.a_une_base(a):
 		prevenir(j, "Tu n'as pas encore de base : %s attend ici et la rejoindra dès que tu auras construit." % a.nom)
@@ -1322,7 +1378,7 @@ func ordonner_blob(eid: int, ordre: String) -> void:
 		return
 	b.crier("travail")
 	evenement(j, "employer", "", 1)
-	if monde.structures.coffres_autour(b.poste, Blob.PORTEE_TRAVAIL).is_empty():
+	if monde.structures.coffres_autour(b.poste, Blob.PORTEE_TRAVAIL, b.maitre).is_empty():
 		prevenir(j, "%s part blober, mais il lui faut un coffre à moins de %d m." % [b.nom, Blob.PORTEE_TRAVAIL])
 	else:
 		prevenir(j, "%s part blober : il %s." % [b.nom, DB.METIERS[ordre]["desc"]])
@@ -1368,7 +1424,7 @@ func ordre_rapide(ennemi := 0, vise := 0) -> void:
 func _lacher_sur(j: Joueur, ennemi: int) -> void:
 	var e = monde.entites.liste.get(ennemi)
 	var a := monde.entites.compagnon(j.ident)
-	if not is_instance_valid(e) or e.mort or not Animal.hostile(e) or e.global_position.distance_to(j.global_position) > 45.0:
+	if not is_instance_valid(e) or e.mort or not (Animal.hostile(e) or monde.combat.rival(e, j.ident)) or e.global_position.distance_to(j.global_position) > 45.0:
 		return
 	if a == null or a.mort or a.global_position.distance_to(j.global_position) > 40.0:
 		prevenir(j, "Aucun animal ne t'accompagne pour attaquer.")
@@ -1807,7 +1863,7 @@ static func payable(f: Dictionary, cout: Dictionary, fois := 1) -> bool:
 func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
 	if monde.illimite:
 		return
-	var coffres := monde.structures.coffres_autour(j.global_position)
+	var coffres := monde.structures.coffres_autour(j.global_position, DB.RAYON_BASE, j.ident)
 	var v := _ma_ville(j)
 	for o: String in cout:
 		var reste := Inventaire.retirer(j.fiche["inv"], o, cout[o] * fois)
@@ -1888,7 +1944,7 @@ func construire(type: String, t: Transform3D) -> void:
 		prevenir(j, "Il manque des ressources.")
 		return
 	_payer(j, cout)
-	monde.structures.poser(type, t)
+	monde.structures.poser(type, t, j.ident)
 	gagner(j, "artisanat", 4.0)
 	evenement(j, "construire", type, 1)
 	monde.bruit(t.origin, 18.0)
@@ -1900,6 +1956,9 @@ func construire(type: String, t: Transform3D) -> void:
 func demolir(sid: int) -> void:
 	var j := _joueur()
 	if j == null or j.mort or not monde.structures.pieces.has(sid) or monde.structures.pieces[sid]["t"].origin.distance_to(j.global_position) > 14.0:
+		return
+	if monde.structures.a_autrui(sid, j.ident):
+		prevenir(j, "C'est à un autre joueur : tu ne peux pas le démonter, seulement le faire sauter.")
 		return
 	var ou: Vector3 = monde.structures.pieces[sid]["t"].origin
 	var v := monde.ville_en(ou)

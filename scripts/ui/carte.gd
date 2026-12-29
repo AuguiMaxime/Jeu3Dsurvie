@@ -332,7 +332,7 @@ func _draw() -> void:
 			var d: Vector3 = marqueur - monde.sous_sols.surface(monde.local)
 			viser.call("Ton marqueur, à %d m" % roundi(Vector2(d.x, d.z).length()), p - Vector2(0, 18))
 	for e: Entite in monde.entites.liste.values():
-		if e is Joueur:
+		if e is Joueur and (e.local or not monde.pvp):       # en PvP, à chacun de trouver les autres
 			var a: float = -e.rotation.y if not e.local else -(e.lacet + PI)
 			draw_set_transform(_vers(monde.sous_sols.surface(e)), a + PI)
 			_signe("joueur", Vector2.ZERO, 30, Color.WHITE if e.local else MIENS)

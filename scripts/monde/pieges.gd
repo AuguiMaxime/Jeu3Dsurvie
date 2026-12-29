@@ -74,7 +74,7 @@ func _physics_process(delta: float) -> void:
 		_repos[sid] = pret
 		if pret > 0.0 and not def.has("entrave"):
 			continue
-		var pris := _dedans(s["t"], def, proies)
+		var pris := _dedans(s["t"], def, proies, s.get("par", ""))
 		if pris.is_empty():
 			continue
 		if def.has("entrave"):
@@ -93,16 +93,16 @@ func _physics_process(delta: float) -> void:
 func _proies() -> Array[Entite]:
 	var r: Array[Entite] = []
 	for e: Entite in monde.entites.liste.values():
-		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage())):
+		if not e.mort and not e.captif and (e is Zombie or (e is Soldat and not e.paisible()) or (e is Animal and e.sauvage()) or (monde.pvp and e is Joueur and not e.en_cage and e.vehicule == null)):
 			r.append(e)
 	return r
 
 
-func _dedans(t: Transform3D, def: Dictionary, proies: Array[Entite]) -> Array[Entite]:
+func _dedans(t: Transform3D, def: Dictionary, proies: Array[Entite], par: String) -> Array[Entite]:
 	var r: Array[Entite] = []
 	var inverse := t.affine_inverse()
 	for e in proies:
-		if e.mort or e.global_position.distance_squared_to(t.origin) > 16.0 or (e is Animal and not def.has("betes")):
+		if e.mort or e.global_position.distance_squared_to(t.origin) > 16.0 or (e is Animal and not def.has("betes")) or (e is Joueur and not monde.adversaires(par, e.ident)):
 			continue
 		var v := inverse * e.global_position
 		if absf(v.y) > 1.3:
@@ -128,19 +128,20 @@ func _partir(sid: int, def: Dictionary) -> void:
 		return
 	var t: Transform3D = monde.structures.pieces[sid]["t"]
 	if def.has("unique"):
+		var poseur := monde.entites.joueur_par_id(monde.structures.pieces[sid].get("par", "")) if monde.pvp else null
 		monde.structures.detruire(sid)
 		if def.has("explosion"):
-			monde.combat.exploser(t.origin, def["explosion"][0], def["explosion"][1], null)
+			monde.combat.exploser(t.origin, def["explosion"][0], def["explosion"][1], poseur)
 		if def.has("brasier"):
-			monde.combat._embraser(t.origin, def["brasier"][0], def["brasier"][1], null)
+			monde.combat._embraser(t.origin, def["brasier"][0], def["brasier"][1], poseur)
 		return
-	_agir(sid, def, _dedans(t, def, _proies()))
+	_agir(sid, def, _dedans(t, def, _proies(), monde.structures.pieces[sid].get("par", "")))
 
 
 func _agir(sid: int, def: Dictionary, pris: Array[Entite]) -> void:
 	var t: Transform3D = monde.structures.pieces[sid]["t"]
 	if def.has("alarme"):
-		_alerter(t.origin, def["alarme"])
+		_alerter(t.origin, def["alarme"], monde.structures.pieces[sid].get("par", ""))
 		return
 	if def.has("retient"):
 		pris = [pris[0]]             # une seule jambe
@@ -148,7 +149,10 @@ func _agir(sid: int, def: Dictionary, pris: Array[Entite]) -> void:
 		_bouger.rpc(sid, true, false)
 	for e in pris:
 		var boss: bool = e is Zombie and e.def.has("boss")
-		e.blesser(def["degats"], null)
+		var poseur := monde.entites.joueur_par_id(monde.structures.pieces[sid].get("par", ""))
+		if e is Joueur and poseur:
+			monde.actions.accuser(e, poseur)
+		e.blesser(def["degats"] * Combat.adouci(e), null)
 		if not is_instance_valid(e) or e.mort:
 			continue
 		monde.combat.infliger(e, def, null)
@@ -162,11 +166,11 @@ func _agir(sid: int, def: Dictionary, pris: Array[Entite]) -> void:
 	monde.structures.blesser(sid, usure)
 
 
-func _alerter(ou: Vector3, portee: float) -> void:
+func _alerter(ou: Vector3, portee: float, par: String) -> void:
 	_sonner.rpc(ou)
 	for j in monde.entites.joueurs():
 		var v := ou - j.global_position
-		if v.length() < portee:
+		if v.length() < portee and not monde.adversaires(par, j.ident):
 			var cote: String = ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest"][posmod(roundi(atan2(v.x, -v.z) / (PI / 4)), 8)]
 			monde.actions.prevenir(j, "Une alarme sonne %s, à %d m !" % [cote, roundi(v.length())])
 
