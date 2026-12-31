@@ -643,7 +643,7 @@ class Tapis extends Control:
 			if cases[i] == "blob":
 				_blob_ici(0.22)
 			else:
-				_ecrit("★" if cases[i] == "etoile" and Style.police(700, true).has_char(0x2605) else "É" if cases[i] == "etoile" else cases[i], Vector2.ZERO, 19, NOIR if cases[i] == "etoile" else CREME)
+				_ecrit("★" if cases[i] == "etoile" and Style.police(700, true).has_char(0x2605) else "É" if cases[i] == "etoile" else cases[i], Vector2.ZERO, 19, CREME)
 			draw_set_transform_matrix(_tr)
 		draw_circle(o, 74, Color(0.10, 0.07, 0.14), true, -1, true)
 		_blob(o + Vector2(0, 6), 1.0, OR)
@@ -662,7 +662,7 @@ class Tapis extends Control:
 			draw_circle(Vector2(s * 13, -8) * e, 10 * e, CREME, true, -1, true)
 
 	func _teinte(c: String) -> Color:
-		return {"1": Color(0.62, 0.48, 0.12), "2": Color(0.12, 0.28, 0.62), "5": Color(0.42, 0.14, 0.52), "10": Color(0.08, 0.42, 0.18), "20": Color(0.74, 0.34, 0.08), "etoile": Color(0.72, 0.70, 0.62), "blob": Color(0.62, 0.08, 0.10)}[c]
+		return {"1": Color(0.62, 0.48, 0.12), "2": Color(0.12, 0.28, 0.62), "5": Color(0.42, 0.14, 0.52), "10": Color(0.08, 0.42, 0.18), "20": Color(0.74, 0.34, 0.08), "etoile": Color(0.42, 0.45, 0.50), "blob": Color(0.62, 0.08, 0.10)}[c]
 
 	func _keno() -> void:
 		var tires: Array = ui.v.get("tires", [])
