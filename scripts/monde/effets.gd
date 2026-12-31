@@ -223,8 +223,8 @@ static func flamme(taille := 1.0) -> Node3D:
 	racine.add_child(p)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.6, 0.28)
-	l.light_energy = 2.6 * taille
-	l.omni_range = 11.0 * taille
+	l.light_energy = 3.4 * taille
+	l.omni_range = 14.0 * taille
 	l.position.y = 0.6
 	l.shadow_enabled = taille >= 1.0
 	racine.add_child(l)

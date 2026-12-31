@@ -443,9 +443,17 @@ func _ecart(e: Entite) -> float:
 func _poursuivre(delta: float) -> void:
 	var d := _ecart(_cible)
 	var portee := 1.5 * maxf(def.get("largeur", 1.0), 1.0) + 0.3
+	_elan_coup -= delta
+	_freine -= delta
 	if d < portee and atteint(_cible):
-		etat = "repos"
-		avancer(global_position, 0.0, delta)
+		if _attaque <= 0.0:
+			_elan_coup = 0.5
+		if d > portee * 0.62:                # sa proie recule ou file : il frappe sans cesser d'avancer
+			etat = "course"
+			avancer(_cible.global_position, _allure_de_chasse(), delta)
+		else:
+			etat = "repos"
+			avancer(global_position, 0.0, delta)
 		tourner_vers(_cible.global_position - global_position, delta, 10.0)
 		_frapper(func():
 			if is_instance_valid(_cible) and _ecart(_cible) < portee + 0.7 and atteint(_cible):
@@ -455,13 +463,26 @@ func _poursuivre(delta: float) -> void:
 		return
 	if def.has("crache") and _crachat <= 0.0 and d > 4.0 and d < def["crache"] and atteint(_cible):
 		_cracher()
-	etat = "course" if _attaque <= 0.35 else "marche"
+	etat = "course" if _freine <= 0.0 else "marche"
 	var vers := _cible.global_position
 	if d > 5.0 and _droit and _tenace <= 0.0:
 		vers += (vers - global_position).normalized().cross(Vector3.UP) * _flanc * 2.5
-	var v: float = def["course"] * (1.15 if monde.ciel.nuit() else 1.0)
-	_aller(vers, v if _attaque <= 0.35 else 0.5, delta)
+	_aller(vers, _allure_de_chasse(), delta)
 	_casser_obstacle()
+
+
+const SPRINTEURS := ["coureur", "desseche"]
+var _elan_coup := 0.0          # secondes à se jeter en avant pendant qu'il frappe
+var _freine := 0.0             # un coup reçu le ralentit un instant
+
+## Un coup donné ne l'arrête pas : il se jette en avant, puis les lourds reprennent leur souffle sans s'arrêter.
+func _allure_de_chasse() -> float:
+	if _freine > 0.0:
+		return 0.5
+	var v: float = def["course"] * (1.15 if monde.ciel.nuit() else 1.0)
+	if _elan_coup > 0.0:
+		return v * 1.3
+	return v if _attaque <= 0.35 or type in SPRINTEURS else v * 0.75
 
 
 # ============================================================ Sauter sur une voiture
@@ -784,6 +805,7 @@ func blesser(degats: float, source: Entite, infos := {}) -> void:
 		_oubli = 0.0
 	if type != "brute" and not def.has("boss") and not infos.has("mal"):
 		_attaque = maxf(_attaque, 0.45)
+		_freine = 0.2
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"

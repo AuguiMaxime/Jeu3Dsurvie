@@ -41,6 +41,7 @@ var prouts: Prouts
 var ivresse: Ivresse
 var arenes: Arenes
 var evenements: Evenements
+var regrets: Regrets
 var ramassage: Ramassage
 var garage: Garage
 var fouille: Fouille
@@ -118,6 +119,7 @@ func _ready() -> void:
 	sous_sols = _enfant(SousSols.new(), "SousSols")
 	ivresse = _enfant(Ivresse.new(), "Ivresse")
 	arenes = _enfant(Arenes.new(), "Arenes")
+	regrets = _enfant(Regrets.new(), "Regrets")
 	evenements = _enfant(Evenements.new(), "Evenements")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
@@ -432,19 +434,27 @@ func _ouvrir_marches() -> void:
 
 func _habitants() -> void:
 	for h: Dictionary in Histoire.HABITANTS:
-		var p: Vector3 = gen.refuge[h["role"]][0]
-		var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"]}
-		if h.has("soigneur"):
-			d["soigneur"] = h["soigneur"]
-		if h.get("diplomate", false):
-			d["diplomate"] = true
-		var rot: float = gen.refuge[h["role"]][1]
-		if h.has("rayon"):
-			d.merge({"rayon": h["rayon"], "marche": "village", "genre": h.get("genre", "")})
-			if h.get("genre", "") == "auberge" and not auberges.comptoir().is_empty():
-				p = auberges.comptoir()[0]
-				rot = auberges.comptoir()[1]
-		entites.creer("pnj", d, p, rot)
+		if not regrets.absent("refuge:" + h["role"]):
+			habitant(h)
+
+
+## Installe un habitant du Refuge à sa place.
+func habitant(h: Dictionary) -> void:
+	var p: Vector3 = gen.refuge[h["role"]][0]
+	var d := {"nom": h["nom"], "role": h["role"], "modele": h["modele"], "cle": "refuge:" + h["role"]}
+	if h.has("quete"):
+		d["quete"] = h["quete"]
+	if h.has("soigneur"):
+		d["soigneur"] = h["soigneur"]
+	if h.get("diplomate", false):
+		d["diplomate"] = true
+	var rot: float = gen.refuge[h["role"]][1]
+	if h.has("rayon"):
+		d.merge({"rayon": h["rayon"], "marche": "village", "genre": h.get("genre", "")})
+		if h.get("genre", "") == "auberge" and not auberges.comptoir().is_empty():
+			p = auberges.comptoir()[0]
+			rot = auberges.comptoir()[1]
+	entites.creer("pnj", d, p, rot)
 
 
 ## Ceux à qui confier un animal inconscient. Connus de tous les joueurs, pour l'invite à l'écran.
@@ -669,6 +679,7 @@ func _process(delta: float) -> void:
 		terrain.maj_herbe(p)
 		var dessous := sous_sols.en(p) if not edition or sous_sols.ouvert_edition != "" else null
 		ciel.sous_terre = (dessous != null and not (edition and sous_sols.lumiere)) or arenes.en(p)
+		ciel.eclaire = arenes.en(p)
 		ciel.chantier = edition and dessous != null
 		ciel.ambiance(Vector4.ZERO if dessous else gen.milieux(p.x, p.z), (1.0 if ciel.sous_terre else 0.0) if dessous or ciel.sous_terre else paysage.noirceur(p), p, delta)
 
@@ -1111,7 +1122,7 @@ func _demande_etat(id: String, pseudo: String, apparence: Dictionary) -> void:
 	if not multiplayer.is_server() or not charge or entites.joueur_de(pair):
 		return
 	_etat.rpc_id(pair, {"pvp": pvp, "jour": ciel.jour, "heure": ciel.heure, "vides": nature.vides, "structures": structures.exporter(false),
-		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "nations": nations.pour_invite(), "bagnes": bagnes.pour_invite()})
+		"entites": entites.exporter(), "garage": garage.pour_invite(), "fouille": fouille.ouverts, "mines": combat.exporter(), "cages": cages_fermees, "sous_sols": sous_sols.exporter(), "fondees": gen.fondees, "villes": _par_ville("etat_pour_invite"), "blobage": blobage.pour_invite(), "regrets": regrets.publique(), "nations": nations.pour_invite(), "bagnes": bagnes.pour_invite()})
 	_accueillir(pair, id.left(32), pseudo.left(20), apparence)
 
 
@@ -1134,6 +1145,7 @@ func _etat(e: Dictionary) -> void:
 		villes[id].recevoir_etat(e["villes"][id])
 	blobage.recevoir(e["blobage"])
 	nations.recevoir(e["nations"])
+	regrets.recevoir(e["regrets"])
 	bagnes.malles = e["bagnes"]
 	_declarer_soigneurs()
 	for i in e["cages"].size():
@@ -1212,7 +1224,7 @@ func enregistrer() -> void:
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
 		"caisses": _contenus, "fouille": fouille.exporter(), "camps": _camps, "nuit_raid": _nuit_raid,
 		"eviter": gen.eviter, "villes": _par_ville("exporter"), "factions": factions.exporter(), "nations": nations.exporter(), "garage": garage.exporter(), "carte": gen.version if grand else 1,
-		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter(), "sous_sols": sous_sols.exporter()}
+		"fondees": gen.fondees, "recrues": recrues.exporter(), "captifs": captifs.exporter(), "mines": combat.exporter(), "presences": presences.exporter(), "hordes": hordes.exporter(), "errants": errants.exporter(), "convois": convois.exporter(), "sous_sols": sous_sols.exporter(), "regrets": regrets.exporter()}
 	if grand:
 		s["menagees"] = gen.menagees
 		s["bagnes"] = bagnes.exporter()
@@ -1247,6 +1259,7 @@ func _restaurer(s: Dictionary) -> void:
 		c["la"] = false
 	_nuit_raid = s["nuit_raid"]
 	_peupler_camps()
+	regrets.importer(s.get("regrets", {}))       # avant les habitants : les morts ne reviennent pas seuls
 	_habitants()
 	_peupler_faune()
 	for a: Dictionary in s["animaux"]:

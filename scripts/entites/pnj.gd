@@ -1,8 +1,11 @@
 class_name Pnj
 extends Entite
-## Habitant du village. Rien ne le tue ; il repousse les zombies qui entrent, puis reprend sa place.
+## Habitant du village. Il repousse les zombies qui entrent, puis reprend sa place.
+## Seuls ceux qui donnent une quête (donnees["quete"]) peuvent être tués, et par un joueur seulement (voir Regrets).
 
 const GARDE := 24.0            # distance de sa place jusqu'où il se bat
+const COLERE := 25.0           # secondes à en vouloir à celui qui l'a frappé
+const REPRISE := 20.0          # secondes sans coup avant qu'il soit guéri
 
 # Les gens du Refuge ; les autres tirent leur allure de leur nom.
 const ALLURES := {
@@ -19,7 +22,9 @@ const ALLURES := {
 
 var _place := Vector3.INF
 var _angle := 0.0
-var _ennemi: Zombie
+var _ennemi: Entite
+var _fache := ""             # le joueur qui l'a frappé
+var _depuis := 0.0           # secondes depuis le dernier coup reçu
 var _retour := 0.0           # secondes passées à revenir
 var _guet := randf()
 var _coup := 0.0
@@ -28,7 +33,7 @@ func initialiser() -> void:
 	nom = donnees["nom"]
 	collision_layer = 8
 	collision_mask = 1 | 2
-	clips = {"repos": "Idle_Neutral", "salut": "Wave", "marche": "Walk", "course": "Run", "attaque": "Punch_Right"}
+	clips = {"repos": "Idle_Neutral", "salut": "Wave", "marche": "Walk", "course": "Run", "attaque": "Punch_Right", "mort": "Death", "touche": "HitRecieve"}
 	charger_modele(Apparence.MODELE, donnees.get("hauteur", 1.75))
 	var a: Dictionary = Apparence.hasard(absi(hash(nom + str(donnees.get("annexe", "")))))
 	if ALLURES.has(donnees.get("role", "")):
@@ -50,14 +55,24 @@ func initialiser() -> void:
 	l.modulate = Color(1.0, 0.9, 0.6)
 	add_child(l)
 	menager(1.0, 1.75)
+	pv = donnees.get("pv", pv_max)
+	if pv <= 0.0:                 # déjà à terre quand un ami rejoint la partie
+		mort = true
+		etat = "mort"
+		collision_layer = 0
 
 
 var _phase := 0.0
 ## Suit des yeux le joueur qui passe, et regarde autour de lui sinon.
 func _physics_process(delta: float) -> void:
 	animer(delta)
+	if mort:
+		if simule():
+			avancer(global_position, 0.0, delta)
+		return
 	if simule():
-		_defendre(delta)
+		if not etourdi(delta):
+			_defendre(delta)
 	elif position.distance_squared_to(_cible_pos) > 0.0001 or etat != "repos":
 		suivre_reseau(delta)
 	if posture == null or monde.local == null:
@@ -84,6 +99,10 @@ func _defendre(delta: float) -> void:
 		_angle = rotation.y
 	_guet -= delta
 	_coup -= delta
+	_depuis += delta
+	if pv < pv_max and _depuis > REPRISE:
+		pv = pv_max
+		monde.entites.synchro_pv(self)
 	if _guet <= 0.0:
 		_guet = 0.6
 		_ennemi = null
@@ -93,6 +112,8 @@ func _defendre(delta: float) -> void:
 			if not z.mort and d < dmin and z.global_position.distance_to(_place) < GARDE and (d < 3.0 or voit(z)):
 				dmin = d
 				_ennemi = z
+		if _ennemi == null:
+			_ennemi = _agresseur()
 	if is_instance_valid(_ennemi) and not _ennemi.mort:
 		if global_position.distance_to(_ennemi.global_position) > 1.9:
 			etat = "course"
@@ -107,8 +128,8 @@ func _defendre(delta: float) -> void:
 			monde.entites.montrer_action(self, "attaque")
 			var vise := _ennemi
 			await get_tree().create_timer(0.35).timeout
-			if is_instance_valid(vise) and not vise.mort and is_inside_tree() and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
-				vise.blesser(15.0, self)
+			if not mort and is_instance_valid(vise) and not vise.mort and is_inside_tree() and global_position.distance_to(vise.global_position) < 2.7 and atteint(vise):
+				vise.blesser(15.0 if vise is Zombie else 8.0, self)
 		return
 	_ennemi = null
 	if Vector2(position.x - _place.x, position.z - _place.z).length() > 0.3:
@@ -119,6 +140,51 @@ func _defendre(delta: float) -> void:
 			_rentrer()
 	elif etat != "repos":
 		_rentrer()
+
+
+## Le joueur qui l'a frappé, tant qu'il lui en veut et qu'il reste près d'ici.
+func _agresseur() -> Joueur:
+	if _fache == "":
+		return null
+	var j := monde.entites.joueur_par_id(_fache)
+	if _depuis > COLERE or j == null or j.mort or j.en_cage or j.protege():
+		_fache = ""
+		return null
+	return j if j.vehicule == null and j.global_position.distance_to(_place) < GARDE else null
+
+
+func en_colere() -> bool:
+	return _fache != ""
+
+
+func tuable() -> bool:
+	return donnees.has("quete")
+
+
+func place_habituelle() -> Vector3:
+	return _place if _place != Vector3.INF else position
+
+
+func angle_habituel() -> float:
+	return _angle if _place != Vector3.INF else rotation.y
+
+
+func blesser(degats: float, source: Entite, _infos := {}) -> void:
+	if mort or not tuable():
+		return
+	pv -= degats
+	_depuis = 0.0
+	var j := monde.entites._tueur(source)
+	if j:
+		_fache = j.ident
+		_guet = 0.0
+	monde.entites.montrer_coup(self, degats, source)
+	if pv <= 0.0:
+		mort = true
+		etat = "mort"
+		collision_layer = 0
+		collision_mask = 1
+		monde.entites.mort_pnj(self, source)
 
 
 func _rentrer() -> void:

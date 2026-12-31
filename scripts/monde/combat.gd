@@ -197,7 +197,7 @@ static func _a_la_tete(e: Entite, p: Vector3) -> bool:
 
 
 static func epargne(e: Entite) -> bool:
-	return e.mort or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage())
+	return e.mort or (e is Pnj and not e.tuable()) or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage())
 
 
 const PVP := 0.6                 # part des dégâts entre joueurs : les armes sont réglées pour les zombies
@@ -211,7 +211,7 @@ func rival(e: Entite, ident: String) -> bool:
 func intouchable(e: Entite, j: Joueur) -> bool:
 	if not e.mort and j and rival(e, j.ident):
 		return false
-	return e is Joueur or epargne(e)
+	return e is Joueur or epargne(e) or (e is Pnj and j == null)      # un donneur de quêtes ne meurt que de la main d'un joueur
 
 
 static func adouci(e: Entite) -> float:

@@ -13,7 +13,7 @@ const GROUPES := {
 	"detruire": ["_construction", "_detruire", "_portes_sens"],
 	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
-	"zombies": ["_murs", "_fuite"],
+	"zombies": ["_murs", "_fuite", "_en_courant"],
 	"styles": ["_styles"],
 	"assommer": ["_assommer_chance", "_assommer_zombie", "_assommer_humain", "_assommer_ville", "_assommer_duel"],
 	"captifs": ["_captifs_zombie", "_captifs_poteau", "_captifs_cellule", "_captifs_ville"],
@@ -25,7 +25,7 @@ const GROUPES := {
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_achat", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
-	"ordres": ["_compagnon", "_passage", "_conge", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
+	"ordres": ["_compagnon", "_passage", "_emmure", "_se_defend", "_conge", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
 	"textes": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
@@ -60,6 +60,7 @@ const GROUPES := {
 	"geolier": ["_geolier_emporte"],
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
+	"regrets": ["_regrets_mado", "_regrets_bivouac", "_regrets_demandeur", "_regrets_sauvegarde"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"editeur": [],
 	"souterrains": [],
@@ -225,7 +226,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "casino"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "regrets", "casino"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -2666,6 +2667,29 @@ func _compagnon() -> void:
 	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 8.0, 5), "il me rejoint même parti très loin")
 
 
+## Un joueur qui ne s'arrête jamais prend quand même des coups.
+func _en_courant() -> void:
+	print("Zombies : frapper en avançant")
+	sans_zombies()
+	var p := plat()
+	for cas: Array in [["coureur", 5.0], ["rodeur", 2.6]]:
+		aller(p)
+		await attendre(0.3)
+		var z := m.entites.creer("zombie", {"type": cas[0]}, p + Vector3(0, 0.3, 1.7)) as Zombie
+		z._cible = j()
+		var t := 0.0
+		var coups := 0
+		while t < 5.0:                      # il court droit devant, le zombie aux trousses
+			await get_tree().physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+			coups += int(j().fiche["pv"] < 99.0)
+			j().fiche["pv"] = 100.0
+			var q := j().global_position + Vector3(0, 0, -cas[1] / Engine.physics_ticks_per_second)
+			j().global_position = Vector3(q.x, maxf(m.gen.hauteur(q.x, q.z) + 0.05, q.y), q.z)
+		ok(coups >= 3, "%s : %d coups reçus en 5 s en fuyant à %.1f m/s" % [cas[0], coups, cas[1]])
+		sans_zombies()
+
+
 ## Il ne reste ni sur le seuil d'une porte, ni devant.
 func _passage() -> void:
 	print("Laisser la porte libre")
@@ -2692,6 +2716,47 @@ func _passage() -> void:
 	aller(base + Vector3(20, 0.2, 0))
 	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 4.0, 12), "il repart avec moi")
 	m.structures._retirer(sid)
+
+
+## Enfermé entre quatre murs, il finit par les traverser.
+func _emmure() -> void:
+	print("Coincé derrière un mur")
+	sans_zombies()
+	aller(base + Vector3(0, 0.2, 9))
+	var sids := []
+	for a in 4:
+		var b := Basis(Vector3.UP, a * PI / 2)
+		sids.append(m.structures.poser("mur", Transform3D(b, base + b * Vector3(0, 0, 1.5)), j().ident))
+	rex.ordre = "suivre"
+	rex._cible = null
+	rex.global_position = base + Vector3(0, 0.3, 0)
+	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 4.0, 6), "il me rejoint à travers les murs (%.1f m)" % rex.global_position.distance_to(j().global_position))
+	ok(await jusqua(func(): return rex.is_on_floor() and rex._fantome == Vector3.INF, 2), "et reprend pied")
+	for sid: int in sids:
+		m.structures._retirer(sid)
+
+
+## Frappé, il rend les coups, même passif, affaibli ou loin de moi.
+func _se_defend() -> void:
+	print("Il se défend lui-même")
+	aller(base + Vector3(0, 0.2, 25))
+	rex.ordre = "rester"
+	for cas: Array in [["defendre", 1.0], ["passif", 1.0], ["defendre", 0.2]]:
+		sans_zombies()
+		rex.global_position = base + Vector3(0, 0.3, 0)
+		rex.poste = rex.global_position
+		rex._cible = null
+		rex._riposte = 0.0
+		rex.attitude = cas[0]
+		rex.pv = rex.pv_max * cas[1]
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, base + Vector3(1.6, 0.3, 0)) as Zombie
+		z._cible = rex
+		rex.blesser(1.0, z)
+		ok(await jusqua(func(): return z.mort or z.pv < z.pv_max, 4), "%s, à %d %% de sa vie : il mord celui qui l'attaque" % [cas[0], cas[1] * 100])
+	sans_zombies()
+	rex.attitude = "defendre"
+	rex.pv = rex.pv_max
+	rex.ordre = "suivre"
 
 
 func _conge() -> void:
@@ -5982,6 +6047,139 @@ func _arene() -> void:
 	ok(not j().mort and f["pv"] > 1.0, "au tapis, mais vivant")
 	await jusqua(func(): return not m.arenes.combats.has(j().ident), 15)
 	ok(not m.arenes.en(j().global_position) and f["argent"] == argent and c["ids"].is_empty(), "ramené en ville, sans gain")
+
+
+func _pnj(cle: String) -> Pnj:
+	for p: Pnj in m.entites.de_genre("pnj"):
+		if p.donnees.get("cle", "") == cle and not p.mort:
+			return p
+	return null
+
+
+func _regrets_mado() -> void:
+	print("Tuer Mado, puis la ressusciter")
+	sans_zombies()
+	var mado := _pnj("refuge:mado")
+	var nour := _pnj("refuge:nour")
+	var place := mado.global_position
+	ok(m.combat.intouchable(nour, j()) and not m.combat.intouchable(mado, j()) and m.combat.intouchable(mado, null), "Mado est tuable, par un joueur seulement ; Nour ne l'est pas")
+	aller(mado.global_position + mado.avant() * 1.4)
+	await attendre(0.3)
+	j().repit = 0.0
+	j().fiche["pv"] = j().fiche["pv_max"]
+	m.actions._frapper(j(), {}, mado.global_position - j().global_position)
+	ok(mado.pv < mado.pv_max and mado.en_colere() and not mado.mort, "un coup de poing la blesse et la fâche")
+	ok(await jusqua(func(): return j().fiche["pv"] < j().fiche["pv_max"] - 1.0, 8), "elle se défend")
+	m.interface.ouvrir_menu("Sac")
+	ok(not m.interface._boutons_onglets["Regrets"].visible, "pas encore d'onglet Regrets")
+	m.interface.fermer_menu()
+	mado.blesser(999.0, j())
+	ok(mado.mort and m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "principale", "morte : un regret, quête principale")
+	ok(m.interface._messages.get_children().any(func(l): return "destiné à donner une quête principale" in l.text), "le message le dit")
+	ok("Regrets" in m.interface._objectif.text, "l'objectif renvoie à l'onglet : " + m.interface._objectif.text)
+	m.interface.ouvrir_menu("Regrets")
+	ok(m.interface._boutons_onglets["Regrets"].visible and m.interface._page_regrets._liste.find_children("*", "Button", true, false).size() == 1, "l'onglet apparaît, avec un bouton")
+	m.interface._page_regrets._liste.find_children("*", "Button", true, false)[0].pressed.emit()
+	await attendre(0.3)
+	m.interface.fermer_menu()
+	mado = _pnj("refuge:mado")
+	ok(mado != null and mado.global_position.distance_to(place) < 1.0 and m.regrets.liste.is_empty() and m.entites.de_genre("pnj").filter(func(p): return p.nom == "Mado").size() == 1, "elle revient à sa place")
+	var q: int = j().fiche["quete"]
+	m.actions._parler(j(), mado)
+	ok(j().fiche["quete"] == q + 1, "et sa quête se fait")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_bivouac() -> void:
+	print("Tuer un voyageur de bivouac")
+	var l := m.lieu_par_id("bivouac_0")
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	var p := _pnj("bivouac:bivouac_0")
+	m.actions._parler(j(), p)
+	m.annexes.repondre(0)
+	var q: Dictionary = j().fiche["annexes"][0]
+	p.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "annexe" and m.regrets.liste[0]["lieu"] == l["nom"], "regret, quête secondaire : " + m.regrets.liste[0]["lieu"])
+	aller(l["pos"] + Vector3(500, 0, 0))
+	await jusqua(func(): return not m.annexes._presents.has("bivouac_0"), 8.0)
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	ok(_pnj("bivouac:bivouac_0") == null and m.annexes._presents["bivouac_0"].size() == 1, "il ne revient pas tout seul")
+	m.regrets.ressusciter("bivouac:bivouac_0")
+	p = _pnj("bivouac:bivouac_0")
+	ok(p != null and m.regrets.liste.is_empty(), "ressuscité")
+	q["fini"] = true
+	var argent: int = j().fiche["argent"]
+	m.actions._parler(j(), p)
+	ok(j().fiche["argent"] == argent + q["gain"] and j().fiche["annexes"].is_empty(), "il paie le service promis")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_demandeur() -> void:
+	print("Tuer un demandeur de la route")
+	for k in 30:
+		_nature_libre()
+		await attendre(0.3)
+		sans_zombies()
+		if m.evenements.heler(j()):
+			break
+	var s: Dictionary = m.evenements.scenes[-1]
+	var e: Passant = m.entites.liste[s["eid"]]
+	aller(e.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	s.merge({"objet": "bois", "nb": 3, "gain": 40})
+	e.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["nom"] == e.nom, "regret : %s, %s" % [e.nom, m.regrets.liste[0]["titre"]])
+	await attendre(1.2)
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	ok(m.regrets.liste.is_empty() and m.evenements.scenes.size() == 1 and m.regrets.exporter()["liste"].size() == 1, "ressuscité près du joueur, et gardé par la sauvegarde")
+	s = m.evenements.scenes[-1]
+	var r: Passant = m.entites.liste[s["eid"]]
+	ok(r.nom == e.nom and r.global_position.distance_to(j().global_position) < 20.0 and r.paisible(), "la même personne, sans rancune")
+	m.evenements._retirer(s, r)
+	ok(m.regrets.liste.size() == 1, "reparti sans réponse : de nouveau dans les regrets")
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	s = m.evenements.scenes[-1]
+	r = m.entites.liste[s["eid"]]
+	aller(r.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	vider_sac()
+	donner("bois", 3)
+	var argent: int = j().fiche["argent"]
+	m.convois.parler(j(), r)
+	m.interface._repondre(0)
+	ok(j().fiche["argent"] == argent + 40, "sa quête se fait")
+	r.blesser(999.0, j())
+	ok(m.regrets.liste.is_empty(), "quête déjà faite : plus de regret")
+
+
+func _regrets_sauvegarde() -> void:
+	print("Regrets et sauvegarde")
+	var p := _pnj("refuge:mado")
+	p.blesser(999.0, j())
+	m.enregistrer()
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(_pnj("refuge:mado") == null and m.regrets.liste.size() == 1, "Mado reste morte et dans les regrets")
+	m.regrets.ressusciter("refuge:mado")
+	ok(_pnj("refuge:mado") != null, "ressuscitée après rechargement")
+	m.enregistrer()
+	var s := m._lire(NOM)
+	s.erase("regrets")
+	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.WRITE)
+	f.store_var(s)
+	f.close()
+	Reseau.sauvegarde = ""
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(m.charge and _pnj("refuge:mado") != null and m.regrets.liste.is_empty(), "une partie d'avant les regrets se charge")
 
 
 func _quetes_criees() -> void:

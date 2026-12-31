@@ -451,7 +451,7 @@ const ANIMAUX := {
 const REGIMES := {"viande": ["viande_crue", "viande_cuite"], "plantes": ["baies", "champignon", "fibre", "fleur", "legumes", "ble", "mais", "citrouille", "pain"],
 	"tout": ["viande_crue", "viande_cuite", "baies", "champignon", "legumes", "ble", "mais", "citrouille", "pain"]}
 const ORDRES_ANIMAL := {"suivre": "Suivre", "rester": "Rester", "base": "Base", "travailler": "Récolter", "elevage": "Enclos"}
-const ATTITUDES := {"defendre": ["Défensif", "Il te défend et mord ce qui s'approche"], "agressif": ["Agressif", "Il attaque tout ennemi en vue"], "passif": ["Passif", "Il n'attaque que si tu le lui demandes"]}
+const ATTITUDES := {"defendre": ["Défensif", "Il te défend et mord ce qui s'approche"], "agressif": ["Agressif", "Il attaque tout ennemi en vue"], "passif": ["Passif", "Il n'attaque que si tu le lui demandes, ou si on le frappe"]}
 const NOMS_ANIMAUX := ["Rex", "Nova", "Cendre", "Brume", "Oslo", "Pixel", "Vega", "Rouille", "Tonnerre", "Mousse", "Fjord", "Écho", "Sirius", "Noisette", "Orage", "Luna", "Bandit", "Givre", "Ronce", "Kaya", "Tempête", "Biscuit", "Ombre", "Azur", "Fauve", "Plume", "Titan", "Miette"]
 
 # Corvées que l'on confie à un blob. sources : ressources naturelles qu'il récolte

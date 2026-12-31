@@ -520,9 +520,19 @@ func mort_bandit(b: Bandit, source: Entite) -> void:
 
 func mort_voyageur(v: Voyageur, source: Entite) -> void:
 	_mourir.rpc(v.eid)
+	if v is Passant:
+		monde.evenements.tue(v, _tueur(source) != null)
 	_butin(v)
 	_aguerrir(source, v)
 	_enlever_plus_tard(v.eid, 20.0)
+
+
+func mort_pnj(p: Pnj, source: Entite) -> void:
+	_mourir.rpc(p.eid)
+	_butin(p)
+	_aguerrir(source, p)
+	monde.regrets.mort_pnj(p)
+	_enlever_plus_tard(p.eid, 20.0)
 
 
 func mort_soldat(s: Soldat, source: Entite) -> void:
