@@ -1469,7 +1469,7 @@ func _assommer_duel() -> void:
 		calmer()
 	aller(m.ville.plan.centre + Vector3(0, 0, 4))
 	await attendre(3.0)
-	var h: Citoyen = m.ville._corps.values().filter(func(x): return not x.mort and not x.enfant() and x.metier != "garde" and not x.etat in ["dort", "assis"])[0]
+	var h: Citoyen = m.ville._corps.values().filter(func(x): return not x.mort and x.metier != "garde" and not x.etat in ["dort", "assis"])[0]
 	for x: Citoyen in m.ville._corps.values():      # lui seul, sans les gardes
 		x.process_mode = Node.PROCESS_MODE_DISABLED
 	h.pv = 10.0                  # même mal en point, il ne fuit pas
