@@ -255,29 +255,6 @@ func _vie_isoles() -> void:
 			await _vue_lieu(l["id"], 20.0, 5.0, "vie_%s_%s" % [l["id"], genre.to_lower()])
 
 
-func _vie_piege() -> void:
-	m.ciel.heure = 9.0
-	for essai in 200:
-		var p := m.gen.depart + Vector3(randf_range(-700, 700), 0, randf_range(-700, 700))
-		p.y = m.gen.hauteur(p.x, p.z)
-		if p.y > 2.0 and p.y < 40.0 and m.gen._libre(p.x, p.z, 110.0) and not m.zone_sure(p):
-			aller(p, p + Vector3.FORWARD)
-			await _laisser(0.5)
-			if m.annexes.rencontrer(m.local, "piege"):
-				break
-	var r: Dictionary = m.annexes._rencontres[0]
-	r["complice"] = false
-	var c: Vector3 = r["pos"]
-	m.local.fiche["pv_max"] = 9999.0
-	m.local.fiche["pv"] = 9999.0
-	aller(c + (m.local.global_position - c).normalized() * 11.0, c)
-	await _laisser(3.0)
-	await photo("vie_appel", 9)
-	aller(c + (m.local.global_position - c).normalized() * 5.0, c)
-	await _laisser(3.2)
-	await photo("vie_piege", 5)
-
-
 func _vie_service() -> void:
 	m.ciel.heure = 9.0
 	var l := m.lieu_par_id("bivouac_0")
@@ -1989,7 +1966,7 @@ func _fonder() -> void:
 	RenderingServer.render_loop_enabled = true
 
 
-## Une ville qui tourne : champs à plusieurs stades, enfants, dortoir, bureau et pages de la mairie.
+## Une ville qui tourne : champs à plusieurs stades, dortoir, bureau et pages de la mairie.
 func _ville_vivante() -> void:
 	var v: Ville = m.villes["fondee_1"]
 	var centre := v.plan.centre
@@ -2009,8 +1986,6 @@ func _ville_vivante() -> void:
 				break
 		if not PlanVille.TAILLES.has(x[0]):
 			s.batir_un_peu(v.plan.terrains.size() - 1, 9.0, 1)
-	for age in [1, 3, 5, 6]:
-		s._naitre(age, 1)
 	s._loger()
 	v._presente = false
 	for id: int in v._corps:
@@ -2049,10 +2024,6 @@ func _ville_vivante() -> void:
 	v._placer_tous()
 	for i in 200:
 		await get_tree().process_frame
-	for c: Citoyen in v._corps.values():
-		if c.enfant() and c.lieu < 0:
-			await _vue_libre("v_enfant", c.global_position + c.global_basis.z * 2.6 + Vector3(0.6, 1.1, 0), c.global_position + Vector3(0, 0.6, 0))
-			break
 	var c0 := v.plan.monde(v.plan.champs[0].get_center())
 	await _vue_libre("v_champ", c0 + Vector3(9, 5, 10), c0)
 	var c1 := v.plan.monde(v.plan.champs[1].get_center())
@@ -2070,10 +2041,7 @@ func _ville_vivante() -> void:
 		page._hash = 0
 		await photo("v_page_%d" % PageRoyaume.RAYONS.find(r), 6)
 	m.interface.fermer_menu()
-	for c: Citoyen in v._corps.values():
-		if not c.enfant():
-			m.actions.aborder_habitant(c.eid)
-			break
+	m.actions.aborder_habitant(v._corps.values()[0].eid)
 	await photo("v_ordres", 12)
 	m.interface.ordres.fermer()
 

@@ -4,6 +4,7 @@ extends Node
 ## Il travaille aux ordres des gardes, ou il est battu. Il s'échappe, soulève les autres esclaves ou abat les gardes ;
 ## ses affaires l'attendent dans une malle, dehors. Un camp vidé se repeuple quelques jours plus tard. L'hôte décide.
 ## La place des camps est choisie une fois par partie, là où rien n'est posé : la carte et ses numéros ne changent pas.
+## Une carte de l'éditeur retient ses propres camps (Retouches.bagnes) : place, propriétaire, et « sans », les pièces enlevées.
 
 const CAMPS := [["libres", "Carrière des Libres", "hauteroche"], ["givre", "Bagne du Givre", "blanchecombe"], ["sables", "Mines des Sables", "ocreval"], ["vase", "Fosse de la Vase", "noiretang"],
 	["loups", "La Laisse", "libres_2"], ["veilleurs", "La Veille Blanche", "givre_2"], ["rouges", "La Forge Rouge", "sables_2"], ["brume", "Les Enchaînés", "vase_2"],
@@ -42,6 +43,8 @@ const ACCORDS := ["D'accord. Fais-moi signe et je frappe.", "J'attendais que que
 
 var monde: Monde
 var etats := {}                          # id -> {gardes, esclaves, retour, saisies : joueur -> {cases, tenue}}
+var journal := {}                        # éditeur : ce que les camps ont changé (voir defaire)
+var _effectifs := {}
 var malles := {}                         # id -> joueurs dont les affaires y sont ; connu des invités
 var _vifs := {}                          # id -> {g: gardes présents, e: esclaves présents, punis, rebelles, fuyards, dit}
 var _agresseurs := {}                    # joueur -> [faction, quand]
@@ -66,6 +69,10 @@ static func choisir(gen: Generateur, pris: Array) -> Array:
 	if gen.retouches:
 		for p: Array in gen.retouches.plantes:
 			genes.append(Vector3(p[2], p[3], 12.0))
+		for c: Vector2i in gen.retouches.arraches:
+			genes.append(Vector3(c.x / 4.0, c.y / 4.0, 4.0))
+		for c: String in gen.retouches.retires:
+			genes.append(Vector3(c.get_slice(":", 1).to_float() / 4.0, c.get_slice(":", 2).to_float() / 4.0, 12.0))
 	var cases := {}                      # case de 64 m -> ce qui y gêne
 	for q: Vector3 in genes:
 		cases.get_or_add(Vector2i(floori(q.x / 64.0), floori(q.y / 64.0)), []).append(q)
@@ -99,7 +106,7 @@ static func _site(gen: Generateur, al: RandomNumberGenerator, autour: Vector2, c
 			var h := gen.hauteur(q.x, q.y)
 			bas = minf(bas, h)
 			haut = maxf(haut, h)
-			libre = libre and gen.route_en(q.x, q.y) < 0.1
+			libre = libre and gen.route_en(q.x, q.y) < 0.1 and not _retouche(gen, q)
 		if not libre or bas < 1.0 or haut - bas >= note:
 			continue
 		if gen.lieux.any(func(l): return Vector2(l["pos"].x, l["pos"].z).distance_to(p) < l["rayon"] + 62.0):
@@ -116,33 +123,104 @@ static func _site(gen: Generateur, al: RandomNumberGenerator, autour: Vector2, c
 	return mieux
 
 
-## Chez tout le monde, avant que le sol et la forêt se dessinent : la terre battue, les pieux, et le lieu sur la carte.
-static func appliquer(gen: Generateur) -> void:
+## Le relief ou le sol a-t-il été dessiné à la main ici ?
+static func _retouche(gen: GenerateurMonde, q: Vector2) -> bool:
+	if gen.retouches == null:
+		return false
+	if gen.peint and gen.peint.en(q.x, q.y) > 0:
+		return true
+	var x := roundi((q.x + gen.demi) / gen.PAS)
+	var z := roundi((q.y + gen.demi) / gen.PAS)
+	var t = gen.retouches.relief.get(Vector2i(x / Retouches.BLOC, z / Retouches.BLOC))
+	return t != null and absf(t[(z % Retouches.BLOC) * Retouches.BLOC + x % Retouches.BLOC]) > 0.05
+
+
+## Un camp ajouté à la main.
+static func neuf(l: Array, faction: String, p: Vector3, rot: float) -> Dictionary:
+	var n := CAMPS.size()
+	while l.any(func(b): return b["id"] == "bagne_%d" % n):
+		n += 1
+	return {"id": "bagne_%d" % n, "nom": "Camp d'esclaves %d" % (n - CAMPS.size() + 1), "faction": faction, "pos": p, "rot": rot}
+
+
+## Le camp où se trouve ce point, ou rien.
+static func autour(gen: Generateur, p: Vector3, marge := 30.0) -> Dictionary:
+	var r := {}
 	for b: Dictionary in gen.bagnes:
+		var d := Vector2(p.x - b["pos"].x, p.z - b["pos"].z).length()
+		if d < marge and absf(p.y - b["pos"].y) < 30.0:
+			marge = d
+			r = b
+	return r
+
+
+## Qui vit dans ce camp : les gardes et esclaves de départ, moins ceux qu'on a enlevés dans l'éditeur, plus ceux qu'on y a posés.
+static func gens(gen: Generateur, b: Dictionary) -> Dictionary:
+	var sans: Array = b.get("sans", [])
+	var r := {"g": [], "e": []}
+	for i in GARDES:
+		if not "g%d" % i in sans:
+			r["g"].append({"piece": "g%d" % i, "rang": i, "chef": i == DORMEURS - 1, "jour": point(gen, b, POSTES[i]), "nuit": point(gen, b, VEILLE[i]), "face": b["rot"] + (0.0 if i < 2 else PI), "dort": i >= DORMEURS})
+	for i in ESCLAVES:
+		if not "e%d" % i in sans:
+			r["e"].append({"piece": "e%d" % i, "rang": i, "jour": point(gen, b, FILONS[i] * 0.76), "face": b["rot"]})
+	for d: Dictionary in gen.presences:
+		if d["type"].begins_with("bagne/") and not d.has("piece") and is_same(autour(gen, d["pos"]), b):
+			var quoi := "e" if d["type"] == "bagne/esclave" else "g"
+			for k in d["nombre"]:
+				var p: Vector3 = d["pos"]
+				if k > 0:
+					p += Presences.ecart(k, false)
+					p.y = maxf(gen.hauteur(p.x, p.z), p.y if p.y - gen.hauteur(d["pos"].x, d["pos"].z) > 0.3 else -INF)
+				r[quoi].append({"rang": 10 + r[quoi].size(), "chef": d["type"] == "bagne/chef", "jour": p, "nuit": p, "face": d["rot"], "dort": false, "pose": true})
+	return r
+
+
+## Chez tout le monde, avant que le sol et la forêt se dessinent : la terre battue, les pieux, et le lieu sur la carte.
+## Dans l'éditeur (« montrer »), gardes et esclaves sont posés aussi. Renvoie de quoi tout défaire.
+static func appliquer(gen: Generateur, montrer := false) -> Dictionary:
+	var journal := {"nature": [], "sol": {}}
+	var plantes := {}                    # ce qu'on a planté à la main dans un camp y reste
+	if gen is GenerateurMonde and gen.retouches:
+		for p: Array in gen.retouches.plantes:
+			plantes[Retouches.cle(Vector3(p[2], 0, p[3]))] = true
+	for b: Dictionary in gen.bagnes:
+		var sans: Array = b.get("sans", [])
 		var c := Vector2(b["pos"].x, b["pos"].z)
 		var malle := point(gen, b, MALLE)
 		for i in gen.nat_pos.size():
 			var q := Vector2(gen.nat_pos[i].x, gen.nat_pos[i].z)
-			if gen.nat_type[i] != "" and (q.distance_to(c) < RAYON + 2.5 or q.distance_to(Vector2(malle.x, malle.z)) < 2.5):
+			if gen.nat_type[i] != "" and (q.distance_to(c) < RAYON + 2.5 or q.distance_to(Vector2(malle.x, malle.z)) < 2.5) and not plantes.has(Retouches.cle(gen.nat_pos[i])):
+				journal["nature"].append([i, gen.nat_type[i], gen.nat_pos[i]])
 				gen.nat_type[i] = ""
 				gen.nat_pos[i].y = -1000.0
 		var masque: PackedByteArray = gen.masque_route
 		for z in range(int((c.y - 20.0 + gen.demi) / gen.PAS), int((c.y + 20.0 + gen.demi) / gen.PAS) + 1):
 			for x in range(int((c.x - 20.0 + gen.demi) / gen.PAS), int((c.x + 20.0 + gen.demi) / gen.PAS) + 1):
 				var d := Vector2(x * gen.PAS - gen.demi, z * gen.PAS - gen.demi).distance_to(c)
-				masque[z * gen.points + x] = maxi(masque[z * gen.points + x], int(190.0 * (1.0 - smoothstep(13.0, 18.0, d))))
+				var i := z * gen.points + x
+				var v := maxi(masque[i], int(190.0 * (1.0 - smoothstep(13.0, 18.0, d))))
+				if v != masque[i]:
+					journal["sol"][i] = [journal["sol"].get(i, [masque[i]])[0], v]
+					masque[i] = v
 		gen.masque_route = masque
-		var pose := func(modele: String, p: Vector2, rot := 0.0, ech := 1.0, solide := true) -> void:
-			gen._poser(modele, point(gen, b, p), Vector2.ZERO, b["rot"] + rot, ech, solide)
+		# Chaque pièce a son numéro, dans l'ordre des appels ci-dessous : les cartes de l'éditeur s'en servent. En ajouter seulement à la fin.
+		var rang := [0]
+		var pose := func(modele: String, p: Vector2, rot := 0.0, ech := 1.0, solide := true, fixe := false) -> void:
+			var piece := "d%d" % rang[0]
+			rang[0] += 1
+			if not piece in sans:
+				gen._poser(modele, point(gen, b, p), Vector2.ZERO, b["rot"] + rot, ech, solide)
+				gen.decors[-1].merge({"bagne": b["id"], "piece": piece, "fixe": fixe})
 		var n := roundi(TAU * RAYON / 3.15)
 		for i in n:
 			var a := i * TAU / n
 			if absf(angle_difference(a, PI / 2)) > PORTE and absf(angle_difference(a, BRECHE[0])) > BRECHE[1]:
 				pose.call("#palissade", Vector2.from_angle(a) * RAYON, -a - PI / 2)
 		for i in FILONS.size():
-			pose.call(["foret/rock-3-a", "foret/rock-3-b", "foret/rock-3-c"][i % 3], FILONS[i], i * 1.7, 1.15)
+			pose.call(["foret/rock-3-a", "foret/rock-3-b", "foret/rock-3-c"][i % 3], FILONS[i], i * 1.7, 1.15, true, true)
 			pose.call("ressources/iron-nugget-large", FILONS[i] * 0.86 + Vector2(0.9, 0), i * 2.3, 0.8, false)
-		pose.call("ressources/stone-chunks-large", TAS, 0.4, 1.5)
+		pose.call("ressources/stone-chunks-large", TAS, 0.4, 1.5, true, true)
 		pose.call("ressources/pallet-wood", TAS + Vector2(2.4, 0.6), 0.2)
 		pose.call("nature/campfire-stones", FEU, 0.0, 1.2, false)
 		pose.call("nature/tent-detailed-closed", Vector2(-8.4, 9.0), 2.4)
@@ -154,6 +232,35 @@ static func appliquer(gen: Generateur) -> void:
 		pose.call("decor/banner-red", Vector2(-5.4, 17.6))
 		pose.call("decor/banner-red", Vector2(5.4, 17.6))
 		gen.lieux.append({"type": "bagne", "id": b["id"], "nom": b["nom"], "pos": b["pos"], "rayon": RAYON + 3.0, "faction": "", "origine": b["pos"], "rot": b["rot"], "milieu": "foret"})
+		if montrer:
+			var g := gens(gen, b)
+			for q: Dictionary in g["g"] + g["e"]:
+				if q.has("piece"):
+					gen.presences.append({"type": "bagne/esclave" if q["piece"][0] == "e" else "bagne/chef" if q["chef"] else "bagne/garde", "nombre": 1, "pos": q["jour"], "rot": q["face"], "bagne": b["id"], "piece": q["piece"]})
+	return journal
+
+
+## Éditeur : enlève tous les camps, comme s'ils n'avaient jamais été là.
+static func defaire(gen: Generateur, journal: Dictionary) -> void:
+	for n: Array in journal["nature"]:
+		gen.nat_type[n[0]] = n[1]
+		gen.nat_pos[n[0]] = Vector3(n[2].x, gen.hauteur(n[2].x, n[2].z) - 0.1, n[2].z)
+	battre(gen, journal, false)
+	for l: Array in [gen.decors, gen.presences]:
+		for k in range(l.size() - 1, -1, -1):
+			if l[k].has("bagne"):
+				l.remove_at(k)
+	for k in range(gen.lieux.size() - 1, -1, -1):
+		if gen.lieux[k]["type"] == "bagne":
+			gen.lieux.remove_at(k)
+
+
+## Met ou retire la terre battue des camps, sans toucher à une route dessinée entre-temps.
+static func battre(gen: Generateur, journal: Dictionary, oui: bool) -> void:
+	for i: int in journal["sol"]:
+		var v: Array = journal["sol"][i]
+		if gen.masque_route[i] == (v[0] if oui else v[1]):
+			gen.masque_route[i] = v[1] if oui else v[0]
 
 
 ## Un point du camp, posé sur le sol.
@@ -169,8 +276,11 @@ func ici(b: Dictionary, p: Vector2) -> Vector3:
 
 ## Les malles des affaires saisies, et le nom du camp au-dessus de sa porte.
 func construire() -> void:
+	for n in get_children():
+		n.queue_free()
+	_effectifs.clear()
 	for b: Dictionary in monde.gen.bagnes:
-		etats[b["id"]] = {"gardes": GARDES, "esclaves": ESCLAVES, "retour": 0.0, "saisies": {}}
+		etats[b["id"]] = {"gardes": nb(b, "g"), "esclaves": nb(b, "e"), "retour": 0.0, "saisies": {}}
 		var m := StaticBody3D.new()
 		m.collision_layer = 1
 		m.collision_mask = 0
@@ -185,6 +295,17 @@ func construire() -> void:
 			porte.position = ici(b, Vector2(0, RAYON))
 			porte.rotation.y = b["rot"]
 			_ecrire(porte, b["nom"], Vector3(0, 3.3, 0), 90)
+
+
+## Gardes ("g") ou esclaves ("e") de ce camp quand il est au complet.
+func effectif(b: Dictionary) -> Dictionary:
+	if not _effectifs.has(b["id"]):
+		_effectifs[b["id"]] = gens(monde.gen, b)
+	return _effectifs[b["id"]]
+
+
+func nb(b: Dictionary, quoi: String) -> int:
+	return effectif(b)[quoi].size()
 
 
 func _ecrire(parent: Node3D, texte: String, p: Vector3, taille: int) -> void:
@@ -210,10 +331,7 @@ func par_id(id: String) -> Dictionary:
 
 
 func en(p: Vector3, marge := 30.0) -> Dictionary:
-	for b: Dictionary in monde.gen.bagnes:
-		if Vector2(p.x - b["pos"].x, p.z - b["pos"].z).length() < marge and absf(p.y - b["pos"].y) < 30.0:
-			return b
-	return {}
+	return autour(monde.gen, p, marge)
 
 
 func _date() -> float:
@@ -249,7 +367,7 @@ func preneur(j: Joueur) -> Dictionary:
 
 ## Reste-t-il assez de gardes pour y retenir quelqu'un ?
 func tenu(id: String) -> bool:
-	return etats.has(id) and etats[id]["gardes"] >= 2
+	return etats.has(id) and etats[id]["gardes"] > 0 and etats[id]["gardes"] >= mini(2, nb(par_id(id), "g"))
 
 
 ## Renvoie où il se réveille.
@@ -310,18 +428,23 @@ func _prendre_corps(b: Dictionary) -> void:
 	if not v["g"].is_empty() or not v["e"].is_empty():
 		return
 	v["dit"] = false
-	var pillards: bool = b["faction"] == "pillards"
-	var niveau := 1 if pillards else monde.nations.armement(b["faction"])
-	for i in e["gardes"]:
-		var chef: bool = i == DORMEURS - 1
-		var d := {"faction": b["faction"], "bagne": b["id"], "rang": i, "apparence": Apparence.hasard(), "taille": randf_range(1.86, 1.94) if chef else randf_range(1.70, 1.88), "chef": chef}
-		if not pillards:
-			d["arme"] = Nations.arme(niveau, randi())
-		v["g"].append(monde.entites.creer("geolier", d, ici(b, POSTES[i]) + Vector3.UP * 0.2, b["rot"]).eid)
-	for i in e["esclaves"]:
-		var f := Societe.fiche_neuve()
-		var p: Vector2 = FILONS[i % FILONS.size()] * 0.76
-		v["e"].append(monde.entites.creer("esclave", {"faction": "voyageurs", "bagne": b["id"], "rang": i, "fiche": f, "apparence": f["apparence"], "taille": f["taille"], "arme": "pioche_pierre"}, ici(b, p) + Vector3.UP * 0.2, randf() * TAU).eid)
+	for q: Dictionary in effectif(b)["g"].slice(0, e["gardes"]):
+		v["g"].append(monde.entites.creer("geolier", donnees_garde(b, q), q["jour"] + Vector3.UP * 0.2, q["face"]).eid)
+	for q: Dictionary in effectif(b)["e"].slice(0, e["esclaves"]):
+		v["e"].append(monde.entites.creer("esclave", donnees_esclave(b, q), q["jour"] + Vector3.UP * 0.2, randf() * TAU).eid)
+
+
+## Tenue, couleurs et arme viennent de la faction qui tient le camp.
+func donnees_garde(b: Dictionary, q: Dictionary) -> Dictionary:
+	var d := {"faction": b["faction"], "bagne": b["id"], "rang": q["rang"], "apparence": Apparence.hasard(), "taille": randf_range(1.86, 1.94) if q["chef"] else randf_range(1.70, 1.88), "chef": q["chef"], "jour": q["jour"], "nuit": q["nuit"], "face": q["face"], "dort": q["dort"], "pose": q.get("pose", false)}
+	if b["faction"] != "pillards":
+		d["arme"] = Nations.arme(monde.nations.armement(b["faction"]), randi())
+	return d
+
+
+func donnees_esclave(b: Dictionary, q: Dictionary) -> Dictionary:
+	var f := Societe.fiche_neuve()
+	return {"faction": "voyageurs", "bagne": b["id"], "rang": q["rang"], "fiche": f, "apparence": f["apparence"], "taille": f["taille"], "arme": "pioche_pierre", "jour": q["jour"], "face": q["face"]}
 
 
 func _physics_process(delta: float) -> void:
@@ -343,7 +466,7 @@ func _battement(b: Dictionary) -> void:
 		var avant: int = e["gardes"]
 		e["gardes"] = _gens(v, "g").size()
 		e["esclaves"] = _gens(v, "e").filter(func(x): return not x.libre).size()
-		if e["gardes"] < GARDES and e["retour"] == 0.0:
+		if e["gardes"] < nb(b, "g") and e["retour"] == 0.0:
 			e["retour"] = _date() + randf_range(RETOUR[0], RETOUR[1])
 		if e["gardes"] < avant and e["gardes"] > 0:
 			for x: Esclave in _gens(v, "e"):        # un garde vient de tomber : certains reprennent courage
@@ -360,8 +483,8 @@ func _battement(b: Dictionary) -> void:
 	elif monde.joueur_proche(b["pos"], APPARAIT):
 		_prendre_corps(b)
 	elif e["retour"] > 0.0 and _date() >= e["retour"]:
-		e["gardes"] = GARDES
-		e["esclaves"] = ESCLAVES
+		e["gardes"] = nb(b, "g")
+		e["esclaves"] = nb(b, "e")
 		e["retour"] = 0.0
 	for j: Joueur in monde.entites.joueurs():
 		if j.fiche.get("bagne", "") == b["id"]:
@@ -645,7 +768,7 @@ func parler(j: Joueur, x: Esclave) -> void:
 ## Plus il reste peu de gardes et plus ils sont nombreux à y croire, plus ils osent.
 func chance(j: Joueur, x: Esclave) -> float:
 	var v := _vif(par_id(x.bagne))
-	return clampf(CHANCE + 0.15 * (GARDES - _gens(v, "g").size()) + 0.12 * _gens(v, "e").filter(func(y): return y.gagne).size() + (0.2 if j.fiche.get("bagne", "") == "" else 0.0), 0.0, 0.95)
+	return clampf(CHANCE + 0.15 * (nb(par_id(x.bagne), "g") - _gens(v, "g").size()) + 0.12 * _gens(v, "e").filter(func(y): return y.gagne).size() + (0.2 if j.fiche.get("bagne", "") == "" else 0.0), 0.0, 0.95)
 
 
 func repondre(j: Joueur, a: Dictionary, i: int) -> void:

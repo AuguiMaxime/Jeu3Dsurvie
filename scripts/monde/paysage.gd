@@ -307,7 +307,7 @@ func _creer_murs(k: int, n: Node3D, c: Dictionary) -> void:
 				var boite := mi.mesh.get_aabb()
 				mi.scale = Vector3.ONE * o[2] / boite.size[boite.size.max_axis_index()]
 				mi.position -= mi.basis * boite.get_center()
-	_portes[k] = {"battants": b.battants(n, not monde.headless), "centre": n.global_transform * Vector3(b.porte.x, 0, b.p / 2), "angle": 0.0, "t": 0.0}
+	_portes[k] = {"battants": b.battants(n, not monde.headless), "centre": n.global_transform * Vector3(b.porte.x, 0, b.p / 2), "face": n.global_basis.z, "angle": 0.0, "t": 0.0}
 	if c["d"]["etat"] == "habitee" and not monde.headless:
 		_lampes[k] = []
 		for e in b.etages:
@@ -484,6 +484,22 @@ func _statue(genre: String, donnees: Dictionary) -> Entite:
 
 
 # --- Portes : elles s'ouvrent devant tout ce qui passe ---
+
+## Portes de maison, de ville ou de construction à moins de `loin` mètres : [[centre, direction de la sortie], ...]
+func portes_pres(p: Vector3, loin: float) -> Array:
+	var l := []
+	for q: Dictionary in _portes.values():
+		l.append([q["centre"], q["face"]])
+	for v: Ville in monde.villes.values():
+		if v.plan and v.contient(p, 14.0):
+			for q in v.portes:
+				if q:
+					l.append([q["centre"], q["face"]])
+	for s: Dictionary in monde.structures.pieces.values():
+		if s["type"] == "mur_porte":
+			l.append([s["t"].origin, s["t"].basis.z])
+	return l.filter(func(x): return x[0].distance_squared_to(p) < loin * loin)
+
 
 func _ouvrir_devant() -> void:
 	for p: Dictionary in _portes.values():

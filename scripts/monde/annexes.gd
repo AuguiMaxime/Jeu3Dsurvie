@@ -2,12 +2,12 @@ class_name Annexes
 extends Node
 ## Quêtes annexes et rencontres sur la route. L'hôte décide.
 ## - Bivouacs : des voyageurs y proposent un service contre des éclats (voir _proposer). Les services pris sont dans la fiche du joueur.
-## - Rencontres : de temps en temps, quelqu'un appelle à l'aide près d'un joueur à pied. Vrai appel ou piège de pillards.
+## - Rencontres : de temps en temps, quelqu'un appelle à l'aide près d'un joueur à pied. Ce n'est jamais un piège : Max a fait retirer les embuscades.
 
 const PRESENCE := 160.0           # on n'installe les gens d'un bivouac que si un joueur approche
 const MAX_SERVICES := 3
 const REPOS := 24.0               # heures de jeu avant qu'un voyageur ait autre chose à demander
-const ATTENTE := [420.0, 780.0]   # secondes réelles entre deux rencontres
+const ATTENTE := [760.0, 1400.0]   # secondes réelles entre deux rencontres
 const PREMIERE := [150.0, 300.0]
 const ABANDON := 170.0            # au-delà, la rencontre est terminée
 const REGION := {"foret": "libres", "neige": "givre", "desert": "sables", "marais": "vase"}
@@ -112,7 +112,7 @@ func parler(j: Joueur, p: Pnj) -> void:
 func _rumeur(j: Joueur, nom: String, bivouac: String) -> void:
 	var cle := j.ident + "|" + bivouac + "|rumeur"
 	if _heure() < _pret.get(cle, -1.0):
-		monde.actions.montrer_dialogue(j, nom, ["Je t'ai dit tout ce que je savais. Fais attention à ceux qui appellent à l'aide au bord des routes : ils ne sont pas tous seuls."])
+		monde.actions.montrer_dialogue(j, nom, ["Je t'ai dit tout ce que je savais. Si quelqu'un appelle à l'aide au bord d'une route, presse-toi : les zombies l'entendent aussi."])
 		return
 	_pret[cle] = _heure() + REPOS
 	_reveler(j, nom)
@@ -430,7 +430,7 @@ func _provoquer(j: Joueur) -> void:
 	if monde.zone_sure(j.global_position) or _rencontres.any(func(r): return r["pos"].distance_to(j.global_position) < 300.0):
 		return
 	var h := randf()
-	if rencontrer(j, "piege" if h < 0.45 else ("vrai" if h < 0.8 else "voyageur")):
+	if rencontrer(j, "vrai" if h < 0.64 else "voyageur"):
 		_prochaine[j.ident] = monde.temps_jeu + randf_range(ATTENTE[0], ATTENTE[1])
 
 
@@ -443,17 +443,13 @@ func rencontrer(j: Joueur, genre: String) -> bool:
 		return false
 	var fiche := Societe.fiche_neuve()
 	var s := monde.entites.creer("survivant", {"fiche": fiche, "besoin": "" if genre == "voyageur" else "aide", "rencontre": genre}, p, _vers(p, j.global_position)) as Survivant
-	var r := {"genre": genre, "pos": p, "victime": s.eid, "ids": [], "surgi": false, "fini": false, "complice": randf() < 0.6}
+	var r := {"genre": genre, "pos": p, "victime": s.eid, "ids": [], "fini": false}
 	s.donnees["rencontre"] = genre
-	match genre:
-		"piege":
-			for q in _cachettes(p, j.global_position, mini(3 + monde.ciel.jour / 5, 5)):
-				r["ids"].append(bandit(q, false, {"cache": true}).eid)
-		"vrai":
-			for i in mini(3 + monde.ciel.jour / 4, 6):
-				var q := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 9.0)
-				q.y = monde.gen.hauteur(q.x, q.z) + 0.2
-				r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(q), "rencontre": true}, q).eid)
+	if genre == "vrai":
+		for i in mini(3 + monde.ciel.jour / 4, 6):
+			var q := p + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 9.0)
+			q.y = monde.gen.hauteur(q.x, q.z) + 0.2
+			r["ids"].append(monde.entites.creer("zombie", {"type": monde._type_zombie(q), "rencontre": true}, q).eid)
 	_rencontres.append(r)
 	if genre == "voyageur":
 		monde.entites.montrer_action(s, "salut")
@@ -468,28 +464,6 @@ func _vers(de: Vector3, a: Vector3) -> float:
 	return atan2(a.x - de.x, a.z - de.z)
 
 
-## Derrière les arbres autour, du côté opposé à celui qui arrive ; accroupis dans l'herbe s'il n'y en a pas assez.
-func _cachettes(c: Vector3, oeil: Vector3, n: int) -> Array[Vector3]:
-	var r: Array[Vector3] = []
-	var g := monde.gen
-	var arbres: Array[Vector3] = []
-	for i in g.nat_type.size():
-		if g.nat_type[i] == "arbre" and absf(g.nat_pos[i].x - c.x) < 20.0 and absf(g.nat_pos[i].z - c.z) < 20.0:
-			var d := g.nat_pos[i].distance_to(c)
-			if d > 9.0 and d < 20.0:
-				arbres.append(g.nat_pos[i])
-	arbres.shuffle()
-	for a in arbres:
-		if r.size() < n:
-			r.append(a + (a - oeil).slide(Vector3.UP).normalized() * 1.1)
-	var loin := (c - oeil).slide(Vector3.UP).normalized()
-	while r.size() < n:
-		r.append(c + loin.rotated(Vector3.UP, randf_range(-1.7, 1.7)) * randf_range(13.0, 19.0))
-	for i in r.size():
-		r[i].y = g.hauteur(r[i].x, r[i].z) + 0.2
-	return r
-
-
 func _suivre_rencontre(r: Dictionary) -> void:
 	r["ids"] = r["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)
 	var s = monde.entites.liste.get(r["victime"])
@@ -500,15 +474,6 @@ func _suivre_rencontre(r: Dictionary) -> void:
 			monde.entites.retirer(s.eid)
 		_rencontres.erase(r)
 		return
-	if r["genre"] == "piege" and not r["surgi"]:
-		for j in monde.entites.joueurs():
-			if not j.mort and not j.en_cage and not j.protege() and (j.global_position.distance_to(r["pos"]) < 7.0 or r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(j.global_position) < 4.0)):
-				_refermer(r, j)
-				return
-		if r["ids"].any(func(i): return not monde.entites.liste[i].cache):         # l'un d'eux a été repéré et frappé
-			var proies := monde.entites.joueurs().filter(func(j): return j.global_position.distance_to(r["pos"]) < ABANDON)
-			if not proies.is_empty():
-				_refermer(r, proies[0])
 
 
 ## Un pillard ne suit pas sa proie à l'autre bout de la carte : il s'en va quand elle est tombée, capturée ou loin.
@@ -519,30 +484,6 @@ func _renvoyer_pillards() -> void:
 		var j := monde.entites.joueur_par_id(b.proie)
 		if j == null or j.mort or not b.hait(j) or b.global_position.distance_to(j.global_position) > 130.0:
 			monde.entites.retirer(b.eid)
-
-
-## Les pillards sortent de leur cachette.
-func _refermer(r: Dictionary, j: Joueur) -> void:
-	r["surgi"] = true
-	var s = monde.entites.liste.get(r["victime"])
-	var dit := "C'est un piège !"
-	if s is Survivant and not s.mort:
-		if r["complice"]:
-			dit = "%s : « Désolé, c'est toi ou moi. »  C'est un piège !" % s.nom
-			var p: Vector3 = s.global_position
-			var d := {"apparence": s.fiche["apparence"], "taille": s.taille}
-			monde.entites.retirer(s.eid)
-			var b: Bandit = bandit(p, false, d)
-			b.surgir(j.ident)
-			r["ids"].append(b.eid)
-			r["fini"] = true
-		else:
-			dit = "%s : « Fuis ! Ils se servent de moi ! »  C'est un piège !" % s.nom
-	for i: int in r["ids"]:
-		monde.entites.liste[i].surgir(j.ident)
-	monde.entites.crier(j, "embuscade")
-	monde.actions.prevenir(j, dit)
-	monde.evenements.embuscade(j, r["ids"])
 
 
 ## Le joueur aborde quelqu'un d'une rencontre. Vrai si c'est réglé ici.
@@ -562,9 +503,6 @@ func aborder(j: Joueur, s: Survivant) -> bool:
 		else:
 			r["fini"] = true
 			_reveler(j, s.nom)
-		return true
-	if r["genre"] == "piege" and not r["surgi"]:
-		_refermer(r, j)
 		return true
 	r["ids"] = r["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)
 	if r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(s.global_position) < 35.0):

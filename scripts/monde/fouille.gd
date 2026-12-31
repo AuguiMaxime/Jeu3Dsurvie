@@ -3,11 +3,13 @@ extends Node
 ## Meubles, bidons, bennes et caisses du décor : tout s'ouvre, le butin revient toutes les heures.
 ## Une clé désigne un endroit par sa position, pas par son numéro : fonder une ville retire du décor et décale les numéros.
 ##   m:x:z:k   meuble k de la maison posée en x, z      d:x:z   décor
+##   (les épaves de voiture sont du décor : Garage les repère, leur contenu est ici)
 ##   t:ville:terrain:k   meuble d'un bâtiment de ville   o:ville:k   décor d'une ville
 
 const CASE := 16.0
 const PORTEE := 1.1
 const TAILLE := 8
+const TAILLE_EPAVE := 12
 
 var monde: Monde
 var ouverts := {}                # clé -> instant (Monde.temps_jeu) de la fouille ; connu de tous
@@ -30,6 +32,8 @@ func _ranger() -> void:
 	_par_cle.clear()
 	for d: Dictionary in gen.decors:
 		_ranger_decor(d)
+		if monde.garage.est_epave(d["modele"]):
+			_par_cle[_cle_decor(d["pos"])] = {"decor": d, "epave": true}
 	for g: Dictionary in gen.grottes:
 		for o: Array in Paysage.traces(g):
 			var t: Transform3D = o[1]
@@ -41,7 +45,17 @@ func _ranger() -> void:
 func _ranger_decor(d: Dictionary) -> void:
 	if not Butin.decor(d["modele"]).is_empty():
 		var p: Vector3 = d["pos"]
-		_inscrire("d:%d:%d" % [roundi(p.x * 10.0), roundi(p.z * 10.0)], p, {"decor": d})
+		_inscrire(_cle_decor(p), p, {"decor": d})
+
+
+func _cle_decor(p: Vector3) -> String:
+	return "d:%d:%d" % [roundi(p.x * 10.0), roundi(p.z * 10.0)]
+
+
+## Ce qu'on propose devant une épave.
+func epave(d: Dictionary) -> Dictionary:
+	var cle := _cle_decor(d["pos"])
+	return {"genre": "conteneur", "id": "f:" + cle, "texte": "Épave : c'est déjà fouillé" if deja(cle) else "Fouiller l'épave"}
 
 
 func _inscrire(cle: String, p: Vector3, e: Dictionary) -> void:
@@ -157,6 +171,8 @@ func _trouver(cle: String) -> Array:
 		"d":
 			if _par_cle.has(cle):
 				var d: Dictionary = _par_cle[cle]["decor"]
+				if _par_cle[cle].has("epave"):
+					return [[Butin.epave(d["modele"]), "l'épave", "Épave"], d["pos"]]
 				return [Butin.decor(d["modele"]), d["pos"]]
 		"m":
 			var e: Dictionary = _par_cle.get(cle.get_slice(":", 0) + ":" + cle.get_slice(":", 1) + ":" + cle.get_slice(":", 2), {})
@@ -196,21 +212,39 @@ func deja(cle: String) -> bool:
 ## Cases de cet endroit si le joueur est assez près, sinon null. Ce qui restait dedans y reste.
 func cases(j: Joueur, cle: String, ouvre := false) -> Variant:
 	var f := _trouver(cle)
-	if f.is_empty() or f[1].distance_to(j.global_position) > 5.0:
+	var est_epave: bool = _par_cle.get(cle, {}).has("epave")
+	if f.is_empty() or f[1].distance_to(j.global_position) > (6.5 if est_epave else 5.0):
 		return null
 	if f[0][0] == "coffre" and not deja(cle) and not ouvre:      # fermé à clé
 		return null
 	if not deja(cle):
 		if not _contenus.has(cle):
-			_contenus[cle] = Inventaire.vide(TAILLE)
-		for l: Array in Butin.tirer(f[0][0], monde.gen.milieu_en(f[1].x, f[1].z)):
+			_contenus[cle] = Inventaire.vide(TAILLE_EPAVE if est_epave else TAILLE)
+		for l: Array in (_mecanique(j) if est_epave else []) + Butin.tirer(f[0][0], monde.gen.milieu_en(f[1].x, f[1].z)):
 			Inventaire.ajouter(_contenus[cle], l[0], l[1])
+		if est_epave:
+			monde.actions.evenement(j, "siphonner", "", 1)
 		_marquer.rpc(cle, monde.temps_jeu)
 	elif not _contenus.has(cle):
 		_contenus[cle] = Inventaire.vide(TAILLE)
 	if not _valeurs.has(cle):
 		_valeurs[cle] = valeur(_contenus[cle])
 	return _contenus[cle]
+
+
+## Ce que toute épave peut donner sous le capot et dans le réservoir. De l'essence à coup sûr si la quête en demande.
+func _mecanique(j: Joueur) -> Array:
+	var n: int = [0, 1, 1, 1, 2].pick_random()
+	if j.fiche["quete"] < DB.QUETES.size() and DB.QUETES[j.fiche["quete"]]["evt"] == "siphonner":
+		n = maxi(n, 1)
+	var l := [["ferraille", randi_range(1, 3)]]
+	if n > 0:
+		l.append(["essence", n])
+	if randf() < 0.14:
+		l.append(["trousse_outils", 1])
+	if randf() < 0.6:
+		l.append(["pieces_moteur", 1])
+	return l
 
 
 ## Un coffre fermé. S'il cède, il reste ouvert jusqu'au retour du butin, dans une heure.

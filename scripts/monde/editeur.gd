@@ -19,10 +19,11 @@ const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "p
 	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
 	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
 const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
-const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux"]
-const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux"]
+const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps"]
+const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]
 const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot"]      # on choisit leur hauteur et leur taille
-const SURFACE := ["Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
+const CAMP_OUTILS := ["Nouveau camp", "Changer le propriétaire", "Supprimer le camp"]
+const SURFACE := ["Camps", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
 const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
 const ETATS_VEHICULE := {"bon": "en bon état, réservoir plein", "use": "usé, un peu d'essence", "panne": "en panne, réservoir vide"}
 const SOLS := {"Région de prairie": Vector4.ZERO, "Région enneigée": Vector4(1, 0, 0, 0), "Région de désert": Vector4(0, 1, 0, 0), "Région de marais": Vector4(0, 0, 1, 0), "Région de ville morte": Vector4(0, 0, 0, 1)}
@@ -61,6 +62,7 @@ var _t_pinceau := 0.0
 var _niveau := 0.0              # hauteur visée par « Aplanir »
 var _geste := {}                # geste en cours : tuiles d'avant et actions inverses
 var _trait := {}                # objets posés bouton maintenu : où l'on en est
+var proprio := "libres"         # à qui sera le camp qu'on pose
 var _aimant := true             # les pièces de 4 m s'emboîtent
 var _dernier_peint := Vector3.INF
 var _vise := -1                 # chose sous la gomme
@@ -211,7 +213,7 @@ func _viser() -> void:
 				_curseur = Vector3(ou.x, gen.hauteur(ou.x, ou.z), ou.z)
 	_montrer_vise()
 	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
-	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else 3.0)
+	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else Bagnes.RAYON if _outil_camp() else 3.0)
 	if monde.terrain.mat_sol:
 		monde.terrain.mat_sol.set_shader_parameter("pinceau", Vector4(_curseur.x, _curseur.z, large, 1.0) if _curseur != Vector3.INF else Vector4.ZERO)
 	_cercle.visible = dessous != null and pinceau and _curseur != Vector3.INF
@@ -732,6 +734,12 @@ func _caler(p: Vector3) -> Array:
 
 ## Premier objet d'un trait ; la suite se pose tant que le bouton reste enfoncé.
 func _entamer() -> void:
+	if _outil_camp():
+		_gerer_camp()
+		return
+	if categorie == "Camps" and Bagnes.autour(gen, _curseur).is_empty():
+		_dire("Gardes et esclaves se posent dans un camp d'esclaves, ou juste autour.")
+		return
 	var p := _curseur
 	var m := _modele()
 	var ou := _caler(p)
@@ -913,7 +921,9 @@ func _choix() -> Dictionary:
 			for t: String in DB.VEHICULES:
 				if DB.VEHICULES[t]["nom"] == outil:
 					return {"genre": "vehicule", "modele": t, "etat": etat_vehicule}
-		"Zombies", "Blobs", "Humains", "Animaux":
+		"Zombies", "Blobs", "Humains", "Animaux", "Camps":
+			if _outil_camp():
+				return {}
 			return {"genre": "presence", "modele": Presences.catalogue(categorie)[outil], "nombre": nombre}
 		"Labo": return {"modele": Labo.MATOS[outil]}
 		"Horreur": return {"modele": Labo.HORREUR[outil]}
@@ -992,9 +1002,19 @@ func _boite(n: Node3D) -> AABB:
 		return _boites[n.get_instance_id()]
 	var tout := AABB()
 	var inverse := n.global_transform.affine_inverse()
+	for q: Skeleton3D in n.find_children("*", "Skeleton3D", true, false):       # un corps : ses os disent sa vraie pose, pas son maillage
+		for i in q.get_bone_count():
+			var os := q.get_bone_name(i)
+			if os in ["Root", "Bone"] or os.begins_with("Pole") or os.begins_with("PT") or os.contains("IK"):      # repères d'animation, loin du corps
+				continue
+			var p := inverse * q.global_transform * q.get_bone_global_pose(i).origin
+			var b := AABB(p, Vector3.ZERO).grow(0.14)
+			tout = b if tout.size == Vector3.ZERO else tout.merge(b)
 	for v: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false):
-		if v is Light3D or v is CPUParticles3D or v is GPUParticles3D or v is Label3D:
+		if v is Light3D or v is VisibleOnScreenNotifier3D or v is CPUParticles3D or v is GPUParticles3D or v is Label3D or (v is GeometryInstance3D and v.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) or (v is MeshInstance3D and v.skin != null):
 			continue
+		if tout.size != Vector3.ZERO and v is Decal:
+			continue                       # la mare sous un corps ne compte pas : on vise le corps
 		var b := v.get_aabb()
 		if v is Decal:                 # une tache n'a pas d'épaisseur
 			b = AABB(Vector3(b.position.x, -0.05, b.position.z), Vector3(b.size.x, 0.1, b.size.z))
@@ -1011,22 +1031,32 @@ func _boite(n: Node3D) -> AABB:
 ## La première chose que touche un rayon, ou -1.
 func _toucher(de: Vector3, d: Vector3, limite: float) -> int:
 	var r0 := -1
+	var dedans := -1                 # la caméra est tout contre
 	var mieux := limite
+	# Un bâtiment se vise par ses murs, et on ne voit rien au travers. Caméra dedans, il ne craint rien.
+	var touche := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + d * limite, 1))
+	if not touche.is_empty():
+		for k: int in monde.paysage._noeuds:
+			if monde.paysage._choses[k]["genre"] in ["maison", "tour"] and monde.paysage._noeuds[k].is_ancestor_of(touche["collider"]):
+				mieux = de.distance_to(touche["position"]) + 0.3
+				if not _boite(monde.paysage._noeuds[k]).has_point(monde.paysage._noeuds[k].global_transform.affine_inverse() * de):
+					r0 = k
 	for k: int in monde.paysage._noeuds:
 		var genre: String = monde.paysage._choses[k]["genre"]
 		var n: Node3D = monde.paysage._noeuds[k]
-		if genre == "grotte" or n.global_position.distance_to(de) > mieux + 30.0:
+		if genre in ["grotte", "maison", "tour"] or n.global_position.distance_to(de) > mieux + 30.0:
 			continue
 		var inverse := n.global_transform.affine_inverse()
 		var b := _boite(n)
 		var ici := inverse * de
-		if b.has_point(ici):           # la caméra est dedans : on vise ce qu'il y a à l'intérieur
+		if b.has_point(ici):
+			dedans = k
 			continue
 		var t = b.intersects_ray(ici, inverse.basis * d)
 		if t != null and ici.distance_to(t) < mieux:
 			mieux = ici.distance_to(t)
 			r0 = k
-	return r0
+	return r0 if r0 >= 0 else dedans
 
 
 func _montrer_vise() -> void:
@@ -1058,14 +1088,22 @@ func _enlever(k: int) -> void:
 	var d: Dictionary = c["d"]
 	var genre: String = c["genre"]
 	var dedans: Array = d.get("caisses", []).filter(func(q): return gen.caisses.any(func(x): return is_same(x, q)))
+	var camp: Dictionary = monde.bagnes.par_id(d["bagne"]) if d.has("bagne") else {}
+	if d.get("fixe", false):
+		_dire("Les esclaves travaillent ici : ce rocher part seulement avec le camp entier.")
+		return
 	_effacer(genre, d)
 	if d.has("source"):
 		r.objets.erase(d["source"])
+	elif not camp.is_empty():
+		camp.get_or_add("sans", []).append(d["piece"])
 	else:
 		r.retires[Retouches.cle_objet(genre, d["pos"])] = true
 	_geste["inverse"].append(func():
 		if d.has("source"):
 			r.objets.append(d["source"])
+		elif d.has("bagne"):
+			monde.bagnes.par_id(d["bagne"])["sans"].erase(d["piece"])
 		else:
 			r.retires.erase(Retouches.cle_objet(genre, d["pos"]))
 		_liste_de(genre).append(d)
@@ -1073,6 +1111,96 @@ func _enlever(k: int) -> void:
 		for q in dedans:
 			gen.caisses.append(q)
 			monde.paysage.ajouter("caisse", q, -1))
+
+
+# ============================================================ Camps d'esclaves
+
+func _outil_camp() -> bool:
+	return categorie == "Camps" and (outil in CAMP_OUTILS or outil.begins_with("Déplacer"))
+
+
+func _proprio_nom() -> String:
+	return "Pillards" if proprio == "pillards" else Factions.FACTIONS[proprio]["nom"]
+
+
+func _gerer_camp() -> void:
+	var p := _curseur
+	var avant: Array = r.bagnes.duplicate(true)
+	var bouges := []                 # [données, position, angle] d'avant
+	var partis := []
+	if outil == "Nouveau camp":
+		if not _place_libre(p, Bagnes.RAYON + 3.0, ""):
+			return
+		r.bagnes.append(Bagnes.neuf(r.bagnes, proprio, p, rot))
+		_dire("%s, tenu par : %s." % [r.bagnes[-1]["nom"], _proprio_nom()])
+	elif outil.begins_with("Déplacer"):
+		var l: Array = r.bagnes.filter(func(x): return x["nom"] == outil.trim_prefix("Déplacer : "))
+		if l.is_empty() or not _place_libre(p, Bagnes.RAYON + 3.0, l[0]["id"]):
+			return
+		_suivre_camp(l[0], p, bouges)
+		l[0]["pos"] = p
+		l[0]["rot"] = rot
+		_dire("%s déplacé, avec ce que tu avais posé dedans." % l[0]["nom"])
+	else:
+		var b := Bagnes.autour(gen, p, Bagnes.RAYON + 6.0)
+		if b.is_empty():
+			_dire("Vise un camp d'esclaves.")
+			return
+		if outil == "Changer le propriétaire":
+			b["faction"] = proprio
+			_dire("%s appartient maintenant à : %s." % [b["nom"], _proprio_nom()])
+		else:
+			for d: Dictionary in gen.presences.duplicate():
+				if d["type"].begins_with("bagne/") and d.has("source") and is_same(Bagnes.autour(gen, d["pos"]), b):
+					partis.append(d)
+					r.objets.erase(d["source"])
+					_oublier("presence", d)
+			r.bagnes.erase(b)
+			_dire("%s supprimé. Tes autres objets restent en place." % b["nom"])
+	_refaire_camps()
+	_geste["inverse"].append(func():
+		r.bagnes.assign(avant)
+		for q: Array in bouges:
+			q[0]["pos"] = q[1]
+			q[0]["rot"] = q[2]
+		for d: Dictionary in partis:
+			r.objets.append(d["source"])
+			gen.presences.append(d)
+		_refaire_camps())
+
+
+## Ce que Max a posé dans un camp part avec lui.
+func _suivre_camp(b: Dictionary, vers: Vector3, bouges: Array) -> void:
+	var tour := rot - (b["rot"] as float)
+	for l: Array in [gen.batiments, gen.tours, gen.caisses, gen.decors, gen.vehicules_poses, gen.presences]:
+		for d: Dictionary in l:
+			if not d.has("source") or Vector2(d["pos"].x - b["pos"].x, d["pos"].z - b["pos"].z).length() > (30.0 if d.get("type", "").begins_with("bagne/") else Bagnes.RAYON + 4.0) or absf(d["pos"].y - b["pos"].y) > 30.0:
+				continue
+			for q: Dictionary in [d] + d.get("caisses", []):
+				if bouges.any(func(x): return is_same(x[0], q)):
+					continue
+				bouges.append([q, q["pos"], q["rot"]])
+				var haut: float = q["pos"].y - gen.hauteur(q["pos"].x, q["pos"].z)
+				var ou: Vector3 = vers + (q["pos"] - b["pos"]).rotated(Vector3.UP, tour)
+				ou.y = gen.hauteur(ou.x, ou.z) + haut
+				q["pos"] = ou
+				q["rot"] += tour
+
+
+func _refaire_camps() -> void:
+	Bagnes.defaire(gen, monde.bagnes.journal)
+	monde.bagnes.journal = Bagnes.appliquer(gen, true)
+	monde.nature.retrier()
+	monde.paysage.construire(monde)
+	_boites.clear()
+	_vise = -1
+	monde.terrain.rafraichir(false, true)
+	for b: Dictionary in gen.bagnes:
+		monde.terrain.refaire_herbe(b["pos"], 24.0)
+	monde.bagnes.construire()
+	_maj_aller()
+	if categorie == "Camps":
+		_choisir.call_deferred("Camps", outil)
 
 
 func _ajouter_lieu() -> void:
@@ -1161,8 +1289,12 @@ func rassembler() -> void:
 	for c: Vector2i in _touches_sol:
 		r.sol[c] = _lire("sol", c)
 	r.routes = {}
+	if monde.grand:                  # la terre battue des camps n'est pas une route dessinée
+		Bagnes.battre(gen, monde.bagnes.journal, false)
 	for c: Vector2i in _touches_route:
 		r.routes[c] = _lire("route", c)
+	if monde.grand:
+		Bagnes.battre(gen, monde.bagnes.journal, true)
 	for s in gen.sous_sols:
 		if s.modifie:
 			r.sous_sols[s.id] = {"sol": s.sol.duplicate(), "vide": s.vide.duplicate()}
@@ -1231,8 +1363,9 @@ func peut_quitter() -> bool:
 const OUTILS := {
 	"Gomme": ["Gomme"],
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": [], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Lieux": []}
+	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": []}
 const AIDES := {
+	"Camps": "Clic gauche : agir sur le camp visé, ou poser un garde aux couleurs de son propriétaire      Molette ou R : tourner      Gomme (X) : enlever une pièce du camp",
 	"Gomme": "Clic gauche : enlever ce qui est en rouge      Maintenu : enlever tout ce que tu as posé et que tu survoles      X : quitter la gomme",
 	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau      Région : change aussi l'herbe et le climat", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
 	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner", "Loot": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
@@ -1318,15 +1451,13 @@ func _creer_ui() -> void:
 	var aller := OptionButton.new()
 	_aller = aller
 	aller.focus_mode = Control.FOCUS_NONE
-	aller.add_item("Aller à...")
-	for l in gen.lieux:
-		aller.add_item(l["nom"])
 	aller.item_selected.connect(func(i: int):
 		if i > 0:
 			var l: Dictionary = gen.lieux[i - 1]
 			cam.position = l["pos"] + Vector3(0, l["rayon"] * 0.8 + 14.0, l["rayon"] * 1.5 + 14.0)
 			cam.rotation = Vector3(-0.5, 0, 0)
 			aller.selected = 0)
+	_maj_aller()
 	vd.add_child(aller)
 	vd.add_child(Style.label("Heure de la journée", 15, Style.DOUX))
 	var h := HSlider.new()
@@ -1366,6 +1497,13 @@ func _creer_ui() -> void:
 	_maj_etat()
 
 
+func _maj_aller() -> void:
+	_aller.clear()
+	_aller.add_item("Aller à...")
+	for l in gen.lieux:
+		_aller.add_item(l["nom"])
+
+
 func _choisir(c: String, o: String) -> void:
 	if c == "Gomme" and categorie != "Gomme":
 		_avant_gomme = [categorie, outil]
@@ -1387,15 +1525,20 @@ func _choisir(c: String, o: String) -> void:
 		"Loot": l = ["Retirer"] + _caisses().values() + FOUILLES.keys()
 		"Véhicules": l = ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
 		"Zombies", "Blobs", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
+		"Camps": l = Presences.catalogue(c).keys() + CAMP_OUTILS + r.bagnes.map(func(x): return "Déplacer : " + x["nom"])
 		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
-	outil = o if o in l else l[0 if c in ["Gomme", "Relief", "Sol", "Routes", "Lieux"] else 1]
+	outil = o if o in l else l[0 if c in ["Gomme", "Relief", "Sol", "Routes", "Lieux", "Camps"] else 1]
 	Style.vider(_liste)
 	var groupe := ButtonGroup.new()
 	for n: String in l:
 		var b := Style.bouton(n, func():
 			outil = n
 			_proposer()
-			if categorie == "Sol":
+			if categorie == "Camps" and n.begins_with("Déplacer"):
+				for x: Dictionary in r.bagnes:
+					if n == "Déplacer : " + x["nom"]:
+						rot = x["rot"]
+			if categorie in ["Sol", "Camps"]:
 				_maj_curseurs()
 			_maj_fantome(), 17)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1468,6 +1611,14 @@ func _maj_curseurs() -> void:
 			_curseurs.add_child(Style.bouton("Emboîter murs et sols : " + ("oui" if _aimant else "non"), func():
 				_aimant = not _aimant
 				_maj_curseurs(), 16))
+	elif _outil_camp():
+		if not outil in ["Nouveau camp", "Changer le propriétaire"]:
+			pass
+		else:
+			_curseurs.add_child(Style.bouton("À qui : " + _proprio_nom(), func():
+				var l := Factions.FACTIONS.keys() + ["pillards"]
+				proprio = l[(l.find(proprio) + 1) % l.size()]
+				_maj_curseurs(), 16))
 	elif categorie in CREATURES:
 		var t := Style.label("Nombre par clic : %d" % nombre, 15, Style.DOUX)
 		_curseurs.add_child(t)
@@ -1519,11 +1670,19 @@ func _maj_fantome() -> void:
 		st.append_from(f, 0, Transform3D(Basis(), Vector3(0, 0, b.size.z / 2 + 0.6)))
 		st.commit(m)
 		_fantome.mesh = m
+	elif _outil_camp():
+		if outil == "Nouveau camp" or outil.begins_with("Déplacer"):      # montre de quel côté sera la porte
+			var b := BoxMesh.new()
+			b.size = Vector3(8.0, 3.0, 0.6)
+			var m := SurfaceTool.new()
+			m.begin(Mesh.PRIMITIVE_TRIANGLES)
+			m.append_from(b, 0, Transform3D(Basis(), Vector3(0, 1.5, Bagnes.RAYON)))
+			_fantome.mesh = m.commit()
 	elif categorie == "Véhicules" or categorie in CREATURES:
 		var o := _choix()
 		var n := Node3D.new()
 		_apercu.add_child(n)
-		monde.paysage.figurer(n, o["genre"], {"type": o["modele"], "etat": o.get("etat", ""), "nombre": nombre, "pos": Vector3.ZERO})
+		monde.paysage.figurer(n, o["genre"], {"type": o["modele"], "etat": o.get("etat", ""), "nombre": nombre, "pos": cam.position})
 	elif categorie in A_POSER:
 		var o := _choix()
 		var n: String = "ressources/containers-crate-medium-wood" if o.get("genre", "") == "caisse" else o["modele"]

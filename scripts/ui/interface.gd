@@ -1300,6 +1300,7 @@ func _dialogue_suivant() -> void:
 	if _dialogue_suite.is_empty():
 		if _reponses.is_empty():       # sinon, il attend une réponse
 			_dialogue.visible = false
+			_prendre_conge()
 		return
 	_dialogue_txt.text = Commandes.texte(_dialogue_suite.pop_front())
 	var au_choix := _dialogue_suite.is_empty() and not _reponses.is_empty()
@@ -1310,6 +1311,7 @@ func _dialogue_suivant() -> void:
 
 func _repondre(i: int) -> void:
 	_dialogue.visible = false
+	_prendre_conge()
 	_reponses = []
 	monde.annexes.repondre.rpc_id(1, i)
 
@@ -1385,6 +1387,19 @@ func _figer() -> void:
 	_fige = Engine.get_physics_frames() + 2
 
 
+const CONGE := 0.8               # secondes après une discussion pendant lesquelles on ne peut pas la relancer
+var _conge := 0
+
+## Une discussion se termine : la même touche ne doit pas la recommencer aussitôt.
+func _prendre_conge() -> void:
+	_figer()
+	_conge = Engine.get_physics_frames() + int(CONGE * Engine.physics_ticks_per_second)
+
+
+func vient_de_parler() -> bool:
+	return Engine.get_physics_frames() < _conge
+
+
 func _input(ev: InputEvent) -> void:
 	if monde.edition:
 		return
@@ -1405,6 +1420,7 @@ func _input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("echap"):
 		if _dialogue.visible:
 			_dialogue.visible = false
+			_prendre_conge()
 		elif _registre.visible:
 			_registre.visible = false
 		elif panneau.visible:
@@ -1451,10 +1467,12 @@ func _input(ev: InputEvent) -> void:
 	elif commerce.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
 			commerce.fermer()
+			_prendre_conge()
 			get_viewport().set_input_as_handled()
 	elif ordres.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu") or ev.is_action_pressed("ordre"):
 			ordres.fermer()
+			_prendre_conge()
 			get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("menu"):
 		if _onglet == "":

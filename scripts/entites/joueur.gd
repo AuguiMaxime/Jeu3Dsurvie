@@ -906,6 +906,8 @@ func _actions(delta: float) -> void:
 		var au_loin := _cible_ordres(delta)
 		if not au_loin.is_empty():
 			cible = au_loin
+	if monde.interface.vient_de_parler():
+		cible = {}
 	monde.interface.invite(cible)
 	if cible.has("detruire"):
 		if appui_long(cible, delta) and cible["genre"] != "":

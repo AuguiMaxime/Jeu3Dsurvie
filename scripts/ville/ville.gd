@@ -393,7 +393,7 @@ func _terrain_vague(racine: Node3D, t: Dictionary) -> void:
 func _porte(i: int, b: Batiment, racine: Node3D, etat: String) -> void:
 	var battants := b.battants(racine, not monde.headless, "%s:%d" % [plan.id, i])
 	# Les portes des maisons abandonnées pendent, entrouvertes
-	portes[i] = {"battants": battants, "ouverte": etat == "abandonnee", "angle": 0.0, "centre": racine.global_transform * Vector3(b.porte.x, 0, b.p / 2)}
+	portes[i] = {"battants": battants, "ouverte": etat == "abandonnee", "angle": 0.0, "centre": racine.global_transform * Vector3(b.porte.x, 0, b.p / 2), "face": racine.global_basis.z}
 
 
 
@@ -1295,7 +1295,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.qui(id)
-	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": Societe.taille_de(g), "arme": Nations.arme(societe.armement, id)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"], "arme": Nations.arme(societe.armement, id)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -1308,7 +1308,7 @@ func _reveiller() -> void:
 		_presente = proche
 		_file.clear()
 		if proche:
-			_file = (societe.gens.keys() + societe.enfants.keys()).filter(func(id): return not _corps.has(id) and societe.visible_en_ville(id))
+			_file = societe.gens.keys().filter(func(id): return not _corps.has(id) and societe.visible_en_ville(id))
 		else:
 			for id: int in _corps:
 				if societe.gens.has(id):
@@ -1434,9 +1434,7 @@ func _appliquer() -> void:
 		_changer_lot(i)
 	societe.changes.clear()
 	for id: int in societe.arrives:
-		if _presente and societe.enfants.has(id) and not _corps.has(id):
-			_placer(_incarner(id))
-		elif _presente and societe.gens.has(id) and not _corps.has(id):
+		if _presente and societe.gens.has(id) and not _corps.has(id):
 			var c := _incarner(id)
 			var g: Dictionary = plan.portes.pick_random()
 			var q: Vector2 = g["pos"] + (g["pos"] as Vector2).normalized() * 9.0
@@ -1457,13 +1455,6 @@ func _appliquer() -> void:
 	if not societe.partants.is_empty():
 		_enterrer.rpc(societe.tombes)
 	societe.partants.clear()
-	for id: int in societe.grandis:       # un jour de plus, quelques centimètres aussi
-		if _corps.has(id) and not societe.qui(id).is_empty():
-			var ancien: Citoyen = _corps[id]
-			_liberer(ancien)
-			_placer(_incarner(id))
-			monde.entites.retirer(ancien.eid)
-	societe.grandis.clear()
 	for id: int in _corps:
 		var g: Dictionary = societe.qui(id)
 		if g.is_empty():
@@ -1523,11 +1514,6 @@ func activite(c: Citoyen) -> String:
 	if c.id == prison.gardien:
 		return "travail"
 	var g: Dictionary = societe.qui(c.id)
-	if g["metier"] == "enfant":
-		var hc := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 200.0, 24.0)
-		if hc < 7.2 or hc > 20.6:
-			return "dort"
-		return "travail" if hc > 8.5 and hc < 16.0 and a_debout("ecole") else "loisir"
 	if g.get("refus", -1) == monde.ciel.jour:          # il boude : personne ne le fera travailler aujourd'hui
 		return "loisir" if monde.ciel.heure > 7.0 and monde.ciel.heure < 22.0 else "dort"
 	var h := fposmod(monde.ciel.heure + (c.id * 37 % 100) / 100.0 * 1.2 - 0.6, 24.0)
@@ -1598,7 +1584,7 @@ func decider(c: Citoyen) -> void:
 	_reserver(c, b)
 	if c.etat in ["dort", "assis"]:
 		lever(c)
-	c.aller(b, trajet(c.global_position, b), fuit or (c.enfant() and a == "loisir" and randf() < 0.6))
+	c.aller(b, trajet(c.global_position, b), fuit)
 
 
 ## Il se lève, au pied de son lit ou de sa chaise.
@@ -1653,9 +1639,9 @@ func _choisir(c: Citoyen, a := "") -> Dictionary:
 			if b.is_empty():
 				b = _dans("taverne", ["assis", "debout"], c)
 		"travail":
-			b = _au_travail(c, g["metier"]) if g["metier"] != "enfant" else _dans("ecole", ["assis"], c)
+			b = _au_travail(c, g["metier"])
 		_:
-			var r := randf() + (0.6 if c.enfant() else 0.0)      # les petits jouent dehors
+			var r := randf()
 			if r < 0.35:
 				b = _dans("taverne", ["assis", "assis", "debout"], c)
 			elif r < 0.5 and g["logis"] >= 0:
@@ -2253,7 +2239,7 @@ func parler(j: Joueur, c: Citoyen) -> void:
 	if c.mort or c.assomme > 0.0 or societe.qui(c.id).is_empty():
 		return
 	var hostile := ennemi_public(j)
-	if not hostile and not c.enfant() and activite(c) != "dort" and monde.recrues.retrouver(j, c):
+	if not hostile and activite(c) != "dort" and monde.recrues.retrouver(j, c):
 		c.ecouter(j)
 		return
 	if not hostile and a_son_etal(c):
@@ -2433,7 +2419,7 @@ func _monter_la_garde() -> void:
 func proie_pour(p: Vector3) -> Vector3:
 	var ou := Vector3.INF
 	for c: Citoyen in _corps.values():
-		if not c.mort and not c.enfant() and (ou == Vector3.INF or c.global_position.distance_squared_to(p) < ou.distance_squared_to(p)):
+		if not c.mort and (ou == Vector3.INF or c.global_position.distance_squared_to(p) < ou.distance_squared_to(p)):
 			ou = c.global_position
 	return ou
 
