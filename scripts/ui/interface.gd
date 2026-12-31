@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Tout ce qui s'affiche à l'écran pendant la partie.
 
 const BAS_DIALOGUE := 118.0      # entre la barre de dialogue et le bas de l'écran
-const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Survivants", "Blobs", "Royaume", "Carte"]
+const ONGLETS := ["Sac", "Fabrication", "Construction", "Compétences", "Animaux", "Survivants", "Blobs", "Royaume", "Carte", "Regrets"]
 
 var monde: Monde
 var _racine: Control
@@ -56,6 +56,7 @@ var _page_blobs: PageBlobs
 var _page_survivants: PageSurvivants
 var page_royaume: PageRoyaume
 var _page_animaux: PageAnimaux
+var _page_regrets: PageRegrets
 var ordres: PanneauOrdres
 var cadre: CadreAnimal
 var _curseur := false        # le joueur maintient la touche qui libère la souris
@@ -575,7 +576,7 @@ func _maj_annexes() -> void:
 	var l := []
 	for q: Dictionary in monde.local.fiche.get("annexes", []):
 		var d := Vector2(q["ou"].x - monde.local.global_position.x, q["ou"].z - monde.local.global_position.z).length()
-		var etat: String = "Retourne voir %s" % q["nom"] if q["fini"] else q["titre"] + (" (%d / %d)" % [q["n"], q["nb"]] if q["nb"] > 1 else "")
+		var etat: String = ("%s n'est plus : onglet Regrets" if monde.annexes.parti(q["donneur"]) else "Retourne voir %s") % q["nom"] if q["fini"] else q["titre"] + (" (%d / %d)" % [q["n"], q["nb"]] if q["nb"] > 1 else "")
 		l.append("%s, à %d m" % [etat, roundi(d / 10.0) * 10])
 	if l == _annexes.get_meta("lignes", []):
 		return
@@ -624,6 +625,8 @@ func fiche_changee() -> void:
 	elif f["quete"] < DB.QUETES.size():
 		var q: Dictionary = DB.QUETES[f["quete"]]
 		_objectif.text = Commandes.texte(q["titre"])
+		if q["evt"] == "parler" and monde.regrets.absent("refuge:" + q["cible"]):
+			_objectif.text += Commandes.texte(" (à ressusciter dans l'onglet Regrets, {menu})")
 		_objectif_n.text = "%d / %d" % [f["quete_n"], q["nb"]] if q["nb"] > 1 else ""
 	else:
 		_objectif.text = "Survivre, explorer, agrandir ta base"
@@ -858,7 +861,7 @@ func _creer_menu() -> void:
 	h.add_child(vide)
 	h.add_child(_suivre_touches(Style.bouton("", fermer_menu), "Fermer ({menu})"))
 	for o: String in ONGLETS:
-		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux", "Survivants"] else HBoxContainer.new()
+		var p: BoxContainer = VBoxContainer.new() if o in ["Compétences", "Animaux", "Survivants", "Regrets"] else HBoxContainer.new()
 		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		p.add_theme_constant_override("separation", 22)
 		p.visible = false
@@ -880,6 +883,9 @@ func _creer_menu() -> void:
 	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pages["Carte"].add_child(carte)
 	_pages["Carte"].add_child(Carte.legende())
+	_page_regrets = PageRegrets.new(monde)
+	_pages["Regrets"].add_child(_page_regrets)
+	_boutons_onglets["Regrets"].visible = false      # il apparaît au premier donneur de quête tué
 
 
 ## Lâché hors des cases, un objet tombe au sol.
@@ -1198,6 +1204,9 @@ func ouvrir_menu(o: String) -> void:
 	_page_survivants.oublier()
 	_page_blobs.oublier()
 	page_royaume.oublier()
+	_boutons_onglets["Regrets"].visible = o == "Regrets" or not monde.regrets.liste.is_empty()
+	if o == "Regrets":
+		_page_regrets.maj()
 	_maj_page()
 
 
@@ -1219,6 +1228,15 @@ func _maj_page() -> void:
 			_page_survivants.maj()
 		"Blobs":
 			_page_blobs.maj()
+
+
+## La liste des donneurs de quêtes tués a changé.
+func regrets_changes() -> void:
+	if _onglet != "":
+		_boutons_onglets["Regrets"].visible = _onglet == "Regrets" or not monde.regrets.liste.is_empty()
+		if _onglet == "Regrets":
+			_page_regrets.maj()
+	fiche_changee()
 
 
 func fermer_menu() -> void:

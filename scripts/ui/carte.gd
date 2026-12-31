@@ -276,7 +276,7 @@ func _draw() -> void:
 		var cote: float = TAILLES.get(l["type"], 28.0) * k
 		_signe(signe(l["type"]), p, cote, couleur(l))
 		# On y propose des services : un petit point d'interrogation
-		if l["type"] == "bivouac" and services.size() < Annexes.MAX_SERVICES and not services.any(func(q): return q["donneur"] == l["id"]):
+		if l["type"] == "bivouac" and not monde.annexes.parti(l["id"]) and services.size() < Annexes.MAX_SERVICES and not services.any(func(q): return q["donneur"] == l["id"]):
 			_signe("annexe", p + Vector2(cote, -cote) * 0.4, 17.0 * k)
 	# Leurs noms : ceux qui en recouvriraient un plus important attendent qu'on zoome
 	var pris: Array[Rect2] = []

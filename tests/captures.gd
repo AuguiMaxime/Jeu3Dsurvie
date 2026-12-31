@@ -23,7 +23,7 @@ func _ready() -> void:
 	m = get_tree().current_scene
 	RenderingServer.render_loop_enabled = true
 	seed(5)
-	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
+	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "regrets", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
@@ -985,6 +985,19 @@ func _craft() -> void:
 func _construction() -> void:
 	m.interface.ouvrir_menu("Construction")
 	await photo("construction")
+
+
+func _regrets() -> void:
+	var mado: Entite = m.entites.de_genre("pnj")[0]
+	aller(mado.global_position + mado.avant() * 2.2, mado.global_position, -0.2)
+	mado.blesser(999.0, m.local)
+	m.regrets._ajouter({"cle": "bivouac:x", "nom": "Ansel", "genre": "annexe", "titre": "les services du bivouac", "lieu": "Bivouac du Vieux Pont", "jour": 3})
+	m.regrets._ajouter({"cle": "demandeur:9", "nom": "Lucie", "genre": "annexe", "titre": "Apporter : Bois (10)", "lieu": "Sur les routes", "jour": 4})
+	await get_tree().create_timer(1.2).timeout
+	await photo("regrets_mort")
+	m.interface.ouvrir_menu("Regrets")
+	await photo("regrets")
+	m.interface.fermer_menu()
 
 
 func _carte() -> void:
