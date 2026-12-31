@@ -788,6 +788,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 		if d < note and (d < 0.9 or dir.angle_to(v) < 0.8) and absf(e.global_position.y - p.y) < 2.5:
 			var choix := {}
 			if e is Pnj:
+				if e.mort:
+					continue
 				choix = {"genre": "pnj", "id": e.eid, "texte": ("Commercer avec " if e.donnees.has("rayon") else ("Négocier avec " if e.donnees.has("diplomate") else "Parler à ")) + e.nom}
 			elif e is Zombie:
 				choix = {"genre": "captif", "id": e.eid, "texte": "Porter %s (%s)" % [e.nom, "ligoté" if e.noue else "inconscient"]}
@@ -2049,6 +2051,11 @@ func _quete_suivante(j: Joueur) -> void:
 
 
 func _parler(j: Joueur, p: Pnj) -> void:
+	if p.mort:
+		return
+	if p.en_colere():
+		montrer_dialogue(j, p.nom, [Textes.hasard("Événement : il est en colère")])
+		return
 	monde.entites.montrer_action(p, "salut")
 	if p.donnees.has("rayon"):
 		monde.commerce.ouvrir(j, p.donnees["marche"], p.donnees["rayon"], p.donnees.get("genre", ""), p.nom)

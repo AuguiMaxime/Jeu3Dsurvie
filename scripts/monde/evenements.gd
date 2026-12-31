@@ -159,8 +159,9 @@ func _place(v: Ville, j: Joueur) -> Dictionary:
 	return {}
 
 
-func _creer(role: String, p: Vector3, rot: float, arme: String) -> Passant:
-	var f := Societe.fiche_neuve()
+func _creer(role: String, p: Vector3, rot: float, arme: String, f := {}) -> Passant:
+	if f.is_empty():
+		f = Societe.fiche_neuve()
 	return monde.entites.creer("passant", {"faction": "voyageurs", "fiche": f, "apparence": f["apparence"], "taille": f["taille"], "allure": 1.5, "garde": p, "role": role, "arme": arme,
 		"titre": TITRES[role][1 if f["femme"] else 0], "ivre": role in ["ivrogne", "tournee"]}, p, rot) as Passant
 
@@ -250,6 +251,8 @@ func _oublier(s: Dictionary, e: Variant) -> void:
 
 func _retirer(s: Dictionary, e: Passant) -> void:
 	_oublier(s, e)
+	if s.has("regret") and not s.get("reglee", false) and not s.get("refusee", false):
+		monde.regrets.remettre(_en_regret(s))
 	monde.entites.retirer(e.eid)
 
 
@@ -398,6 +401,51 @@ func _donner(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 
 # ============================================================ Quêtes criées
 
+## Ce passant vient de mourir. S'il cherchait de l'aide et qu'un joueur l'a tué, ou l'avait déjà ressuscité, on pourra le regretter.
+func tue(e: Passant, par_joueur: bool) -> void:
+	var s := _par_eid(e.eid)
+	if not s.is_empty() and s["genre"] == "crieur" and (par_joueur or s.has("regret")):
+		s.erase("regret")
+		monde.regrets.mort_demandeur(e, s)
+
+
+## Un demandeur ressuscité (voir Regrets) revient vers ce joueur avec la même demande. Renvoie ce qui l'en empêche.
+func rappeler(j: Joueur, r: Dictionary) -> String:
+	if j.en_cage or j.vehicule or j.fiche.get("geole", "") != "" or j.fiche.get("bagne", "") != "" or monde.paysage.sous_roche(j.global_position) or monde.arenes.en(j.global_position) or monde.arenes.combats.has(j.ident):
+		return "Il ne peut pas te rejoindre ici. Réessaie à pied, à l'air libre."
+	var v := monde.ville_en(j.global_position)
+	var p := Vector3.INF
+	if v:
+		p = _place(v, j).get("pos", Vector3.INF)
+	for essai in 20:
+		if p == Vector3.INF and v == null:
+			p = monde._point_autour(j.global_position, 7.0, 14.0)
+	if p == Vector3.INF:
+		return "Il n'y a pas la place ici. Éloigne-toi un peu et réessaie."
+	var e := _creer("crieur", p, 0.0, r["arme"], r["fiche"].duplicate(true))
+	var s := _scene(j, "crieur", e, v)
+	s["vient"] = v == null
+	s["patience"] = 900.0
+	s["regret"] = r
+	if not r["demande"].has("service") or monde.annexes.tient(j, r["demande"]["service"]):
+		s.merge(r["demande"].duplicate(true), true)
+	return ""
+
+
+## Ressuscité, mais sa quête n'est pas réglée : son regret, avec ce qu'il a demandé depuis.
+func _en_regret(s: Dictionary) -> Dictionary:
+	var r: Dictionary = s["regret"]
+	for k: String in ["service", "objet", "nb", "gain"]:
+		if s.has(k):
+			r["demande"][k] = s[k]
+	return r
+
+
+## Les ressuscités encore là, pour la sauvegarde : sans cela, quitter la partie les ferait perdre.
+func rappeles() -> Array:
+	return scenes.filter(func(s): return s.has("regret") and not s.get("reglee", false) and not s.get("refusee", false)).map(_en_regret)
+
+
 func _quete(j: Joueur, e: Passant, s: Dictionary) -> void:
 	if not s.has("service") and not s.has("objet"):
 		var q := {}
@@ -429,7 +477,8 @@ func _quete(j: Joueur, e: Passant, s: Dictionary) -> void:
 
 func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 	if i != 0:
-		if s["ville"] == null and randf() < FACHE:
+		s["refusee"] = true
+		if s["ville"] == null and not s.has("regret") and randf() < FACHE:
 			dire(e, Textes.hasard("Demandeur : tu refuses, il s'énerve"))
 			monde.actions.prevenir(j, "%s le prend très mal !" % e.nom)
 			s["etat"] = "colere"
@@ -447,6 +496,7 @@ func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 		var avant := monde.annexes._services(j).size()
 		monde.annexes._accepter(j, s["service"])
 		if monde.annexes._services(j).size() > avant:
+			s["reglee"] = true
 			_partir(s, e)
 		else:
 			monde.annexes._attente.erase(j.ident)
@@ -455,6 +505,7 @@ func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 		s["patience"] = s["t"] + 420.0
 		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Demandeur : il t'en manque")])
 		return
+	s["reglee"] = true
 	Inventaire.retirer(j.fiche["inv"], s["objet"], s["nb"])
 	j.fiche["argent"] += s["gain"]
 	monde.actions.maj_main(j)

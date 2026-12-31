@@ -60,6 +60,7 @@ const GROUPES := {
 	"geolier": ["_geolier_emporte"],
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
+	"regrets": ["_regrets_mado", "_regrets_bivouac", "_regrets_demandeur", "_regrets_sauvegarde"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"editeur": [],
 	"souterrains": [],
@@ -219,7 +220,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "regrets"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -6040,6 +6041,139 @@ func _arene() -> void:
 	ok(not j().mort and f["pv"] > 1.0, "au tapis, mais vivant")
 	await jusqua(func(): return not m.arenes.combats.has(j().ident), 15)
 	ok(not m.arenes.en(j().global_position) and f["argent"] == argent and c["ids"].is_empty(), "ramené en ville, sans gain")
+
+
+func _pnj(cle: String) -> Pnj:
+	for p: Pnj in m.entites.de_genre("pnj"):
+		if p.donnees.get("cle", "") == cle and not p.mort:
+			return p
+	return null
+
+
+func _regrets_mado() -> void:
+	print("Tuer Mado, puis la ressusciter")
+	sans_zombies()
+	var mado := _pnj("refuge:mado")
+	var nour := _pnj("refuge:nour")
+	var place := mado.global_position
+	ok(m.combat.intouchable(nour, j()) and not m.combat.intouchable(mado, j()) and m.combat.intouchable(mado, null), "Mado est tuable, par un joueur seulement ; Nour ne l'est pas")
+	aller(mado.global_position + mado.avant() * 1.4)
+	await attendre(0.3)
+	j().repit = 0.0
+	j().fiche["pv"] = j().fiche["pv_max"]
+	m.actions._frapper(j(), {}, mado.global_position - j().global_position)
+	ok(mado.pv < mado.pv_max and mado.en_colere() and not mado.mort, "un coup de poing la blesse et la fâche")
+	ok(await jusqua(func(): return j().fiche["pv"] < j().fiche["pv_max"] - 1.0, 8), "elle se défend")
+	m.interface.ouvrir_menu("Sac")
+	ok(not m.interface._boutons_onglets["Regrets"].visible, "pas encore d'onglet Regrets")
+	m.interface.fermer_menu()
+	mado.blesser(999.0, j())
+	ok(mado.mort and m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "principale", "morte : un regret, quête principale")
+	ok(m.interface._messages.get_children().any(func(l): return "destiné à donner une quête principale" in l.text), "le message le dit")
+	ok("Regrets" in m.interface._objectif.text, "l'objectif renvoie à l'onglet : " + m.interface._objectif.text)
+	m.interface.ouvrir_menu("Regrets")
+	ok(m.interface._boutons_onglets["Regrets"].visible and m.interface._page_regrets._liste.find_children("*", "Button", true, false).size() == 1, "l'onglet apparaît, avec un bouton")
+	m.interface._page_regrets._liste.find_children("*", "Button", true, false)[0].pressed.emit()
+	await attendre(0.3)
+	m.interface.fermer_menu()
+	mado = _pnj("refuge:mado")
+	ok(mado != null and mado.global_position.distance_to(place) < 1.0 and m.regrets.liste.is_empty() and m.entites.de_genre("pnj").filter(func(p): return p.nom == "Mado").size() == 1, "elle revient à sa place")
+	var q: int = j().fiche["quete"]
+	m.actions._parler(j(), mado)
+	ok(j().fiche["quete"] == q + 1, "et sa quête se fait")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_bivouac() -> void:
+	print("Tuer un voyageur de bivouac")
+	var l := m.lieu_par_id("bivouac_0")
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	var p := _pnj("bivouac:bivouac_0")
+	m.actions._parler(j(), p)
+	m.annexes.repondre(0)
+	var q: Dictionary = j().fiche["annexes"][0]
+	p.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "annexe" and m.regrets.liste[0]["lieu"] == l["nom"], "regret, quête secondaire : " + m.regrets.liste[0]["lieu"])
+	aller(l["pos"] + Vector3(500, 0, 0))
+	await jusqua(func(): return not m.annexes._presents.has("bivouac_0"), 8.0)
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	ok(_pnj("bivouac:bivouac_0") == null and m.annexes._presents["bivouac_0"].size() == 1, "il ne revient pas tout seul")
+	m.regrets.ressusciter("bivouac:bivouac_0")
+	p = _pnj("bivouac:bivouac_0")
+	ok(p != null and m.regrets.liste.is_empty(), "ressuscité")
+	q["fini"] = true
+	var argent: int = j().fiche["argent"]
+	m.actions._parler(j(), p)
+	ok(j().fiche["argent"] == argent + q["gain"] and j().fiche["annexes"].is_empty(), "il paie le service promis")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_demandeur() -> void:
+	print("Tuer un demandeur de la route")
+	for k in 30:
+		_nature_libre()
+		await attendre(0.3)
+		sans_zombies()
+		if m.evenements.heler(j()):
+			break
+	var s: Dictionary = m.evenements.scenes[-1]
+	var e: Passant = m.entites.liste[s["eid"]]
+	aller(e.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	s.merge({"objet": "bois", "nb": 3, "gain": 40})
+	e.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["nom"] == e.nom, "regret : %s, %s" % [e.nom, m.regrets.liste[0]["titre"]])
+	await attendre(1.2)
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	ok(m.regrets.liste.is_empty() and m.evenements.scenes.size() == 1 and m.regrets.exporter()["liste"].size() == 1, "ressuscité près du joueur, et gardé par la sauvegarde")
+	s = m.evenements.scenes[-1]
+	var r: Passant = m.entites.liste[s["eid"]]
+	ok(r.nom == e.nom and r.global_position.distance_to(j().global_position) < 20.0 and r.paisible(), "la même personne, sans rancune")
+	m.evenements._retirer(s, r)
+	ok(m.regrets.liste.size() == 1, "reparti sans réponse : de nouveau dans les regrets")
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	s = m.evenements.scenes[-1]
+	r = m.entites.liste[s["eid"]]
+	aller(r.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	vider_sac()
+	donner("bois", 3)
+	var argent: int = j().fiche["argent"]
+	m.convois.parler(j(), r)
+	m.interface._repondre(0)
+	ok(j().fiche["argent"] == argent + 40, "sa quête se fait")
+	r.blesser(999.0, j())
+	ok(m.regrets.liste.is_empty(), "quête déjà faite : plus de regret")
+
+
+func _regrets_sauvegarde() -> void:
+	print("Regrets et sauvegarde")
+	var p := _pnj("refuge:mado")
+	p.blesser(999.0, j())
+	m.enregistrer()
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(_pnj("refuge:mado") == null and m.regrets.liste.size() == 1, "Mado reste morte et dans les regrets")
+	m.regrets.ressusciter("refuge:mado")
+	ok(_pnj("refuge:mado") != null, "ressuscitée après rechargement")
+	m.enregistrer()
+	var s := m._lire(NOM)
+	s.erase("regrets")
+	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.WRITE)
+	f.store_var(s)
+	f.close()
+	Reseau.sauvegarde = ""
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(m.charge and _pnj("refuge:mado") != null and m.regrets.liste.is_empty(), "une partie d'avant les regrets se charge")
 
 
 func _quetes_criees() -> void:

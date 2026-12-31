@@ -3,7 +3,8 @@ extends RefCounted
 ## Les habitants du Refuge, et ce qu'ils disent selon l'avancée. Les phrases sont dans textes/ (voir Textes).
 
 const HABITANTS := [
-	{"role": "mado", "nom": "Mado", "modele": "personnages/hooded_adventurer", "pos": Vector2(2.2, 3.6), "rot": 0.6},
+	# "quete" : ce personnage en donne une, donc un joueur peut le tuer (voir Regrets)
+	{"role": "mado", "quete": {"genre": "principale", "titre": "les objectifs du Refuge"}, "nom": "Mado", "modele": "personnages/hooded_adventurer", "pos": Vector2(2.2, 3.6), "rot": 0.6},
 	{"role": "ilyes", "nom": "Ilyès", "modele": "personnages/adventurer", "pos": Vector2(-5.0, -4.4), "rot": 0.4},
 	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6, "soigneur": "village"},
 	{"role": "leonie", "nom": "Léonie", "modele": "personnages/hooded_adventurer", "pos": Vector2(-4.4, -13.6), "rot": 0.2, "rayon": "Fruits et légumes", "genre": "primeur", "etal": "PRIMEUR"},
