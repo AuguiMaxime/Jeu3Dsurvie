@@ -4,6 +4,19 @@ extends Entite
 
 const GARDE := 24.0            # distance de sa place jusqu'où il se bat
 
+# Les gens du Refuge ; les autres tirent leur allure de leur nom.
+const ALLURES := {
+	"mado": {"visage": 1, "coiffure": 5, "barbe": 0, "haut": 2, "chaussures": 1, "peau": 1, "cheveux": 8, "c_haut": 5, "c_bas": 0, "c_chaussures": 3},
+	"ilyes": {"visage": 0, "coiffure": 1, "barbe": 3, "haut": 1, "bas": 1, "peau": 3, "cheveux": 0, "c_haut": 8, "c_bas": 4},
+	"nour": {"visage": 1, "coiffure": 3, "barbe": 0, "haut": 1, "peau": 3, "cheveux": 0, "c_haut": 12, "c_bas": 8},
+	"basile": {"visage": 2, "coiffure": 2, "barbe": 4, "haut": 0, "peau": 1, "cheveux": 7, "c_haut": 9, "c_bas": 0},
+	"zora": {"visage": 1, "coiffure": 6, "barbe": 0, "haut": 2, "bas": 1, "peau": 5, "cheveux": 11, "c_haut": 0, "c_bas": 1},
+	"leonie": {"visage": 1, "coiffure": 4, "barbe": 0, "haut": 0, "peau": 0, "cheveux": 6, "c_haut": 7, "c_bas": 3},
+	"gustave": {"visage": 0, "coiffure": 0, "barbe": 1, "haut": 1, "peau": 0, "cheveux": 3, "c_haut": 12, "c_bas": 11, "carrure": 1.1},
+	"honorine": {"visage": 1, "coiffure": 5, "barbe": 0, "haut": 1, "peau": 6, "cheveux": 0, "c_haut": 6, "c_bas": 3},
+	"sacha": {"visage": 0, "coiffure": 2, "barbe": 2, "haut": 2, "peau": 1, "cheveux": 4, "c_haut": 10, "c_bas": 11, "chaussures": 1},
+}
+
 var _place := Vector3.INF
 var _angle := 0.0
 var _ennemi: Zombie
@@ -16,7 +29,13 @@ func initialiser() -> void:
 	collision_layer = 8
 	collision_mask = 1 | 2
 	clips = {"repos": "Idle_Neutral", "salut": "Wave", "marche": "Walk", "course": "Run", "attaque": "Punch_Right"}
-	charger_modele(donnees["modele"], donnees.get("hauteur", 1.75))
+	charger_modele(Apparence.MODELE, donnees.get("hauteur", 1.75))
+	var a: Dictionary = Apparence.hasard(absi(hash(nom + str(donnees.get("annexe", "")))))
+	if ALLURES.has(donnees.get("role", "")):
+		a = Apparence.DEFAUT.duplicate()
+		a.merge(ALLURES[donnees["role"]], true)
+	a["sac"] = 0
+	Apparence.habiller(modele, a)
 	capsule(0.35, 1.75)
 	creer_posture()
 	_phase = randf() * 10.0

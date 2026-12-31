@@ -2,6 +2,9 @@ class_name Zombie
 extends Entite
 ## Zombie. Voit mal, entend bien, frappe tout ce qui bloque son chemin.
 
+const TEINTS := [Color(0.80, 0.86, 0.74), Color(0.92, 0.80, 0.76), Color(0.74, 0.78, 0.86), Color(0.82, 0.74, 0.62)]
+const TISSUS := [Color(0.62, 0.66, 0.56), Color(0.70, 0.55, 0.48), Color(0.52, 0.60, 0.72), Color(0.72, 0.66, 0.50), Color(0.50, 0.50, 0.52)]
+
 var def := {}
 var type := ""
 var camp := Vector3.INF     # résident d'un camp : il y retourne
@@ -23,7 +26,6 @@ var _droit := true           # rien ne le sépare de son but
 var _tenace := 0.0           # secondes à suivre le chemin même si la voie semble libre
 var _casse := false          # aucun passage : ce chemin traverse une construction ou une porte
 var _coups_porte := 0
-var _homme := false          # squelette du « worker », sinon celui des survivants
 var _cri := 0.0              # secondes avant de pouvoir hurler encore
 var _crachat := 0.0
 var repu := 0.0              # secondes sans chasser, après avoir mangé (voir Captifs)
@@ -53,34 +55,25 @@ func initialiser() -> void:
 	if def.has("blob"):
 		_naitre_blob(alea)
 		return
-	var fichier: String = def["modele"]
-	if type == "rodeur" and alea.randf() < 0.65:
-		fichier = Apparence.MODELE
-	_homme = fichier == "personnages/worker"
-	if _homme:
-		clips = {"repos": "Man_Idle", "marche": "Man_Walk", "course": "Man_Run", "mort": "Man_Death", "attaque": "Man_Punch", "touche": ""}
-	else:
-		clips = {"repos": "Idle", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Punch_Right", "touche": "HitRecieve"}
+	clips = {"repos": "Idle", "marche": "Walk", "course": "Run", "mort": "Death", "attaque": "Punch_Right", "touche": "HitRecieve"}
 	if def.has("rampe"):
 		clips["course"] = "Walk"
 		clips["mort"] = "Idle_Sword"
 	var haut: float = def["hauteur"] * (1.0 if def.has("boss") else alea.randf_range(0.95, 1.05))
-	charger_modele(fichier, haut)
-	var epee := modele.find_child("Sword", true, false)       # livrée avec le modèle : un zombie frappe à mains nues
-	if epee:
-		epee.free()
+	charger_modele(Apparence.MODELE, haut)
+	var corps: Array = def["corps"]
+	var peau := Corps.vetir(modele, corps[alea.randi() % corps.size()], 1.4 if def.has("boss") else 0.45)
+	if not def.has("boss"):          # deux zombies du même corps n'ont ni le même teint ni les mêmes habits
+		peau.set_instance_shader_parameter("ton_peau", Color.WHITE.lerp(TEINTS[alea.randi() % TEINTS.size()], alea.randf()))
+		peau.set_instance_shader_parameter("ton_habit", Color.WHITE.lerp(TISSUS[alea.randi() % TISSUS.size()], alea.randf()))
 	pas_cales = true
 	creer_posture()
 	_boite = randf_range(-1.0, 1.0)
 	_phase = randf() * 10.0
 	taille = haut
-	if fichier == Apparence.MODELE:
-		_habiller(alea)
-	if def.has("largeur"):
-		modele.scale.x *= def["largeur"]
-		modele.scale.z *= def["largeur"]
-	if fichier != Apparence.MODELE:
-		_teindre(modele)
+	if def.has("largeur"):           # le corps a déjà sa carrure : un peu plus large suffit
+		var l := lerpf(1.0, def["largeur"], 0.4)
+		modele.scale *= Vector3(l, 1.0, l)
 	if def.has("rampe"):
 		modele.rotation.x = PI / 2
 		modele.position = Vector3(0, 0.14, -0.9)
@@ -88,105 +81,11 @@ func initialiser() -> void:
 	capsule(0.35 * def.get("largeur", 1.0), 0.8 if def.has("rampe") else haut)
 	menager(1.2, taille)
 	_flanc = randf_range(-1.0, 1.0)
-	if not monde.headless:
-		if def.has("boss"):
-			_parer()
-		else:
-			_marquer()
+	if not monde.headless and def.has("boss"):
+		_parer()
 
 
-## Un ancien survivant : ses habits au hasard, salis, et la peau de son espèce.
-func _habiller(alea: RandomNumberGenerator) -> void:
-	var a := {}
-	for cle: String in Apparence.DEFAUT:
-		if Apparence.DEFAUT[cle] is int:
-			a[cle] = alea.randi() % Apparence.choix(cle)
-	if a["visage"] == 1:
-		a["barbe"] = 0
-	a["sac"] = 1 if alea.randf() < 0.2 else 0
-	a["cheveux"] = alea.randi() % 9
-	a.merge(def.get("look", {}), true)
-	Apparence.habiller(modele, a)
-	var peau: Color = def["peau"]
-	peau = [peau, peau.darkened(0.15), peau.lerp(Color(0.60, 0.56, 0.48), 0.3)][alea.randi() % 3]
-	var nue: Array = ["Skin", "Mains"] + (["Bras"] if a["haut"] == 0 else [])
-	for mi: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
-		if mi.material_override:           # cheveux et barbe : ternes, sauf la capuche déjà sombre
-			continue
-		for s in mi.mesh.get_surface_count():
-			var mat := mi.mesh.surface_get_material(s)
-			var n: String = mat.resource_name if mat else (mi.mesh as ArrayMesh).surface_get_name(s)
-			var c: BaseMaterial3D = mi.get_active_material(s) as BaseMaterial3D
-			if n in nue:
-				mi.set_surface_override_material(s, Modeles.materiau(peau))
-			elif n == "Eye":
-				mi.set_surface_override_material(s, Modeles.materiau(Color(0.80, 0.72, 0.38), 0.25))
-			elif c:
-				mi.set_surface_override_material(s, Modeles.materiau(c.albedo_color.lerp(def["habits"], 0.55).darkened(0.12)))
-
-
-## Ce qui fait reconnaître son espèce de loin.
-func _marquer() -> void:
-	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
-	match type:
-		"gonfle":
-			var ventre := _sur_l_os(sq, "Abdomen")
-			_boule(ventre, Vector3(0, 0.11, 0.07), 0.29, def["peau"]).scale.y = 1.25
-			for q: Vector3 in [Vector3(0.14, 0.18, 0.31), Vector3(-0.12, 0.05, 0.33), Vector3(0.02, 0.27, 0.27), Vector3(-0.20, 0.20, 0.24)]:
-				_boule(ventre, q, 0.055, Color(0.78, 0.76, 0.25), 0.35)
-		"cracheur":
-			var tete := _sur_l_os(sq, "Neck")
-			_boule(tete, Vector3(0, -0.01, 0.055), 0.105, Effets.ACIDE.darkened(0.15), 0.5)
-		"blinde":
-			var fer := Color(0.30, 0.32, 0.34)
-			var torse := _sur_l_os(sq, "Torso")
-			_plaque(torse, Vector3(0, 0.13, 0.13), Vector3(0.30, 0.30, 0.05), fer)
-			_plaque(torse, Vector3(0, 0.13, -0.13), Vector3(0.30, 0.32, 0.05), fer)
-			var casque := _boule(_sur_l_os(sq, "Head"), Vector3(0, 0.16, 0.0), 0.165, fer)
-			var coque := casque.mesh as SphereMesh
-			coque.is_hemisphere = true
-			coque.height = coque.radius
-			for cote in ["UpperArm.R", "UpperArm.L"]:
-				_boule(_sur_l_os(sq, cote), Vector3(0, 0.03, 0), 0.105, fer.darkened(0.2))
-		"gele":
-			for cote in ["UpperArm.R", "UpperArm.L"]:
-				var os := _sur_l_os(sq, cote)
-				for i in 3:
-					_pointe(os, Vector3((i - 1) * 0.06, -0.02, 0), Vector3(PI, 0, (i - 1) * 0.5), 0.16 + 0.09 * (i % 2))
-		"noye":
-			var os := _sur_l_os(sq, "Head")
-			for i in 9:                         # des algues pendent autour du visage
-				var a := lerpf(0.75, TAU - 0.75, i / 8.0)
-				var long := 0.24 + 0.09 * (i % 3)
-				_plaque(os, Vector3(sin(a) * 0.135, 0.14 - long / 2, cos(a) * 0.135), Vector3(0.04, long, 0.012), Color(0.10, 0.26, 0.12)).rotation.y = a
-
-
-func _boule(parent: Node3D, ou: Vector3, rayon: float, c: Color, lueur := 0.0) -> MeshInstance3D:
-	var b := SphereMesh.new()
-	b.radius = rayon
-	b.height = rayon * 2.0
-	b.radial_segments = 14
-	b.rings = 7
-	return _morceau(parent, b, ou, Modeles.materiau(c, lueur))
-
-
-func _plaque(parent: Node3D, ou: Vector3, dim: Vector3, c: Color) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = dim
-	return _morceau(parent, b, ou, Modeles.materiau(c))
-
-
-func _morceau(parent: Node3D, m: PrimitiveMesh, ou: Vector3, mat: Material) -> MeshInstance3D:
-	m.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.position = ou
-	mi.visibility_range_end = 70.0
-	parent.add_child(mi)
-	return mi
-
-
-## Le monstre porte l'arme qu'il garde, et une lueur le précède dans le noir.
+## Une lueur précède le monstre dans le noir. Aucun ne porte d'arme (Max) : celle qu'il garde est dans son coffre.
 func _parer() -> void:
 	var l := OmniLight3D.new()
 	l.light_color = (def["lueur"] as Color).lerp(Color.WHITE, 0.35)
@@ -198,24 +97,11 @@ func _parer() -> void:
 	l.distance_fade_length = 10.0
 	add_child(l)
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
-	var main := ""
-	for i in sq.get_bone_count():
-		var n := sq.get_bone_name(i)
-		if n in ["Wrist.R", "Palm.R"]:
-			main = n
-	var arme := Modeles.objet(def["tresor"])
-	arme.basis = Basis(Vector3.BACK, 2.15).scaled(arme.scale)
-	arme.position = Vector3(0, 0.09, 0.02)
-	_sur_l_os(sq, main).add_child(arme)
-	# Une couronne d'éclats et des pointes aux épaules, de la couleur de sa grotte
-	var tete := _sur_l_os(sq, "Head")
-	for i in 7:
-		var a := i * TAU / 7
-		_pointe(tete, Vector3(sin(a) * 0.12, 0.27, cos(a) * 0.12), Vector3(cos(a) * 0.35, 0, -sin(a) * 0.35), 0.20 + 0.10 * (i % 2))
-	for cote in ["UpperArm.R", "UpperArm.L"]:
-		var os := _sur_l_os(sq, cote)
-		for i in 3:
-			_pointe(os, Vector3((i - 1) * 0.07, -0.06, 0), Vector3(PI, 0, (i - 1) * 0.5), 0.22 + 0.10 * (i % 2))
+	if type == "roi_gele":                      # sa couronne de glace
+		var tete := _sur_l_os(sq, "Head")
+		for i in 7:
+			var a := i * TAU / 7
+			_pointe(tete, Vector3(sin(a) * 0.09, 0.20, 0.01 + cos(a) * 0.10), Vector3(cos(a) * 0.35, 0, -sin(a) * 0.35), 0.18 + 0.10 * (i % 2))
 
 
 func _sur_l_os(sq: Skeleton3D, os: String) -> Node3D:
@@ -241,28 +127,6 @@ func _pointe(parent: Node3D, ou: Vector3, angle: Vector3, longueur: float) -> vo
 	mi.rotation = angle
 	mi.position = ou + mi.basis.y * longueur * 0.4
 	parent.add_child(mi)
-
-
-func _teindre(n: Node) -> void:
-	if n is MeshInstance3D and n.mesh:
-		for s in n.mesh.get_surface_count():
-			var m: Material = n.mesh.surface_get_material(s)
-			if m is BaseMaterial3D:
-				var nom_m := m.resource_name.to_lower()
-				var c: Color = def["habits"]
-				if nom_m.contains("skin"):
-					c = def["peau"]
-				elif nom_m.contains("eye") and not nom_m.contains("brow"):
-					# Sur l'homme, cette matière sert aussi aux chaussures : elle reste sombre
-					n.set_surface_override_material(s, Modeles.materiau(Color(0.80, 0.72, 0.38), 0.25) if def["modele"] != "personnages/worker" else Modeles.materiau(Color(0.10, 0.09, 0.08)))
-					continue
-				elif nom_m.contains("hair") or nom_m.contains("black"):
-					c = Color(0.09, 0.08, 0.07)
-				elif nom_m.contains("pants") or nom_m.contains("brown"):
-					c = c.darkened(0.35)
-				n.set_surface_override_material(s, Modeles.materiau(c))
-	for e in n.get_children():
-		_teindre(e)
 
 
 var _boite := 0.0          # chacun boite à sa façon
@@ -899,7 +763,7 @@ func blesser(degats: float, source: Entite, infos := {}) -> void:
 	if pv <= 0.0:
 		mort = true
 		etat = "mort"
-		if source and not _homme and not def.has("rampe"):     # ceux-là tombent à la renverse, les autres s'effondrent en avant
+		if source and not def.has("rampe"):     # il tombe à la renverse
 			var face := source.global_position - global_position
 			rotation.y = atan2(face.x, face.z)
 		collision_layer = 0

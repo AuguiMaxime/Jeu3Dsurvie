@@ -105,7 +105,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/ville/` : la grande ville. `plan_ville.gd` (rues et terrains), `batiment.gd` et `meubles.gd` (murs et intérieurs), `societe.gd` (population et ressources, sans affichage), `ville.gd` (les relie au monde), `paroles.gd` (ce que disent les habitants).
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
-- `tools/pieces_survivant.tscn` : redécoupe visages, coiffures et hauts si on change les personnages.
+- `tools/personnages_realistes.py` puis `.tscn` : refabrique têtes, vêtements, coiffures et barbes des survivants ; `tools/corps_realistes.py` puis `.tscn` : les zombies (réglages dans `corps_catalogue.py`). Il faut le paquet npm `ara3d-data` 1.4.0 (variable `ARA3D_DATA`, vers son dossier `assets`).
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
 - `scripts/monde/crochetage.gd` : compétence de crochetage (durée, chance, bruit par sorte de serrure). Les coffres fermés des maisons sont le dernier meuble de `batiment.gd` (`_coffre`) et s'ouvrent par `fouille.gd`.
 - `scripts/monde/nations.gd` : la vie du monde sans le joueur (PIB, équipement des gardes selon la richesse, commerce entre voisines, guerres entre factions, villes éteintes puis repeuplées). Tous les réglages sont en haut du fichier.
