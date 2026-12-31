@@ -2250,11 +2250,14 @@ func _styles() -> void:
 	sol.position = p + Vector3(0, -0.5, 0)
 	m.add_child(sol)
 	var d := f.cross(Vector3.UP)
-	var types := ["rodeur", "rodeur", "coureur", "rampant", "hurleur", "gonfle", "cracheur", "blinde", "gele", "noye", "desseche", "brute"]
+	var types := ["rodeur", "rodeur", "coureur", "rampant", "hurleur", "gonfle", "cracheur", "blinde", "gele", "noye", "desseche", "brute",
+			"matriarche", "roi_gele", "ecorcheur", "noyeur", "contremaitre", "brute"]
+	var rangs := {}
 	for i in types.size():
-		var q := p + f * (6.0 + 2.4 * (i / 6)) + d * ((i % 6) - 2.5) * 1.3
+		var q := p + f * (6.0 + 2.4 * (i / 6)) + d * ((i % 6) - 2.5) * (1.3 if i < 12 else 1.9)
 		var z := m.entites.creer("zombie", {"type": types[i]}, q, atan2(-f.x, -f.z)) as Zombie
 		z.global_position = q
+		rangs[z] = i / 6
 		z.etat = "marche"
 		for k in 20:
 			z.animer(0.03)
@@ -2262,11 +2265,11 @@ func _styles() -> void:
 	for i in 12:
 		await get_tree().process_frame
 	var c := _cam(p + Vector3.UP * 0.2, p + f * 7.0)
-	for r in 2:
-		c.global_position = p + f * (-0.8 + 2.4 * r) + Vector3.UP * 1.9
+	for r in 3:
+		c.global_position = p + f * ((-0.8 if r < 2 else -2.5) + 2.4 * r) + Vector3.UP * 1.9
 		c.look_at(p + f * (6.0 + 2.4 * r) + Vector3.UP * 0.9)
 		for z in m.entites.de_genre("zombie"):
-			z.visible = (z.type in types.slice(0, 6)) == (r == 0)
+			z.visible = rangs[z] == r
 		await photo("styles_%d" % (r + 1), 5)
 	m.entites.process_mode = Node.PROCESS_MODE_INHERIT
 	sol.queue_free()
