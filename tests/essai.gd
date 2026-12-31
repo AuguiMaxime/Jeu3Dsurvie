@@ -60,8 +60,9 @@ const GROUPES := {
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"editeur": [],
 	"souterrains": [],
+	"camps": [],
 }
-const SANS_MONDE := ["generation", "economie", "editeur", "souterrains", "refuge"]
+const SANS_MONDE := ["generation", "economie", "editeur", "souterrains", "camps", "refuge"]
 var echecs := 0
 var m: Monde
 
@@ -78,6 +79,8 @@ func _ready() -> void:
 		DirAccess.remove_absolute(Monde.chemin(NOM))
 	if "generation" in choix:
 		await _generation()
+	if "camps" in choix:
+		await _camps_editeur()
 	if "souterrains" in choix:
 		await _souterrains()
 	if "editeur" in choix:
@@ -6532,6 +6535,8 @@ func _editeur() -> void:
 	ok(sans.is_empty(), "chaque bâtiment a sa caisse (%d sans)" % sans.size())
 	ok(_garni(w.gen, w.gen.batiments[-1]), "la taverne posée aussi")
 	for c: String in Editeur.A_POSER:
+		if c == "Camps":             # voir le groupe « camps »
+			continue
 		e._choisir(c, "")
 		var rates := []
 		for b in e._liste.get_children():
@@ -6570,6 +6575,124 @@ func _editeur() -> void:
 	Reseau.retour_menu()
 	await attendre(0.5)
 	await _carte_jouee(q)
+
+
+## Une carte faite avant les camps les reçoit sans rien perdre ; on les customise, puis on y joue.
+func _camps_editeur() -> void:
+	print("Camps d'esclaves dans l'éditeur")
+	var r := Retouches.new()
+	r.graine = 42
+	r.nom = "essai_auto_camps"
+	r.generation = 4
+	Reseau.editer(r)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 60)
+	var w: Monde = get_tree().current_scene
+	ok(r.bagnes.size() == Bagnes.CAMPS.size(), "%d camps sur une carte neuve" % r.bagnes.size())
+	# La même carte, d'avant les camps, avec du travail à l'endroit de deux d'entre eux
+	var genant: Vector3 = r.bagnes[0]["pos"]
+	var peint: Vector3 = r.bagnes[1]["pos"]
+	var vieille := Retouches.new()
+	vieille.graine = 42
+	vieille.nom = r.nom
+	vieille.generation = 4
+	vieille.objets = [{"genre": "decor", "modele": "#l_mort_decapite", "pos": genant, "rot": 0.0, "ech": 1.0}, {"genre": "presence", "modele": "zombie/rodeur", "nombre": 2, "pos": genant + Vector3(6, 0, 0), "rot": 0.0, "ech": 1.0}]
+	w.gen.peint.peindre(Vector2(peint.x, peint.z), 9.0, 3, {})
+	vieille.sols = {"surface": w.gen.peint.exporter()}
+	var d := vieille.exporter()
+	d.erase("bagnes")
+	Reseau.retour_menu()
+	await attendre(0.5)
+	r = Retouches.importer(d.duplicate(true))
+	Reseau.editer(r)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 60)
+	w = get_tree().current_scene
+	var e: Editeur = w.get_node("Editeur")
+	e.rassembler()
+	ok(r.objets == d["objets"] and r.sols == d["sols"], "le travail d'avant est intact")
+	ok(r.bagnes.size() == 10 and r.bagnes.all(func(b): return Vector2(b["pos"].x - genant.x, b["pos"].z - genant.z).length() > 50.0 and Vector2(b["pos"].x - peint.x, b["pos"].z - peint.z).length() > 25.0), "les camps se sont mis ailleurs (%d)" % r.bagnes.size())
+	ok(r.routes.is_empty(), "leur terre battue n'est pas prise pour une route")
+	var clic := func(outil: String, p: Vector3) -> void:
+		e._choisir("Camps", outil)
+		e._curseur = p
+		e._commencer()
+		e._cliquer()
+		e._lacher()
+	var de := func(b: Dictionary, quoi: String) -> Array: return w.gen.presences.filter(func(x): return x["type"].begins_with(quoi) and is_same(Bagnes.autour(w.gen, x["pos"]), b))
+	var b: Dictionary = r.bagnes[0]
+	ok(de.call(b, "bagne/").size() == 11, "ses 11 occupants se voient dans l'éditeur")
+	var nb := r.objets.size()
+	clic.call("Garde du camp", genant)
+	ok(r.objets.size() == nb, "un garde ne se pose pas hors d'un camp")
+	var poste := Bagnes.point(w.gen, b, Vector2(3, 0))
+	clic.call("Garde du camp", poste)
+	ok(r.objets.size() == nb + 1 and de.call(b, "bagne/").size() == 12, "un garde de plus")
+	# La gomme sur une pièce du camp
+	var trouver := func(piece: String) -> int:
+		for k in w.paysage._choses.size():
+			var x: Dictionary = w.paysage._choses[k].get("d", {})
+			if x.get("bagne", "") == b["id"] and x.get("piece", "") == piece:
+				return k
+		return -1
+	for piece in ["d3", "g0"]:
+		e._commencer()
+		e._enlever(trouver.call(piece))
+		e._lacher()
+	ok(b["sans"] == ["d3", "g0"] and trouver.call("d3") < 0, "la gomme enlève un pieu et un garde")
+	e.annuler()
+	ok(b["sans"] == ["d3"] and trouver.call("g0") >= 0, "annuler remet le garde")
+	# Déplacer, changer de propriétaire, ajouter, supprimer
+	var avant: Vector3 = b["pos"]
+	var libre := Vector3.INF
+	var a := RandomNumberGenerator.new()
+	a.seed = 5
+	while libre == Vector3.INF:
+		var p := Vector3(a.randf_range(-1500, 1500), 0, a.randf_range(-1500, 1500))
+		p.y = w.gen.hauteur(p.x, p.z)
+		if e._place_libre(p, 22.0, ""):
+			libre = p
+	e._choisir("Camps", "Déplacer : " + b["nom"])
+	e.rot = b["rot"] + 1.0
+	var naturels := w.gen.nat_type.count("")
+	clic.call("Déplacer : " + b["nom"], libre)
+	b = r.bagnes[0]
+	ok(b["pos"] == libre and de.call(b, "bagne/").size() == 12 and r.bagnes.size() == 10, "le camp déménage avec son garde")
+	e.annuler()
+	b = r.bagnes[0]
+	ok(b["pos"] == avant and w.gen.nat_type.count("") == naturels and de.call(b, "bagne/").size() == 12, "annuler le ramène, arbres compris")
+	e.proprio = "rouges"
+	clic.call("Changer le propriétaire", avant)
+	clic.call("Nouveau camp", libre)
+	ok(r.bagnes.size() == 11, "un onzième camp")
+	var perdu: String = r.bagnes[3]["id"]
+	clic.call("Supprimer le camp", r.bagnes[3]["pos"])
+	ok(r.bagnes.size() == 10 and w.gen.lieux.filter(func(l): return l["type"] == "bagne").size() == 10, "un camp supprimé")
+	ok(e.enregistrer(), "enregistrée")
+	Reseau.retour_menu()
+	await attendre(0.5)
+	var relue := Retouches.lire(r.nom)
+	ok(relue.bagnes == r.bagnes, "les camps sont dans la carte")
+	var nom := "essai auto camps"
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	Reseau.carte = relue
+	Reseau.jouer_solo(nom, 42)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge and get_tree().current_scene.local != null, 90)
+	m = get_tree().current_scene
+	m.ciel.heure = 9.0
+	b = m.gen.bagnes[0]
+	ok(m.gen.bagnes.size() == 10 and m.bagnes.par_id(perdu).is_empty() and Vector2(b["pos"].x - avant.x, b["pos"].z - avant.z).length() < 0.1, "en jeu, les mêmes camps")
+	ok(not m.gen.decors.any(func(x): return x.get("bagne", "") == b["id"] and x["piece"] == "d3"), "sans le pieu enlevé")
+	aller(b["pos"] + Vector3(70, 0, 0))
+	await jusqua(func(): return not m.bagnes._vif(b)["g"].is_empty(), 6)
+	var gardes: Array = m.bagnes._gens(m.bagnes._vif(b), "g")
+	ok(gardes.size() == 6 and m.bagnes._gens(m.bagnes._vif(b), "e").size() == 6, "six gardes, six esclaves (%d)" % gardes.size())
+	ok(gardes.all(func(g): return g.faction == "rouges" and g._uniforme()["tenue"] == Factions.FACTIONS["rouges"]["tenue"]), "aux couleurs des Lames Rouges")
+	await attendre(4.0)
+	ok(gardes[-1].global_position.distance_to(poste) < 3.0, "le garde ajouté tient son poste")
+	ok(m.presences._la.keys().all(func(c): return not c.begins_with("bagne")), "et n'existe qu'une fois")
+	Reseau.retour_menu()
+	await attendre(0.5)
+	DirAccess.remove_absolute(Monde.chemin(nom))
+	Retouches.supprimer(r.nom)
 
 
 ## Cartes souterraines : creuser, garnir, enregistrer, puis jouer avec porte et carte d'accès.
@@ -6627,7 +6750,7 @@ func _souterrains() -> void:
 	faire.call("Blobs", "Blob zombie", a + Vector3(0, 0, -12))
 	var rates := []
 	for c: String in Editeur.A_POSER:
-		if c in ["Véhicules", "Zombies", "Humains", "Animaux"]:
+		if c in ["Véhicules", "Zombies", "Humains", "Animaux", "Camps"]:
 			continue
 		e._choisir(c, "")
 		for texte: String in e._liste.get_children().map(func(b): return b.text):

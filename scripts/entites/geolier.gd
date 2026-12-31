@@ -30,7 +30,7 @@ func _uniforme() -> Dictionary:
 
 ## La nuit, deux d'entre eux dorment près du feu.
 func dort() -> bool:
-	return rang >= Bagnes.DORMEURS and _ennemi == null and monde.ciel.nuit()
+	return donnees["dort"] and _ennemi == null and monde.ciel.nuit()
 
 
 func hait(e: Entite) -> bool:
@@ -48,10 +48,10 @@ func hait(e: Entite) -> bool:
 
 func _reflechir() -> void:
 	if dort() and _ennemi == null:       # seul un coup le réveille
-		but = monde.bagnes.ici(_b, Bagnes.VEILLE[rang])
+		but = donnees["nuit"]
 		return
 	super()
-	but = monde.bagnes.ici(_b, (Bagnes.VEILLE if monde.ciel.nuit() else Bagnes.POSTES)[rang])
+	but = donnees["nuit" if monde.ciel.nuit() else "jour"]
 
 
 ## On rosse un esclave à la main, on ne lui tire pas dessus.
@@ -66,7 +66,7 @@ func _physics_process(delta: float) -> void:
 	if dort():
 		etat = "accroupi"
 	# À la porte, ils regardent dehors ; les autres surveillent les rochers
-	var vers: float = _b["rot"] + (0.0 if rang < 2 else PI + sin(monde.temps_jeu * 0.25 + rang * 2.0) * 1.1)
+	var vers: float = donnees["face"] + (0.0 if rang < 2 else sin(monde.temps_jeu * 0.25 + rang * 2.0) * (0.5 if donnees["pose"] else 1.1))
 	rotation.y = rotate_toward(rotation.y, vers, delta * 1.5)
 	if posture:
 		posture.bas = lerpf(posture.bas, 1.0 if etat == "accroupi" else 0.0, 1.0 - exp(-8.0 * delta))

@@ -271,8 +271,18 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 	if not edition:                  # l'éditeur montre la carte telle qu'elle est dessinée
 		Refuge.appliquer(gen)
 		if _bagnes_a_choisir and grand:
-			gen.bagnes = Bagnes.choisir(gen, _occupe)
+			if gen.retouches and gen.retouches.bagnes != null:
+				gen.bagnes = gen.retouches.bagnes.duplicate(true)
+				for b: Dictionary in gen.bagnes:
+					b["pos"].y = gen.hauteur(b["pos"].x, b["pos"].z)
+			else:
+				gen.bagnes = Bagnes.choisir(gen, _occupe)
 		Bagnes.appliquer(gen)
+	elif grand:                      # une carte d'avant les camps les reçoit à l'ouverture, à l'écart de ce qui y est fait
+		if gen.retouches.bagnes == null:
+			gen.retouches.bagnes = Bagnes.choisir(gen, [])
+		gen.bagnes = gen.retouches.bagnes
+		bagnes.journal = Bagnes.appliquer(gen, true)
 	await terrain.construire(gen, func(v: float): interface.chargement(0.3 + v * 0.4, "Sculpture du relief..."))
 	interface.chargement(0.75, "Plantation des forêts...")
 	await get_tree().process_frame

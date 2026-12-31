@@ -31,7 +31,7 @@ func _uniforme() -> Dictionary:
 
 
 func _place() -> Vector3:
-	return monde.bagnes.ici(monde.bagnes.par_id(bagne), Bagnes.FILONS[rang % Bagnes.FILONS.size()] * 0.76)
+	return donnees["jour"]
 
 
 func paisible() -> bool:
@@ -62,7 +62,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if _ennemi or revolte or ecoute() or etat != "repos" or monde.ciel.nuit():
 		return
-	var f: Vector3 = monde.bagnes.ici(monde.bagnes.par_id(bagne), Bagnes.FILONS[rang % Bagnes.FILONS.size()])
+	var f := Vector3.INF
+	for q: Vector2 in Bagnes.FILONS:
+		var p: Vector3 = monde.bagnes.ici(monde.bagnes.par_id(bagne), q)
+		if p.distance_to(global_position) < f.distance_to(global_position):
+			f = p
+	if f.distance_to(global_position) > 5.0:         # posé loin des rochers dans l'éditeur : il attend là
+		rotation.y = rotate_toward(rotation.y, donnees["face"], delta * 1.5)
+		return
 	tourner_vers(f - global_position, delta, 6.0)
 	_pioche -= delta
 	if _pioche <= 0.0:

@@ -36,6 +36,10 @@ static func catalogue(onglet: String) -> Dictionary:
 				r["%s (%s)" % [Factions.FACTIONS[f]["soldat"], Factions.FACTIONS[f]["nom"]]] = "humain/" + f
 			for b: String in RESCAPES:
 				r[RESCAPES[b]] = "humain/" + b
+		"Camps":
+			r["Garde du camp"] = "bagne/garde"
+			r["Chef du camp"] = "bagne/chef"
+			r["Esclave"] = "bagne/esclave"
 		"Animaux":
 			for t: String in DB.ANIMAUX:
 				r[DB.ANIMAUX[t]["nom"]] = "animal/" + t
@@ -49,6 +53,8 @@ static func cle(d: Dictionary) -> String:
 ## Appelé toutes les deux secondes.
 func battement() -> void:
 	for d in monde.gen.presences:
+		if d["type"].begins_with("bagne/"):        # les camps s'en occupent (voir Bagnes.gens)
+			continue
 		var c := cle(d)
 		var e: Dictionary = etats.get_or_add(c, {"vivants": d["nombre"], "jour": monde.ciel.jour})
 		var p: Vector3 = d["pos"]
@@ -119,7 +125,7 @@ static func ecart(i: int, serre: bool) -> Vector3:
 
 
 static func nom_de(type: String) -> String:
-	for o: String in ["Zombies", "Blobs", "Humains", "Animaux"]:
+	for o: String in ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]:
 		var k = catalogue(o).find_key(type)
 		if k != null:
 			return k
@@ -135,6 +141,12 @@ static func fiche(m: Monde, type: String, p: Vector3, c: String) -> Array:
 				t = m._type_zombie(p)
 			if DB.ZOMBIES.has(t):
 				return ["zombie", {"type": t, "camp": p, "lieu": c}]
+		"bagne":
+			var b := Bagnes.autour(m.gen, p, INF)
+			if b.is_empty():
+				return []
+			var q := {"rang": 10, "chef": t == "chef", "jour": p, "nuit": p, "face": 0.0, "dort": false}
+			return ["esclave", m.bagnes.donnees_esclave(b, q)] if t == "esclave" else ["geolier", m.bagnes.donnees_garde(b, q)]
 		"animal":
 			if DB.ANIMAUX.has(t):
 				return ["animal", {"type": t, "zone": p}]
