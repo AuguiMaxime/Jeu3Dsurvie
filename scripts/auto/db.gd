@@ -365,7 +365,7 @@ const BATISSES := {
 	"caserne": {"nom": "Caserne", "cat": "Ville", "cout": {"bois": 60, "pierre": 50}, "desc": "Il en faut une pour avoir des gardes. Ils y dorment."},
 	"infirmerie": {"nom": "Infirmerie", "cat": "Ville", "cout": {"bois": 50, "pierre": 30, "tissu": 8}, "desc": "Des soignants, et de quoi vous remettre sur pied, toi et tes animaux."},
 	"taverne": {"nom": "Auberge", "cat": "Ville", "cout": {"bois": 70, "pierre": 30, "planche": 15}, "desc": "Les habitants y passent leurs soirées et sont plus heureux. L'aubergiste y vend à manger et à boire, et loue ses lits."},
-	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Avec un instituteur, les enfants grandissent plus vite. Les habitants sont plus heureux."},
+	"ecole": {"nom": "École", "cat": "Ville", "cout": {"bois": 50, "pierre": 35}, "desc": "Avec un instituteur, plus de gens viennent vivre en ville. Les habitants sont plus heureux."},
 	"chapelle": {"nom": "Chapelle", "cat": "Ville", "cout": {"bois": 40, "pierre": 60}, "desc": "Un lieu calme, près des tombes. Les habitants sont plus heureux."},
 }
 
@@ -573,7 +573,7 @@ const QUETES := [
 	{"titre": "Faire naître un petit : un mâle et une femelle nourris à l'élevage", "evt": "naissance", "cible": "", "nb": 1},
 	{"titre": "Faire un don à une faction : vois Sacha, le messager du village", "evt": "donner", "cible": "", "nb": 100},
 	{"titre": "Devenir maître d'une ville : achète-la à sa mairie, prends-la ou fonde la tienne", "evt": "gouverner", "cible": "", "nb": 1},
-	{"titre": "Fouiller une épave de voiture pour trouver de l'essence (maintenir {interagir})", "evt": "siphonner", "cible": "", "nb": 1},
+	{"titre": "Fouiller une épave de voiture pour trouver de l'essence ({interagir})", "evt": "siphonner", "cible": "", "nb": 1},
 	{"titre": "Trouver un véhicule et le conduire", "evt": "conduire", "cible": "", "nb": 1},
 	{"titre": "Décoller en avion ou en hélicoptère (il y en a sur les aérodromes)", "evt": "voler", "cible": "", "nb": 1},
 	{"titre": "Bâtir dans ta ville ({menu}, Construction, Ville)", "evt": "batir_ville", "cible": "", "nb": 1},

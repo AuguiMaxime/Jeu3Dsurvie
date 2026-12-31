@@ -62,7 +62,7 @@ func usage(j: Joueur) -> Dictionary:
 func emporter(j: Joueur, e: Entite) -> void:
 	if e.mort or e.assomme <= 0.0 or j.porte != 0 or j.en_cage or e.global_position.distance_to(j.global_position) > 4.5:
 		return
-	if e is Citoyen and (e.enfant() or not e.ville.societe.gens.has(e.id)):
+	if e is Citoyen and not e.ville.societe.gens.has(e.id):
 		return
 	if e is Citoyen and e.ville.societe.proprietaire == j.ident:
 		monde.actions.prevenir(j, "%s vit déjà dans ta ville." % e.nom)

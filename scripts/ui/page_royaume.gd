@@ -404,7 +404,7 @@ func _chiffres(v: Dictionary) -> void:
 	_corps.add_child(h)
 	var vivres: float = v["vivres"]
 	var dehors: int = v["stats"]["sans_lit"] + v["stats"]["blobs_dehors"]
-	for c: Array in [["Habitants", str(v["habitants"] + v["blobs"]), "%d enfants, %d blobs" % [v["enfants"], v["blobs"]], Style.TEXTE],
+	for c: Array in [["Habitants", str(v["habitants"] + v["blobs"]), "%d humains, %d blobs" % [v["habitants"], v["blobs"]], Style.TEXTE],
 		["Lits", str(v["stats"]["lits"]), "%d dorment dehors" % dehors if dehors > 0 else "%d libres" % v["places"], Style.ROUGE if dehors > 0 else Style.TEXTE],
 		["Vivres", "%.1f jours" % vivres, "%d repas, sans les blobs" % v["rations"], Style.ROUGE if vivres < 1.5 else (Style.ACCENT if vivres < 4.0 else Style.VERT)],
 		["Trésor", str(v["tresor"]), DB.MONNAIE, Style.ACCENT],
@@ -492,18 +492,6 @@ func _habitants(v: Dictionary) -> void:
 		p.add_child(_texte("Personne pour l'instant. Bâtis une maison et un champ, puis aide les rescapés des hameaux en ruine et les prisonniers des camps. Avec des vivres et des lits libres, des gens viendront aussi d'eux-mêmes.", Style.TEXTE, 18))
 	for g: Dictionary in v["noms"]:
 		p.add_child(_habitant(v, g))
-	if not v["stats"]["petits"].is_empty():
-		p.add_child(Style.label("Les enfants", 22, Style.TEXTE, true))
-	for e: Dictionary in v["stats"]["petits"]:
-		var c := _carte()
-		var l := _ligne(14)
-		c[1].add_child(l)
-		var n := Style.label(e["nom"] + (", nouveau-né" if e["age"] < 1.0 else ""), 19, Style.TEXTE, true)
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.add_child(n)
-		l.add_child(Style.label("%sadulte dans %d jours" % ["parents : %s, " % e["parents"] if e["parents"] != "" else "", ceili(Societe.ADULTE - e["age"])], 16, Style.DOUX))
-		l.add_child(_barre(e["age"] / Societe.ADULTE, Style.VERT, 140))
-		p.add_child(c[0])
 	if not v["ouvriers"].is_empty():
 		p.add_child(Style.label("Tes blobs", 22, Style.TEXTE, true))
 	for b: Dictionary in v["ouvriers"]:
@@ -755,7 +743,7 @@ func _defense(v: Dictionary) -> void:
 	p.add_child(_texte("Les maçons construisent pendant la journée : plus ils sont nombreux, plus ça va vite.", Style.DOUX, 16))
 
 
-# ============================================================ Champs, naissances et chiffres
+# ============================================================ Champs, nouveaux venus et chiffres
 
 func _champs(v: Dictionary) -> void:
 	var s: Dictionary = v["stats"]
@@ -844,17 +832,17 @@ func _statistiques(v: Dictionary) -> void:
 			var p: int = s[quand].get(o, 0)
 			g.add_child(Style.label("+%d" % p if p > 0 else "", 17, Style.VERT))
 	gauche.add_child(_texte("La ville mange %d repas par jour." % ceili(s["besoin"]), Style.DOUX, 16))
-	# Naissances, travail, population
+	# Nouveaux venus, travail, population
 	var droite := _defilant()
 	h.add_child(droite.get_parent())
 	var c := _carte()
 	droite.add_child(c[0])
-	c[1].add_child(Style.label("Naissances", 22, Style.TEXTE, true))
-	c[1].add_child(_texte("%d couple%s possible%s. " % [s["couples"], "s" if s["couples"] > 1 else "", "s" if s["couples"] > 1 else ""] + (s["non_naissance"] if s["non_naissance"] != "" else "Environ %s naissance par jour." % str(snappedf(s["fecondite"], 0.1)).replace(".", ",")), Style.TEXTE))
+	c[1].add_child(Style.label("Nouveaux venus", 22, Style.TEXTE, true))
+	c[1].add_child(_texte(s["sans_venue"] if s["sans_venue"] != "" else "Tes habitants font venir environ %s personne par jour, en plus de celles qui arrivent seules." % str(snappedf(s["attrait"], 0.1)).replace(".", ","), Style.TEXTE))
 	var l := _ligne(6)
 	c[1].add_child(l)
-	for i in Societe.NAISSANCES.size():
-		_reglage(l, Societe.NAISSANCES[i][0], s["naissances"] == i, v, "naissances", i)
+	for i in Societe.ACCUEILS.size():
+		_reglage(l, Societe.ACCUEILS[i][0], s["accueil"] == i, v, "accueil", i)
 	c = _carte()
 	droite.add_child(c[0])
 	c[1].add_child(Style.label("Qui fait quoi", 22, Style.TEXTE, true))

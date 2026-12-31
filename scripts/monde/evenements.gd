@@ -480,7 +480,7 @@ func _insulter(j: Joueur) -> void:
 	for e: Entite in monde.entites.liste.values():
 		if e.mort or e.assomme > 0.0 or e.captif or e is Passant or e.global_position.distance_to(j.global_position) > 7.0:
 			continue
-		if (e is Citoyen and not e.enfant() and e.sort == "routine" and e.etat in ["repos", "marche"] and e.ville.societe.proprietaire != j.ident and not e.ville.a_son_etal(e)) or (e is Voyageur and e.paisible() and e._ennemi == null):
+		if (e is Citoyen and e.sort == "routine" and e.etat in ["repos", "marche"] and e.ville.societe.proprietaire != j.ident and not e.ville.a_son_etal(e)) or (e is Voyageur and e.paisible() and e._ennemi == null):
 			if e.voit(j):
 				insulter(e, j)
 				return
@@ -523,12 +523,6 @@ func _guetter_brigands(j: Joueur) -> void:
 			if randf() < RANCONNE:
 				racketter(j, c["ids"], c)
 			return
-
-
-## Le piège d'un faux appel à l'aide vient de se refermer (voir Annexes).
-func embuscade(j: Joueur, ids: Array) -> void:
-	if actifs and randf() < 0.5:
-		racketter(j, ids, {})
 
 
 func racketter(j: Joueur, ids: Array, convoi: Dictionary) -> bool:

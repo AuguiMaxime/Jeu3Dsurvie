@@ -3,7 +3,7 @@ extends RefCounted
 ## Ce que disent les habitants des villes. À enrichir librement.
 
 const METIER := {
-	"maire": ["Notre ville n'appartient à personne. On vote, on se dispute, et le lendemain on se remet au travail.", "Tout est écrit dans le registre, à côté : les naissances, les départs, les morts. Surtout les morts."],
+	"maire": ["Notre ville n'appartient à personne. On vote, on se dispute, et le lendemain on se remet au travail.", "Tout est écrit dans le registre, à côté : les arrivées, les départs, les morts. Surtout les morts."],
 	"garde": ["Range ton arme en ville et tout ira bien.", "La nuit, on les entend gratter contre le mur. On s'y habitue. Presque.", "Touche à un habitant et tu auras toute la caserne sur le dos."],
 	"fermier": ["La terre est fatiguée, mais elle nourrit encore son monde.", "Tant qu'il y a des bras aux champs, il y a de la soupe le soir.", "Si tu as des vivres en trop, le grenier est au bout de la grand-rue."],
 	"boulanger": ["Du vrai pain ! Tu te rends compte ? Avant, on trouvait ça normal.", "Le four n'a pas refroidi depuis le premier hiver."],
@@ -11,7 +11,7 @@ const METIER := {
 	"soignant": ["Une morsure, ça se lave tout de suite. Après, il faut un antidote.", "Je n'ai pas sauvé tout le monde. Mais j'en ai sauvé."],
 	"forgeron": ["Une bonne lame, c'est la moitié de la survie. L'autre moitié, c'est de courir.", "Ramène-moi de la ferraille et je te dirai ce qu'elle a été."],
 	"marchand": ["Les étals se remplissent doucement. Repasse, il y aura du choix.", "Avant, je vendais des téléphones. Maintenant, des navets. On s'est bien moins disputés pour des téléphones."],
-	"instituteur": ["Les petits ne sont jamais allés plus loin que le rempart. Je leur dessine la mer au tableau.", "Un enfant m'a demandé ce que voulait dire « blober ». Je lui ai dit d'aller blober ailleurs."],
+	"instituteur": ["Beaucoup ici ne sont jamais allés plus loin que le rempart. Je leur dessine la mer au tableau.", "Un élève m'a demandé ce que voulait dire « blober ». Il a cinquante ans. Je lui ai dit d'aller blober ailleurs."],
 	"pretre": ["Chaque nom gravé derrière la chapelle a été quelqu'un.", "On ne ramène personne. Alors on se souvient."],
 	"magasinier": ["Tout ce que mange la ville sort de ces caisses. Compte-les bien.", "Tu peux déposer des vivres ici. Te servir, c'est une autre histoire."],
 	"macon": ["On ne construit pas une maison, on parie que quelqu'un viendra y vivre.", "Il reste des maisons vides. Il suffirait que les gens reviennent."],
@@ -28,17 +28,11 @@ const MECONTENT := ["Les impôts nous étranglent. Tu devrais écouter les gens,
 const HOSTILE := ["Au secours ! C'est lui !", "Ne m'approche pas !"]
 
 
-const ENFANT := ["On joue à attrape-zombie. C'est toujours moi le zombie.", "Le blob du champ m'a dit « blob ». Je crois qu'il m'aime bien.", "Quand je serai grand, j'aurai une hache comme la tienne.", "Maman dit qu'avant, il y avait des glaces dans des camions.", "Tu as déjà vu la mer ? En vrai ?"]
-
-
 static func dire(g: Dictionary, s: Societe, nuit: bool, hostile: bool, jour: int, maitre := false) -> Array:
 	if hostile:
 		return [HOSTILE.pick_random()]
 	if nuit and g["metier"] != "garde":
 		return [NUIT.pick_random()]
-	if g["metier"] == "enfant":
-		var reste := ceili(Societe.ADULTE - g["age"])
-		return ["%s, %s." % [g["nom"], "l'enfant de " + g["parents"] if g.has("parents") else "un enfant de la ville"] + (" Bientôt adulte !" if reste <= 2 else ""), ENFANT.pick_random()]
 	var r := []
 	var ici: int = maxi(jour - g["depuis"], 0)
 	r.append("%s. %s, %s." % [g["nom"], s.metier_de(g).capitalize().replace(" De La Chapelle", " de la chapelle"), "ici depuis aujourd'hui" if ici == 0 else "ici depuis %d jour%s" % [ici, "s" if ici > 1 else ""]])

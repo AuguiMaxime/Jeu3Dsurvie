@@ -315,10 +315,9 @@ func eteindre(v: Ville, par: String) -> void:
 	var s := v.societe
 	if eteintes.has(v.plan.id) or s.proprietaire != "" or s.fondee:
 		return
-	for id: int in s.gens.keys() + s.enfants.keys():
-		s.partants.append([id, "zombie" if par == "zombies" and not s.enfants.has(id) and randf() < 0.5 else "depart"])
+	for id: int in s.gens.keys():
+		s.partants.append([id, "zombie" if par == "zombies" and randf() < 0.5 else "depart"])
 	s.gens.clear()
-	s.enfants.clear()
 	s.en_route.clear()
 	s.eteinte = true
 	s.tresor = 0

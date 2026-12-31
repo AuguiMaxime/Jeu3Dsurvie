@@ -74,7 +74,7 @@ Code : `scripts/monde/cultures.gd` (réglages en haut du fichier), plantes dans 
 ## Véhicules
 
 Vélo, scooter, moto, voiture, pick-up, avion et hélicoptère. E pour monter et descendre, Z Q S D pour conduire, Espace pour le frein à main, clic gauche pour le klaxon, F pour les phares. Hélicoptère : Espace monte, Ctrl descend. Avion : Z et S règlent les gaz, Espace lève le nez, Ctrl le baisse.
-L'essence se trouve dans les épaves (maintenir E), les caisses et au marché ; jerrican en main, maintenir E près du véhicule. La trousse à outils répare.
+L'essence se trouve dans les épaves (E pour les fouiller), les caisses et au marché ; jerrican en main, maintenir E près du véhicule. La trousse à outils répare.
 Code : `scripts/entites/vehicule.gd` (mouvement) et `scripts/monde/garage.gd` (règles, côté hôte). Réglages dans `DB.VEHICULES`.
 
 ## Coop

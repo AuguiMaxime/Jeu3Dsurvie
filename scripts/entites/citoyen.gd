@@ -64,8 +64,6 @@ func initialiser() -> void:
 	_assise = Assise.new()
 	sq.add_child(_assise)
 	posture = _assise
-	if enfant():
-		_assise.grosse_tete = lerpf(1.45, 1.12, clampf((taille - 0.85) / 0.8, 0.0, 1.0))
 	if metier == "garde":
 		if donnees.get("arme", "lance") != "":       # une ville trop pauvre ne les arme pas
 			_tenir(sq, donnees.get("arme", "lance"))
@@ -83,10 +81,6 @@ func initialiser() -> void:
 	_etiquette.text = "%s\n%s" % [nom, donnees["titre"]]
 	add_child(_etiquette)
 	menager(1.2, taille)
-
-
-func enfant() -> bool:
-	return metier == "enfant"
 
 
 func se_montrer(delta: float) -> void:
@@ -310,7 +304,7 @@ func menace(j: Joueur) -> int:
 
 
 func curieux() -> bool:
-	return not mort and assomme <= 0.0 and not enfant() and sort in ["routine", "verifie"]
+	return not mort and assomme <= 0.0 and sort in ["routine", "verifie"]
 
 
 ## Il va voir d'où venait un bruit, regarde un moment, puis reprend sa journée.
@@ -327,7 +321,7 @@ func verifier(vers: Dictionary, qui: Joueur) -> void:
 
 
 func brave() -> bool:
-	return pv > pv_max * COURAGE and not enfant()
+	return pv > pv_max * COURAGE
 
 
 func fuir() -> void:
@@ -397,7 +391,7 @@ func _se_battre(delta: float) -> void:
 
 
 func blesser(degats: float, source: Entite, _infos := {}) -> void:
-	if mort or enfant():         # on ne touche pas aux enfants
+	if mort:
 		return
 	pv -= degats
 	monde.entites.montrer_coup(self, degats, source)

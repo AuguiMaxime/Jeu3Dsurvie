@@ -21,14 +21,14 @@ var monde: Monde
 var imposee := -1.0              # chance imposée par les essais automatiques
 
 
-## Ceux que l'on peut surprendre. Ni les monstres des grottes, ni les enfants, ni les gens du Refuge, ni ses propres compagnons.
+## Ceux que l'on peut surprendre. Ni les monstres des grottes, ni les gens du Refuge, ni ses propres compagnons.
 func possible(e: Entite) -> bool:
 	if e.mort or e.assomme > 0.0:
 		return false
 	if e is Zombie:
 		return not e.def.has("boss") and not e.captif
 	if e is Citoyen:
-		return not e.enfant()
+		return true
 	if e is Survivant:
 		return e.maitre == "" and not e.a_terre() and e.porteur == 0
 	return e is Soldat or e is Acheteur
