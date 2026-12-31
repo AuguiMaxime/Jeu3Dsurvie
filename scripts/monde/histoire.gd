@@ -6,8 +6,6 @@ const HABITANTS := [
 	{"role": "mado", "nom": "Mado", "modele": "personnages/hooded_adventurer", "pos": Vector2(2.2, 3.6), "rot": 0.6},
 	{"role": "ilyes", "nom": "Ilyès", "modele": "personnages/adventurer", "pos": Vector2(-5.0, -4.4), "rot": 0.4},
 	{"role": "nour", "nom": "Nour", "modele": "personnages/hooded_adventurer", "pos": Vector2(11.0, -1.2), "rot": 3.6, "soigneur": "village"},
-	{"role": "basile", "nom": "Basile", "modele": "personnages/worker", "pos": Vector2(1.0, -12.9), "rot": 0.0, "rayon": "Ressources"},
-	{"role": "zora", "nom": "Zora", "modele": "personnages/hooded_adventurer", "pos": Vector2(5.9, -10.95), "rot": 0.0, "rayon": "Blobs"},
 	{"role": "leonie", "nom": "Léonie", "modele": "personnages/hooded_adventurer", "pos": Vector2(-4.4, -13.6), "rot": 0.2, "rayon": "Fruits et légumes", "genre": "primeur", "etal": "PRIMEUR"},
 	{"role": "gustave", "nom": "Gustave", "modele": "personnages/worker", "pos": Vector2(-10.6, -10.8), "rot": 0.8, "rayon": "Viandes", "genre": "boucher", "etal": "BOUCHERIE"},
 	{"role": "honorine", "nom": "Honorine", "modele": "personnages/hooded_adventurer", "pos": Vector2(-8.0, 1.6), "rot": 1.2, "rayon": "À manger, à boire", "genre": "auberge"},
@@ -32,8 +30,8 @@ static func dialogue(role: String, f: Dictionary) -> Array:
 				return [
 					"La Brute est tombée ? Alors c'est toi, le vacarme qu'on a entendu cette nuit.",
 					"D'autres camps existent, plus loin. Et d'autres villages aussi. Certains nous aideront, d'autres nous vendraient pour une boîte de conserve.",
-					"Tu as gagné ta place ici. Maintenant, il te faut des bras. Les blobs ne courent plus la forêt : les marchands les ont tous ramassés. Zora en a en cage, au fond du village. Ils comprennent tout ce qu'on leur dit, et ils obéissent. Pourquoi, on préfère ne pas y penser.",
-					"Vends d'abord à Basile ce que tu as de trop, puis choisis-en un et fais-le blober pour toi. Ici, tout s'achète et tout se vend, en éclats de leurs vaisseaux.",
+					"Tu as gagné ta place ici. Maintenant, il te faut des bras. Les blobs ne courent plus la forêt : les marchands les ont tous ramassés. Chaque ville et chaque village a sa boutique, avec des blobs en cage. Ils comprennent tout ce qu'on leur dit, et ils obéissent. Pourquoi, on préfère ne pas y penser.",
+					"Vends d'abord à Léonie ou à Gustave ce que tu as de trop, puis va en ville en choisir un et fais-le blober pour toi. Ici, tout s'achète et tout se vend, en éclats de leurs vaisseaux.",
 				]
 			if f["quete"] >= DB.QUETES.size():
 				return ["Repose-toi, renforce ta base. Ce monde n'a pas fini de changer."]
@@ -65,11 +63,3 @@ static func _retour_mado() -> int:
 			return i
 	return -1
 
-
-## Ce que dit Basile, qui vend un peu de tout. Les autres : Boutiques.accueil.
-static func accueil() -> String:
-	return [
-		"Basile : « Alors, ça blobe ? Pose tes affaires, je te fais un prix. »",
-		"Basile : « Plus j'en ai, moins je paie. C'est pas moi, c'est l'économie. »",
-		"Basile : « Rien n'est volé. Enfin, plus personne n'est là pour le dire. »",
-	].pick_random()

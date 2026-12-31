@@ -89,7 +89,7 @@ func stock(id: String, o: String) -> int:
 	return boutique + (reserves[id].stock(o) if reserves.has(id) else 0)
 
 
-## Ce qu'un marchand peut encore dépenser. Sans métier (Basile, au refuge), c'est la caisse du marché.
+## Ce qu'un marchand peut encore dépenser. Sans métier, c'est la caisse du marché.
 func caisse(id: String, genre: String) -> int:
 	return marches[id]["caisse"] if genre == "" else marches[id]["bourses"].get(genre, _bourse_pleine(id))
 

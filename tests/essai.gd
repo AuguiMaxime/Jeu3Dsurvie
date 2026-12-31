@@ -52,7 +52,7 @@ const GROUPES := {
 	"rencontres": ["_vie_piege", "_vie_appel"],
 	"services": ["_vie_services", "_voisins"],
 	"refuge": ["_refuge_couvert"],
-	"blober": ["_blober", "_blober_derange", "_blober_loin"],
+	"blober": ["_blober", "_blober_derange", "_blober_loin", "_blobs_de_ville"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
@@ -2809,26 +2809,38 @@ func _blob_immortel() -> void:
 
 var mien: Blob
 func _blob_achat() -> void:
-	print("Blobs : le premier s'achète à Zora")
+	print("Blobs : le premier s'achète en ville")
+	ok(m.entites.de_genre("pnj").all(func(p): return not p.nom in ["Zora", "Basile"]) and m.commerce.blobs_a_vendre("village").is_empty(), "ni Zora, ni Basile, ni blobs en vente au départ")
 	vider_sac()
 	var vieux := {"inv": [{"id": "filet", "n": 1}, null, {"id": "bois", "n": 4}], "stock": {"filet": 3, "bois": 2}}
 	Monde._sans_filets(vieux)
 	ok(vieux == {"inv": [{"id": "corde", "n": 3}, null, {"id": "bois", "n": 4}], "stock": {"bois": 2}}, "les filets d'une ancienne partie redeviennent de la corde")
-	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
-	aller(zora.global_position + Vector3(0, 0, 1.8))
-	await attendre(0.4)
-	mien = m.commerce.blobs_a_vendre("village")[0]
+	await _chez_le_marchand_de_blobs()
+	mien = m.commerce.blobs_a_vendre("hauteroche")[0]
 	j().fiche["argent"] = 0
 	m.commerce.acheter_blob(mien.eid)
 	ok(mien.a_vendre(), "sans argent, il reste dans sa cage")
 	j().fiche["argent"] = 1000
 	m.commerce.acheter_blob(mien.eid)
 	ok(mien.maitre == j().ident and j().fiche["argent"] < 1000, "blob acheté %d %s" % [1000 - j().fiche["argent"], DB.MONNAIE])
-	aller(zora.global_position + Vector3(0, 0, 14))
+	m.actions.teleporter(j(), m.ville.repere_boutique() * Vector3(0.6, 0.2, 14.0))
 	ok(await jusqua(func(): return mien.global_position.distance_to(j().global_position) < 7.0, 12), "il sort de sa cage et me suit")
 	m.actions.teleporter(j(), base + Vector3(18, 0.2, 9))
 	await attendre(0.3)
 	mien.global_position = j().global_position + Vector3(1.5, 0.3, 0)
+
+
+## Le joueur entre dans la boutique de blobs de Hauteroche, ouverte.
+func _chez_le_marchand_de_blobs() -> Citoyen:
+	m.actions.teleporter(j(), m.ville.plan.monde(Vector2(0, 9), 0.3))
+	await attendre(1.5)
+	m.ciel.heure = 10.0
+	m.ville._placer_tous()
+	await attendre(0.4)
+	var c: Citoyen = m.ville._corps.values().filter(func(x): return m.ville.commerce_de(x) == "blobs")[0]
+	m.actions.teleporter(j(), c.global_position + c.avant() * 1.6 + Vector3.UP * 0.2)
+	await attendre(0.3)
+	return c
 
 
 func _blob_travail() -> void:
@@ -2968,18 +2980,17 @@ func _marche() -> void:
 	for o: String in DB.OBJETS:
 		if not DB.VALEURS.has(o) and not o in ["colis", "souvenir", "eclats"] and DB.OBJETS[o]["type"] != "cle":
 			ok(false, "objet sans valeur : %s" % o)
-	var basile: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Ressources")[0]
-	var zora: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("rayon", "") == "Blobs")[0]
+	var leonie: Pnj = m.entites.de_genre("pnj").filter(func(p): return p.donnees.get("genre", "") == "primeur")[0]
 	vider_sac()
 	var inv: Array = j().fiche["inv"]
 	j().fiche["argent"] = 0
 	donner("bois", 40)
 	c.vendre("village", "bois", 10)
 	ok(j().fiche["argent"] == 0, "impossible de vendre loin du marché")
-	aller(basile.global_position + Vector3(0, 0, 2.6))
+	aller(leonie.global_position + Vector3(0, 0, 2.6))
 	await attendre(0.3)
-	m.actions.interagir("pnj", basile.eid)
-	ok(m.interface.commerce.visible and not m.jeu_actif(), "Basile ouvre son étal")
+	c.ouvrir(j(), "village", "Ressources")
+	ok(m.interface.commerce.visible and not m.jeu_actif(), "le marché du village ouvre")
 	var p1 := Commerce.total("bois", c.stock("village", "bois"), c.cible("village", "bois"), c.besoin("village", "bois"), 1, false)
 	c.vendre("village", "bois", 40)
 	var gain: int = j().fiche["argent"]
@@ -3004,17 +3015,16 @@ func _marche() -> void:
 	m.interface.commerce.fermer()
 	ok(m.jeu_actif(), "le marché se ferme")
 	# Blobs
-	aller(zora.global_position + Vector3(0, 0, 1.5))
-	await attendre(0.3)
-	m.actions.interagir("pnj", zora.eid)
-	var en_vente := c.blobs_a_vendre("village")
+	var marchand: Citoyen = await _chez_le_marchand_de_blobs()
+	m.actions.interagir("citoyen", marchand.eid)
+	var en_vente := c.blobs_a_vendre("hauteroche")
 	ok(en_vente.size() == Commerce.BLOBS_EN_VENTE - 1, "une cage vide depuis mon premier achat (%d blobs)" % en_vente.size())
 	var b: Blob = en_vente[0]
 	c.acheter_blob(b.eid)
 	ok(b.maitre == j().ident and m.entites.blobs_de(j().ident).size() == 2, "blob acheté")
 	mien.global_position = j().global_position + Vector3(2, 0.3, 1)
 	var avant: int = j().fiche["argent"]
-	c.vendre_blob(mien.eid, "village")
+	c.vendre_blob(mien.eid, "hauteroche")
 	ok(mien.a_vendre() and j().fiche["argent"] > avant, "blob vendu %d" % (j().fiche["argent"] - avant))
 	mien = b
 	m.interface.commerce.fermer()
@@ -3030,7 +3040,10 @@ func _blob_sauvegarde() -> void:
 	var nom := mien.nom
 	var argent: int = j().fiche["argent"]
 	var bois := m.commerce.stock("village", "bois")
-	var en_vente := m.commerce.blobs_a_vendre("village").size()
+	var en_vente := m.commerce.blobs_a_vendre("hauteroche").size()
+	# Une partie d'avant : les blobs de Zora y sont enregistrés
+	var reste := m.entites.creer("blob", Blob.neuf().merged({"maitre": "#village"}, true), j().global_position + Vector3(2, 0.3, 0)) as Blob
+	ok(reste.a_vendre(), "un blob de Zora, comme dans une ancienne partie")
 	m.enregistrer()
 	Reseau.retour_menu()
 	await attendre(0.5)
@@ -3042,7 +3055,8 @@ func _blob_sauvegarde() -> void:
 	var miens := m.entites.blobs_de(j().ident)
 	ok(miens.size() == 1 and miens[0].nom == nom and Inventaire.compter(miens[0].contenu, "fleur") == 2, "mon blob et son baluchon sont retrouvés")
 	ok(j().fiche["argent"] == argent and m.commerce.stock("village", "bois") == bois, "argent et étal retrouvés")
-	ok(m.commerce.blobs_a_vendre("village").size() == en_vente, "enclos inchangé (%d)" % en_vente)
+	ok(m.commerce.blobs_a_vendre("village").is_empty(), "les blobs de Zora ont disparu de la partie")
+	ok(m.commerce.blobs_a_vendre("hauteroche").size() == en_vente, "enclos inchangé (%d)" % en_vente)
 	ok(m.entites.blobs_de("").is_empty(), "toujours aucun blob sauvage")
 
 
@@ -4961,7 +4975,7 @@ func _commerces_partout() -> void:
 
 ## Une boulangerie posée dans l'éditeur sur la boutique de blobs du refuge, comme dans une partie de Max.
 func _refuge_couvert() -> void:
-	print("Refuge : un bâtiment posé sur la boutique")
+	print("Refuge : un bâtiment posé sur un étal")
 	var nom := "essai auto refuge"
 	DirAccess.remove_absolute(Monde.chemin(nom))
 	var g := GenerateurMonde.new()
@@ -4970,14 +4984,13 @@ func _refuge_couvert() -> void:
 	g.refuge = Refuge.choisir(g, [])
 	var c: Vector3 = g.lieu_id("refuge")["pos"]
 	for h: Dictionary in Histoire.HABITANTS:
-		if h["role"] != "zora" and Vector2(g.refuge[h["role"]][0].x - c.x, g.refuge[h["role"]][0].z - c.z).distance_to(h["pos"]) > 0.01:
+		if Vector2(g.refuge[h["role"]][0].x - c.x, g.refuge[h["role"]][0].z - c.z).distance_to(h["pos"]) > 0.01:
 			ok(false, "%s a bougé sans raison" % h["nom"])
-	ok(g.refuge["boutique"][0].distance_to(g.enclos) < 0.1 and g.refuge["boutique"][1] == 0.0, "sans rien de posé, la boutique est à sa place")
 	var r := Retouches.new()
 	r.graine = 42
 	r.nom = nom
 	r.generation = 4
-	var p := g.enclos + Vector3(0.9, 0, 7.7)
+	var p := c + Vector3(-4.4, 0, -13.6)         # là où Léonie tient son étal
 	p.y = g.hauteur(p.x, p.z)
 	r.objets.append({"genre": "maison", "modele": "boulangerie", "pos": p, "rot": -2.09})
 	for tour in 2:
@@ -4992,11 +5005,7 @@ func _refuge_couvert() -> void:
 		var b: Dictionary = m.gen.batiments.filter(func(x): return x.has("source"))[0]
 		ok(b["pos"].distance_to(p) < 0.1 and absf(b["rot"] + 2.09) < 0.001, "la boulangerie n'a pas bougé")
 		var murs := Refuge._coins(Rect2(-5.5, -4.7, 11.0, 9.4), Vector2(p.x, p.z), -2.09)
-		var t := m._repere_boutique()
-		var sol := Refuge._coins(Refuge._avec_devant(Refuge.SOL_BOUTIQUE), Vector2(t.origin.x, t.origin.z), t.basis.get_euler().y)
-		ok(not Refuge._touche(sol, [murs]), "la boutique et son entrée sont dégagées (à %.1f m de sa place)" % t.origin.distance_to(g.enclos))
-		var decor: Dictionary = m.gen.decors.filter(func(d): return d["modele"] == "#enclos_blobs")[0]
-		ok(decor["pos"].distance_to(t.origin) < 0.1, "le bâtiment dessiné est bien là")
+		ok(m.gen.decors.any(func(d): return d["modele"] == "#enclos_blobs") and m.paysage._choses.all(func(x): return x["d"].get("modele", "") != "#enclos_blobs"), "la boutique de Zora n'est plus dessinée, sans décaler les numéros")
 		var dedans := []
 		for x: Pnj in m.entites.de_genre("pnj"):
 			if Geometry2D.is_point_in_polygon(Vector2(x.global_position.x, x.global_position.z), murs):
@@ -5004,19 +5013,11 @@ func _refuge_couvert() -> void:
 		ok(dedans.is_empty(), "aucun habitant dans la boulangerie %s" % [dedans])
 		var nour: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.nom == "Nour")[0]
 		ok(m.elevage.soigneurs["village"]["pos"].distance_to(nour.global_position) < 1.0, "Nour soigne là où elle est")
-		# On entre à pied jusqu'au comptoir
-		m.actions.teleporter(j(), t * Vector3(0.6, 0.3, 4.6))
-		await attendre(0.5)
-		var vers := t.basis * Vector3(0, 0, -1)
-		j().lacet = atan2(-vers.x, -vers.z)
-		Input.action_press("avant")
-		await attendre(1.3)
-		Input.action_release("avant")
-		ok((t.affine_inverse() * j().global_position).z < 1.5, "on entre dans la boutique (%.1f m)" % (t.affine_inverse() * j().global_position).z)
-		var zora: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.nom == "Zora")[0]
-		m.actions.interagir("pnj", zora.eid)
-		var vendus := m.commerce.blobs_a_vendre("village")
-		ok(m.interface.commerce.visible and vendus.size() == Commerce.BLOBS_EN_VENTE and vendus.all(func(x): return (t.affine_inverse() * x.global_position).z < -1.0), "Zora sert, les blobs sont dans leurs cages")
+		var leonie: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.nom == "Léonie")[0]
+		m.actions.teleporter(j(), leonie.global_position + leonie.avant() * 1.8 + Vector3.UP * 0.2)
+		await attendre(0.3)
+		m.actions.interagir("pnj", leonie.eid)
+		ok(m.interface.commerce.visible, "Léonie s'est poussée, et sert")
 		m.interface.commerce.fermer()
 		m.enregistrer()
 		Reseau.retour_menu()
@@ -5145,7 +5146,7 @@ func _blober() -> void:
 	m.actions.interagir("porte_ville", "%s:%d" % [v.plan.id, lot])
 	ok(not v.portes[lot]["ouverte"], "le joueur ne peut pas l'ouvrir")
 	ok(v._dans_lieu(lot, ["travail", "debout", "assis"], c).is_empty(), "aucun habitant n'y entre")
-	ok(m.blobage.pour_invite().size() == 1, "un invité qui arrive le saura")
+	ok(m.blobage.pour_invite().any(func(e): return e[0] == blobeur.eid), "un invité qui arrive le saura")
 	blobeur.blesser(30.0, j())
 	ok(m.blobage.scenes.has(blobeur.eid), "rien ne les dérange")
 	ok(await jusqua(func(): return not m.blobage.scenes.has(blobeur.eid), 60), "c'est fini")
@@ -5201,10 +5202,79 @@ func _blober_derange() -> void:
 	if await jusqua(func(): return s["etape"] == "dedans" or not m.blobage.scenes.has(blobeur.eid), 200) and s["etape"] == "dedans":
 		m.ville.forcer_porte(s["lot"], m.ville.plan.centre)
 		await attendre(0.3)
-		ok(not m.blobage.scenes.has(blobeur.eid) and m.ville.verrous.is_empty(), "porte forcée : tout s'arrête, sans explication")
+		ok(not m.blobage.scenes.has(blobeur.eid) and not m.ville.verrous.has(s["lot"]), "porte forcée : tout s'arrête, sans explication")
 	Engine.time_scale = 1.0
 	m.actions.ordonner_blob(blobeur.eid, "suivre")
 	ok(blobeur.ordre == "suivre", "on peut le rappeler")
+
+
+## Les blobs de la ville : nombreux, dans les rues, certains au travail, et rien de tout cela dans la sauvegarde.
+func _blobs_de_ville() -> void:
+	print("Blobs des villes")
+	var v := m.ville
+	m.actions.ordonner_blob(blobeur.eid, "suivre")
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, 9), 0.3))
+	m.ciel.heure = 9.5
+	v._placer_tous()
+	var eux := func(): return m.entites.blobs_de("@" + v.plan.id)
+	ok(await jusqua(func(): return eux.call().size() == Blobage.DE_VILLE["ville"][0], 20), "%d blobs vivent en ville" % eux.call().size())
+	ok(eux.call().filter(func(b): return b.ordre == "blober").size() == Blobage.DE_VILLE["ville"][1], "dont %d qui blobent" % Blobage.DE_VILLE["ville"][1])
+	m.blobage._dates.clear()
+	var vues := {}
+	var avant := {}
+	var traverse := [0]
+	var bouge := {}
+	Engine.time_scale = 4.0
+	var t := 0.0
+	while t < 180.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		m.ciel.heure = 9.5
+		for b: Blob in eux.call():
+			if m.blobage.scenes.has(b.eid) and m.blobage.scenes[b.eid]["etape"] == "dedans":
+				vues["%d %d" % [b.eid, m.blobage.scenes[b.eid]["c"]]] = true
+			if not m.blobage.scenes.has(b.eid):
+				var p := b.global_position
+				if avant.has(b.eid) and avant[b.eid].distance_to(p) > 0.01:
+					bouge[b.eid] = true
+					if avant[b.eid].distance_to(p) < 0.5 and not v._voie_libre(avant[b.eid], p):
+						traverse[0] += 1
+						print("  mur : ", v.plan.local(avant[b.eid]), " -> ", v.plan.local(p), " y ", p.y, " ", b.ordre)
+				avant[b.eid] = p
+			else:
+				avant.erase(b.eid)
+	Engine.time_scale = 1.0
+	ok(vues.size() >= 3, "en 3 minutes, %d habitants ont emmené un blob" % vues.size())
+	ok(bouge.size() >= 15 and traverse[0] == 0, "%d se promènent, sans traverser un mur (%d)" % [bouge.size(), traverse[0]])
+	var x: Blob = eux.call().filter(func(b): return not m.blobage.scenes.has(b.eid))[0]
+	x.blesser(20.0, j())
+	ok(x.etat == "vole", "on peut les bousculer")
+	m.actions.interagir("blob", x.eid)
+	m.actions.ordonner_blob(x.eid, "suivre")
+	ok(x.de_ville(), "mais pas leur donner d'ordre")
+	# Le joueur va blober : on parle, on choisit, tout se brouille, et rien n'est expliqué
+	var ui := m.interface
+	var y: Blob = eux.call().filter(func(b): return b.ordre == "blober" and not m.blobage.scenes.has(b.eid))[0]
+	y.client_dans = 60.0
+	y.prendre_chemin(PackedVector3Array())
+	m.actions.teleporter(j(), y.global_position + Vector3(1.2, 0.2, 0))
+	await attendre(0.2)
+	j().fiche["argent"] = 50
+	m.actions.interagir("blob", y.eid)
+	ok(ui._dialogue.visible and ui._reponses.size() == 3, "un dialogue s'ouvre : %s" % [ui._reponses])
+	ui._repondre(1)
+	ok(ui._dialogue.visible and ui._reponses.size() == 2, "« C'est quoi, blober ? » n'avance à rien")
+	ui._repondre(0)
+	ok(ui._reponses == ParolesBlobage.CHOIX, "puis il faut choisir : %s" % [ui._reponses])
+	ui._repondre(2)
+	ok(j().fiche["argent"] == 50 - Blobage.PRIX and ui.occupe(), "payé %d éclats, tout devient flou" % Blobage.PRIX)
+	ok(await jusqua(func(): return ui._dialogue.visible, 9), "le récit : « %s »" % ui._dialogue_txt.text)
+	for k in 8:
+		ui._dialogue_suivant()
+	await attendre(1.5)
+	ok(not ui.occupe(), "et on rejoue")
+	aller(m.lieu("village")["pos"])
+	ok(await jusqua(func(): return eux.call().is_empty(), 5) and v.verrous.is_empty(), "loin de la ville, ils n'existent plus")
 
 
 func _blober_loin() -> void:

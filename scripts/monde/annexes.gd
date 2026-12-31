@@ -240,6 +240,8 @@ func repondre(i: int) -> void:
 			monde.villes[a["ville"]].prison.repondre_boite(j, a["offres"], i)
 		"infirmerie":
 			monde.elevage.repondre(j, a, i)
+		"blober":
+			monde.blobage.repondre(j, a, i)
 		"evenement":
 			monde.evenements.repondre(j, a, i)
 		"rescape", "embaucher":

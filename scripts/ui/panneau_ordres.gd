@@ -267,6 +267,10 @@ func _blob(b: Blob, refaire: bool) -> void:
 		f.add_child(Style.bouton("Ouvrir son baluchon", func():
 			fermer()
 			monde.actions.baluchon.rpc_id(1, b.eid), 16))
+	if b.ordre == "blober" and b.global_position.distance_to(monde.local.global_position) < 6.0:
+		f.add_child(Style.bouton("Aller blober", func():
+			fermer()
+			monde.actions.interagir.rpc_id(1, "blob", b.eid), 16))
 	f.add_child(Style.bouton("Tous mes blobs", func(): monde.interface.ouvrir_menu("Blobs"), 16))
 
 

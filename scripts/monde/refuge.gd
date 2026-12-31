@@ -1,19 +1,19 @@
 class_name Refuge
 extends RefCounted
-## Où se tiennent les habitants du refuge, leurs étals et la boutique de blobs.
+## Où se tiennent les habitants du refuge et leurs étals.
 ## D'ordinaire à leur place habituelle. Si la carte dessinée dans l'éditeur ou une construction des joueurs la couvre,
 ## ce sont eux qui se poussent : rien de ce qui a été posé à la main ne bouge.
 ## L'hôte choisit au chargement et envoie le résultat aux invités.
 
-const BOUTIQUE := Vector2(7.5, -11.5)                 # depuis le centre du refuge
-const SOL_BOUTIQUE := Rect2(-2.9, -2.65, 5.8, 5.4)    # place au sol, façade vers +Z
+# La boutique de blobs et l'étal de Basile, fermés à la demande de Max. Depuis le centre du refuge
+const FERMES := {"#enclos_blobs": Vector2(7.5, -11.5), "#etal": Vector2(1, -12)}
 const SOL_ETAL := Rect2(-1.9, -0.6, 3.8, 2.6)         # le marchand et son étal devant lui
 const SOL_PERSONNE := Rect2(-0.6, -0.6, 1.2, 1.2)
-const DEVANT := 2.4                                   # à laisser libre devant une boutique, un étal ou une porte
+const DEVANT := 2.4                                   # à laisser libre devant un étal ou une porte
 const PORTEE := 48.0
 
 
-## {nom de rôle ou "boutique" : [position, rotation]}. pieces : positions des constructions des joueurs.
+## {nom de rôle : [position, rotation]}. pieces : positions des constructions des joueurs.
 static func choisir(gen: Generateur, pieces: Array) -> Dictionary:
 	var l: Dictionary = {}
 	for x: Dictionary in gen.lieux:
@@ -28,11 +28,9 @@ static func choisir(gen: Generateur, pieces: Array) -> Dictionary:
 	for p: Vector3 in pieces:
 		if Vector2(p.x, p.z).distance_to(c) < PORTEE and absf(p.y - l["pos"].y) < 6.0:
 			poses.append(_coins(Rect2(-1.2, -1.2, 2.4, 2.4), Vector2(p.x, p.z), 0.0))
-	var a_placer := {"boutique": [BOUTIQUE, 0.0, SOL_BOUTIQUE, true]}
+	var a_placer := {}
 	for h: Dictionary in Histoire.HABITANTS:
-		if h["role"] != "zora":
-			var etal: bool = h.has("etal") or h["role"] == "basile"
-			a_placer[h["role"]] = [h["pos"], h["rot"], SOL_ETAL if etal else SOL_PERSONNE, etal]
+		a_placer[h["role"]] = [h["pos"], h["rot"], SOL_ETAL if h.has("etal") else SOL_PERSONNE, h.has("etal")]
 	var genes := []
 	for nom: String in a_placer:
 		var x: Array = a_placer[nom]
@@ -56,30 +54,18 @@ static func choisir(gen: Generateur, pieces: Array) -> Dictionary:
 	for nom: String in r:
 		var q: Vector2 = r[nom][0]
 		r[nom] = [Vector3(q.x, gen.hauteur(q.x, q.y), q.y), r[nom][1]]
-	# Zora tient la boutique : elle la suit
-	var t := Transform3D(Basis(Vector3.UP, r["boutique"][1]), r["boutique"][0])
-	r["zora"] = [t * Boutiques.COMPTOIR, r["boutique"][1]]
 	return r
 
 
-## Met la boutique et l'étal de Basile, qui font partie du décor, là où ils ont été choisis. Leur numéro ne change pas.
-static func appliquer(gen: Generateur) -> void:
-	var b: Array = gen.refuge["boutique"]
-	var basile: Array = gen.refuge["basile"]
-	gen.enclos = b[0]
-	var devant: Vector3 = basile[0] + Basis(Vector3.UP, basile[1]) * Vector3(0, 0, 0.9)
-	var etal := {}
-	for d: Dictionary in gen.decors:
-		if d.has("source"):
-			continue
-		if d["modele"] == "#enclos_blobs":
-			d["pos"] = b[0]
-			d["rot"] = b[1]
-		elif d["modele"] == "#etal" and d["pos"].distance_to(devant) < PORTEE and (etal.is_empty() or d["pos"].distance_to(devant) < etal["pos"].distance_to(devant)):
-			etal = d
-	if not etal.is_empty():
-		etal["pos"] = Vector3(devant.x, gen.hauteur(devant.x, devant.z), devant.z)
-		etal["rot"] = basile[1]
+## La boutique de blobs et l'étal de Basile font partie du décor généré : on ne les dessine plus.
+## Ils restent dans la liste, dont les numéros ne doivent pas bouger. Ceux qu'on pose dans l'éditeur ne sont pas touchés.
+static func fermer(gen: Generateur) -> void:
+	for l: Dictionary in gen.lieux:
+		if l["type"] == "village":
+			for d: Dictionary in gen.decors:
+				if FERMES.has(d["modele"]) and not d.has("source") and Vector2(d["pos"].x - l["pos"].x, d["pos"].z - l["pos"].z).distance_to(FERMES[d["modele"]]) < 0.5:
+					d["retire"] = true
+			return
 
 
 static func _avec_devant(r: Rect2) -> Rect2:

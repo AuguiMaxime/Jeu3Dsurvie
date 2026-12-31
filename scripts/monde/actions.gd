@@ -780,7 +780,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	var meilleur := {}
 	var note := 3.2
 	for e: Entite in monde.entites.liste.values():
-		if e == j or (e is Zombie and (not e.captif or e.mort or e.place >= 0 or e.porteur != 0)) or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.a_bord or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
+		if e == j or not e.visible or (e is Zombie and (not e.captif or e.mort or e.place >= 0 or e.porteur != 0)) or (e is Soldat and not e is Voyageur) or e is Joueur or e is Vehicule or (e is Animal and (e.sauvage() or e.a_bord or e.porteur != 0 or (e.maitre != j.ident and not e.a_vendre() and e.soin != "inconscient"))):
 			continue
 		var v := e.global_position - p
 		v.y = 0
@@ -819,7 +819,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 					texte = "Donner un ordre à " + e.nom
 					genre_blob = "ordres"
 				elif not e.sauvage():
-					texte = "Dire bonjour à " + e.nom
+					texte = ("Aller blober avec " if e.ordre == "blober" else "Dire bonjour à ") + e.nom
 				choix = {"genre": genre_blob, "id": e.eid, "texte": texte}
 			elif e is Animal and e.a_vendre():
 				choix = {"genre": "bete", "id": e.eid, "texte": "Voir les animaux à vendre"}
@@ -1072,7 +1072,7 @@ func interagir(genre: String, id: Variant) -> void:
 			var q := porte_ville(id)
 			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
 				if q[0].verrous.has(q[1]):
-					prevenir(j, "C'est fermé à clé. Derrière, on entend : « %s »" % Blobage.BRUITS.pick_random())
+					prevenir(j, "C'est fermé à clé. Derrière, on entend : « %s »" % ParolesBlobage.BRUITS.pick_random())
 				else:
 					q[0].basculer_porte(q[1], p)
 		"citoyen", "discuter":
@@ -1340,6 +1340,8 @@ func _aborder_blob(j: Joueur, b: Blob) -> void:
 	elif monde.villes.has(b.cite) and monde.villes[b.cite].commerce_du_blob(b) != "":
 		b.saluer(j)
 		monde.commerce.ouvrir(j, b.cite, "", monde.villes[b.cite].commerce_du_blob(b), b.nom)
+	elif b.ordre == "blober":
+		monde.blobage.aborder(j, b)
 	else:
 		b.saluer(j)
 

@@ -268,8 +268,8 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 		gen.fonder(f)
 	if gen.refuge.is_empty():        # l'invité a déjà reçu le choix de l'hôte
 		gen.refuge = Refuge.choisir(gen, pieces)
+	Refuge.fermer(gen)
 	if not edition:                  # l'éditeur montre la carte telle qu'elle est dessinée
-		Refuge.appliquer(gen)
 		if _bagnes_a_choisir and grand:
 			gen.bagnes = Bagnes.choisir(gen, _occupe)
 		Bagnes.appliquer(gen)
@@ -314,12 +314,6 @@ func _dresser_refuge() -> void:
 			Structures._habiller(etal, "#etal")
 			if not headless:
 				Boutiques.ecrire(etal, h["etal"], Transform3D(Basis(), Vector3(0, 2.32, 1.12)))
-	if not headless:
-		Boutiques.eclairer_boutique(self, _repere_boutique())
-
-
-func _repere_boutique() -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, gen.refuge["boutique"][1]), gen.enclos)
 
 
 func _construire_cages() -> void:
@@ -415,7 +409,7 @@ func _ouvrir_marches() -> void:
 		var a := Boutiques.arrivage(g, "village", "libres", false)
 		for o: String in a:
 			cibles[o] = maxi(cibles.get(o, 0), a[o])
-	commerce.creer_marche("village", "Marché du Refuge des Cendres", cibles, _repere_boutique())
+	commerce.creer_marche("village", "Marché du Refuge des Cendres", cibles)
 
 
 func _habitants() -> void:
@@ -1199,7 +1193,7 @@ func enregistrer() -> void:
 			animaux.append(a.exporter())
 	var blobs := []
 	for b: Blob in entites.de_genre("blob"):
-		if not b.sauvage():
+		if not b.sauvage() and not b.de_ville():
 			blobs.append(b.exporter())
 	var s := {"version": 1, "graine": gen.graine, "jour": ciel.jour, "heure": ciel.heure, "temps": temps_jeu, "illimite": illimite, "fiches": fiches,
 		"vides": nature.vides, "structures": structures.exporter(true), "sacs": sacs, "animaux": animaux, "blobs": blobs, "commerce": commerce.exporter(),
@@ -1249,6 +1243,8 @@ func _restaurer(s: Dictionary) -> void:
 	for b: Dictionary in s.get("blobs", []):
 		if b.get("maitre", "") == "#ville":      # marché d'avant les autres villes
 			b["maitre"] = "#hauteroche"
+		if b.get("maitre", "") == "#village":    # Zora a fermé boutique : ses blobs sont partis avec elle
+			continue
 		entites.creer("blob", b, b["pos"] + Vector3.UP * 0.2)
 	commerce.importer(s.get("commerce", {}))
 	factions.importer(s.get("factions", {}))

@@ -28,7 +28,8 @@ func construire(m: Monde) -> void:
 	_choses.clear()
 	for l: Array in [["maison", gen.batiments], ["decor", gen.decors], ["caisse", gen.caisses]]:
 		for i in l[1].size():
-			_ranger(l[0], l[1][i], i)
+			if not l[1][i].get("retire", false):
+				_ranger(l[0], l[1][i], i)
 	if gen is GenerateurMonde:
 		for i in gen.tours.size():
 			_ranger("tour", gen.tours[i], i)
