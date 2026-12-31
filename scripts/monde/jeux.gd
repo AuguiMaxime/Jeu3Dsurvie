@@ -389,6 +389,8 @@ func _physics_process(delta: float) -> void:
 			_fermer(c)
 			continue
 		c["t"] += delta
+		if c.has("bete"):
+			_garder(c)
 		match c["etat"]:
 			"annonce":
 				if c["t"] > 4.0:
@@ -405,6 +407,18 @@ func _physics_process(delta: float) -> void:
 				if c["t"] > 4.0:
 					_sortir(j, c)
 		_tableau(j, c)
+
+
+## Un animal coincé traverse les murs pour rejoindre son maître : pas ici, il attend son combat sur le sable.
+func _garder(c: Dictionary) -> void:
+	var a = monde.entites.liste.get(c["bete"])
+	if not a is Animal or c["etat"] == "fini":
+		return
+	a._fantome = Vector3.INF
+	if c["etat"] == "annonce" or monde.colisees.fosse(a.global_position) != c["lieu"]:
+		var l: Dictionary = monde.colisees.lieux[c["lieu"]]
+		a.placer(monde.colisees.point(c["lieu"], 0, l["d"]["piste"] * 0.5), l["base"].get_euler().y + PI)
+		a.velocity = Vector3.ZERO
 
 
 func _commencer(j: Joueur, c: Dictionary) -> void:

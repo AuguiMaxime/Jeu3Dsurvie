@@ -179,7 +179,9 @@ func tableau(t: String) -> void:
 		_tableau.add_child(_tableau_txt)
 		_tableau.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_tableau.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		_tableau.offset_top = 96
 	_tableau.visible = t != ""
 	_tableau_txt.text = t
-	_tableau.reset_size()
+	_tableau.offset_left = 0.0                 # il se recentre autour de son texte
+	_tableau.offset_right = 0.0
+	_tableau.offset_top = 156.0
+	_tableau.offset_bottom = 156.0
