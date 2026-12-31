@@ -380,8 +380,8 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 			g.add_child(mi)
 		var l := OmniLight3D.new()
 		l.light_color = teinte
-		l.light_energy = 2.2
-		l.omni_range = 13.0
+		l.light_energy = 1.1
+		l.omni_range = 8.0
 		l.omni_attenuation = 1.2
 		l.position.y = 1.6
 		l.distance_fade_enabled = true

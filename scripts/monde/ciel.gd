@@ -7,6 +7,12 @@ const CREPUSCULE := 20.5
 # Durées réelles. Leur somme reste de 24 minutes : ce qui se compte en jours de jeu garde son rythme.
 const MINUTES_DE_JOUR := 20.0
 const MINUTES_DE_NUIT := 4.0
+# Obscurité : sans torche, on devine à peine ce qui est proche. Plus la brume est forte, moins on voit loin.
+const NUIT_LUEUR := 0.20          # lumière diffuse en pleine nuit
+const NUIT_LUNE := 0.17
+const NUIT_BRUME := 0.018
+const GROTTE_LUEUR := 0.035       # lumière diffuse sous terre
+const GROTTE_BRUME := 0.035
 
 var jour := 1
 var grand := false          # grande carte : horizon plus lointain, un air par milieu
@@ -168,6 +174,7 @@ var _milieu := Vector4.ZERO
 var _noir := 0.0
 var chantier := false            # éditeur, carte souterraine ouverte : fond noir et air limpide
 var sous_terre := false          # dans une carte souterraine : ni soleil ni lune
+var eclaire := false             # sous terre mais dans une arène, que ses lampes laissent voir en entier
 var _flocons: CPUParticles3D
 
 func ambiance(m: Vector4, noir: float, oeil: Vector3, delta: float) -> void:
@@ -235,22 +242,22 @@ func _appliquer() -> void:
 		a = fposmod(heure - 21.0, 24.0) / 8.5 * PI * 0.8 + 0.3
 		soleil.light_color = Color(0.55, 0.68, 1.0)
 		var bord := minf(absf(angle_difference(heure / 24.0 * TAU, 21.3 / 24.0 * TAU)), absf(angle_difference(heure / 24.0 * TAU, 5.0 / 24.0 * TAU)))
-		soleil.light_energy = 0.3 * clampf(bord * 6.0, 0.0, 1.0)
+		soleil.light_energy = NUIT_LUNE * clampf(bord * 6.0, 0.0, 1.0)
 	soleil.rotation = Vector3(-clampf(a, 0.12, PI - 0.12), -0.6, 0)
 	var haut := Color(0.012, 0.018, 0.045).lerp(Color(0.20, 0.38, 0.62), c)
-	var bas := Color(0.03, 0.045, 0.08).lerp(Color(0.60, 0.68, 0.70), c).lerp(Color(0.92, 0.50, 0.28), aube * 0.65)
+	var bas := Color(0.009, 0.013, 0.024).lerp(Color(0.60, 0.68, 0.70), c).lerp(Color(0.92, 0.50, 0.28), aube * 0.65)
 	_ciel_mat.set_shader_parameter("haut", haut)
 	_ciel_mat.set_shader_parameter("bas", bas)
 	_ciel_mat.set_shader_parameter("clarte", c)
-	_ciel_mat.set_shader_parameter("couleur_nuage", Color(0.10, 0.12, 0.18).lerp(Color(0.95, 0.95, 0.93), c).lerp(Color(1.0, 0.62, 0.42), aube * 0.6))
+	_ciel_mat.set_shader_parameter("couleur_nuage", Color(0.04, 0.05, 0.08).lerp(Color(0.95, 0.95, 0.93), c).lerp(Color(1.0, 0.62, 0.42), aube * 0.6))
 	env.ambient_light_color = Color(0.32, 0.42, 0.68).lerp(Color(0.72, 0.78, 0.82), c)
-	env.ambient_light_energy = lerpf(0.38, 0.62, c)
+	env.ambient_light_energy = lerpf(NUIT_LUEUR, 0.62, c)
 	env.fog_light_color = bas
-	env.fog_density = lerpf(0.0065, 0.0024, c) + aube * 0.0015
+	env.fog_density = lerpf(NUIT_BRUME, 0.0024, c) + aube * 0.0015
 	env.fog_sky_affect = 0.25
 	if grand:
 		# L'air est plus clair sur la grande carte : on voit les montagnes et les villes de loin
-		env.fog_density = lerpf(0.0042, 0.0013, c) + aube * 0.0008 + (_milieu.x * 0.0010 + _milieu.y * 0.0006 + _milieu.z * 0.0062 + _milieu.w * 0.0024)
+		env.fog_density = lerpf(NUIT_BRUME, 0.0013, c) + aube * 0.0008 + (_milieu.x * 0.0010 + _milieu.y * 0.0006 + _milieu.z * 0.0062 + _milieu.w * 0.0024)
 		var teinte := bas.lerp(Color(0.74, 0.80, 0.86) * bas.v * 1.25, _milieu.x * 0.7).lerp(Color(0.86, 0.68, 0.46) * bas.v * 1.2, _milieu.y * 0.7)
 		env.fog_light_color = teinte.lerp(Color(0.46, 0.53, 0.38) * bas.v * 1.15, _milieu.z * 0.8).lerp(Color(0.60, 0.57, 0.52) * bas.v * 1.1, _milieu.w * 0.8)
 		env.fog_sky_affect = 0.25 + 0.5 * maxf(_milieu.z, _milieu.w)
@@ -259,7 +266,7 @@ func _appliquer() -> void:
 		soleil.light_energy *= 1.0 - 0.75 * _pluie
 		env.ambient_light_energy *= 1.0 - 0.12 * _pluie
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.66, 0.70, 0.75) * lerpf(0.5, 1.0, c), 0.6 * _pluie)
-		env.fog_light_color = env.fog_light_color.lerp(Color(0.05, 0.06, 0.08).lerp(Color(0.50, 0.54, 0.57), c), 0.75 * _pluie)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.011, 0.014, 0.020).lerp(Color(0.50, 0.54, 0.57), c), 0.75 * _pluie)
 		env.fog_density += 0.0022 * _pluie
 		env.fog_sky_affect = lerpf(env.fog_sky_affect, 0.6, _pluie)
 	if chantier:
@@ -273,10 +280,10 @@ func _appliquer() -> void:
 		_ciel_mat.set_shader_parameter("bas", Color.BLACK)
 		_ciel_mat.set_shader_parameter("clarte", 0.0)
 	if _noir > 0.0:
-		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.10, _noir)
+		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.10 if eclaire else GROTTE_LUEUR, _noir)
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.45, 0.50, 0.65), _noir)
-		env.fog_light_color = env.fog_light_color.lerp(Color(0.02, 0.02, 0.025), _noir)
-		env.fog_density = lerpf(env.fog_density, 0.012, _noir)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.02, 0.02, 0.025) if eclaire else Color(0.003, 0.003, 0.004), _noir)
+		env.fog_density = lerpf(env.fog_density, 0.012 if eclaire else GROTTE_BRUME, _noir)
 
 
 @rpc("authority", "call_remote", "reliable")

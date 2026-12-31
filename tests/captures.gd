@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
+			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_obscur", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -135,6 +135,51 @@ func _grand_grotte() -> void:
 		var g: PlanGrotte = m.lieu_par_id(id)["plan"]
 		await _vue(g.monde(Vector2(8, 84)), g.monde(Vector2(0, 40), 7.0), 3.0, id, 10.0)
 		await _vue(g.monde(g.salles[0][0] + Vector2(0, 5)), g.monde(g.salles[0][0] + Vector2(0, -20), 2.0), 2.2, id + "_dedans", 10.0)
+
+
+## La nuit et sous terre, sans puis avec la torche.
+func _grand_obscur() -> void:
+	var g: PlanGrotte = m.lieu_par_id("grotte_foret")["plan"]
+	var dehors: Vector3 = m.lieu_par_id("libres_1")["pos"]
+	for k in 3000:
+		dehors = m.lieu_par_id("libres_1")["pos"] + Vector3(randf_range(-500, 500), 0, randf_range(-500, 500))
+		if m.gen.hauteur(dehors.x, dehors.z) > 3.0 and m.gen.normale(dehors.x, dehors.z).y > 0.99 and m.gen._libre(dehors.x, dehors.z, 60):
+			break
+	var s: SousSol = m.gen.sous_sols[0]
+	var lieux := {"nuit": [dehors, dehors + Vector3(20, 0, 5)], "grotte": [g.monde(g.salles[0][0] + Vector2(0, 5)), g.monde(g.salles[0][0] + Vector2(0, -20))], "souterrain": [s.arrivee(), s.arrivee() * 2.0 - s.porte()]}
+	# LIEU=nuit : une seule vue, pour lancer plusieurs copies à la fois
+	for nom: String in OS.get_environment("LIEU").split(",") if OS.has_environment("LIEU") else PackedStringArray(lieux.keys()):
+		if nom == "ville":
+			await _grand_village_nuit()
+			continue
+		var de: Vector3 = lieux[nom][0]
+		var vers: Vector3 = lieux[nom][1]
+		m.ciel.heure = 0.5
+		RenderingServer.render_loop_enabled = false
+		aller(de, vers)
+		if nom == "souterrain":
+			m.actions.teleporter(m.local, de)
+		await get_tree().create_timer(2.0).timeout
+		m.entites.set_physics_process(false)
+		for e: Entite in m.entites.liste.values():
+			if e is Zombie:
+				m.entites.retirer(e.eid)
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, m.local.global_position + Vector3(vers.x - de.x, 0, vers.z - de.z).normalized() * 7.0 + Vector3(1.5, 0.2, 0), 0.0) as Zombie
+		z.set_physics_process(false)
+		for torche in [false, true]:
+			m.local.fiche["inv"][0] = {"id": "torche", "n": 1} if torche else null
+			m.actions.choisir(0)
+			RenderingServer.render_loop_enabled = false
+			await get_tree().create_timer(2.0).timeout
+			m.ciel.heure = 0.5
+			RenderingServer.render_loop_enabled = true
+			await photo("%s_%s" % [nom, "torche" if torche else "sans"], 3)
+		m.entites.retirer(z.eid)
+
+
+func _grand_village_nuit() -> void:
+	var p: Vector3 = m.lieu_par_id("libres_1")["pos"]
+	await _vue(p + Vector3(16, 0, 14), p + Vector3(0, 2, -6), 5.0, "village_nuit", 21.8)
 
 
 func _grand_boss() -> void:

@@ -666,7 +666,7 @@ func _eclairer(m: Maillage) -> void:
 		if not monde.headless and i % 2 == 0:
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.70, 0.40)
-			l.omni_range = 11.0
+			l.omni_range = 15.0
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = 70.0
 			l.distance_fade_length = 20.0
@@ -2468,7 +2468,7 @@ func _process(_delta: float) -> void:
 	for l: Array in _lampes:
 		var i: int = l[1]
 		if i < 0:
-			l[0].light_energy = 1.6 * nuit
+			l[0].light_energy = 3.2 * nuit
 			l[0].visible = nuit > 0.05
 		else:
 			# Les maisons s'éteignent quand on dort ; la taverne reste allumée plus tard
