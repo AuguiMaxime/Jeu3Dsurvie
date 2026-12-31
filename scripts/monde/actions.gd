@@ -875,6 +875,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
 		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
+		meilleur = monde.casino.cible(p, dir, j)
+	if meilleur.is_empty():
 		var v := monde.ville_en(p, 30.0)
 		if v:
 			meilleur = v.prison.cible(p, dir, j)
@@ -1147,6 +1149,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"bete":
 			if id is int and monde.entites.liste.get(id) is Animal and monde.entites.liste[id].a_vendre() and monde.entites.liste[id].global_position.distance_to(p) < 6.0:
 				monde.commerce.ouvrir(j, monde.entites.liste[id].maitre.substr(1), "", "animaux")
+		"casino":
+			if id is Vector3:
+				monde.casino.utiliser(j, id)
 		"lit_auberge":
 			monde.auberges.dormir(j, id is String and id == "comptoir")
 		"dresser":

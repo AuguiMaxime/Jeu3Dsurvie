@@ -413,6 +413,9 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 		if d["modele"] in Labo.COULISSANTES:
 			_portes[n.get_meta("chose")] = {"battants": Labo.vantaux(n, d["ech"], not monde.headless), "centre": n.global_position, "face": n.global_basis.z, "angle": 0.0, "t": 0.0, "glisse": d["ech"]}
 		return
+	if MobilierCasino.connait(d["modele"]):
+		MobilierCasino.installer(n, d["modele"], d["ech"], monde.headless)
+		return
 	var corps := _corps(n)
 	if d["modele"].begins_with("#"):
 		Structures._habiller(corps, d["modele"])

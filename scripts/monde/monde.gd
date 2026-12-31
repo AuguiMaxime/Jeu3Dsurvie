@@ -19,6 +19,7 @@ var actions: Actions
 var effets: Effets
 var commerce: Commerce
 var auberges: Auberges
+var casino: Casino
 var blobage: Blobage
 var elevage: Elevage
 var cultures: Cultures
@@ -89,6 +90,7 @@ func _ready() -> void:
 	actions = _enfant(Actions.new(), "Actions")
 	commerce = _enfant(Commerce.new(), "Commerce")
 	auberges = _enfant(Auberges.new(), "Auberges")
+	casino = _enfant(Casino.new(), "Casino")
 	blobage = _enfant(Blobage.new(), "Blobage")
 	elevage = _enfant(Elevage.new(), "Elevage")
 	cultures = _enfant(Cultures.new(), "Cultures")

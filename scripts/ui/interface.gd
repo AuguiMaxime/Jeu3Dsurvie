@@ -52,6 +52,7 @@ var _vestiaire: Vestiaire
 var _dehors: Control         # lâcher un objet là le jette au sol
 var carte: Carte
 var commerce: CommerceUI
+var casino: CasinoUI
 var _page_blobs: PageBlobs
 var _page_survivants: PageSurvivants
 var page_royaume: PageRoyaume
@@ -93,6 +94,8 @@ func _ready() -> void:
 	_creer_dialogue()
 	commerce = CommerceUI.new(monde)
 	_racine.add_child(commerce)
+	casino = CasinoUI.new(monde)
+	_racine.add_child(casino)
 	ordres = PanneauOrdres.new(monde)
 	_racine.add_child(ordres)
 	_creer_pause()
@@ -819,7 +822,7 @@ func _bruit_de_blobage(sur: Control) -> void:
 
 
 func occupe() -> bool:
-	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
+	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or casino.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 
 
 func conteneur_ouvert() -> String:
@@ -1429,6 +1432,8 @@ func _input(ev: InputEvent) -> void:
 			tas.fermer()
 		elif commerce.visible:
 			commerce.fermer()
+		elif casino.visible:
+			casino.fermer()
 		elif ordres.visible:
 			ordres.fermer()
 		elif _onglet != "":
@@ -1464,6 +1469,11 @@ func _input(ev: InputEvent) -> void:
 		return
 	elif _onglet != "" and ev is InputEventMouseButton:
 		return      # dans un menu, les clics servent aux boutons même si une action utilise la souris
+	elif casino.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			casino.fermer()
+			_prendre_conge()
+			get_viewport().set_input_as_handled()
 	elif commerce.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
 			commerce.fermer()
