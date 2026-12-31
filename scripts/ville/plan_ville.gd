@@ -407,7 +407,7 @@ static func _style(type: String, g: int) -> Dictionary:
 		mur = ["brique_blanche", Color(0.82, 0.77, 0.68)]
 	else:
 		mur = ["enduit", ENDUITS[a.randi() % ENDUITS.size()] if type != "mairie" else ENDUITS[1], snappedf(a.randf_range(0.2, 0.36), 0.04)]
-	return {"graine": g, "mur": mur, "interieur": ["enduit", [Color(0.74, 0.69, 0.60), Color(0.68, 0.70, 0.64), Color(0.76, 0.66, 0.55)][a.randi() % 3]],
+	var d := {"graine": g, "mur": mur, "interieur": ["enduit", [Color(0.74, 0.69, 0.60), Color(0.68, 0.70, 0.64), Color(0.76, 0.66, 0.55)][a.randi() % 3]],
 		"sol": ["carrelage", Color(0.72, 0.68, 0.62)] if type in ["infirmerie", "boulangerie", "mairie", "chapelle"] else (["beton_sol", Color(0.95, 0.90, 0.82)] if type in ["forge", "entrepot", "grange"] else ["parquet", Color(0.66, 0.62, 0.58)]),
 		"pierre": ["beton", Color(0.62, 0.58, 0.51)], "bois": ["bois_peint", [Color(0.72, 0.69, 0.62), Color(0.38, 0.29, 0.20), Color(0.30, 0.36, 0.33)][a.randi() % 3]],
 		"volets": VOLETS[a.randi() % VOLETS.size()] if type in ["maison", "petite_maison", "immeuble", "taverne", "boulangerie"] and a.randf() < 0.8 else null,
@@ -415,6 +415,34 @@ static func _style(type: String, g: int) -> Dictionary:
 		"pente": snappedf(a.randf_range(0.62, 0.85), 0.01), "croupe": 0.75 if type in ["mairie", "immeuble"] else 0.0,
 		"cheminees": [] if type in ["grange", "chapelle", "entrepot"] else ([-0.32, 0.3] if type in ["immeuble", "taverne", "mairie"] else [0.3 if a.randf() < 0.5 else -0.3]),
 		"enseigne": VOLETS[a.randi() % VOLETS.size()]}
+	if STYLES.has(type):
+		d.merge(STYLES[type], true)
+		if type in ["villa", "pavillon", "maison_haute"]:
+			d["mur"] = ["enduit", [Color(0.86, 0.85, 0.81), Color(0.78, 0.80, 0.80), Color(0.85, 0.78, 0.66), Color(0.74, 0.62, 0.52), Color(0.66, 0.72, 0.74)][g % 5], 0.16]
+	return d
+
+
+## Ce qui change pour les bâtiments de l'éditeur ; le reste se tire comme pour les autres.
+const RONDINS := ["bois", Color(0.70, 0.50, 0.33)]
+const CLAIR := ["enduit", Color(0.82, 0.82, 0.79), 0.16]
+const PIERRE_CLAIRE := ["beton", Color(0.74, 0.71, 0.64)]
+const STYLES := {
+	"chalet": {"mur": RONDINS, "interieur": ["planches", Color(0.86, 0.74, 0.60)], "volets": Color(0.45, 0.20, 0.15), "pente": 0.98, "bois": ["bois_peint", Color(0.30, 0.20, 0.13)], "toit": ["tuiles", Color(0.24, 0.22, 0.21), 0.3], "croupe": 0.0},
+	"cabane": {"mur": ["planches", Color(0.62, 0.50, 0.40)], "interieur": ["planches", Color(0.74, 0.62, 0.50)], "volets": null, "pente": 0.7, "bois": ["bois_peint", Color(0.30, 0.22, 0.15)], "toit": ["tuiles", Color(0.27, 0.25, 0.20), 0.45], "croupe": 0.0},
+	"pavillon": {"pente": 0.52, "croupe": 0.9},
+	"villa": {"plat": true, "volets": null, "cheminees": [], "pierre": ["beton", Color(0.46, 0.46, 0.45)], "bois": ["bois_peint", Color(0.14, 0.15, 0.16)], "sol": ["carrelage", Color(0.80, 0.77, 0.72)]},
+	"manoir": {"mur": ["brique_blanche", Color(0.70, 0.66, 0.58)], "pierre": PIERRE_CLAIRE, "volets": null, "toit": ["tuiles", Color(0.19, 0.21, 0.25), 0.25], "pente": 0.85, "croupe": 0.7, "cheminees": [-0.3, 0.28], "bois": ["bois_peint", Color(0.72, 0.69, 0.62)]},
+	"ferme": {"mur": ["brique_blanche", Color(0.80, 0.72, 0.60)], "volets": Color(0.24, 0.34, 0.27), "cheminees": [-0.38], "croupe": 0.0},
+	"maison_haute": {"pente": 0.8},
+	"hotel": {"mur": ["enduit", Color(0.78, 0.62, 0.48), 0.2], "pierre": PIERRE_CLAIRE, "volets": null, "plat": true, "cheminees": [], "sol": ["carrelage", Color(0.72, 0.68, 0.62)]},
+	"epicerie": {"mur": CLAIR, "plat": true, "volets": null, "cheminees": [], "enseigne": Color(0.20, 0.42, 0.22), "sol": ["carrelage", Color(0.72, 0.70, 0.66)]},
+	"armurerie": {"mur": ["brique", Color(0.60, 0.55, 0.52)], "plat": true, "volets": null, "cheminees": [], "enseigne": Color(0.30, 0.10, 0.08)},
+	"restaurant": {"mur": ["brique", Color(0.80, 0.70, 0.64)], "plat": true, "volets": null, "cheminees": [0.3], "enseigne": Color(0.55, 0.17, 0.12)},
+	"commissariat": {"mur": ["enduit", Color(0.70, 0.72, 0.74), 0.2], "plat": true, "volets": null, "cheminees": [], "sol": ["carrelage", Color(0.62, 0.62, 0.62)]},
+	"hopital": {"mur": CLAIR, "plat": true, "volets": null, "cheminees": [], "sol": ["carrelage", Color(0.78, 0.80, 0.80)], "interieur": ["enduit", Color(0.76, 0.80, 0.77)], "bois": ["bois_peint", Color(0.80, 0.80, 0.78)]},
+	"bibliotheque": {"mur": ["brique", Color(0.72, 0.62, 0.56)], "pierre": PIERRE_CLAIRE, "volets": null, "croupe": 0.75, "pente": 0.5, "cheminees": [], "toit": ["tuiles", Color(0.20, 0.22, 0.25), 0.25]},
+	"bureaux": {"mur": ["beton", Color(0.60, 0.61, 0.61)], "plat": true, "volets": null, "cheminees": [], "bois": ["bois_peint", Color(0.14, 0.15, 0.16)], "sol": ["carrelage", Color(0.60, 0.60, 0.60)]},
+	"atelier": {"mur": ["brique", Color(0.66, 0.58, 0.54)], "pente": 0.36, "volets": null, "cheminees": [], "sol": ["beton_sol", Color(0.80, 0.78, 0.74)], "toit": ["metal", Color(0.36, 0.38, 0.38)]}}
 
 
 func _emprise(t: Dictionary) -> Rect2:

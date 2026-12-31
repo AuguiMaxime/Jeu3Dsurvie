@@ -44,12 +44,52 @@ const PLANS := {
 		{"fond": ["bibliotheque", "autel", "bibliotheque"], "gauche": [["banc_eglise", "banc_eglise"], ["banc_eglise", "banc_eglise"]], "droite": [["banc_eglise"], ["banc_eglise"]]}]},
 	"grange": {"nom": "Grange", "l": [11.5, 11.5], "p": [9.4, 9.4], "etages": [1, 1], "large": 2.6, "haut": 3.8, "variantes": [
 		{"fond": ["foin", "foin", "foin", "etabli"], "gauche": [["foin", "foin"], ["sacs", "caisses_nourriture"]], "droite": [["etagere_haute"], ["foin"]]}]},
+	# Bâtiments de l'éditeur. L'ordre de ce tableau donne la graine de chacun : ajouter à la fin, ne rien déplacer.
+	"chalet": {"nom": "Chalet", "l": [10.8, 10.8], "p": [9.2, 9.2], "etages": [2, 2], "etage": "chambre", "variantes": [
+		{"fond": ["cuisine"], "gauche": [["canape", "etagere_chene"], ["table_repas"]], "droite": [["poele"], ["commode"]]},
+		{"fond": ["buffet"], "gauche": [["cheminee", "fauteuil", "fauteuil"], ["table_longue"]], "droite": [["armoire"], []]}]},
+	"cabane": {"nom": "Cabane en bois", "l": [7.8, 7.8], "p": [7.4, 7.4], "etages": [1, 1], "variantes": [
+		{"fond": ["lit", "poele", "armoire", "commode"], "gauche": [["table_ronde", "etagere_chene"], ["fauteuil"]], "droite": [["caisses"], []]},
+		{"fond": ["etabli", "poele", "lit"], "gauche": [["etagere_haute"], ["table_ronde"]], "droite": [["commode"], []]}]},
+	"pavillon": {"nom": "Pavillon", "l": [11.8, 11.8], "p": [9.0, 9.0], "etages": [1, 1], "variantes": [
+		{"fond": ["cuisine", "armoire", "lit_double", "chevet"], "gauche": [["canape", "etagere_chene", "plante"], ["table_repas", "fauteuil"]], "droite": [["commode"], ["armoire"]]},
+		{"fond": ["lit", "chevet", "lit", "cuisine"], "gauche": [["buffet", "canape_petit"], ["table_ronde", "table_ronde"]], "droite": [["armoire"], ["plante"]]}]},
+	"villa": {"nom": "Villa moderne", "l": [15.5, 15.5], "p": [10.6, 10.6], "etages": [2, 2], "etage": "chambre", "large": 1.8, "variantes": [
+		{"fond": ["cuisine", "buffet"], "gauche": [["canape", "plante", "canape_petit"], ["table_longue", "fauteuil"]], "droite": [["etagere_chene", "plante", "fauteuil"], ["table_ronde"]]}]},
+	"manoir": {"nom": "Manoir", "l": [17.0, 17.0], "p": [12.0, 12.0], "etages": [3, 3], "etage": "chambre", "haut": 3.3, "large": 1.8, "variantes": [
+		{"fond": ["bibliotheque", "cheminee", "bibliotheque"], "gauche": [["canape", "bibliotheque", "fauteuil"], ["table_longue", "table_longue"]], "droite": [["buffet", "fauteuil"], ["bureau"]]},
+		{"fond": ["cuisine", "buffet"], "gauche": [["bibliotheque", "fauteuil", "cheminee"], ["table_longue", "table_ronde"]], "droite": [["armoire", "plante"], ["canape"]]}]},
+	"ferme": {"nom": "Ferme", "l": [14.0, 14.0], "p": [9.8, 9.8], "etages": [2, 2], "etage": "chambre", "variantes": [
+		{"fond": ["cuisine", "armoire"], "gauche": [["cheminee", "buffet"], ["table_longue", "sacs"]], "droite": [["etabli"], ["caisses_nourriture"]]}]},
+	"maison_haute": {"nom": "Maison de ville", "l": [9.0, 9.0], "p": [9.4, 9.4], "etages": [3, 3], "etage": "chambre", "variantes": [
+		{"fond": ["cuisine"], "gauche": [["canape_petit", "etagere_chene"], ["table_repas"]], "droite": [["commode"], []]},
+		{"fond": ["cuisine"], "gauche": [["buffet", "fauteuil"], ["table_ronde", "plante"]], "droite": [["armoire"], []]}]},
+	"hotel": {"nom": "Hôtel", "l": [16.5, 16.5], "p": [10.6, 10.6], "etages": [4, 4], "etage": "chambre", "large": 1.8, "variantes": [
+		{"fond": ["comptoir"], "gauche": [["canape", "plante", "fauteuil"], ["table_ronde", "table_ronde"]], "droite": [["armoire", "plante"], ["canape_petit"]]}]},
+	"epicerie": {"nom": "Supérette", "l": [13.0, 13.0], "p": [9.8, 9.8], "etages": [1, 1], "large": 1.8, "variantes": [
+		{"fond": ["rayonnage", "caisses_nourriture", "rayonnage", "caisses_nourriture", "rayonnage"], "gauche": [["rayonnage", "rayonnage", "sacs"], ["rayonnage", "caisses_nourriture", "rayonnage"]], "droite": [["etagere_acier", "etagere_acier"], ["comptoir"]]}]},
+	"armurerie": {"nom": "Armurerie", "l": [11.0, 11.0], "p": [9.0, 9.0], "etages": [1, 1], "variantes": [
+		{"fond": ["ratelier", "ratelier", "etabli", "ratelier"], "gauche": [["ratelier", "armoire", "ratelier"], ["comptoir"]], "droite": [["caisses"], ["etagere_acier"]]}]},
+	"restaurant": {"nom": "Restaurant", "l": [13.5, 13.5], "p": [10.0, 10.0], "etages": [1, 1], "large": 1.8, "variantes": [
+		{"fond": ["cuisine", "etagere_acier", "comptoir", "tonneaux"], "gauche": [["table_repas", "table_repas", "plante"], ["table_ronde", "table_ronde", "table_ronde"]], "droite": [["table_ronde", "table_ronde"], ["table_repas"]]}]},
+	"commissariat": {"nom": "Commissariat", "l": [14.5, 14.5], "p": [10.0, 10.0], "etages": [2, 2], "etage": "bureau", "variantes": [
+		{"fond": ["ratelier", "armoire", "armoire"], "gauche": [["bureau", "etagere_acier", "bureau"], ["comptoir", "bureau"]], "droite": [["armoire", "etagere_acier"], ["bureau"]]}]},
+	"hopital": {"nom": "Hôpital", "l": [17.5, 17.5], "p": [11.6, 11.6], "etages": [3, 3], "etage": "hopital", "large": 2.4, "variantes": [
+		{"fond": ["etagere_acier", "armoire", "etagere_acier", "bureau"], "gauche": [["lit_soin", "chevet", "lit_soin", "chevet", "lit_soin"], ["comptoir", "canape"]], "droite": [["lit_soin", "etagere_acier", "lit_soin"], ["fauteuil", "fauteuil"]]}]},
+	"bibliotheque": {"nom": "Bibliothèque municipale", "l": [14.0, 14.0], "p": [10.4, 10.4], "etages": [2, 2], "etage": "bureau", "variantes": [
+		{"fond": ["bibliotheque", "bibliotheque", "bibliotheque"], "gauche": [["bibliotheque", "bibliotheque", "bibliotheque", "bibliotheque"], ["bibliotheque", "table_longue"]], "droite": [["bibliotheque", "bibliotheque"], ["bureau"]]}]},
+	"bureaux": {"nom": "Immeuble de bureaux", "l": [15.0, 15.0], "p": [10.2, 10.2], "etages": [4, 4], "etage": "bureau", "large": 1.8, "variantes": [
+		{"fond": ["comptoir"], "gauche": [["canape", "plante"], ["bureau", "bureau"]], "droite": [["plante", "fauteuil", "etagere_acier"], ["bureau"]]}]},
+	"atelier": {"nom": "Atelier mécanique", "l": [14.0, 14.0], "p": [10.4, 10.4], "etages": [1, 1], "large": 2.9, "haut": 3.8, "variantes": [
+		{"fond": ["etabli", "rayonnage", "etabli", "etagere_haute"], "gauche": [["etabli", "etagere_haute"], ["caisses", "tonneaux"]], "droite": [["etagere_acier", "tonneaux"], ["caisses"]]}]},
 }
 const PIECES := {
 	"chambre": [["lit", "chevet", "armoire"], ["lit", "commode", "chevet"]],
 	"dortoir": [["superpose", "armoire"], ["superpose", "commode"]],
 	"bureau": [["bibliotheque", "bureau"], ["bureau", "etagere_chene"]],
+	"hopital": [["lit", "etagere_acier", "chevet"], ["lit", "chevet", "armoire"]],
 }
+const LOGIS_NEUFS := ["chalet", "cabane", "pavillon", "villa", "manoir", "ferme", "maison_haute"]
 
 ## Ni feu ni réserve de la ville dans une maison vide.
 const EN_VENTE := ["vente", "vendue"]        # maison à vendre ou achetée par un joueur : saine, mais vide
@@ -226,7 +266,7 @@ const LOGIS := ["maison", "petite_maison", "immeuble"]
 func _coffre() -> void:
 	var a := RandomNumberGenerator.new()
 	a.seed = hash([type, graine, "coffre"])
-	if not type in LOGIS or a.randf() > 0.6:
+	if not (type in LOGIS or type in LOGIS_NEUFS) or a.randf() > 0.6:
 		return
 	var f: Array = Meubles.FICHES["coffre"]
 	for e in range(etages - 1, -1, -1):
@@ -756,7 +796,24 @@ func _soubassement(m: Maillage) -> void:
 		m.boite(pierre, s[0], s[1])
 
 
+## Toit en terrasse, bordé d'un muret.
+func _terrasse(m: Maillage) -> void:
+	var y := hauteur_totale() + SOL
+	m.boite(["beton_sol", Color(0.60, 0.60, 0.58)], Vector3(l, 0.3, p), Vector3(0, y + 0.15, 0), Vector3.ZERO, true)
+	for s in [-1, 1]:
+		for c: Array in [[Vector3(l + 0.12, 0.85, 0.24), Vector3(0, y + 0.42, s * (p / 2 - 0.06))], [Vector3(0.24, 0.85, p - 0.24), Vector3(s * (l / 2 - 0.06), y + 0.42, 0)]]:
+			m.boite(style["mur"], c[0], c[1], Vector3.ZERO, true)
+			m.boite(style["pierre"], c[0] * Vector3(1, 0, 1) + Vector3(0.1, 0.1, 0.1), c[1] + Vector3.UP * 0.46)
+	for k in 1 + int(l > 14.0):         # climatiseurs
+		var ou := Vector3(l * (0.27 - k * 0.5), y + 0.75, -p * 0.2)
+		m.boite(["metal", Color(0.50, 0.52, 0.53)], Vector3(1.5, 0.9, 1.0), ou, Vector3.ZERO, true)
+		m.boite(["metal", Color(0.18, 0.19, 0.20)], Vector3(1.3, 0.6, 0.04), ou + Vector3(0, 0, 0.51))
+
+
 func _toit(m: Maillage) -> void:
+	if style.get("plat", false):
+		_terrasse(m)
+		return
 	var y := hauteur_totale() + SOL
 	var mat: Array = style["toit"]
 	var dp := 0.45
@@ -867,14 +924,111 @@ func _details(m: Maillage, objets: Array, etat: String) -> void:
 					m.boite(["bois_peint", Color(0.62, 0.12, 0.10)], r, Vector3(porte.x - large / 2 - 0.6, 2.5, p / 2 + 0.65))
 			else:
 				m.boite(["bois_peint", style["enseigne"]], Vector3(0.06, 0.6, 0.85), Vector3(porte.x - large / 2 - 0.6, 2.6, p / 2 + 0.65))
+		_:
+			_devanture(m, objets)
 	if type in ["taverne", "entrepot", "grange"]:
 		objets.append(["ville/tonneau", Transform3D(Basis(), Vector3(l / 2 - 0.9, 0.03, p / 2 + 0.7))])
 		objets.append(["ville/caisses" if type != "taverne" else "ville/tonneau", Transform3D(Basis(Vector3.UP, 0.4), Vector3(-l / 2 + 1.2, 0.03, p / 2 + 0.85))])
 
 
+## Ce qui distingue de dehors les bâtiments de l'éditeur : auvent, colonnes, balcon, store ou enseigne.
+func _devanture(m: Maillage, objets: Array) -> void:
+	var f := p / 2          # la façade
+	var bois: Array = style["bois"]
+	match type:
+		"chalet", "cabane", "ferme", "pavillon":
+			var a := -l / 2 if type in ["chalet", "cabane"] else porte.x - 1.7
+			var b := l / 2 if type in ["chalet", "cabane"] else minf(porte.x + 1.7, l / 2)
+			var large2 := b - a
+			var fond := 1.7
+			var mil := (a + b) / 2
+			m.boite(["planches", Color(0.80, 0.70, 0.58)], Vector3(large2, 0.12, fond), Vector3(mil, -0.02, f + fond / 2), Vector3.ZERO, true)
+			m.boite(style["toit"] if type != "cabane" else ["planches", Color(0.62, 0.52, 0.42)], Vector3(large2 + 0.4, 0.09, fond + 0.45), Vector3(mil, 2.63, f + fond / 2 + 0.1), Vector3(0.16, 0, 0))
+			for k in 4 if large2 > 5.0 else 2:
+				var x := lerpf(a + 0.12, b - 0.12, k / (3.0 if large2 > 5.0 else 1.0))
+				m.boite(bois, Vector3(0.15, 2.45, 0.15), Vector3(x, 1.25, f + fond - 0.12), Vector3.ZERO, true)
+			if large2 > 5.0:          # garde-corps, ouvert devant la porte
+				for c: Array in [[a + 0.12, porte.x - 0.95], [porte.x + 0.95, b - 0.12]]:
+					if c[1] - c[0] < 0.3:
+						continue
+					for y in [0.5, 0.92]:
+						m.boite(bois, Vector3(c[1] - c[0], 0.07, 0.07), Vector3((c[0] + c[1]) / 2, y, f + fond - 0.12), Vector3.ZERO, y > 0.8)
+			if type == "chalet":      # balcon de l'étage, pour l'œil
+				m.boite(["planches", Color(0.72, 0.60, 0.46)], Vector3(l * 0.7, 0.1, 0.9), Vector3(0, haut + 0.08, f + 0.45))
+				for y in [0.45, 0.9]:
+					m.boite(bois, Vector3(l * 0.7, 0.16, 0.05), Vector3(0, haut + y, f + 0.88))
+				for k in 9:
+					m.boite(bois, Vector3(0.09, 0.9, 0.05), Vector3((k / 8.0 - 0.5) * l * 0.68, haut + 0.5, f + 0.86))
+			if type == "ferme":
+				objets.append(["ville/tonneau", Transform3D(Basis(), Vector3(-l / 2 + 1.0, 0.03, f + 0.6))])
+		"manoir":
+			for s in [-1, 1]:
+				for d in [1.35, 2.3]:
+					m.cylindre(style["pierre"], 0.2, haut - 0.2, Vector3(porte.x + s * d, 0, f + 1.7), true, 12, 0.17)
+				m.boite(style["pierre"], Vector3(0.7, haut * etages, 0.18), Vector3(s * (l / 2 - 0.35), haut * etages / 2, f + 0.06))
+			m.boite(style["pierre"], Vector3(5.4, 0.3, 2.2), Vector3(porte.x, haut - 0.05, f + 1.05))
+			m.boite(style["pierre"], Vector3(5.4, 0.1, 2.2), Vector3(porte.x, 0.0, f + 1.05), Vector3.ZERO, true)
+			for k in 8:
+				m.cylindre(style["pierre"], 0.07, 0.75, Vector3(porte.x - 2.5 + k * 5.0 / 7, haut + 0.1, f + 2.0), false, 8, 0.05)
+			m.boite(style["pierre"], Vector3(5.4, 0.12, 0.2), Vector3(porte.x, haut + 0.9, f + 2.0))
+			for k in 3:               # lucarnes
+				var x := (k - 1) * l * 0.27
+				var y := hauteur_totale() + 0.9
+				m.boite(style["mur"], Vector3(1.3, 1.5, 2.0), Vector3(x, y, f - 1.4))
+				m.boite(["vitre"], Vector3(0.75, 0.9, 0.05), Vector3(x, y + 0.1, f - 0.38))
+				m.boite(["uni", Color(0.05, 0.055, 0.06)], Vector3(0.75, 0.9, 0.02), Vector3(x, y + 0.1, f - 0.395))
+				for s in [-1, 1]:
+					m.boite(style["toit"], Vector3(1.0, 0.08, 2.4), Vector3(x + s * 0.4, y + 0.95, f - 1.35), Vector3(0, 0, -s * 0.7))
+		"villa":
+			m.boite(style["pierre"], Vector3(l * 0.62, 0.2, 2.2), Vector3(l * 0.17, haut - 0.02, f + 1.1))
+			for x in [l * 0.17 - l * 0.29, l * 0.17 + l * 0.29]:
+				m.boite(style["pierre"], Vector3(0.22, haut - 0.1, 0.22), Vector3(x, haut / 2 - 0.05, f + 2.0), Vector3.ZERO, true)
+			m.boite(["vitre"], Vector3(l * 0.62, 0.85, 0.04), Vector3(l * 0.17, haut + 0.5, f + 2.12))
+			m.boite(["metal", Color(0.3, 0.31, 0.32)], Vector3(l * 0.62, 0.05, 0.07), Vector3(l * 0.17, haut + 0.95, f + 2.12))
+			m.boite(["planches", Color(0.62, 0.45, 0.30)], Vector3(l * 0.22, haut * 2 - 0.1, 0.06), Vector3(-l * 0.37, haut, f + 0.04))
+		"hotel", "bureaux", "hopital":
+			var large2 := 4.6
+			m.boite(style["pierre"], Vector3(large2, 0.22, 2.2), Vector3(porte.x, 2.85, f + 1.1))
+			for s in [-1, 1]:
+				m.cylindre(["metal", Color(0.42, 0.43, 0.44)], 0.08, 2.8, Vector3(porte.x + s * (large2 / 2 - 0.2), 0, f + 2.0), true, 10)
+			for e in range(1, etages):
+				m.boite(style["pierre"], Vector3(l + 0.1, 0.14, 0.1), Vector3(0, e * haut - 0.02, f + 0.03))
+				if type == "hotel":
+					for k in 6:
+						var x := (k + 0.5) * l / 6 - l / 2
+						m.boite(["metal", Color(0.12, 0.12, 0.13)], Vector3(1.5, 0.05, 0.05), Vector3(x, e * haut + 0.95, f + 0.4))
+						m.boite(style["pierre"], Vector3(1.6, 0.1, 0.5), Vector3(x, e * haut + 0.06, f + 0.22))
+						for j in 6:
+							m.boite(["metal", Color(0.12, 0.12, 0.13)], Vector3(0.03, 0.85, 0.03), Vector3(x - 0.7 + j * 0.28, e * haut + 0.5, f + 0.4))
+			if type == "hopital":
+				for r in [Vector3(1.7, 0.55, 0.12), Vector3(0.55, 1.7, 0.12)]:
+					m.boite(["braise", Color(0.75, 0.10, 0.08)], r, Vector3(0, hauteur_totale() - 1.0, f + 0.1))
+		"epicerie", "armurerie", "restaurant":
+			m.boite(["bois_peint", style["enseigne"]], Vector3(l * 0.86, 0.6, 0.12), Vector3(0, haut + 0.05, f + 0.1))
+			var n := 12
+			for k in n:                # store rayé
+				m.boite(["tissu", style["enseigne"] if k % 2 else Color(0.80, 0.77, 0.68)], Vector3(l * 0.86 / n, 0.04, 1.3), Vector3((k + 0.5) / n * l * 0.86 - l * 0.43, 2.55, f + 0.62), Vector3(0.32, 0, 0))
+			if type == "epicerie":
+				objets.append(["ville/caisses", Transform3D(Basis(), Vector3(-l / 2 + 1.6, 0.03, f + 0.7))])
+			elif type == "restaurant":
+				for k in 2:
+					objets.append(["mobilier/table_terrasse", Transform3D(Basis(Vector3.UP, k), Vector3(-l / 2 + 2.2 + k * 3.2, 0.03, f + 2.4))])
+		"commissariat":
+			m.boite(["bois_peint", Color(0.10, 0.16, 0.30)], Vector3(l + 0.08, 0.5, 0.08), Vector3(0, haut - 0.02, f + 0.03))
+			for s in [-1, 1]:
+				m.boite(["braise", Color(0.15, 0.30, 0.95)], Vector3(0.24, 0.34, 0.24), Vector3(porte.x + s * 1.0, 2.55, f + 0.2))
+		"bibliotheque":
+			for k in 5:
+				m.boite(style["pierre"], Vector3(0.4, haut * etages, 0.22), Vector3((k / 4.0 - 0.5) * (l - 0.4), haut * etages / 2, f + 0.08))
+			m.boite(style["pierre"], Vector3(l + 0.3, 0.45, 0.4), Vector3(0, haut * etages - 0.15, f + 0.12))
+		"atelier":
+			m.boite(["metal", Color(0.42, 0.16, 0.10)], Vector3(l * 0.8, 0.8, 0.1), Vector3(0, haut - 0.35, f + 0.08))
+			objets.append(["ressources/fuel-b-barrels", Transform3D(Basis(), Vector3(-l / 2 + 1.4, 0.03, f + 0.8))])
+
+
 ## De grands tapis réchauffent le milieu des pièces à vivre.
 func _tapis(m: Maillage) -> void:
-	if type in ["forge", "entrepot", "grange", "infirmerie", "ecole", "boulangerie"]:
+	if type in ["forge", "entrepot", "grange", "infirmerie", "ecole", "boulangerie", "epicerie", "armurerie", "hopital", "atelier", "restaurant"]:
 		return
 	var c: Color = [Color(0.62, 0.24, 0.18), Color(0.25, 0.36, 0.45), Color(0.40, 0.42, 0.25), Color(0.62, 0.45, 0.24)][alea.randi() % 4]
 	for x: float in [0.0] if l < 11.5 else [-l * 0.19, l * 0.19]:

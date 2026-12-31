@@ -6628,6 +6628,53 @@ func _grand_vehicules() -> void:
 
 # ============================================================ Éditeur de carte
 
+func r_objets(e: Editeur) -> Array:
+	return e.r.objets
+
+
+## Chaque plan de labo est bien écrit, et toutes ses salles se rejoignent à pied depuis l'entrée.
+func _plans_labos() -> void:
+	var mauvais := []
+	for nom: String in Labos.PLANS:
+		var plans: Array = Labos.PLANS[nom]
+		var n := Labos.cases(nom)
+		for plan: Array in plans:
+			for ligne: String in plan:
+				if ligne.length() != n.x * 2 + 1 or plan.size() != n.y * 2 + 1:
+					mauvais.append("%s : ligne « %s »" % [nom, ligne])
+		if not mauvais.is_empty():
+			continue
+		var vus := {}
+		var file := []
+		var total := 0
+		for e in plans.size():
+			for z in n.y:
+				for x in n.x:
+					if not Labos._case(plans[e], x, z) in [" ", "o", "u"]:
+						total += 1
+						if file.is_empty():
+							file.append(Vector3i(x, e, z))
+							vus[file[0]] = true
+		while not file.is_empty():
+			var c: Vector3i = file.pop_back()
+			var plan: Array = plans[c.y]
+			var suite := []
+			for d: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+				if plan[c.z * 2 + 1 + d.z][c.x * 2 + 1 + d.x] in [" ", "p", "d", "w", "g"]:
+					suite.append(c + d)
+			if Labos._case(plan, c.x, c.z) == "s":
+				suite.append(c + Vector3i(0, 1, -2))
+				if Labos._case(plans[c.y + 1], c.x, c.z) != "o" or Labos._case(plans[c.y + 1], c.x, c.z - 1) != "o":
+					mauvais.append(nom + " : pas de trémie")
+			for q: Vector3i in suite:
+				if not vus.has(q) and not Labos._case(plans[q.y], q.x, q.z) in [" ", "o", "u"]:
+					vus[q] = true
+					file.append(q)
+		if vus.size() != total:
+			mauvais.append("%s : %d cases atteintes sur %d" % [nom, vus.size(), total])
+	ok(mauvais.is_empty(), "%d plans de labo, toutes les salles se rejoignent%s" % [Labos.PLANS.size(), "" if mauvais.is_empty() else " — " + " ; ".join(mauvais)])
+
+
 func _editeur() -> void:
 	print("Éditeur de carte")
 	var r := Retouches.new()
@@ -6675,7 +6722,7 @@ func _editeur() -> void:
 		var rates := []
 		for b in e._liste.get_children():
 			var n: String = b.text
-			if n == "Retirer":
+			if n in ["Retirer", Editeur.OTER_LABO]:
 				continue
 			var avant := w.paysage._choses.filter(func(x): return not x.is_empty()).size()
 			faire.call(c, n, p + Vector3(-30, 0, 70), 1)
@@ -6684,6 +6731,50 @@ func _editeur() -> void:
 			if pose <= avant or w.paysage._choses.filter(func(x): return not x.is_empty()).size() != avant:
 				rates.append(n)
 		ok(rates.is_empty(), "%s : %d choses à poser%s" % [c, e._liste.get_child_count() - 1, "" if rates.is_empty() else ", ratées : %s" % ", ".join(rates)])
+	_plans_labos()
+	# Un labo entier : posé d'un geste, chaque pièce à soi, supprimé d'un clic, rendu par « annuler »
+	var ici := p + Vector3(-30, 0, 70)
+	ici.y = w.gen.hauteur(ici.x, ici.z)
+	var avant_labo := r_objets(e).size()
+	faire.call("Labos entiers", "Labo à étage (20 × 20 m)", ici, 1)
+	var pieces_labo := Labos.pieces("Labo à étage (20 × 20 m)").size()
+	ok(r_objets(e).size() == avant_labo + pieces_labo, "un labo de %d pièces est posé" % pieces_labo)
+	ok(w.gen.sans_herbe(ici.x, ici.z) and w.gen.sous_un_toit(ici + Vector3.UP) and not w.gen.sous_un_toit(ici + Vector3(40, 1, 0)), "pas d'herbe dedans, et on y est à l'abri")
+	var plat := range(9).all(func(k): return absf(w.gen.hauteur(ici.x + (k % 3 - 1) * 9.5, ici.z + (k / 3 - 1) * 9.5) - w.gen.hauteur(ici.x, ici.z)) < 0.03)
+	ok(plat, "le terrain est plat dessous")
+	w.paysage.preparer(ici, 30.0)
+	for b: Array in w.paysage._portes.values().filter(func(q): return q.has("glisse")).map(func(q): return [q]):
+		b[0]["angle"] = 1.0
+		b[0]["t"] = 60.0
+		Labo.glisser(b[0])
+	for t: Array in [[Vector3(0, 0.3, 13), Vector3(0, 0.3, 1), "on entre par la porte"], [Vector3(4, 0.3, 0.5), Vector3(4, 3.0, -8), "l'escalier mène à l'étage"]]:
+		var marcheur := CharacterBody3D.new()
+		var c := CollisionShape3D.new()
+		c.shape = CapsuleShape3D.new()
+		c.shape.radius = 0.35
+		c.shape.height = 1.75
+		c.position.y = 0.9
+		marcheur.add_child(c)
+		marcheur.collision_mask = 1
+		w.add_child(marcheur)
+		marcheur.global_position = ici + t[0]
+		for k in 200:
+			await get_tree().physics_frame
+			marcheur.velocity = Vector3(0, marcheur.velocity.y - 0.35, -4.0 if marcheur.global_position.z > ici.z + t[1].z else 0.0)
+			marcheur.move_and_slide()
+		var la := marcheur.global_position - ici
+		ok(absf(la.z - t[1].z) < 0.6 and absf(la.y - t[1].y) < 0.5, "%s (%.1f ; %.1f ; %.1f)" % [t[2], la.x, la.y, la.z])
+		marcheur.queue_free()
+	faire.call("Labos entiers", "Couloir (4 × 16 m)", ici + Vector3(0.7, 0, 18.8), 1)
+	var bout: Vector3 = r_objets(e)[avant_labo + pieces_labo]["pos"]
+	ok(absf(fposmod(bout.x - ici.x + 1.0, 2.0) - 1.0) < 0.02 and absf(fposmod(bout.z - ici.z + 1.0, 2.0) - 1.0) < 0.02, "un couloir s'aligne sur le labo voisin")
+	e.annuler()
+	faire.call("Labos entiers", Editeur.OTER_LABO, ici, 1)
+	ok(r_objets(e).size() == avant_labo, "le labo se supprime en entier")
+	e.annuler()
+	ok(r_objets(e).size() == avant_labo + pieces_labo, "annuler le rend")
+	e.annuler()
+	ok(r_objets(e).size() == avant_labo and not w.gen.sous_un_toit(ici + Vector3.UP), "annuler encore l'enlève")
 	# Le catalogue : chaque modèle existe, à une taille plausible, avec son image et son filtre
 	var mauvais := []
 	for m: String in Catalogue.CHOSES:
@@ -6895,6 +6986,11 @@ func _souterrains() -> void:
 	ok(s.espace(roche.x, roche.z) > 3.0, "le pinceau creuse la roche")
 	e.annuler()
 	ok(s.espace(roche.x, roche.z) == 0.0, "annuler la rebouche")
+	faire.call("Labos entiers", "Labo à étage (20 × 20 m)", roche)
+	var tient := range(9).all(func(k): return s.espace(roche.x + (k % 3 - 1) * 9.5, roche.z + (k / 3 - 1) * 9.5) > 6.5 and absf(w.gen.hauteur(roche.x + (k % 3 - 1) * 9.5, roche.z + (k / 3 - 1) * 9.5) - roche.y) < 0.05)
+	ok(tient, "un labo posé dans la roche s'y creuse sa place, sol plat")
+	e.annuler()
+	ok(s.espace(roche.x, roche.z) == 0.0, "annuler rend la roche")
 	faire.call("Relief", "Creuser la roche", roche)
 	faire.call("Labo", "Table d'opération", a + Vector3(4, 0, -4))
 	faire.call("Horreur", "Corps décapité", a + Vector3(-4, 0, -4))
@@ -6905,7 +7001,7 @@ func _souterrains() -> void:
 			continue
 		e._choisir(c, "")
 		for texte: String in e._liste.get_children().map(func(b): return b.text):
-			if texte == "Retirer":
+			if texte in ["Retirer", Editeur.OTER_LABO]:
 				continue
 			var avant := w.paysage._choses.size()
 			faire.call(c, texte, a + Vector3(6, 0, 2))

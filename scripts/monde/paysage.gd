@@ -55,6 +55,8 @@ func _portee(c: Dictionary) -> float:
 		if c["genre"] == "decor" and Catalogue.CHOSES.has(c["d"]["modele"]):
 			var g: float = Modeles.maille(c["d"]["modele"]).get_aabb().get_longest_axis_size() * c["d"]["ech"]
 			c["portee"] = 90.0 if g < 0.7 else 180.0 if g < 1.6 else 330.0 if g < 8.0 else 850.0
+		elif c["genre"] == "decor" and (c["d"]["modele"].begins_with("#l_facade") or c["d"]["modele"] in ["#l_toit", "#l_coin"]):
+			c["portee"] = 850.0          # un labo se voit de loin, comme une maison
 	return c["portee"]
 
 
@@ -408,6 +410,8 @@ static func traces(d: Dictionary) -> Array:
 func _creer_decor(n: Node3D, d: Dictionary) -> void:
 	if Labo.connait(d["modele"]):
 		Labo.poser(self, n, d["modele"], d["ech"])
+		if d["modele"] in Labo.COULISSANTES:
+			_portes[n.get_meta("chose")] = {"battants": Labo.vantaux(n, d["ech"], not monde.headless), "centre": n.global_position, "face": n.global_basis.z, "angle": 0.0, "t": 0.0, "glisse": d["ech"]}
 		return
 	var corps := _corps(n)
 	if d["modele"].begins_with("#"):
@@ -534,7 +538,10 @@ func _battre(delta: float) -> void:
 		var voulu := 1.0 if p["t"] > 0.0 else 0.0
 		if p["angle"] != voulu:
 			p["angle"] = move_toward(p["angle"], voulu, delta * 2.6)
-			Batiment.tourner(p)
+			if p.has("glisse"):
+				Labo.glisser(p)
+			else:
+				Batiment.tourner(p)
 
 
 # --- Renseignements ---
@@ -547,7 +554,7 @@ func abri(p: Vector3) -> float:
 			var q := v.rotated(Vector3.UP, -b["rot"])
 			if absf(q.x) < b["t"]["l"] / 2 and absf(q.z) < b["t"]["p"] / 2 and q.y > -1.0 and q.y < b["t"]["etages"] * 4.0:
 				return 0.7 if b["etat"] == "habitee" else 0.4
-	return 0.4 if sous_roche(p) else 0.0
+	return 0.4 if sous_roche(p) or gen is GenerateurMonde and gen.sous_un_toit(p) else 0.0
 
 
 ## Dans une grotte ou une carte souterraine : rien de la surface n'y vient.

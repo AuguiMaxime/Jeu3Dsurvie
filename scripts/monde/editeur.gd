@@ -19,17 +19,18 @@ const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "p
 	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
 	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
 const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
-const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]
+const A_POSER := ["Maisons", "Objets", "Labos entiers", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]
 const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]
 const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]      # on choisit leur hauteur et leur taille
+const OTER_LABO := "Supprimer un labo entier"
 const CAMP_OUTILS := ["Nouveau camp", "Changer le propriétaire", "Supprimer le camp"]
 const SURFACE := ["Camps", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
 const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
 const ETATS_VEHICULE := {"bon": "en bon état, réservoir plein", "use": "usé, un peu d'essence", "panne": "en panne, réservoir vide"}
 const SOLS := {"Région de prairie": Vector4.ZERO, "Région enneigée": Vector4(1, 0, 0, 0), "Région de désert": Vector4(0, 1, 0, 0), "Région de marais": Vector4(0, 0, 1, 0), "Région de ville morte": Vector4(0, 0, 0, 1)}
 # Pièces de 4 m qui s'emboîtent : dalles au centre des cases, pans de mur sur leurs bords
-const DALLES := ["#l_sol", "#l_plafond"]
-const PANS := ["#l_mur", "#l_mur_vitre", "#l_mur_porte", "#l_grillage"]
+const DALLES := ["#l_sol", "#l_plafond", "#l_toit", "#l_dalle_etage"]
+const PANS := ["#l_mur", "#l_mur_vitre", "#l_mur_porte", "#l_grillage", "#l_porte_auto", "#l_mur_vitre_porte", "#l_mur_large", "#l_facade", "#l_facade_fenetre", "#l_facade_porte", "#l_facade_auto", "#l_facade_large"]
 const LIGNES := ["#palissade", "nature/fence-simple", "#l_passerelle"]      # se suivent bout à bout, dans n'importe quelle direction
 const COTE := 4.0
 # Les onglets, par famille. « Favoris » rassemble aussi ce qu'on vient de poser.
@@ -37,7 +38,7 @@ const FAMILLES := {
 	"Terrain": ["Relief", "Sol", "Routes", "Nature", "Paysage", "Lieux"],
 	"Bâtiments": ["Maisons", "Immeubles", "Ruines", "Industrie", "Rue", "Transports"],
 	"Objets": ["Intérieur", "Nourriture", "Loot", "Objets", "Militaire"],
-	"Labo": ["Labo", "Horreur", "Lumières", "Accès"],
+	"Labo": ["Labos entiers", "Labo", "Horreur", "Lumières", "Accès"],
 	"Vivants": ["Zombies", "Blobs", "Humains", "Animaux", "Camps", "Véhicules"],
 	"Favoris": ["Favoris", "Récents"]}
 # Pour la recherche : un mot d'une ligne trouve aussi les autres
@@ -101,6 +102,9 @@ var _pause: PanelContainer
 var _quitter_sur := false
 var _ouvrir_sur: Label
 var _lumiere: Button
+var _toits := 1                 # 0 : tout visible, 1 : toits des labos cachés, 2 : étages aussi
+var _t_toits := 0.0
+var _labo_pose := Vector3.INF
 var _aller: OptionButton
 var _familles := {}             # famille -> bouton
 var _famille := "Terrain"
@@ -187,6 +191,10 @@ func _process(delta: float) -> void:
 	for v: Ville in monde.villes.values():
 		if v.dressee == 0 and v.plan.centre.distance_to(cam.position) < Ville.APPROCHE:
 			v.dresser()
+	_t_toits -= delta
+	if _t_toits <= 0.0:
+		_t_toits = 0.25
+		_maj_toits()
 	_viser()
 	_t_pinceau -= delta
 	if _peint and _curseur != Vector3.INF and _t_pinceau <= 0.0 and categorie in ["Relief", "Sol", "Routes", "Nature"]:
@@ -250,6 +258,8 @@ func _viser() -> void:
 		var ou := _caler(_curseur)
 		_fantome.position = ou[0] + Vector3.UP * _surelever()
 		_fantome.rotation.y = ou[1]
+		if categorie == "Labos entiers" and ou[0].distance_to(_labo_pose) < 5.0:       # ne pas cacher ce qu'on vient de poser
+			_fantome.visible = false
 	_apercu.visible = _curseur != Vector3.INF
 	if _apercu.visible:
 		_apercu.position = _curseur + Vector3.UP * _surelever()
@@ -710,7 +720,7 @@ func _cliquer() -> void:
 
 
 func _modele() -> String:
-	return "" if categorie == "Maisons" or outil == "Retirer" else _choix().get("modele", "")
+	return "" if categorie in ["Maisons", "Labos entiers"] or outil == "Retirer" else _choix().get("modele", "")
 
 
 func _est_dalle(m: String) -> bool:
@@ -757,6 +767,8 @@ func _de_grille(g: Dictionary, c: Vector2) -> Vector3:
 
 ## Où se posera la pièce visée : [position, angle].
 func _caler(p: Vector3) -> Array:
+	if categorie == "Labos entiers":
+		return _caler_labo(p)
 	var m := _modele()
 	if not (_est_dalle(m) or _est_pan(m)):
 		return [p, rot]
@@ -768,13 +780,22 @@ func _caler(p: Vector3) -> Array:
 	if _est_dalle(m):
 		return [_de_grille(g, case), g["rot"]]
 	var f := c - case
+	var r1 := [_de_grille(g, case + Vector2(0.5 * (1.0 if f.x >= 0 else -1.0), 0)), g["rot"] + PI / 2]
 	if absf(f.y) >= absf(f.x):
-		return [_de_grille(g, case + Vector2(0, 0.5 * (1.0 if f.y >= 0 else -1.0))), g["rot"]]
-	return [_de_grille(g, case + Vector2(0.5 * (1.0 if f.x >= 0 else -1.0), 0)), g["rot"] + PI / 2]
+		r1 = [_de_grille(g, case + Vector2(0, 0.5 * (1.0 if f.y >= 0 else -1.0))), g["rot"]]
+	if m.begins_with("#l_facade") and cos(r1[1] - rot) < -0.01:       # une façade a un dehors : la molette choisit le côté
+		r1[1] += PI
+	return r1
 
 
 ## Premier objet d'un trait ; la suite se pose tant que le bouton reste enfoncé.
 func _entamer() -> void:
+	if categorie == "Labos entiers":
+		if outil == OTER_LABO:
+			_oter_labo()
+		else:
+			_poser_labo(_caler(_curseur))
+		return
 	if _outil_camp():
 		_gerer_camp()
 		return
@@ -941,6 +962,12 @@ func _poser(p: Vector3, angle: float) -> void:
 		o["loot"] = garni
 	else:
 		o.merge(_choix(), true)
+	if o["genre"] == "maison":           # les plus grands débordent des 9 m habituels
+		var plan: Dictionary = Batiment.PLANS[o["modele"]]
+		var rayon := Vector2(plan["l"][0], plan["p"][0]).length() / 2.0
+		if rayon > 9.5:
+			_aplanir_sous(p, rayon + 0.5)
+			_arracher(p, rayon, true)
 	if o["genre"] in ["maison", "tour", "entree"]:
 		_arracher(p, {"maison": 9.0, "tour": 12.0, "entree": 7.0}[o["genre"]], true)
 	if categorie == "Immeubles":          # comme une maison : terrain plat, et plus d'arbres dessous
@@ -950,6 +977,8 @@ func _poser(p: Vector3, angle: float) -> void:
 			_aplanir_sous(p, rayon)
 			_arracher(p, rayon, true)
 	_retenir()
+	if _est_dalle(o["modele"]) and dessous == null:
+		monde.terrain.refaire_herbe(p, 4.0 * o["ech"])
 	r.objets.append(o)
 	var d := gen.poser_objet(o)
 	monde.paysage.ajouter(d[0], d[1], -1)
@@ -1035,6 +1064,154 @@ func _aplanir_sous(p: Vector3, rayon: float) -> void:
 		return lerpf(p.y, h, smoothstep(rayon, large, d)))
 
 
+# ============================================================ Labos entiers
+
+## Où se posera le labo : aligné sur le labo ou le couloir voisin s'il y en a un.
+func _caler_labo(p: Vector3) -> Array:
+	if not _aimant or not Labos.PLANS.has(outil):
+		return [p, rot]
+	var n := Labos.cases(outil)
+	var mieux := Vector2(n).length() * COTE / 2.0 + 5.0
+	var pres = null
+	for o in r.objets:
+		if o == null or o["modele"] != "#l_sol" or absf(o["ech"] - 1.0) > 0.01 or absf(o["pos"].y - p.y) > 2.5:
+			continue
+		var d := Vector2(o["pos"].x - p.x, o["pos"].z - p.z).length()
+		if d < mieux:
+			mieux = d
+			pres = o
+	if pres == null:
+		return [p, rot]
+	var angle: float = pres["rot"] + roundf(angle_difference(pres["rot"], rot) / (PI / 2)) * PI / 2
+	var v: Vector3 = (p - pres["pos"]).rotated(Vector3.UP, -angle) / COTE
+	var decale := Vector2(0.5 * float(n.x % 2 == 0), 0.5 * float(n.y % 2 == 0))
+	v = Vector3(roundf(v.x - decale.x) + decale.x, 0, roundf(v.z - decale.y) + decale.y)
+	return [pres["pos"] + v.rotated(Vector3.UP, angle) * COTE, angle]
+
+
+## Pose toutes les pièces d'un labo : un seul geste, donc un seul « annuler ».
+func _poser_labo(ou: Array) -> void:
+	var p: Vector3 = ou[0]
+	var angle: float = ou[1]
+	var n := Labos.cases(outil)
+	var demi := Vector2(n) * COTE / 2.0
+	_preparer_sol(p, angle, demi, Labos.PLANS[outil].size() * Labos.H)
+	if dessous == null:
+		_arracher(p, demi.length() + 1.0, true)
+	_retenir()
+	var voisins := r.objets.filter(func(o): return o != null and (_est_pan(o["modele"]) or _est_dalle(o["modele"])) and o["pos"].distance_to(p) < demi.length() + 10.0)
+	var id := "%d" % (Time.get_unix_time_from_system() * 1000.0)
+	var repere := Transform3D(Basis(Vector3.UP, angle), p)
+	var poses := []
+	for q: Array in Labos.pieces(outil):
+		var ici: Vector3 = repere * q[1]
+		var m: String = q[0]
+		if voisins.any(func(o): return o["pos"].distance_to(ici) < 0.5 and _est_pan(o["modele"]) == _est_pan(m) and _est_dalle(o["modele"]) == _est_dalle(m)):
+			continue               # un mur ou un sol voisin y est déjà
+		var o := {"pos": ici, "rot": angle + q[2], "ech": 1.0, "genre": "decor", "modele": m, "labo": id, "etage": q[3]}
+		r.objets.append(o)
+		var d := gen.poser_objet(o)
+		monde.paysage.ajouter(d[0], d[1], -1)
+		poses.append(d[1])
+	if dessous == null:
+		monde.terrain.refaire_herbe(p, demi.length() + 4.0)
+	_geste["inverse"].append(func(): _oter_pieces(poses))
+	_labo_pose = p
+	_dire("Labo posé." + (" Les toits sont cachés pour voir dedans." if _toits > 0 else ""))
+
+
+## Enlève d'un coup beaucoup de pièces posées à la main.
+func _oter_pieces(l: Array) -> void:
+	for d: Dictionary in l:
+		d["parti"] = true
+		d["source"]["parti"] = true
+	r.objets = r.objets.filter(func(o): return o == null or not o.has("parti"))
+	for k in monde.paysage._choses.size():
+		if monde.paysage._choses[k].get("d", {}).has("parti"):
+			monde.paysage.enlever(k)
+	for i in range(gen.decors.size() - 1, -1, -1):
+		if gen.decors[i].has("parti"):
+			gen.decors.remove_at(i)
+	for d: Dictionary in l:
+		d.erase("parti")
+		d["source"].erase("parti")
+	if dessous == null and not l.is_empty():
+		monde.terrain.refaire_herbe(l[0]["pos"], 60.0)
+
+
+## Tout ce qui reste des pièces du labo visé. Ce que Max a mis dedans ne bouge pas.
+func _oter_labo() -> void:
+	var id := ""
+	var mieux := 6.0
+	for d in gen.decors:
+		if d.get("source", {}).has("labo") and absf(d["pos"].y - _curseur.y) < 8.0:
+			var e := Vector2(d["pos"].x - _curseur.x, d["pos"].z - _curseur.z).length()
+			if e < mieux:
+				mieux = e
+				id = d["source"]["labo"]
+	if id == "":
+		_dire("Aucun labo ici : clique sur le sol ou sur un mur d'un labo posé en entier.")
+		return
+	var l := gen.decors.filter(func(d): return d.get("source", {}).get("labo", "") == id)
+	_oter_pieces(l)
+	_geste["inverse"].append(func():
+		for d: Dictionary in l:
+			r.objets.append(d["source"])
+			gen.decors.append(d)
+			monde.paysage.ajouter("decor", d, -1)
+		gen._nb_dalles = -1)
+	_dire("Labo supprimé. Ce que tu avais mis dedans est resté : gomme-le si besoin.")
+
+
+## Terrain plat sous un rectangle ; sous terre, la roche est creusée assez haut pour contenir le bâtiment.
+func _preparer_sol(p: Vector3, angle: float, demi: Vector2, haut: float) -> void:
+	var ecart := func(x: float, z: float) -> float:          # distance au bord du rectangle
+		var q := Vector2(x - p.x, z - p.z).rotated(angle).abs() - demi
+		return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length()
+	var large := demi.length() + 18.0
+	_zone = _zone.merge(Rect2(p.x - large, p.z - large, large * 2, large * 2))
+	if dessous == null:
+		_sculpter(p, large, func(h: float, _f: float, i: int) -> float:
+			var d: float = ecart.call((i % gen.points) * Generateur.PAS - gen.demi, (i / gen.points) * Generateur.PAS - gen.demi)
+			return lerpf(p.y, h, smoothstep(Generateur.PAS * 1.5, Generateur.PAS * 1.5 + 9.0, d)))
+		return
+	var s := dessous
+	if not _geste.has("creuse"):
+		_geste["creuse"] = [s, s.sol.duplicate(), s.vide.duplicate(), Rect2()]
+	s.modifie = true
+	_geste["creuse"][3] = _zone
+	var cadre := Rect2(p.x - large, p.z - large, large * 2, large * 2)
+	var appuis := _appuis(cadre)
+	var o := Vector2(s.centre.x - s.demi, s.centre.z - s.demi)
+	for iz in range(maxi(int((cadre.position.y - o.y) / s.pas), 2), mini(int((cadre.end.y - o.y) / s.pas) + 1, s.n - 3) + 1):
+		for ix in range(maxi(int((cadre.position.x - o.x) / s.pas), 2), mini(int((cadre.end.x - o.x) / s.pas) + 1, s.n - 3) + 1):
+			var d: float = ecart.call(ix * s.pas + o.x, iz * s.pas + o.y)
+			var i := iz * s.n + ix
+			var dy := (p.y - s.sol[i]) * (1.0 - smoothstep(s.pas * 1.5, s.pas * 1.5 + 5.0, d))
+			if s.vide[i] > 0.0:                    # la voûte ne bouge pas, sauf si elle est trop basse
+				s.vide[i] = maxf(s.vide[i] - dy, SousSol.ROC + 0.4)
+			s.sol[i] += dy
+			if d < s.pas * 2.0 + 1.0:
+				s.vide[i] = maxf(s.vide[i], haut + 3.0)
+	_remettre(appuis)
+	monde.sous_sols.refaire(s, cadre)
+
+
+## En édition seulement : toits et étages s'effacent pour voir et remplir l'intérieur. En jeu, ils sont là.
+func _maj_toits() -> void:
+	for k: int in monde.paysage._noeuds:
+		var c: Dictionary = monde.paysage._choses[k]
+		if c.get("genre", "") != "decor":
+			continue
+		var d: Dictionary = c["d"]
+		var cache: bool = _toits > 0 and d["modele"] in Labo.TOITS or _toits > 1 and d.get("source", {}).get("etage", 0) > 0
+		var n: Node3D = monde.paysage._noeuds[k]
+		if n.visible == cache:
+			n.visible = not cache
+			for corps: CollisionObject3D in n.find_children("*", "CollisionObject3D", true, false):
+				corps.collision_layer = 0 if cache else 1
+
+
 func _retirer() -> void:
 	var k := monde.paysage.plus_proche(_curseur)
 	if k < 0:
@@ -1093,7 +1270,7 @@ func _toucher(de: Vector3, d: Vector3, limite: float) -> int:
 	for k: int in monde.paysage._noeuds:
 		var genre: String = monde.paysage._choses[k]["genre"]
 		var n: Node3D = monde.paysage._noeuds[k]
-		if genre in ["grotte", "maison", "tour"] or n.global_position.distance_to(de) > mieux + 30.0:
+		if not n.visible or genre in ["grotte", "maison", "tour"] or n.global_position.distance_to(de) > mieux + 30.0:
 			continue
 		var inverse := n.global_transform.affine_inverse()
 		var b := _boite(n)
@@ -1412,9 +1589,10 @@ func peut_quitter() -> bool:
 const OUTILS := {
 	"Gomme": ["Gomme"],
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": [], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": [],
+	"Nature": [], "Maisons": [], "Objets": [], "Labos entiers": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": [],
 	"Intérieur": [], "Nourriture": [], "Rue": [], "Immeubles": [], "Industrie": [], "Transports": [], "Ruines": [], "Paysage": [], "Militaire": []}
 const AIDES := {
+	"Labos entiers": "Clic gauche : poser le labo vide      Molette ou R : tourner      Ensuite, chaque pièce se gomme et se remplace",
 	"Camps": "Clic gauche : agir sur le camp visé, ou poser un garde aux couleurs de son propriétaire      Molette ou R : tourner      Gomme (X) : enlever une pièce du camp",
 	"Gomme": "Clic gauche : enlever ce qui est en rouge      Maintenu : enlever tout ce que tu as posé et que tu survoles      X : quitter la gomme",
 	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau      Région : change aussi l'herbe et le climat", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
@@ -1529,6 +1707,13 @@ func _creer_ui() -> void:
 		_lumiere.text = "Lumière de travail : " + ("oui" if monde.sous_sols.lumiere else "non, comme en jeu"), 16)
 	_lumiere.visible = false
 	vd.add_child(_lumiere)
+	var textes := ["Toits des labos : visibles", "Toits des labos : cachés", "Toits et étages : cachés"]
+	var toits := Style.bouton(textes[_toits], func(): pass, 16)
+	toits.pressed.connect(func():
+		_toits = (_toits + 1) % 3
+		toits.text = textes[_toits]
+		_maj_toits())
+	vd.add_child(toits)
 	var aller := OptionButton.new()
 	_aller = aller
 	aller.focus_mode = Control.FOCUS_NONE
@@ -1608,6 +1793,7 @@ func outils_de(c: String) -> Array:
 	match c:
 		"Relief": return RELIEF_DESSOUS if dessous else OUTILS[c]
 		"Labo": return ["Retirer"] + Labo.MATOS.keys()
+		"Labos entiers": return ["Retirer", OTER_LABO] + Labos.PLANS.keys()
 		"Horreur": return ["Retirer"] + Labo.HORREUR.keys()
 		"Lumières": return ["Retirer"] + Labo.LUMIERES.keys()
 		"Accès": return ["Retirer"] + ([] if dessous else SousSol.PLANS.values().map(func(x): return "Porte : " + x["nom"])) + DB.CARTES_ACCES.keys().map(func(x): return DB.OBJETS[x]["nom"])
@@ -1683,7 +1869,7 @@ func _trouver() -> Array:
 			if not c in A_POSER and c != "Nature" or dessous and c in SURFACE:
 				continue
 			for n: String in outils_de(c):
-				if n in ["Retirer", "Tout arracher"] or n in CAMP_OUTILS or n.begins_with("Déplacer"):
+				if n in ["Retirer", "Tout arracher", OTER_LABO] or n in CAMP_OUTILS or n.begins_with("Déplacer"):
 					continue
 				var nom := _simple(n)
 				var ou := nom + " " + _simple(c)
@@ -1834,7 +2020,9 @@ func cle_image(c: String, n: String) -> String:
 		return ""
 	if c in Catalogue.ONGLETS:
 		return Catalogue.onglet(c)[n]
-	if c in ["Nature", "Maisons"]:
+	if n == OTER_LABO:
+		return ""
+	if c in ["Nature", "Maisons", "Labos entiers"]:
 		return c + "/" + n
 	var avant := [categorie, outil]
 	categorie = c
@@ -1905,6 +2093,10 @@ func _maj_curseurs() -> void:
 			_curseurs.add_child(Style.bouton("Emboîter murs et sols : " + ("oui" if _aimant else "non"), func():
 				_aimant = not _aimant
 				_maj_curseurs(), 16))
+	elif categorie == "Labos entiers":
+		_curseurs.add_child(Style.bouton("S'aligner sur le labo voisin : " + ("oui" if _aimant else "non"), func():
+			_aimant = not _aimant
+			_maj_curseurs(), 16))
 	elif _outil_camp():
 		if not outil in ["Nouveau camp", "Changer le propriétaire"]:
 			pass
@@ -1942,6 +2134,7 @@ func _type_maison() -> String:
 ## Silhouette de ce qu'on s'apprête à poser.
 func _maj_fantome() -> void:
 	_fantome.mesh = null
+	_fantome.material_override = null
 	_fantome.scale = Vector3.ONE
 	for n in _apercu.get_children():
 		n.queue_free()
@@ -1977,6 +2170,11 @@ func _maj_fantome() -> void:
 		var n := Node3D.new()
 		_apercu.add_child(n)
 		monde.paysage.figurer(n, o["genre"], {"type": o["modele"], "etat": o.get("etat", ""), "nombre": nombre, "pos": cam.position})
+	elif categorie == "Labos entiers":
+		if Labos.PLANS.has(outil):
+			_fantome.mesh = Labos.silhouette(outil)
+			_fantome.material_override = voile
+			return
 	elif categorie in A_POSER:
 		var o := _choix()
 		var n: String = "ressources/containers-crate-medium-wood" if o.get("genre", "") == "caisse" else o["modele"]

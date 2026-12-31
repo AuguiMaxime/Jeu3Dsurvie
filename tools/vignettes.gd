@@ -33,6 +33,13 @@ func _ready() -> void:
 			vp.add_child(scene)
 			if c == "Maisons":
 				await _maison(e, m, scene, n)
+			elif c == "Labos entiers":          # sans toit : on reconnaît le plan
+				for q: Array in Labos.pieces(n):
+					if not q[0] in Labo.TOITS and not (q[3] == 0 and Labos.PLANS[n].size() > 1 and q[0].begins_with("#l_neon")):
+						var mi := MeshInstance3D.new()
+						mi.mesh = Pieces.obtenir(q[0])["maille"]
+						mi.transform = Transform3D(Basis(Vector3.UP, q[2]), q[1])
+						scene.add_child(mi)
 			elif c == "Nature":
 				_ajouter(scene, Modeles.maille(Editeur.ARBRES[n][1][0]))
 			else:

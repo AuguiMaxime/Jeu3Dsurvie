@@ -181,7 +181,37 @@ func sans_herbe(x: float, z: float) -> bool:
 		var t := Vector2(Tour.L, Tour.P) if b.has("etages") else Vector2(b["t"]["l"], b["t"]["p"])
 		if absf(q.x) < t.x / 2 + 0.2 and absf(q.y) < t.y / 2 + 0.2:
 			return true
+	for d in _pieces_en(x, z):
+		if not d["modele"] in Labo.TOITS and d["pos"].y - hauteur(x, z) < 1.0 and _sur_dalle(d, x, z):
+			return true
 	return false
+
+
+## Sols et toits posés à la main, rangés par cases de 4 m : pas d'herbe à travers les uns, à l'abri sous les autres.
+var _dalles := {}
+var _nb_dalles := -1             # à remettre à -1 quand on en pose une
+
+func _pieces_en(x: float, z: float) -> Array:
+	if _nb_dalles != decors.size():
+		_nb_dalles = decors.size()
+		_dalles = {}
+		for d in decors:
+			if d.has("source") and (d["modele"] in ["#l_sol", "#l_toit", "#l_plafond"] or Catalogue.a(d["modele"], "d") or Catalogue.a(d["modele"], "D")):
+				var r: float = (4.0 if Catalogue.a(d["modele"], "D") else 2.0) * d["ech"] * 1.42
+				for iz in range(floori((d["pos"].z - r) / 4.0), floori((d["pos"].z + r) / 4.0) + 1):
+					for ix in range(floori((d["pos"].x - r) / 4.0), floori((d["pos"].x + r) / 4.0) + 1):
+						_dalles.get_or_add(Vector2i(ix, iz), []).append(d)
+	return _dalles.get(Vector2i(floori(x / 4.0), floori(z / 4.0)), [])
+
+
+func _sur_dalle(d: Dictionary, x: float, z: float) -> bool:
+	var q := Vector2(x - d["pos"].x, z - d["pos"].z).rotated(d["rot"])
+	var demi_cote: float = (4.0 if Catalogue.a(d["modele"], "D") else 2.0) * d["ech"] + 0.15
+	return absf(q.x) < demi_cote and absf(q.y) < demi_cote
+
+
+func sous_un_toit(p: Vector3) -> bool:
+	return _pieces_en(p.x, p.z).any(func(d): return d["modele"] in Labo.TOITS and d["pos"].y > p.y and d["pos"].y < p.y + 7.0 and _sur_dalle(d, p.x, p.z))
 
 
 var _bati := {}                  # case de 16 m -> bâtiments qui la touchent : l'herbe n'y pousse pas à travers le plancher
@@ -191,8 +221,8 @@ func _ranger_bati() -> void:
 	_nb_bati = batiments.size() + tours.size()
 	var cases := {}
 	for b in batiments + tours:
-		for iz in range(floori((b["pos"].z - 12.0) / 16.0), floori((b["pos"].z + 12.0) / 16.0) + 1):
-			for ix in range(floori((b["pos"].x - 12.0) / 16.0), floori((b["pos"].x + 12.0) / 16.0) + 1):
+		for iz in range(floori((b["pos"].z - 13.0) / 16.0), floori((b["pos"].z + 13.0) / 16.0) + 1):
+			for ix in range(floori((b["pos"].x - 13.0) / 16.0), floori((b["pos"].x + 13.0) / 16.0) + 1):
 				cases.get_or_add(Vector2i(ix, iz), []).append(b)
 	_bati = cases
 
@@ -542,7 +572,8 @@ func _caisse_dedans(b: Dictionary, table: String, etage := 0) -> void:
 
 ## Ce qu'on trouve dans chaque bâtiment : [table de butin, nombre de caisses].
 const RESERVES := {"immeuble": ["ruine", 3], "mairie": ["ville", 2], "taverne": ["ruine", 2], "infirmerie": ["ville", 2], "caserne": ["camp", 2], "forge": ["hangar", 1], "entrepot": ["hangar", 2],
-	"petite_maison": ["ruine", 1], "ecole": ["ruine", 1], "chapelle": ["ruine", 1], "grange": ["hangar", 1], "tour": ["ruine", 3]}
+	"petite_maison": ["ruine", 1], "ecole": ["ruine", 1], "chapelle": ["ruine", 1], "grange": ["hangar", 1], "tour": ["ruine", 3],
+	"cabane": ["ruine", 1], "manoir": ["ruine", 3], "hotel": ["ruine", 4], "epicerie": ["ville", 2], "armurerie": ["camp", 2], "commissariat": ["camp", 2], "hopital": ["ville", 3], "bureaux": ["ruine", 3], "atelier": ["hangar", 2], "ferme": ["hangar", 1]}
 
 ## Laisse des caisses dans un bâtiment : une au moins partout, plusieurs dans ceux que l'on pose soi-même. Renvoie les nouvelles.
 func equiper(b: Dictionary) -> Array:
@@ -994,4 +1025,5 @@ func poser_objet(o: Dictionary) -> Array:
 	d["ech"] = o["ech"]
 	d["solide"] = not Labo.traversable(o["modele"])
 	decors.append(d)
+	_nb_dalles = -1
 	return ["decor", d]

@@ -9,7 +9,11 @@ const MATOS := {
 	"Table d'opération": "#l_operation", "Fauteuil à sangles": "#l_fauteuil", "Brancard": "#l_brancard", "Perfusion": "#l_perfusion", "Chariot d'instruments": "#l_chariot", "Bras robotisé": "#l_bras",
 	"Armoire à fioles": "#l_armoire", "Étagère de bocaux": "#l_bocaux", "Tiroirs de morgue": "#l_morgue", "Casiers": "#l_casiers", "Centrifugeuse": "#l_centrifugeuse", "Générateur": "#l_generateur", "Bouteilles de gaz": "#l_gaz",
 	"Cage d'expérience": "#l_cage", "Baril toxique": "#l_baril", "Barils renversés": "#l_barils", "Caisse de transport": "#l_caisse", "Grand tuyau": "#l_tuyau", "Câbles au sol": "#l_cables", "Panneau danger": "#l_danger",
-	"Mur de labo (4 m)": "#l_mur", "Mur vitré (4 m)": "#l_mur_vitre", "Mur avec passage (4 m)": "#l_mur_porte", "Grillage (4 m)": "#l_grillage", "Sol carrelé (4 × 4 m)": "#l_sol", "Plafond (4 × 4 m)": "#l_plafond", "Pilier de béton": "#l_pilier", "Passerelle (4 m)": "#l_passerelle", "Escalier": "#l_escalier"}
+	"Mur de labo (4 m)": "#l_mur", "Mur vitré (4 m)": "#l_mur_vitre", "Mur avec passage (4 m)": "#l_mur_porte", "Grillage (4 m)": "#l_grillage", "Sol carrelé (4 × 4 m)": "#l_sol", "Plafond (4 × 4 m)": "#l_plafond", "Pilier de béton": "#l_pilier", "Passerelle (4 m)": "#l_passerelle", "Escalier": "#l_escalier",
+	"Porte automatique (4 m)": "#l_porte_auto", "Mur vitré avec passage (4 m)": "#l_mur_vitre_porte", "Grand passage (4 m)": "#l_mur_large", "Façade en béton (4 m)": "#l_facade", "Façade avec fenêtre (4 m)": "#l_facade_fenetre", "Façade avec passage (4 m)": "#l_facade_porte",
+	"Façade avec porte automatique (4 m)": "#l_facade_auto", "Façade avec grand passage (4 m)": "#l_facade_large", "Angle de façade": "#l_coin", "Toit de labo (4 × 4 m)": "#l_toit", "Plancher d'étage (4 × 4 m)": "#l_dalle_etage"}
+const COULISSANTES := ["#l_porte_auto", "#l_facade_auto"]        # s'ouvrent devant qui s'approche
+const TOITS := ["#l_toit", "#l_plafond"]
 const HORREUR := {
 	"Flaque de sang": "#l_sang_flaque", "Grande mare de sang": "#l_sang_mare", "Traînée de sang": "#l_sang_trainee", "Gouttes de sang": "#l_sang_gouttes", "Éclaboussure sur un mur": "#l_sang_mur", "Mains sanglantes sur un mur": "#l_sang_mains",
 	"Corps décapité": "#l_mort_decapite", "Corps décapité en blouse": "#l_mort_blouse", "Corps décapité assis": "#l_mort_assis", "Corps pendu par les pieds": "#l_mort_pendu", "Corps entier": "#l_mort_entier", "Tas de corps": "#l_mort_tas", "Corps sous un drap": "#l_drap", "Sac mortuaire": "#l_sac",
@@ -18,7 +22,7 @@ const LUMIERES := {
 	"Néon blanc": "#l_neon", "Néon qui clignote": "#l_neon_clignote", "Lampe d'opération": "#l_scialytique", "Gyrophare rouge": "#l_gyrophare", "Lampe rouge": "#l_lampe_rouge", "Lampe verte": "#l_lampe_verte", "Projecteur de chantier": "#l_projecteur", "Lampadaire allumé": "#l_lampadaire",
 	"Torche plantée": "#l_torche", "Bougies": "#l_bougies", "Cristaux violets": "#l_cristaux_violets", "Cristaux bleus": "#l_cristaux_bleus", "Cristaux verts": "#l_cristaux_verts", "Champignons lumineux": "#l_champignons", "Brume": "#l_brume", "Fuite de vapeur": "#l_vapeur"}
 ## Se posent d'eux-mêmes sous la voûte ou à bonne hauteur : hauteur proposée par l'éditeur.
-const EN_HAUTEUR := {"#l_neon": 3.0, "#l_neon_clignote": 3.0, "#l_scialytique": 2.3, "#l_plafond": 3.0, "#l_sang_mur": 1.3, "#l_sang_mains": 1.3, "#l_crochets": 3.2, "#l_tuyau": 2.6, "#l_ecrans": 0.0}
+const EN_HAUTEUR := {"#l_neon": 3.0, "#l_neon_clignote": 3.0, "#l_scialytique": 2.3, "#l_plafond": 3.0, "#l_toit": 3.0, "#l_dalle_etage": 3.0, "#l_sang_mur": 1.3, "#l_sang_mains": 1.3, "#l_crochets": 3.2, "#l_tuyau": 2.6, "#l_ecrans": 0.0}
 const LUEURS := {
 	"#l_neon": [Color(0.90, 0.97, 1.0), 11.0, Vector3(0, -0.4, 0), 2.0], "#l_neon_clignote": [Color(0.85, 0.95, 1.0), 10.0, Vector3(0, -0.4, 0), 2.0, "panne"], "#l_scialytique": [Color(1.0, 0.97, 0.88), 7.0, Vector3(0, -0.5, 0), 2.6],
 	"#l_gyrophare": [Color(1.0, 0.08, 0.04), 13.0, Vector3(0, 0.5, 0), 3.0, "tourne"], "#l_lampe_rouge": [Color(1.0, 0.12, 0.08), 9.0, Vector3(0, 2.2, 0.3), 2.2], "#l_lampe_verte": [Color(0.3, 1.0, 0.35), 9.0, Vector3(0, 2.2, 0.3), 1.9],
@@ -83,7 +87,7 @@ static func poser(paysage: Paysage, n: Node3D, nom: String, ech: float) -> void:
 	if p["maille"].get_surface_count() > 0:
 		var mi := MeshInstance3D.new()
 		mi.mesh = p["maille"]
-		mi.visibility_range_end = 190.0
+		mi.visibility_range_end = 0.0 if nom.begins_with("#l_facade") or nom in ["#l_toit", "#l_coin"] else 190.0
 		tout.add_child(mi)
 	if LUEURS.has(nom):
 		var l: Array = LUEURS[nom]
@@ -447,6 +451,125 @@ func _bo(r: float, p: Vector3, c: Color, ech := Vector3.ONE, rot := Vector3.ZERO
 	m.radial_segments = 14
 	m.rings = 7
 	_ajout(m, Transform3D(Basis.from_euler(rot) * Basis.from_scale(ech), p), c)
+
+
+## Dalles d'un plafond, vues d'en dessous.
+func _panneaux(y: float) -> void:
+	for i in 16:
+		_boite(Vector3(0.97, 0.02, 0.97), Vector3(-1.5 + i % 4, y, -1.5 + i / 4), BLANC.darkened(0.15 * float((i * 7) % 5 == 0)))
+
+
+## Pan de 4 m percé d'une porte. dehors : seulement son parement intérieur, la façade fait le reste.
+func _cadre(dehors: bool) -> void:
+	var ep := 0.18 if dehors else 0.2
+	for x in [-1.4, 1.4]:
+		_boite(Vector3(1.2, 1.9, ep), Vector3(x, 2.05, 0), BLANC)
+		_boite(Vector3(1.2, 1.1, ep + 0.02), Vector3(x, 0.55, 0), Color(0.26, 0.40, 0.38))
+		_solide(Vector3(1.2, 3.0, 0.22), Vector3(x, 1.5, 0))
+	_boite(Vector3(1.6, 0.6, ep), Vector3(0, 2.7, 0), BLANC)
+	_solide(Vector3(1.6, 0.6, 0.22), Vector3(0, 2.7, 0))
+	var c := 0.6 if dehors else 0.28          # l'encadrement traverse toute l'épaisseur
+	for x in [-0.8, 0.8]:
+		_boite(Vector3(0.08, 2.4, c), Vector3(x, 1.2, 0.05 if dehors else 0.0), SOMBRE)
+	_boite(Vector3(1.68, 0.08, c), Vector3(0, 2.4, 0.05 if dehors else 0.0), SOMBRE)
+
+
+## Presque tout le pan est ouvert : un chariot ou une voiture passe.
+func _cadre_large(dehors: bool) -> void:
+	var c := 0.6 if dehors else 0.28
+	for x in [-1.875, 1.875]:
+		_boite(Vector3(0.25, 3.0, 0.2), Vector3(x, 1.5, 0), BLANC)
+		_boite(Vector3(0.1, 2.7, c), Vector3(x * 0.925, 1.35, 0.05 if dehors else 0.0), ALERTE)
+		_solide(Vector3(0.3, 3.0, 0.24), Vector3(x * 0.985, 1.5, 0))
+	_boite(Vector3(4.0, 0.3, 0.2), Vector3(0, 2.85, 0), BLANC)
+	_boite(Vector3(3.6, 0.08, c), Vector3(0, 2.7, 0.05 if dehors else 0.0), ALERTE)
+	_solide(Vector3(4.0, 0.3, 0.24), Vector3(0, 2.85, 0))
+
+
+## Mur extérieur : béton dehors (+Z), parement de labo dedans. Il descend un peu sous le sol et dépasse du toit.
+func _facade(genre: String) -> void:
+	var z := 0.17
+	var trou := {"": Rect2(), "fenetre": Rect2(-1.4, 1.35, 2.8, 0.95), "porte": Rect2(-0.8, 0.0, 1.6, 2.4), "auto": Rect2(-0.8, 0.0, 1.6, 2.4), "large": Rect2(-1.75, 0.0, 3.5, 2.7)}[genre] as Rect2
+	var bande := func(a: float, b: float, y0: float, y1: float) -> void:
+		if b - a > 0.01 and y1 - y0 > 0.01:
+			_boite(Vector3(b - a, y1 - y0, 0.14), Vector3((a + b) / 2, (y0 + y1) / 2, z), BETON)
+	if trou.size == Vector2.ZERO:
+		bande.call(-2.0, 2.0, -0.25, 3.5)
+	else:
+		bande.call(-2.0, trou.position.x, -0.25, 3.5)
+		bande.call(trou.end.x, 2.0, -0.25, 3.5)
+		bande.call(trou.position.x, trou.end.x, -0.25, trou.position.y)
+		bande.call(trou.position.x, trou.end.x, trou.end.y, 3.5)
+	# Joints du béton, socle et couvertine
+	for x in [-1.985, 1.985]:
+		_boite(Vector3(0.03, 3.5, 0.02), Vector3(x, 1.75, z + 0.066), SOMBRE)
+	for b: Vector2 in [Vector2(-2.0, 2.0)] if trou.position.y > 0.0 or genre == "" else [Vector2(-2.0, trou.position.x), Vector2(trou.end.x, 2.0)]:
+		_boite(Vector3(b.y - b.x, 0.6, 0.06), Vector3((b.x + b.y) / 2, 0.05, z + 0.07), BETON.darkened(0.35))
+	_boite(Vector3(4.0, 0.12, 0.05), Vector3(0, 3.05, z + 0.07), ALERTE.darkened(0.25))
+	_boite(Vector3(4.0, 0.08, 0.24), Vector3(0, 3.5, z), SOMBRE)
+	match genre:
+		"":
+			_boite(Vector3(4.0, 1.9, 0.18), Vector3(0, 2.05, 0), BLANC)
+			_boite(Vector3(4.0, 1.1, 0.2), Vector3(0, 0.55, 0), Color(0.26, 0.40, 0.38))
+			_solide(Vector3(4.0, 3.75, 0.34), Vector3(0, 1.625, 0.07))
+		"fenetre":
+			_boite(Vector3(4.0, 1.1, 0.2), Vector3(0, 0.55, 0), Color(0.26, 0.40, 0.38))
+			_boite(Vector3(4.0, 0.25, 0.18), Vector3(0, 1.225, 0), BLANC)
+			_boite(Vector3(4.0, 0.7, 0.18), Vector3(0, 2.65, 0), BLANC)
+			for s in [-1, 1]:
+				_boite(Vector3(0.6, 0.95, 0.18), Vector3(s * 1.7, 1.825, 0), BLANC)
+			_boite(Vector3(2.8, 0.95, 0.04), Vector3(0, 1.825, 0.1), VITRE)
+			for x in [-1.38, 0.0, 1.38]:
+				_boite(Vector3(0.06, 0.95, 0.12), Vector3(x, 1.825, 0.1), SOMBRE)
+			for y in [1.37, 2.28]:
+				_boite(Vector3(2.8, 0.06, 0.36), Vector3(0, y, 0.08), SOMBRE)
+			_solide(Vector3(4.0, 3.75, 0.34), Vector3(0, 1.625, 0.07))
+		"large":
+			_cadre_large(true)
+			_solide(Vector3(4.0, 0.8, 0.14), Vector3(0, 3.1, z))
+		_:
+			_cadre(true)
+			_boite(Vector3(2.2, 0.1, 0.9), Vector3(0, 2.62, 0.6), SOMBRE)                    # petit auvent éclairé
+			_boite(Vector3(0.9, 0.05, 0.12), Vector3(0, 2.55, 0.6), _vif(Color(0.95, 0.90, 0.75), 2.0))
+			_solide(Vector3(4.0, 1.1, 0.14), Vector3(0, 2.95, z))
+			for x in [-1.4, 1.4]:
+				_solide(Vector3(1.2, 3.75, 0.14), Vector3(x, 1.625, z))
+			if genre == "auto":
+				for zz in [-0.115, 0.255]:
+					_boite(Vector3(0.1, 0.16, 0.03), Vector3(0.97, 1.25, zz), _vif(Color(0.25, 0.85, 0.45), 1.2))
+
+
+## Les deux vantaux d'une porte automatique : [corps, sens], comme les battants d'une maison.
+static func vantaux(n: Node3D, ech: float, visible: bool) -> Array:
+	var r := []
+	for s: float in [-1.0, 1.0]:
+		var corps := AnimatableBody3D.new()
+		corps.sync_to_physics = false
+		corps.collision_layer = 1
+		corps.collision_mask = 0
+		corps.set_meta("battant", true)
+		var p := Pieces.obtenir("#l_vantail")
+		var c := CollisionShape3D.new()
+		var f := BoxShape3D.new()
+		f.size = p["boites"][0][0] * ech
+		c.shape = f
+		c.position = p["boites"][0][1].origin * ech
+		corps.add_child(c)
+		if visible:
+			var mi := MeshInstance3D.new()
+			mi.mesh = p["maille"]
+			mi.scale = Vector3.ONE * ech
+			mi.visibility_range_end = 190.0
+			corps.add_child(mi)
+		n.add_child(corps)
+		r.append([corps, s])
+	glisser({"battants": r, "angle": 0.0, "glisse": ech})
+	return r
+
+
+static func glisser(p: Dictionary) -> void:
+	for b: Array in p["battants"]:
+		b[0].position.x = b[1] * (0.4 + 0.76 * ease(p["angle"], 0.6)) * p["glisse"]
 
 
 func _pieds(l: float, p: float, h: float, c: Color, e := 0.06) -> void:
@@ -835,6 +958,49 @@ func _construire(type: String) -> void:
 					_boite(Vector3(0.08, 2.4, 0.28), Vector3(x, 1.2, 0), SOMBRE)
 				_boite(Vector3(1.68, 0.08, 0.28), Vector3(0, 2.4, 0), SOMBRE)
 				_solide(Vector3(1.6, 0.6, 0.22), Vector3(0, 2.7, 0))
+		"porte_auto":
+			_cadre(false)
+			for x in [-0.95, 0.95]:
+				for z in [-0.12, 0.12]:
+					_boite(Vector3(0.1, 0.16, 0.03), Vector3(x, 1.25, z), _vif(Color(0.25, 0.85, 0.45), 1.2))
+		"mur_vitre_porte":
+			for x in [-1.4, 1.4]:
+				_boite(Vector3(1.2, 1.0, 0.22), Vector3(x, 0.5, 0), Color(0.26, 0.40, 0.38))
+				_boite(Vector3(1.15, 1.7, 0.05), Vector3(x, 1.85, 0), VITRE)
+				_solide(Vector3(1.2, 3.0, 0.22), Vector3(x, 1.5, 0))
+			_boite(Vector3(4.0, 0.3, 0.22), Vector3(0, 2.85, 0), BLANC)
+			_boite(Vector3(1.6, 0.3, 0.05), Vector3(0, 2.55, 0), VITRE)
+			for x in [-1.95, -0.8, 0.8, 1.95]:
+				_boite(Vector3(0.1, 2.75, 0.24), Vector3(x, 1.375, 0), SOMBRE)
+			_boite(Vector3(1.6, 0.08, 0.2), Vector3(0, 2.4, 0), SOMBRE)
+			_solide(Vector3(1.6, 0.6, 0.22), Vector3(0, 2.7, 0))
+		"mur_large":
+			_cadre_large(false)
+		"facade", "facade_fenetre", "facade_porte", "facade_auto", "facade_large":
+			_facade(type.trim_prefix("#l_facade").trim_prefix("_"))
+		"coin":
+			_boite(Vector3(0.28, 3.75, 0.28), Vector3(0, 1.625, 0), BETON.darkened(0.12))
+			_boite(Vector3(0.34, 0.1, 0.34), Vector3(0, 3.5, 0), SOMBRE)
+			_solide(Vector3(0.28, 3.75, 0.28), Vector3(0, 1.625, 0))
+		"vantail":
+			_boite(Vector3(0.79, 2.36, 0.06), Vector3(0, 1.18, 0), INOX)
+			for z in [-0.034, 0.034]:
+				_boite(Vector3(0.5, 0.55, 0.01), Vector3(0, 1.65, z), SOMBRE)
+				_boite(Vector3(0.79, 0.12, 0.01), Vector3(0, 1.05, z), ALERTE)
+			_solide(Vector3(0.79, 2.36, 0.08), Vector3(0, 1.18, 0))
+		"toit":
+			_boite(Vector3(4.0, 0.2, 4.0), Vector3(0, 0.1, 0), Color(0.36, 0.38, 0.38))
+			_boite(Vector3(4.0, 0.03, 4.0), Vector3(0, 0.21, 0), Color(0.27, 0.27, 0.26))
+			for x in [-1, 1]:              # joints d'étanchéité
+				_boite(Vector3(0.06, 0.06, 4.0), Vector3(x, 0.25, 0), SOMBRE)
+			_panneaux(-0.005)
+			_solide(Vector3(4.0, 0.22, 4.0), Vector3(0, 0.11, 0))
+		"dalle_etage":
+			_boite(Vector3(4.0, 0.18, 4.0), Vector3(0, -0.055, 0), Color(0.36, 0.38, 0.38))
+			for i in 16:
+				_boite(Vector3(0.97, 0.02, 0.97), Vector3(-1.5 + i % 4, 0.045, -1.5 + i / 4), BLANC if (i % 4 + i / 4) % 2 else Color(0.55, 0.62, 0.61))
+			_panneaux(-0.15)
+			_solide(Vector3(4.0, 0.2, 4.0), Vector3(0, -0.045, 0))
 		"grillage":
 			for i in 33:
 				_boite(Vector3(0.015, 2.8, 0.015), Vector3(-2.0 + i * 0.125, 1.4, 0), INOX)
