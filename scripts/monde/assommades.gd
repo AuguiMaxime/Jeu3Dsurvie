@@ -104,7 +104,8 @@ func tenter(j: Joueur, e: Entite) -> void:
 		monde.actions.prevenir(j, "%s est au sol pour deux minutes. Approche-toi pour fouiller ses poches ({interagir})." % e.nom)
 
 
-## Le coup n'a pas suffi : la victime se retourne, et réagit selon qui elle est.
+## Le coup n'a pas suffi : la victime se retourne et se bat jusqu'à la mort (voir Entite.adversaire).
+## Un visiteur désarmé s'enfuit, un esclave ne se venge pas, et les gens de sa propre ville se laissent faire.
 func _rater(j: Joueur, e: Entite) -> void:
 	monde.actions.prevenir(j, "Raté ! %s se retourne." % e.nom)
 	if e is Citoyen:
@@ -112,19 +113,29 @@ func _rater(j: Joueur, e: Entite) -> void:
 		e.reprendre_ses_esprits()
 	var v := j.global_position - e.global_position
 	e.rotation.y = atan2(v.x, v.z)
+	if not (e is Acheteur or e is Esclave or (e is Citoyen and e.ville.est_chez_lui(j))):
+		e.rancune = j.ident
 	if e is Zombie:
 		e._cible = j
+	elif e is Esclave:
+		pass
 	elif e is Voyageur:
 		for k in Voyageur.PATIENCE:
 			monde.convois.facher(e, j)
 	elif e is Soldat:
 		if e is Bandit and e.cache:
 			e.surgir(j.ident)
+		if e is Bandit:
+			monde.evenements.rompre(e, j)
+		if e is Geolier:
+			monde.bagnes.rebelle(e.bagne, j)
 		e._ennemi = j
 	elif e is Acheteur:
 		e.fuir()
 	if e is Citoyen or e is Acheteur:
 		e.ville.delit(j, "coup", 0, "À l'aide ! On m'attaque !")      # cette fois, la victime est témoin
+	if e is Citoyen and e.rancune != "":
+		e.attaquer(j)
 
 
 func _sur_ses_gardes(j: Joueur, e: Entite) -> bool:
