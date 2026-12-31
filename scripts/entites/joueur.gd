@@ -386,10 +386,10 @@ func _animer_gestes(delta: float) -> void:
 		_penche_geste = 0.2
 		return
 	if etat == "nage":
-		# Crawl : les bras tournent l'un après l'autre
+		# Crawl : l'un après l'autre, les bras tirent sous le corps et reviennent devant par-dessus
 		for c: String in ["droite", "gauche"]:
 			var a := _phase * 0.6 + (0.0 if c == "droite" else PI)
-			posture.set(c, {"poids": 0.9, "pos": Vector3(0.24 if c == "droite" else -0.24, 1.5 + cos(a) * 0.5, 0.15 - sin(a) * 0.4)})
+			posture.set(c, {"poids": 0.9, "pos": Vector3(0.24 if c == "droite" else -0.24, 1.5 + cos(a) * 0.5, 0.15 + sin(a) * 0.4)})
 		return
 	if arme.has("prise"):
 		_tenir_arme(arme, delta)
@@ -400,7 +400,7 @@ func _animer_gestes(delta: float) -> void:
 		posture.droite = {"poids": _visee, "pos": Vector3(0.36, 1.66, -0.14), "axe": Vector3(-0.05, 0.12, 1.0) if objet_main == "javelot" else Vector3(0.1, 0.75, -0.5), "arete": Vector3(0.0, 0.8, 0.6)}
 		posture.gauche = {"poids": _visee * 0.8, "pos": Vector3(-0.1, 1.42, 0.52)}
 	elif DB.OBJETS.get(objet_main, {}).get("lumiere", false):
-		posture.droite = {"poids": 0.85, "pos": Vector3(0.3, 1.32, 0.34), "axe": Vector3(0.12, 1.0, 0.2), "arete": Vector3.RIGHT}
+		posture.droite = {"poids": 0.85, "pos": Vector3(0.3, 1.32, 0.34), "axe": Vector3(0.05, 1.0, 0.25), "arete": Vector3(-0.15, -0.25, 1.0)}
 	if _fleche:
 		_fleche.visible = _leve > 0.3 and _cache_fleche <= 0.0 and (not local or fiche.is_empty() or Combat.prets(fiche, objet_main) > 0)
 		if local and not fiche.is_empty() and Combat.munition(fiche, objet_main) != _munition:
