@@ -475,6 +475,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _reflechir() -> void:
+	var duel := adversaire()
+	if duel:
+		_cible = duel
+		_oubli = 0.0
+		return
 	if _cible and (not is_instance_valid(_cible) or _cible.mort or not _attaquable(_cible)):
 		_cible = null
 	var nuit := monde.ciel.nuit()
@@ -532,6 +537,8 @@ func _attaquable(e: Entite) -> bool:
 
 ## Oublie sa proie, ou seulement ce joueur.
 func oublier(j: Joueur = null) -> void:
+	if j == null or rancune == j.ident:
+		rancune = ""
 	if j == null or _cible == j:
 		_cible = null
 		_but = Vector3.INF

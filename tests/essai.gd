@@ -15,7 +15,7 @@ const GROUPES := {
 	"combat": ["_zombie", "_capture", "_tir"],
 	"zombies": ["_murs", "_fuite"],
 	"styles": ["_styles"],
-	"assommer": ["_assommer_chance", "_assommer_zombie", "_assommer_humain", "_assommer_ville"],
+	"assommer": ["_assommer_chance", "_assommer_zombie", "_assommer_humain", "_assommer_ville", "_assommer_duel"],
 	"captifs": ["_captifs_zombie", "_captifs_poteau", "_captifs_cellule", "_captifs_ville"],
 	"hordes": ["_reveil_tranquille", "_horde", "_perche"],
 	"defense": ["_ville_defense", "_ville_reveil"],
@@ -55,6 +55,7 @@ const GROUPES := {
 	"blober": ["_blober", "_blober_derange", "_blober_loin"],
 	"commerces": ["_commerces_partout", "_commerces_nuit", "_commerces_refuge"],
 	"bruit": ["_errants", "_detonations", "_errants_reveil"],
+	"geolier": ["_geolier_emporte"],
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
@@ -211,7 +212,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -1415,6 +1416,68 @@ func _assommer_chance() -> void:
 		var autre := "force" if x[1] == "mains" else "mains"
 		ok(total.call(x[1]) > avant[x[1]] and total.call(autre) == avant[autre], "%s : %s progresse seul" % [x[0] if x[0] != "" else "à main nue", DB.COMPETENCES[x[1]]["nom"]])
 		sans_zombies()
+
+
+## Raté : la victime frappe encore et encore, jusqu'à ce que l'un des deux tombe.
+func _duel(e: Entite, qui: String) -> void:
+	m.assommades.imposee = 0.0
+	var f := j().fiche
+	f["pv"] = 100000.0
+	e.process_mode = Node.PROCESS_MODE_DISABLED
+	await derriere(e)
+	m.actions.interagir("assommer", e.eid)
+	e.process_mode = Node.PROCESS_MODE_INHERIT
+	var coups := 0
+	var pv: float = f["pv"]
+	for i in 200:
+		await attendre(0.1)
+		if f["pv"] < pv - 2.0:
+			coups += 1
+		pv = f["pv"]
+		if coups >= 4:
+			break
+	ok(coups >= 4 and e.rancune == j().ident, "%s raté : %d coups de suite" % [qui, coups])
+	f["pv"] = 100.0
+	j().repit = 0.0
+	m.actions.blesser_joueur(j(), 99999.0, null, {})
+	ok(j().mort and await jusqua(func(): return not is_instance_valid(e) or e.rancune == "", 4), "le joueur mort, c'est fini")
+	await jusqua(func(): return not j().mort, 8)
+	if j().en_cage:
+		m.ouvrir_cage(f["prison"], false)
+	f["pv"] = 100.0
+
+
+func _assommer_duel() -> void:
+	print("Rater un assommage")
+	sans_zombies()
+	sans_fauves()
+	calmer()
+	m.ciel.heure = 12.0
+	var p := plat()
+	for quoi: String in ["zombie", "soldat", "pillard"]:
+		aller(p)
+		await attendre(0.3)
+		var e: Entite
+		match quoi:
+			"zombie": e = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(3, 0.2, 0), PI / 2)
+			"soldat": e = m.factions.recruter("libres", p + Vector3(3, 0.2, 0), {})
+			_: e = m.annexes.bandit(p + Vector3(3, 0.2, 0))
+		await _duel(e, quoi)
+		if is_instance_valid(e):
+			m.entites.retirer(e.eid)
+		sans_zombies()
+		calmer()
+	aller(m.ville.plan.centre + Vector3(0, 0, 4))
+	await attendre(3.0)
+	var h: Citoyen = m.ville._corps.values().filter(func(x): return not x.mort and not x.enfant() and x.metier != "garde" and not x.etat in ["dort", "assis"])[0]
+	for x: Citoyen in m.ville._corps.values():      # lui seul, sans les gardes
+		x.process_mode = Node.PROCESS_MODE_DISABLED
+	h.pv = 10.0                  # même mal en point, il ne fuit pas
+	await _duel(h, "un habitant")
+	for x: Citoyen in m.ville._corps.values():
+		x.process_mode = Node.PROCESS_MODE_INHERIT
+	calmer()
+	j().accroupi = false
 
 
 func _assommer_zombie() -> void:
@@ -7886,6 +7949,49 @@ func _bagne_travail() -> void:
 	var pv: float = j().fiche["pv"]
 	await attendre(3.0)
 	ok(j().fiche["pv"] >= pv, "ensuite, on le laisse")
+
+
+func _geolier_emporte() -> void:
+	print("Emporter un geôlier")
+	var c := m.bagnes
+	m.ciel.heure = 11.0
+	for f: String in ["pillards", "libres"]:
+		vider_sac()
+		var b: Dictionary = m.gen.bagnes.filter(func(x): return x["faction"] == f)[0]
+		aller(c.ici(b, Vector2(0, 45)))
+		await jusqua(func(): return c._vif(b)["g"].size() == Bagnes.GARDES, 8)
+		var v: Dictionary = c._vif(b)
+		j().fiche["pv"] = 100000.0       # le camp entier vit, et peut s'en mêler
+		for quoi: String in ["g", "e"]:
+			if quoi == "e":              # la bagarre s'arrête, sinon les esclaves y passent
+				for x: Entite in c._gens(v, "g") + c._gens(v, "e"):
+					x.process_mode = Node.PROCESS_MODE_DISABLED
+			var id: int = v[quoi][0]
+			var n: int = v[quoi].size()
+			var g: Entite = m.entites.liste[id]
+			var nom := g.nom
+			m.actions.teleporter(j(), g.global_position + Vector3(0.8, 0.1, 0))
+			m.assommades.assommer(g)
+			Inventaire.ajouter(j().fiche["inv"], "corde", 1)
+			m.actions.interagir("emporter", id)
+			await attendre(5.0)
+			var s = m.entites.liste.get(j().porte)
+			ok(s is Survivant and s.captif and s.noue and not m.entites.liste.has(id), "%s : %s sur les épaules" % [b["nom"], nom])
+			ok(not id in v[quoi] and v[quoi].size() < n, "il n'est plus au camp")
+			if s is Survivant:
+				ok(Captifs.payeurs(s) != "", "rançon à demander à %s" % Captifs.payeurs(s))
+				s.eveil = 0.0
+				m.elevage.poser(j())
+				await attendre(0.5)
+				ok(j().porte == 0 and s.captif, "posé")
+				m.entites.retirer(s.eid)
+		if f == "libres":
+			for i: int in v["g"].slice(1):
+				m.entites.retirer(i)
+			var g := m.entites.liste[v["g"][0]] as Geolier
+			await _duel(g, "un geôlier")
+		aller(b["pos"] + Vector3(400, 0, 0))
+		await attendre(2.5)
 
 
 func _bagne_evasion() -> void:
