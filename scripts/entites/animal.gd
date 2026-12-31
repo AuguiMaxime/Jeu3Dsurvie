@@ -59,6 +59,11 @@ var _petit := false
 var _ecart := Vector3.INF   # où il va pour laisser une porte libre
 var _range := false        # rangé à côté d'une porte
 var _t_ecart := 0.0
+var _riposte := 0.0        # secondes à rendre les coups, même passif ou affaibli
+var _t_suivi := 0.0        # voir _rejoindre
+var _suivi_de := Vector3.INF
+var _fantome := Vector3.INF   # coincé, il y va à travers les murs
+var _t_fantome := 0.0
 var _dehors := 0.0         # secondes passées à chercher l'entrée de son élevage
 
 
@@ -288,6 +293,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_calme += delta
 	_alerte -= delta
+	_riposte -= delta
 	if not sauvage():
 		_cicatriser(delta)
 	_penser -= delta
@@ -298,6 +304,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			_reflechir_dompte()
 	if _maj_capture(delta):
+		return
+	if _fantome != Vector3.INF:
+		_traverser(delta)
 		return
 	if sauvage() and apaise(_cible):
 		_cible = null
@@ -415,7 +424,7 @@ func affaibli() -> bool:
 func _reflechir_dompte() -> void:
 	if type == "chien" and _alerte <= 0.0:
 		_flairer()
-	if affaibli():
+	if _riposte <= 0.0 and (affaibli() or (attitude == "passif" and not _expres)):
 		_cible = null
 		return
 	var j := monde.entites.joueur_par_id(maitre)
@@ -424,7 +433,7 @@ func _reflechir_dompte() -> void:
 		_cible = null
 	if _cible and (global_position.distance_to(_cible.global_position) > (50.0 if _expres else 30.0) or (avec and not _expres and _cible.global_position.distance_to(j.global_position) > 35.0)):
 		_cible = null
-	if _cible or attitude == "passif":
+	if _cible or attitude == "passif" or affaibli():
 		return
 	# Celui qui s'en prend au maître d'abord, puis ce qui s'approche trop
 	var note := INF
@@ -432,14 +441,15 @@ func _reflechir_dompte() -> void:
 		if z.mort or z.captif or not (z is Zombie or z is Soldat or (z is Animal and z.sauvage())):
 			continue
 		var d := global_position.distance_to(z.global_position)
-		var menace: bool = j != null and _proie_de(z) == j and d < 25.0
+		var proie := _proie_de(z)
+		var menace: bool = (j != null and proie == j and d < 25.0) or (proie == self and d < 12.0)
 		if not menace:
 			if attitude == "agressif":
 				if d > 18.0 or not (z is Zombie or (z is Animal and z.def["caractere"] == "agressif")):
 					continue
 			elif not z is Zombie or d > 9.0:
 				continue
-			elif avec and j.accroupi and _proie_de(z) == null:
+			elif avec and j.accroupi and proie == null:
 				continue                  # le maître se cache : il ne va pas donner l'alerte
 		if d - (100.0 if menace else 0.0) < note:
 			note = d - (100.0 if menace else 0.0)
@@ -483,6 +493,18 @@ func aider(e: Entite, expres := false) -> void:
 	_expres = expres
 
 
+## On le frappe : il rend les coups, quels que soient son attitude et son état. Il ne lâche que pour un ennemi désigné tout proche.
+func _riposter(e: Entite) -> void:
+	if mort or not (hostile(e) or _rival(e)):
+		return
+	_riposte = 4.0
+	if _expres and is_instance_valid(_cible) and not _cible.mort and global_position.distance_to(_cible.global_position) < 5.0:
+		return
+	if e != _cible:
+		_cible = e
+		_expres = false
+
+
 func _combattre(delta: float) -> void:
 	var d := global_position.distance_to(_cible.global_position)
 	if d < 1.5 + def.get("carrure", 0.4) and atteint(_cible):
@@ -496,7 +518,7 @@ func _combattre(delta: float) -> void:
 			_mordre(_cible)
 	else:
 		etat = "course"
-		avancer(_cible.global_position, allure(), delta)
+		_rejoindre(_cible.global_position, allure(), delta)
 
 
 ## La morsure porte un instant après le début du bond, si la proie est toujours là.
@@ -516,7 +538,7 @@ func _mordre(proie: Entite) -> void:
 func _garder(delta: float) -> void:
 	if global_position.distance_to(poste) > 14.0:
 		etat = "course"
-		avancer(poste, def["course"] * 0.8, delta)
+		_rejoindre(poste, def["course"] * 0.8, delta)
 		return
 	_paitre(delta)
 
@@ -594,6 +616,41 @@ func _rentrer(delta: float) -> bool:
 	return true
 
 
+const COINCE := 1.2           # secondes sans avancer avant de passer à travers les murs
+
+## Avance vers ce point. Apprivoisé et coincé, il traverse ce qui le retient (demandé par Max).
+func _rejoindre(p: Vector3, v: float, delta: float, j: Joueur = null) -> void:
+	avancer(p, v, delta)
+	if sauvage() or entrave > 0.0 or (j and j.en_cage):
+		return
+	_t_suivi += delta
+	if _suivi_de == Vector3.INF or _t_suivi > COINCE * 1.5:        # il vient de se mettre en route
+		_suivi_de = global_position
+		_t_suivi = 0.0
+	elif _t_suivi >= COINCE:
+		var fait := Vector2(global_position.x - _suivi_de.x, global_position.z - _suivi_de.z).length()
+		_suivi_de = global_position
+		_t_suivi = 0.0
+		if fait < v * COINCE * 0.35 and global_position.distance_to(p) > 1.5:
+			_fantome = _pres_de(j) if j else p
+			_t_fantome = 6.0
+
+
+## En ligne droite, sans s'arrêter aux murs, jusqu'à l'endroit libre qu'il visait.
+func _traverser(delta: float) -> void:
+	_t_fantome -= delta
+	etat = "course"
+	velocity = Vector3.ZERO
+	bloque = 0.0
+	tourner_vers(_fantome - global_position, delta)
+	global_position = global_position.move_toward(_fantome, allure() * delta)
+	if global_position.distance_to(_fantome) < 0.1 or _t_fantome <= 0.0:
+		global_position = _fantome
+		_fantome = Vector3.INF
+		_suivi_de = Vector3.INF
+		_ecart = Vector3.INF
+
+
 func _suivre(delta: float) -> void:
 	var j := monde.entites.joueur_par_id(maitre)
 	if j == null:
@@ -617,10 +674,10 @@ func _suivre(delta: float) -> void:
 		avancer(global_position, 0.0, delta)
 	elif d > 9.0:
 		etat = "course"
-		avancer(j.global_position, allure(), delta)
+		_rejoindre(j.global_position, allure(), delta, j)
 	elif d > 3.5:
 		etat = "marche"
-		avancer(j.global_position, def["vitesse"] * 1.4, delta)
+		_rejoindre(j.global_position, def["vitesse"] * 1.4, delta, j)
 	else:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
@@ -734,7 +791,7 @@ func _errer(delta: float) -> void:
 			return
 		if global_position.distance_to(poste) > 3.0:
 			etat = "marche"
-			avancer(poste, def["vitesse"], delta)
+			_rejoindre(poste, def["vitesse"], delta)
 		else:
 			etat = "repos"
 			avancer(global_position, 0.0, delta)
@@ -855,7 +912,7 @@ func blesser(coup: float, source: Entite, _infos := {}) -> void:
 		elif sauvage():
 			_cible = source
 		elif pv > 0.0:
-			aider(source)
+			_riposter(source)
 			gagner_xp(coup * 0.15)       # encaisser aussi endurcit
 	if pv <= 0.0:
 		mort = true
