@@ -780,6 +780,44 @@ func cacher() -> void:
 			n.visible = false
 
 
+## Le joueur blobe : la réaction du blob, puis tout se brouille, des bruits idiots, et le récit qui n'explique rien.
+func ecran_blobage(nom: String, textes: Array) -> void:
+	fermer_menu()
+	ordres.fermer()
+	var flou := ColorRect.new()
+	_plein(flou)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/flou_ecran.gdshader")
+	mat.set_shader_parameter("force", 0.0)
+	flou.material = mat
+	_racine.add_child(flou)
+	_nouveau_rideau()
+	_soigne = true
+	var tw := _rideau
+	tw.tween_method(func(x: float): mat.set_shader_parameter("force", x), 0.0, 1.0, 0.9)
+	for k in 6:
+		tw.tween_callback(_bruit_de_blobage.bind(flou))
+		tw.tween_interval(0.75)
+	tw.tween_callback(func():
+		_soigne = false
+		dialogue(nom, textes))
+	tw.tween_method(func(x: float): mat.set_shader_parameter("force", x), 1.0, 0.0, 1.0)
+	flou.tree_exiting.connect(func(): _soigne = false)
+	# Le rideau peut être repris par autre chose (une capture) : le flou part de toute façon
+	get_tree().create_timer(6.6).timeout.connect(flou.queue_free)
+
+
+func _bruit_de_blobage(sur: Control) -> void:
+	var l := Style.label(ParolesBlobage.BRUITS.pick_random(), randi_range(34, 58), Style.TEXTE, true)
+	sur.add_child(l)
+	l.position = sur.size * Vector2(randf_range(0.12, 0.62), randf_range(0.15, 0.75))
+	l.rotation = randf_range(-0.2, 0.2)
+	Sons.jouer(["blob", "coup_bois", "rebond", "sonnette", "blobage"].pick_random())
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 50.0, 1.5)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.0)
+
+
 func occupe() -> bool:
 	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 

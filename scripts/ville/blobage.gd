@@ -8,24 +8,62 @@ extends Node
 const PORTEE_VILLE := 120.0      # le blob doit être à cette distance d'une ville pour prendre ce métier
 const RENCONTRE := 4.5           # distance à laquelle un passant l'attrape
 const REPOS := [35.0, 80.0]      # secondes entre deux clients
-const DUREE := [20.0, 30.0]      # secondes enfermés
+const DUREE := [8.0, 14.0]       # secondes enfermés
 const LOIN := [110.0, 190.0]     # secondes entre deux paies quand aucun joueur n'est en ville
+const REVIENT := 240.0           # secondes avant qu'un même habitant recommence
+const DE_VILLE := {"ville": [18, 4], "village": [10, 2]}      # blobs qui vivent là, dont combien blobent ; dans une ville fondée, selon sa population
+const VIE := 190.0               # au-delà, les blobs de la ville disparaissent
 const COFFRE := 60.0             # un coffre à cette distance des murs de la ville convient encore
 const OCCUPES := ["garde", "marchand", "soignant", "aubergiste", "maire"]
 const PAIE := [12, 20]
 
-const ATTRAPE := ["Hmm, j'vais te blober, toi !", "Toi, viens là que je te blobe.", "Ah, un blobeur ! Allez, hop.", "Ça tombe bien, j'ai justement rien blobé cette semaine.", "Blobons, blobons. Par ici !"]
-const FINI := ["Voilà. C'est blobé.", "Deux fois à gauche, une fois à droite. Blobé !", "Ma grand-mère blobait plus vite, mais bon.", "Et encore un mardi de blobé.", "Impeccable. Même le plafond est blobé."]
-const OCCUPE := ["Oh, y a du monde. On blobera demain.", "Bon, tant pis, la maison est prise."]
-const BRUITS := ["Boing !", "Pouet ?", "Gling gling !", "Cot cot !", "Tagada tagada", "Plaf !", "Ding !", "Blob ?!", "Coin !", "Tut tut !", "Blob blob !", "La louche ! Passe la louche !", "Non, l'autre louche !", "Qui a mis un canard ici ?", "Sept ! J'ai dit sept !", "C'est à l'envers !"]
+const REPLIQUE := 1.9             # secondes entre deux répliques d'un dialogue
+const PRIX := 12                 # ce que paie un joueur qui va blober
+const CADEAUX := ["legumes", "fleur", "champignon", "branche", "pain", "baies"]
 
 var monde: Monde
 var scenes := {}                 # blob -> {c, v, lot, etape} chez tout le monde ; l'hôte y ajoute {t, essais}
 var _nuages := {}                # blob -> décor flou, à l'écran
-var _dates := {}                 # habitant (son numéro d'entité) -> jour où il a blobé
+var _dates := {}                 # habitant (son numéro d'entité) -> heure de _horloge où il a blobé
+var _horloge := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	_horloge += delta
 
 
 # ============================================================ L'hôte décide
+
+## Combien de blobs vivent dans cette ville, et combien y blobent.
+func effectif(v: Ville) -> Array:
+	var n := v.societe.population()
+	if n < 3:
+		return [0, 0]
+	return DE_VILLE[v.plan.modele] if DE_VILLE.has(v.plan.modele) else [clampi(2 + n / 3, 3, 14), clampi(n / 8, 1, 3)]
+
+
+## Les blobs de la ville n'existent que quand un joueur y est. Appelé chaque seconde par la ville.
+func peupler(v: Ville) -> void:
+	if not v._eveillee:
+		if not monde.joueur_proche(v.plan.centre, VIE):
+			for b: Blob in monde.entites.blobs_de("@" + v.plan.id):
+				if scenes.has(b.eid):
+					_finir(b, scenes[b.eid], false)
+				monde.entites.retirer(b.eid)
+		return
+	if v.dressee != 2:
+		return
+	var la := monde.entites.blobs_de("@" + v.plan.id)
+	var voulu := effectif(v)
+	for k in mini(voulu[0] - la.size(), 3):
+		var blobe: bool = la.filter(func(b): return b.ordre == "blober").size() < voulu[1]
+		var d := Blob.neuf().merged({"maitre": "@" + v.plan.id, "ordre": "blober" if blobe else "flane", "poste": v.plan.centre,
+			"habit": ["", "", "bois", "mine", "jardin", "cueillette", "elevage", "entretien", "atelier"].pick_random()}, true)
+		var b := monde.entites.creer("blob", d, _flanerie(v)["pos"], randf() * TAU) as Blob
+		b.client_dans = randf_range(3.0, 20.0)
+		b._t = randf_range(0.0, 6.0)
+		la.append(b)
+
 
 ## La ville où ce blob exerce, d'après son poste.
 func ville_de(p: Vector3, marge := 0.0) -> Ville:
@@ -52,6 +90,7 @@ func agir(b: Blob, delta: float) -> void:
 	if v == null:                # la ville n'existe plus
 		b.changer_ordre("rester", b.global_position)
 		return
+	var ouvert := _ouvert() if b.ordre == "blober" else (monde.ciel.heure > 6.3 and monde.ciel.heure < 21.5)
 	b.client_dans -= delta
 	if b.a_ranger >= 0:
 		_ranger(b, v, delta)
@@ -61,22 +100,31 @@ func agir(b: Blob, delta: float) -> void:
 		return
 	if not v._eveillee:          # personne pour regarder : seule la paie compte
 		b._immobile(delta, "repos")
-		if b.client_dans <= 0.0 and _ouvert():
+		if b.client_dans <= 0.0 and ouvert and not b.de_ville():
 			b.client_dans = randf_range(LOIN[0], LOIN[1])
 			_payer(b)
 		return
-	if b.client_dans <= 0.0 and _ouvert() and b._pas > 0:
+	if b.ordre == "blober" and b.client_dans <= 0.0 and ouvert and b._pas > 0:
 		b.client_dans = 1.0
 		if _chercher_client(b, v):
 			return
 	if b.suivre_chemin(delta):
 		return
 	b._t -= delta
-	b._immobile(delta, "dort" if not _ouvert() else ("salue" if fmod(b._t, 4.0) < 1.6 else "repos"))
+	var geste := "dort" if not ouvert else (b.pause_ville if b.ordre == "flane" else ("salue" if fmod(b._t, 4.0) < 1.6 else "repos"))
+	if b.de_ville():             # nombreux : pas de physique pour ceux qui ne bougent pas
+		b.etat = geste
+		b.charge = 0
+	else:
+		b._immobile(delta, geste)
 	if b._t > 0.0 or v._budget <= 0:
 		return
 	v._budget -= 1
-	b._t = randf_range(3.0, 7.0) if _ouvert() else 40.0
+	b._t = randf_range(3.0, 7.0) if ouvert else 40.0
+	if b.ordre == "flane" and ouvert:
+		b.pause_ville = ["repos", "repos", "repos", "salue", "salue", "cueille", "dort"].pick_random()
+		b._t = randf_range(4.0, 11.0)
+		b.charge = randi_range(1, 3) if randf() < 0.3 else 0
 	b.prendre_chemin(v.trajet(b.global_position, _flanerie(v)))
 
 
@@ -84,8 +132,12 @@ func _ouvert() -> bool:
 	return monde.ciel.heure > 7.5 and monde.ciel.heure < 20.0
 
 
-## Un coin de rue où il y a du passage.
+## Un coin de rue où il y a du passage, ou les pas d'un habitant qui se promène.
 func _flanerie(v: Ville) -> Dictionary:
+	if randf() < 0.4 and not v._corps.is_empty():
+		var c: Citoyen = v._corps.values().pick_random()
+		if not c.mort and v.contient(c.global_position) and v.batiment_a(c.global_position) < 0:
+			return v._point(v.plan.local(c.global_position) + Vector2.from_angle(randf() * TAU) * 1.3, randf() * TAU, "repos")
 	var q: Vector2 = v.plan.groupes.pick_random() if not v.plan.groupes.is_empty() else Vector2.ZERO
 	return v._point(q + Vector2.from_angle(randf() * TAU) * randf_range(1.8, 4.0), randf() * TAU, "repos")
 
@@ -99,14 +151,14 @@ func _chercher_client(b: Blob, v: Ville) -> bool:
 		var i := _maison(v, c)
 		if i < 0:
 			continue
-		_dates[c.eid] = monde.ciel.jour
+		_dates[c.eid] = _horloge
 		c.sort = "blobe"
 		c.chemin = PackedVector3Array()
 		c.pas = 0
 		v._liberer(c)
-		scenes[b.eid] = {"c": c.eid, "v": v.plan.id, "lot": i, "etape": "approche", "t": 0.0, "essais": 0}
+		scenes[b.eid] = {"c": c.eid, "v": v.plan.id, "lot": i, "etape": "approche", "t": 0.0, "essais": 0, "mots": ParolesBlobage.RENCONTRES.pick_random().duplicate(), "au_blob": false, "avant_mot": 0.0}
 		_etape.rpc(b.eid, c.eid, v.plan.id, i, "approche")
-		_dire.rpc(c.eid, ATTRAPE.pick_random())
+		monde.entites.montrer_action(c, "salut")
 		return true
 	return false
 
@@ -114,7 +166,7 @@ func _chercher_client(b: Blob, v: Ville) -> bool:
 ## Un adulte qui se promène dehors, sans rien d'important à faire.
 func convient(c: Citoyen, v: Ville) -> bool:
 	return not c.metier in OCCUPES and not c.mort and c.assomme <= 0.0 and c.sort == "routine" and c.is_physics_processing() \
-		and not c.etat in ["dort", "assis", "porte", "porte_eau"] and c.id != v.prison.gardien and _dates.get(c.eid, -1) != monde.ciel.jour \
+		and not c.etat in ["dort", "assis", "porte", "porte_eau"] and c.id != v.prison.gardien and _horloge - _dates.get(c.eid, -REVIENT) >= REVIENT \
 		and v.batiment_a(c.global_position) < 0
 
 
@@ -155,6 +207,14 @@ func _jouer(b: Blob, s: Dictionary, delta: float) -> void:
 		return
 	s["t"] += delta
 	b.velocity = Vector3.ZERO
+	s["avant_mot"] -= delta
+	if s["avant_mot"] <= 0.0 and not s["mots"].is_empty():
+		s["avant_mot"] = REPLIQUE
+		if s["au_blob"]:
+			monde.entites.faire_parler(b, s["mots"].pop_front())
+		else:
+			_dire.rpc(c.eid, s["mots"].pop_front())
+		s["au_blob"] = not s["au_blob"]
 	match s["etape"]:
 		"approche":
 			var vers := (b.global_position - c.global_position) * Vector3(1, 0, 1)
@@ -164,19 +224,24 @@ func _jouer(b: Blob, s: Dictionary, delta: float) -> void:
 			c.etat = "marche" if vers.length() > 0.8 else "repos"
 			if vers.length() > 0.8:
 				c.global_position += vers.normalized() * 1.3 * delta
-			elif s["t"] > 1.8:
+			elif s["mots"].is_empty() and s["avant_mot"] <= 0.4:
 				_partir(b, c, v, s)
 		"porte":
+			if s["mots"].is_empty() and s["avant_mot"] < -2.5 and not s.has("muet"):
+				s["muet"] = true
+				s["au_blob"] = false
+				s["mots"] = [ParolesBlobage.EN_ROUTE.pick_random(), LangueBlob.phrase("fier")]
 			_dans_les_bras(b, c)
 			if c.pas < c.chemin.size():
 				if s["t"] > 120.0:
 					_finir(b, s, false)
 			elif v.batiment_a(c.global_position) == s["lot"]:
 				if not libre(v, s["lot"], c):
-					_dire.rpc(c.eid, OCCUPE.pick_random())
+					_dire.rpc(c.eid, ParolesBlobage.OCCUPE.pick_random())
 					_finir(b, s, false)
 					return
 				s["t"] = 0.0
+				s["mots"] = []
 				s["fin"] = randf_range(DUREE[0], DUREE[1])
 				_etape.rpc(b.eid, c.eid, s["v"], s["lot"], "dedans")
 			elif s["essais"] < 3:
@@ -189,8 +254,9 @@ func _jouer(b: Blob, s: Dictionary, delta: float) -> void:
 			if v.portes[s["lot"]] == null or v.portes[s["lot"]]["ouverte"]:       # on a forcé la porte
 				_finir(b, s, false)
 			elif s["t"] > s["fin"]:
-				_dire.rpc(c.eid, FINI.pick_random())
-				_finir(b, s, true)
+				var mots: Array = ParolesBlobage.FINI.pick_random()
+				_dire.rpc(c.eid, mots[0])
+				_finir(b, s, true, mots[1])
 
 
 func _partir(b: Blob, c: Citoyen, v: Ville, s: Dictionary) -> void:
@@ -222,7 +288,7 @@ func _dans_les_bras(b: Blob, c: Citoyen) -> void:
 	b.etat = "salue"
 
 
-func _finir(b: Blob, s: Dictionary, paye: bool) -> void:
+func _finir(b: Blob, s: Dictionary, paye: bool, dernier_mot := "Blob !") -> void:
 	var c := monde.entites.liste.get(s["c"]) as Citoyen
 	var v: Ville = monde.villes.get(s["v"])
 	_etape.rpc(b.eid, s["c"], s["v"], s["lot"], "")
@@ -236,11 +302,12 @@ func _finir(b: Blob, s: Dictionary, paye: bool) -> void:
 	if c and not c.mort and c.sort == "blobe":
 		c.sort = "routine"
 		v.reprendre(c)
-		c.attente = 2.5
+		c.attente = 3.0
 	if paye:
-		_payer(b)
-		b.gagner_xp(3.0)
-		b.crier("fier")
+		if not b.de_ville():
+			_payer(b)
+			b.gagner_xp(3.0)
+		monde.entites.faire_parler(b, dernier_mot)
 
 
 ## Un coup, une explosion : on n'emporte plus personne. Faux s'il est enfermé, hors d'atteinte.
@@ -322,6 +389,86 @@ func _porte_vers(v: Ville, p: Vector3) -> Vector2:
 	return l[0]
 
 
+# --- Quand c'est le joueur qui va blober ---
+
+## Le joueur aborde un blob qui a ce métier.
+func aborder(j: Joueur, b: Blob) -> void:
+	if scenes.has(b.eid):
+		b.crier("salut")
+		return
+	b.saluer(j)
+	_retenir(b)
+	_proposer(j, b, ParolesBlobage.ACCUEIL.pick_random())
+
+
+func _tarif(j: Joueur, b: Blob) -> int:
+	return 0 if b.maitre == j.ident else PRIX
+
+
+func _proposer(j: Joueur, b: Blob, textes: Array, explique := false) -> void:
+	var n := _tarif(j, b)
+	var choix := ["On va blober !" + (" (%d %s)" % [n, DB.MONNAIE] if n > 0 else "")]
+	if not explique:
+		choix.append("C'est quoi, blober ?")
+	choix.append("Pas aujourd'hui")
+	monde.annexes._attente[j.ident] = {"genre": "blober", "eid": b.eid, "page": "accueil", "explique": explique}
+	monde.actions.montrer_dialogue(j, b.nom, textes, choix)
+
+
+## Il attend la réponse sans partir avec quelqu'un d'autre.
+func _retenir(b: Blob) -> void:
+	b.prendre_chemin(PackedVector3Array())
+	b._t = 25.0
+	b.client_dans = maxf(b.client_dans, 25.0)
+
+
+func repondre(j: Joueur, a: Dictionary, i: int) -> void:
+	var b := monde.entites.liste.get(a["eid"]) as Blob
+	if b == null or b.ordre != "blober" or scenes.has(b.eid) or b.global_position.distance_to(j.global_position) > 8.0:
+		return
+	_retenir(b)
+	if a["page"] == "detail":
+		_blober_avec(j, b, clampi(i, 0, ParolesBlobage.CHOIX.size() - 1))
+	elif i == 0:
+		if j.fiche["argent"] < _tarif(j, b):
+			monde.actions.montrer_dialogue(j, b.nom, ["Blob.", "Il retourne tes poches, vides, et les remet en place avec tact."])
+			return
+		monde.annexes._attente[j.ident] = {"genre": "blober", "eid": b.eid, "page": "detail"}
+		monde.actions.montrer_dialogue(j, b.nom, ParolesBlobage.DETAIL.pick_random(), ParolesBlobage.CHOIX)
+	elif i == 1 and not a["explique"]:
+		_proposer(j, b, ParolesBlobage.EXPLIQUE.pick_random(), true)
+	else:
+		b._t = 1.0
+		monde.actions.montrer_dialogue(j, b.nom, ParolesBlobage.refus())
+
+
+## Tout devient flou, on entend n'importe quoi, puis on se retrouve là, avec un objet sans rapport.
+func _blober_avec(j: Joueur, b: Blob, k: int) -> void:
+	var n := _tarif(j, b)
+	if j.fiche["argent"] < n:
+		return
+	j.fiche["argent"] -= n
+	if n > 0 and not b.de_ville():
+		b.prendre({"eclats": n})
+		var v := ville_de(b.poste)
+		b.a_ranger = _coffre(b, v) if v else -1
+	j.repit = maxf(j.repit, monde.temps_jeu + 12.0)
+	var cadeau: String = CADEAUX.pick_random()
+	monde.actions.donner(j, cadeau, 1, false)
+	b._t = 8.0
+	var fin: Array = ParolesBlobage.REACTIONS[k] + ["...", ParolesBlobage.APRES.pick_random(), "Il te reste dans la main : %s." % DB.nom_objet(cadeau).to_lower()]
+	if j.local:
+		_flouter(b.nom, fin)
+	else:
+		_flouter.rpc_id(j.pair, b.nom, fin)
+	monde.entites.faire_parler(b, LangueBlob.phrase("fier"))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _flouter(nom: String, fin: Array) -> void:
+	monde.interface.ecran_blobage(nom, fin)
+
+
 # ============================================================ Chez tout le monde
 
 @rpc("authority", "call_local", "reliable")
@@ -354,7 +501,7 @@ func _etape(eid: int, qui: int, ville: String, lot: int, etape: String) -> void:
 func _dire(eid: int, texte: String) -> void:
 	var c := monde.entites.liste.get(eid) as Citoyen
 	if c and not monde.headless:
-		bulle(c, texte, c.taille + 0.62, 3.5)
+		bulle(c, texte, c.taille + 0.62, REPLIQUE + 0.7)
 
 
 ## Quelques mots qui montent et s'effacent.
@@ -437,5 +584,5 @@ class Nuage extends Node3D:
 		_bruit -= delta
 		if _bruit < 0.0:
 			_bruit = randf_range(1.6, 3.4)
-			Blobage.bulle(_porte, Blobage.BRUITS.pick_random(), randf_range(2.5, 2.9), 1.8, 30.0)
+			Blobage.bulle(_porte, ParolesBlobage.BRUITS.pick_random(), randf_range(2.5, 2.9), 1.8, 30.0)
 			Sons.jouer(["blob", "coup_bois", "rebond", "sonnette", "blobage"].pick_random(), _porte.global_position, 25.0)

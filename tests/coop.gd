@@ -405,11 +405,13 @@ func _invite_grande() -> void:
 	ok(await jusqua(func(): return m.entites.de_genre("citoyen").filter(func(x): return x.donnees["ville"] == "ocreval").size() > 40, 25), "Ocreval et ses habitants")
 	ok(m.villes["ocreval"].dressee == 2 or await jusqua(func(): return m.villes["ocreval"].dressee == 2, 15), "ses maisons sont debout")
 	var v: Ville = m.villes["ocreval"]
-	ok(await jusqua(func(): return m.blobage.scenes.values().any(func(s): return s["etape"] == "porte"), 80), "je vois un habitant emporter mon blob")
-	ok(await jusqua(func(): return m.blobage.scenes.values().any(func(s): return s["etape"] == "dedans"), 90), "puis s'enfermer")
-	var s: Dictionary = m.blobage.scenes.values()[0]
+	# Ocreval a aussi ses propres blobeurs : on ne suit que le mien
+	var sienne := func(etape: String): return m.blobage.scenes.keys().any(func(e): return m.entites.liste.has(e) and m.entites.liste[e].maitre == j.ident and m.blobage.scenes[e]["etape"] == etape)
+	ok(await jusqua(func(): return sienne.call("porte"), 80), "je vois un habitant emporter mon blob")
+	ok(await jusqua(func(): return sienne.call("dedans"), 90), "puis s'enfermer")
+	var s: Dictionary = m.blobage.scenes[m.blobage.scenes.keys().filter(func(e): return m.entites.liste[e].maitre == j.ident)[0]]
 	ok(v.verrous.has(s["lot"]) and not m.entites.liste[s["c"]].visible, "porte fermée à clé chez moi aussi, et rien à voir")
-	ok(await jusqua(func(): return m.blobage.scenes.is_empty(), 45) and v.verrous.is_empty() and m.entites.liste[s["c"]].visible, "il ressort, la porte se rouvre")
+	ok(await jusqua(func(): return not sienne.call("dedans"), 45) and not v.verrous.has(s["lot"]) and m.entites.liste[s["c"]].visible, "il ressort, la porte se rouvre")
 	await attendre(1.0)
 
 

@@ -8,6 +8,7 @@ const MARCHE := 1.7
 const COURSE := 4.6
 const COUCHE := 16               # couche physique à part : on ne reste jamais coincé derrière un blob
 const PORTEE_TRAVAIL := 45.0
+const PORTEE_EN_VILLE := 75.0
 const TAILLE_SAC := 8
 const NIVEAU_MAX := 10
 
@@ -45,6 +46,7 @@ var _t_detour := 0.0
 var _sieste := 0.0
 
 # Métier « blober », côté hôte (voir Blobage)
+var pause_ville := "repos"       # ce qu'il fait entre deux promenades
 var client_dans := 20.0          # secondes avant qu'un passant puisse l'emporter
 var a_ranger := -1               # coffre où il va poser sa paie
 var route_faite := false
@@ -78,6 +80,9 @@ func initialiser() -> void:
 	corps.scale = Vector3.ONE * taille
 	capsule(0.27, 0.95)
 	menager(0.8, 1.2)
+	if de_ville():               # ils sont nombreux : on ne les dessine pas de loin
+		for mi: GeometryInstance3D in corps.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = minf(mi.visibility_range_end, PORTEE_EN_VILLE)
 	_etiquette = _texte(1.32 * taille, 38, 12.0)
 	_bulle = _texte(1.62 * taille, 58, 32.0)
 	_bulle.visible = false
@@ -105,6 +110,11 @@ func a_vendre() -> bool:
 	return maitre.begins_with("#")
 
 
+## Un blob de la ville : il y vit, n'appartient à aucun joueur et n'est pas sauvegardé (voir Blobage.peupler).
+func de_ville() -> bool:
+	return maitre.begins_with("@")
+
+
 func travaille() -> bool:
 	return DB.METIERS.has(ordre) and not sauvage() and not a_vendre()
 
@@ -117,10 +127,10 @@ func maj_infos() -> void:
 		_etiquette.font_size = 26            # une cage n'est pas large
 		_etiquette.modulate = Color(1.0, 0.85, 0.45)
 	else:
-		_etiquette.text = "%s  niv. %d" % [nom, niveau]
+		_etiquette.text = nom if de_ville() else "%s  niv. %d" % [nom, niveau]
 		_etiquette.font_size = 38
 		_etiquette.modulate = Color(0.80, 0.75, 1.0)
-	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine", "forgeron": "atelier"}.get(tache, "") if cite != "" else (ordre if travaille() else ""))
+	corps.equiper({"fermier": "cueillette", "bucheron": "bois", "macon": "mine", "ferrailleur": "mine", "forgeron": "atelier"}.get(tache, "") if cite != "" else (ordre if travaille() else donnees.get("habit", "")))
 
 
 func infos() -> Dictionary:
@@ -208,7 +218,7 @@ func _physics_process(delta: float) -> void:
 	if not simule():
 		suivre_reseau(delta)
 		return
-	if not monde.blobage.scenes.has(eid) and (not ordre in ["cite", "blober"] or _pas >= _chemin.size()):      # sur un trajet, il passe : repoussé par un joueur immobile, il n'arriverait jamais
+	if not monde.blobage.scenes.has(eid) and (not ordre in ["cite", "blober", "flane"] or _pas >= _chemin.size()):      # sur un trajet, il passe : repoussé par un joueur immobile, il n'arriverait jamais
 		_s_ecarter(delta)
 	if etat == "vole" or _sonne > 0.0:
 		_culbute(delta)
@@ -229,7 +239,7 @@ func _physics_process(delta: float) -> void:
 		_au_poste(delta)
 	elif ordre == "cite":
 		_citadin(delta)
-	elif ordre == "blober":
+	elif ordre in ["blober", "flane"]:
 		monde.blobage.agir(self, delta)
 	else:
 		_travailler(delta)

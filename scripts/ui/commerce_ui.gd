@@ -89,7 +89,7 @@ func montrer(d: Dictionary) -> void:
 	if d["rayon"] != "":
 		_rayon = d["rayon"]
 		var g: String = d["genre"] if d["genre"] != "" else ("blobs" if d["rayon"] == "Blobs" else "")
-		_accueil.text = Histoire.accueil() if g == "" else "%s « %s »" % [d["qui"] + " :" if d["qui"] != "" else "", Boutiques.accueil(g)]
+		_accueil.text = "" if g == "" else "%s « %s »" % [d["qui"] + " :" if d["qui"] != "" else "", Boutiques.accueil(g)]
 		_faire_onglets()
 		monde.interface.fermer_menu()
 		monde.interface._hud.visible = false

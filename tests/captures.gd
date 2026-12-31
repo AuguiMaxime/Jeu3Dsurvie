@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"arene", "blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
+			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -1548,7 +1548,7 @@ func _registre() -> void:
 	m.interface._registre.visible = false
 
 
-## Le coin du marché, avec Basile, Zora et les blobs à vendre.
+## Le coin du marché, avec Léonie et Gustave.
 func _marche() -> void:
 	m.ciel.heure = 10.5
 	var v: Vector3 = m.lieu("village")["pos"]
@@ -1627,15 +1627,6 @@ func _travail() -> void:
 
 ## La boutique de blobs, l'enclos d'animaux, les étals et l'auberge de Hauteroche.
 func _boutiques() -> void:
-	var e := m.gen.enclos
-	aller(e + Vector3(-3, 0, 12), e)
-	m.interface._hud.visible = false
-	m.local.modele.visible = false
-	await get_tree().create_timer(1.5).timeout
-	var vue := _cam(e + Vector3(-6, 3.2, 13), e + Vector3(-5, 1.2, -1))
-	vue.fov = 62
-	await photo("refuge_marche", 8)
-	vue.queue_free()
 	await _entrer_en_ville(10.0)
 	m.ville._placer_tous()
 	await get_tree().create_timer(2.5).timeout
@@ -1730,17 +1721,49 @@ func _blober() -> void:
 	await _vue_ville("dedans", 10.0, t * (q + Vector3(1.9 if q.x < 0 else -1.9, 0.6, -1.2)) - o, n - o)
 
 
+## Les blobs qui vivent en ville, et le dialogue quand on va blober.
+func _blobs_ville() -> void:
+	await _entrer_en_ville(10.0)
+	m.ville._placer_tous()
+	await get_tree().create_timer(12.0).timeout
+	await _vue_ville("blobs_place", 10.0, Vector3(4, 5, 24), Vector3(0, 0.5, 4))
+	await _vue_ville("blobs_rue", 10.0, Vector3(16, 1.8, 13), Vector3(-6, 1.0, -4))
+	while m.blobage.scenes.is_empty():
+		await get_tree().process_frame
+	var eid: int = m.blobage.scenes.keys()[0]
+	var c: Citoyen = m.entites.liste[m.blobage.scenes[eid]["c"]]
+	var b: Blob = m.entites.liste[eid]
+	await get_tree().create_timer(3.0).timeout
+	var o := m.gen.ville.centre
+	var cote := (b.global_position - c.global_position).normalized().rotated(Vector3.UP, PI / 2)
+	await _vue_ville("blobs_dialogue", 10.0, c.global_position + cote * 3.2 + Vector3.UP * 1.6 - o, c.global_position + Vector3.UP * 1.3 - o, 2)
+	b = m.entites.blobs_de("@" + m.ville.plan.id).filter(func(x): return x.ordre == "blober" and not m.blobage.scenes.has(x.eid))[0]
+	b.prendre_chemin(PackedVector3Array())
+	b.client_dans = 90.0
+	m.local.en_cage = false
+	m.actions.teleporter(m.local, b.global_position + Vector3(0, 0.1, 1.6))
+	m.local.lacet = 0.0
+	await get_tree().create_timer(0.5).timeout
+	m.actions.interagir("blob", b.eid)
+	m.interface._dialogue_suivant()
+	await photo("blober_joueur", 6)
+	m.interface._repondre(0)
+	m.interface._dialogue_suivant()
+	await photo("blober_choix", 6)
+	m.interface._repondre(2)
+	await get_tree().create_timer(3.0).timeout
+	await photo("blober_flou", 2)
+
+
 func _commerce() -> void:
 	m.local.fiche["argent"] = 640
 	_remplir()
-	var b: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.donnees.get("rayon", "") == "Ressources")[0]
+	var b: Pnj = m.entites.de_genre("pnj").filter(func(x): return x.donnees.get("genre", "") == "primeur")[0]
 	aller(b.global_position + Vector3(0, 0, 2.8), b.global_position)
 	_exemple("rose", 2, b.global_position + Vector3(-1.5, 0, 3.5), {"maitre": m.local.ident, "niveau": 3})
 	await get_tree().create_timer(0.4).timeout
 	m.commerce.ouvrir(m.local, "village", "Ressources")
 	await photo("commerce", 5)
-	m.commerce.ouvrir(m.local, "village", "Blobs")
-	await photo("commerce_blobs", 5)
 	m.interface.commerce.fermer()
 
 

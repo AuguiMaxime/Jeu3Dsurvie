@@ -1390,6 +1390,7 @@ func _physics_process(delta: float) -> void:
 	prison.battement()
 	_suivre_champs(int(societe.fait - avant))
 	_appliquer()
+	monde.blobage.peupler(self)
 	if plan.vend_des_betes():
 		monde.commerce.montrer_betes(plan.id, repere_parc(), _presente and dressee == 2)
 	var proche := monde.joueur_proche(plan.centre, VUE)
@@ -1860,7 +1861,7 @@ func _ouvrir_devant() -> void:
 		if portes[i]:
 			portes[i]["passage"] = false
 	for e: Entite in monde.entites.liste.values():
-		if (e is Citoyen and e.ville == self and not e.mort or e is Blob and e.ordre == "blober") and e.is_physics_processing() and e.etat in ["marche", "course", "porte", "porte_eau"]:
+		if (e is Citoyen and e.ville == self and not e.mort or e is Blob and e.ordre in ["blober", "flane"]) and e.is_physics_processing() and e.etat in ["marche", "course", "porte", "porte_eau"]:
 			for i in portes.size():
 				if portes[i] and not verrous.has(i) and e.global_position.distance_squared_to(portes[i]["centre"]) < 3.2:
 					if portes[i]["angle"] == 0.0 and not portes[i]["passage"]:
