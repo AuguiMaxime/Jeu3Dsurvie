@@ -146,6 +146,8 @@ func _process(_d: float) -> void:
 
 ## Refait la page quand le sac, les coffres, l'heure ou la flamme ont changé.
 func maj() -> void:
+	if _id is int and not monde.structures.pieces.has(_id):      # détruite pendant qu'on la regardait
+		return
 	var f := monde.local.fiche
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
 	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
