@@ -43,7 +43,7 @@ func _ready() -> void:
 	e.custom_minimum_size.y = 20
 	v.add_child(e)
 	_contenu = VBoxContainer.new()
-	_contenu.add_theme_constant_override("separation", 10)
+	_contenu.add_theme_constant_override("separation", 6)
 	v.add_child(_contenu)
 	_info = Style.label(Reseau.message_menu, 18, Style.ACCENT)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -51,6 +51,8 @@ func _ready() -> void:
 	Reseau.message_menu = ""
 	Reseau.connexion_echouee.connect(func(): _info.text = "Connexion impossible. Vérifie l'adresse et que l'hôte est bien en partie.")
 	_accueil()
+	if _info.text == "" and not Textes.problemes.is_empty():
+		_info.text = "Dialogues : %d à vérifier, voir « A VERIFIER.txt » dans leur dossier." % Textes.problemes.size()
 
 
 func _bouton(t: String, f: Callable) -> void:
@@ -68,8 +70,16 @@ func _accueil() -> void:
 	_bouton("Héberger une partie", func(): _choix_monde(true))
 	_bouton("Rejoindre un ami", _rejoindre)
 	_bouton("Éditeur de carte", _editeur)
+	if Textes.ou() != "":
+		_bouton("Modifier les dialogues", _dialogues)
 	_bouton("Réglages", _reglages)
 	_bouton("Quitter", func(): get_tree().quit())
+
+
+## Ouvre le dossier où Max écrit ce que disent les personnages (voir Textes).
+func _dialogues() -> void:
+	OS.shell_open(Textes.ou())
+	_info.text = "Le dossier DIALOGUES s'ouvre. Modifie un fichier, enregistre : c'est dans le jeu." if Textes.problemes.is_empty() else "%d chose%s à vérifier dans tes dialogues : ouvre « A VERIFIER.txt »." % [Textes.problemes.size(), "s" if Textes.problemes.size() > 1 else ""]
 
 
 func _choix_monde(heberge: bool) -> void:

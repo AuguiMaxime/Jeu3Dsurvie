@@ -1,0 +1,34 @@
+# 8 - HISTOIRE ET LORE
+# Ta page pour inventer le monde.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Lore : ce que racontent les habitants]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Vide pour l'instant. Dès que tu y mets des phrases, les habitants de toutes les villes
+# en glissent une de temps en temps dans leurs discussions.
+
+
+# ---------------------------------------------------------------------------
+# Les notes ci-dessous ne sont PAS dans le jeu : c'est ton brouillon.
+# Tu peux y écrire ce que tu veux et ajouter d'autres titres qui commencent par « Notes ».
+# Quand tu seras prêt, dis-le à Claude : il s'en servira pour créer l'histoire.
+# ---------------------------------------------------------------------------
+
+[Notes : l'invasion et le virus]
+
+
+[Notes : les blobs]
+
+
+[Notes : les factions et les villes]
+
+
+[Notes : personnages à créer]
+# Son nom, où il vit, ce qu'il dit, ce qu'il demande.
+
+
+[Notes : l'histoire principale]
+

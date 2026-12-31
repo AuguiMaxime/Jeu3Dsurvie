@@ -90,6 +90,10 @@ En hébergeant, le bouton « Mode » choisit coop ou PvP ; l'hôte peut encore c
 - Tué par un joueur, on laisse son sac sur place et on se relève au point de départ, protégé 40 secondes ou jusqu'à son premier coup.
 - Les autres joueurs n'apparaissent pas sur la carte. Leurs portes sont verrouillées et leurs constructions ne se démontent pas : il faut les faire sauter. Leurs coffres s'ouvrent si on arrive jusqu'à eux.
 
+## Changer les dialogues
+
+Menu du jeu, « Modifier les dialogues » : le dossier `DIALOGUES` s'ouvre (à côté de `JOUER.bat`, créé au premier lancement). Chaque fichier regroupe des personnages, chaque titre entre crochets une situation. On modifie, on enregistre, on reparle au personnage : pas besoin de relancer. Le mode d'emploi est dans `0 - LIRE D'ABORD.txt`. Ce dossier n'est pas dans le dépôt : une mise à jour n'y touche pas, elle ajoute seulement les nouveaux titres.
+
 ## Ajouter ses sons
 
 Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des noms de [la liste](assets/sons/LISTE.md). Il est joué automatiquement.
@@ -97,14 +101,14 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 ## Organisation du code
 
 - `scripts/auto/db.gd` : objets, recettes, constructions, créatures, quêtes. C'est là qu'on ajoute du contenu.
-- `scripts/monde/histoire.gd` : dialogues.
+- `textes/*.txt` : les phrases d'origine de tous les personnages, lues par `scripts/auto/textes.gd`. Un nouveau dialogue s'écrit là, sous un titre, jamais dans le code : `Textes.hasard("Titre", {"prix": 5})`. L'essai `textes` vérifie que tout se répond. Pour un jeu exporté, ajouter `textes/*.txt` aux fichiers à inclure.
 - `scripts/monde/` : génération de l'île, règles, sauvegarde. L'hôte décide de tout, les invités demandent.
 - `scripts/entites/` : joueur, zombies, animaux, habitants.
 - `scripts/entites/apparence.gd` : visages, coiffures, tenues et couleurs du survivant.
 - `scripts/auto/commandes.gd` : actions et touches. Dans un texte, `{interagir}` affiche la touche du joueur.
 - `scripts/monde/commerce.gd` : marchés, prix, achat et vente. Valeurs de base dans `db.gd` (`VALEURS`).
 - `scripts/monde/elevage.gd` : blessures, soins, repas, production et naissances des animaux, compagnon unique et retour à la base. Les durées sont en haut du fichier.
-- `scripts/ville/` : la grande ville. `plan_ville.gd` (rues et terrains), `batiment.gd` et `meubles.gd` (murs et intérieurs), `societe.gd` (population et ressources, sans affichage), `ville.gd` (les relie au monde), `paroles.gd` (ce que disent les habitants).
+- `scripts/ville/` : la grande ville. `plan_ville.gd` (rues et terrains), `batiment.gd` et `meubles.gd` (murs et intérieurs), `societe.gd` (population et ressources, sans affichage), `ville.gd` (les relie au monde), `paroles.gd` (ce que disent les habitants, selon la ville).
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/personnages_realistes.py` puis `.tscn` : refabrique têtes, vêtements, coiffures et barbes des survivants ; `tools/corps_realistes.py` puis `.tscn` : les zombies (réglages dans `corps_catalogue.py`). Il faut le paquet npm `ara3d-data` 1.4.0 (variable `ARA3D_DATA`, vers son dossier `assets`).

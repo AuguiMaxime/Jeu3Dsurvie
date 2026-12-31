@@ -150,9 +150,9 @@ func parler(j: Joueur, a: Acheteur) -> void:
 	a.ecouter(j)
 	var o: Dictionary = a.donnees["origine"]
 	var chez: String = o["ville"] if o["ville"] != "" else Factions._apres_envers(o["faction"])
-	var t := ["Je viens de loin : %s. On m'a dit qu'ici, on trouvait de quoi remplir un chariot." % chez]
+	var t := [Textes.hasard("Acheteur : bonjour", {"ville": chez})]
 	if a.achats.is_empty():
-		t.append(["Je regarde encore. Les bonnes affaires, ça se mérite.", "Chez nous, il manque toujours quelque chose."].pick_random())
+		t.append(Textes.hasard("Acheteur : il cherche encore"))
 	else:
-		t.append("J'ai ce qu'il me faut. %s dans le coffre de la ville : tout le monde y gagne." % ("%d %s" % [a.achats["argent"], DB.MONNAIE]))
+		t.append(Textes.hasard("Acheteur : il a acheté", {"argent": a.achats["argent"]}))
 	monde.actions.montrer_dialogue(j, a.nom, t)

@@ -1069,7 +1069,7 @@ func interagir(genre: String, id: Variant) -> void:
 			var q := porte_ville(id)
 			if not q.is_empty() and q[0].portes[q[1]]["centre"].distance_to(p) < 6.0:
 				if q[0].verrous.has(q[1]):
-					prevenir(j, "C'est fermé à clé. Derrière, on entend : « %s »" % ParolesBlobage.BRUITS.pick_random())
+					prevenir(j, "C'est fermé à clé. Derrière, on entend : « %s »" % Textes.hasard("Blober : bruits derrière la porte"))
 				else:
 					q[0].basculer_porte(q[1], p)
 		"citoyen", "discuter":

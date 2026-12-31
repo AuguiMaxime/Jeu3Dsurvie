@@ -14,8 +14,6 @@ const ECART := 80.0               # une horde les sent d'aussi loin (voir Hordes
 const RELEVE := [2.0, 4.0]        # jours de jeu avant qu'un autre groupe, ailleurs, remplace un groupe perdu
 const RELEVE_LOIN := 900.0        # il se forme au moins à cette distance de tout joueur
 const ATTENTE := 40.0             # secondes à attendre des traînards avant de les reprendre en route
-const PAROLES := ["On marche de jour, on dort peu. Les chemins ne sont plus sûrs.", "On cherche un endroit où il reste des portes qui ferment.", "Si tu entends grogner derrière la colline, ne va pas voir.",
-	"Il y a des brigands sur les chemins. Ils prennent tout, même les chaussures.", "Bonne route. Et regarde derrière toi.", "On était neuf en partant."]
 
 var monde: Monde
 var liste: Array[Dictionary] = []  # {genre, route, k: avancée en points, sens, pos, n, ids: ses gens s'ils sont là}
@@ -240,7 +238,7 @@ func parler(j: Joueur, v: Voyageur) -> void:
 	if v.mort or v._ennemi != null:
 		return
 	if v.coleres.get(j.ident, 0) > 0:
-		monde.actions.montrer_dialogue(j, v.nom, ["Garde tes distances."])
+		monde.actions.montrer_dialogue(j, v.nom, [Textes.hasard("Voyageur : méfiant")])
 		return
 	v.ecouter(j)
 	monde.entites.montrer_action(v, "salut")
@@ -249,7 +247,7 @@ func parler(j: Joueur, v: Voyageur) -> void:
 		c["dit"] = true
 		monde.annexes._reveler(j, v.nom)
 	else:
-		monde.actions.montrer_dialogue(j, v.nom, [PAROLES.pick_random()])
+		monde.actions.montrer_dialogue(j, v.nom, [Textes.hasard("Voyageur : discussions")])
 
 
 ## Un coup malheureux passe ; au deuxième, tout le groupe riposte.
@@ -268,7 +266,7 @@ func facher(v: Voyageur, source: Entite) -> void:
 	for e in (_gens(c) if not c.is_empty() else [v]):
 		e.coleres[ident] = n
 	if n == 1:
-		monde.entites.prevenir(ident, "%s : « Hé ! Baisse ton arme ! »" % v.nom)
+		monde.entites.prevenir(ident, "%s : « %s »" % [v.nom, Textes.hasard("Voyageur : premier coup reçu")])
 	elif n == Voyageur.PATIENCE:
 		monde.entites.prevenir(ident, "Les voyageurs se défendent !")
 	c.get("aides", {}).erase(ident)
@@ -293,7 +291,7 @@ func _remercier(c: Dictionary, gens: Array) -> void:
 		monde.actions.donner(j, ["bandage", "viande_cuite", "balle_pistolet", "cartouche"].pick_random(), randi_range(2, 4))
 		monde.actions.salir(j)
 		monde.entites.montrer_action(gens[0], "salut")
-		monde.actions.prevenir(j, "%s : « Sans toi, on y passait. Prends ça. »  +%d %s" % [gens[0].nom, prime, DB.MONNAIE])
+		monde.actions.prevenir(j, "%s : « %s »  +%d %s" % [gens[0].nom, Textes.hasard("Voyageur : merci pour l'aide"), prime, DB.MONNAIE])
 	c["aides"] = {}
 
 

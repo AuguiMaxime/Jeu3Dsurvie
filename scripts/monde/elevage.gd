@@ -500,16 +500,16 @@ func proposer(j: Joueur, id: String, qui: Entite = null) -> bool:
 		return false
 	var betes := _betes_a_soigner(j)
 	var noms := " et ".join(betes.slice(0, 2).map(func(a): return a.nom)) if betes.size() < 3 else "tes %d bêtes" % betes.size()
-	var texte := "Tu es dans un sale état. Allonge-toi, je m'occupe de toi."
-	var oui := "Soigne-moi"
+	var texte := Textes.hasard("Soignant : tu es blessé")
+	var oui := 0
 	if _mal_en_point(j) and not betes.is_empty():
-		texte = "Vous êtes dans un sale état. Allonge-toi, je m'occupe de toi et de %s." % noms
-		oui = "Soigne-nous"
+		texte = Textes.hasard("Soignant : toi et tes bêtes", {"betes": noms})
+		oui = 1
 	elif not betes.is_empty():
-		texte = "Je m'occupe de %s. Reste à côté, ça rassure." % noms
-		oui = "Merci, vas-y"
+		texte = Textes.hasard("Soignant : tes bêtes", {"betes": noms})
+		oui = 2
 	monde.annexes._attente[j.ident] = {"genre": "infirmerie", "id": id, "eid": qui.eid if qui else -1, "pos": j.global_position}
-	monde.actions.montrer_dialogue(j, qui.nom if qui else soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), [texte], [oui, "Parlons d'autre chose" if qui else "Pas maintenant"])
+	monde.actions.montrer_dialogue(j, qui.nom if qui else soigneurs[id]["nom"].left(1).to_upper() + soigneurs[id]["nom"].substr(1), [texte], [Textes.boutons("Soignant : boutons pour accepter")[oui], Textes.boutons("Soignant : boutons pour refuser")[0 if qui else 1]])
 	return true
 
 

@@ -3,3 +3,5 @@
 export/
 .DS_Store
 __pycache__/
+# Les dialogues de Max : créés par le jeu, jamais touchés par une mise à jour
+/DIALOGUES/

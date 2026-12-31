@@ -115,17 +115,7 @@ static func valeur_bete(type: String, niveau: int, adulte := true) -> float:
 
 ## Ce que dit celui qui tient ce commerce.
 static func accueil(genre: String) -> String:
-	return {
-		"primeur": ["Cueilli ce matin. Enfin, hier. Enfin, ça se mange.", "Avec des légumes, on tient l'hiver. Sans légumes, on tient jusqu'à mardi."],
-		"boucher": ["C'est du cerf. Si je te le dis, c'est que c'est du cerf.", "Tu chasses ? Je prends tout, tant que ça a quatre pattes."],
-		"armes": ["Regarde avec les yeux. Les mains, c'est après avoir payé.", "Ce que tu ramasses sur les morts, je le reprends. Je ne demande jamais d'où ça vient."],
-		"cuir": ["Touche-moi ce cuir. Une morsure là-dedans, et c'est le zombie qui pleure.", "Rapporte-moi des peaux, je te les paie mieux que les autres."],
-		"outils": ["Un outil, ça se répare. Un doigt, non.", "Bois, fer, boulons : si ça traîne, je l'achète."],
-		"soins": ["Mords dans quelque chose, ça va piquer. Ah, tu viens juste acheter ?", "Fleurs, champignons, bandages. Pour les miracles, c'est la chapelle."],
-		"blobs": ["Docile, increvable, mange n'importe quoi. Il ne dit que blob, mais on s'habitue.", "Les cages, c'est pour les clients. Eux, ils ne pensent même pas à sortir.", "Regarde-moi ces petites bouches rondes. Celui-là blobe comme quatre."],
-		"animaux": ["Ils sont doux. Presque tous. Pas celui-là.", "Un animal bien nourri, ça vaut trois gardes du corps."],
-		"auberge": ["Assieds-toi, il reste de la soupe. Les lits sont à l'étage.", "Ici, on mange, on boit, on dort, et on ne parle pas de dehors.", "Tu as des choses à vendre ? Pose-les là, on verra."],
-	}[genre].pick_random()
+	return Textes.hasard("Aubergiste : accueil" if genre == "auberge" else "Marchand : " + {"primeur": "fruits et légumes", "boucher": "viandes", "cuir": "cuirs", "soins": "remèdes"}.get(genre, genre))
 
 
 # ============================================================ Étals, boutique et enclos

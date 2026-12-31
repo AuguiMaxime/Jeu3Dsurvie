@@ -256,7 +256,7 @@ func crocheter(j: Joueur, cle: String) -> void:
 	if v and v.est_chez_lui(j):
 		v = null
 	if v and not v.ennemi_public(j):             # chez un habitant, être vu suffit
-		v.delit(j, "vol", 0, "Il force un coffre !")
+		v.delit(j, "vol", 0, Textes.hasard("Témoin : un coffre forcé"))
 	if monde.crochetage.tenter(j, "coffre", f[1], v != null):
 		cases(j, cle, true)
 		monde.actions._ouvrir(j, "f:" + cle)

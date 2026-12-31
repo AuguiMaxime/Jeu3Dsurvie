@@ -1,0 +1,30 @@
+COMMENT CHANGER LES DIALOGUES
+
+1. Ouvre un des fichiers numérotés avec un double-clic (Bloc-notes suffit).
+2. Trouve le titre entre crochets, par exemple [Ilyès : discussions]. Ctrl + F cherche un mot.
+3. Change, ajoute ou enlève des phrases dessous. Une phrase = une ligne, même très longue.
+4. Enregistre (Ctrl + S), puis reparle au personnage. Pas besoin de relancer le jeu.
+
+
+CE QUI EST ÉCRIT SOUS CHAQUE TITRE
+
+- « Au hasard, une ligne » : le jeu tire une des lignes. Ajoute des lignes pour varier.
+- « Au hasard, un paragraphe » : le jeu tire un paragraphe et dit ses lignes l'une après l'autre.
+  Une ligne vide sépare deux paragraphes.
+- « À la suite » : toutes les lignes sont dites, dans l'ordre.
+- « Boutons » : les réponses du joueur. Garde le même nombre de lignes et le même ordre.
+
+
+LES MOTS ENTRE ACCOLADES
+
+{prix}, {lieu}, {nb}... : le jeu les remplace tout seul. Tu peux les déplacer dans la phrase ou les enlever.
+Chaque titre indique ceux qui marchent chez lui.
+Ceux-ci marchent dans toutes les discussions et donnent la touche du joueur : {interagir}, {menu}, {carte}.
+
+
+SI TU TE TROMPES
+
+- Le jeu se lance toujours. Si un titre est abîmé ou vide, il reprend la phrase d'origine.
+- Il te dit ce qui cloche dans le fichier « A VERIFIER.txt », et au menu du jeu.
+- Pour retrouver le texte d'origine : efface le titre et ses phrases, enregistre. Au prochain lancement, le jeu le remet en bas du fichier.
+- Les mises à jour du jeu ne touchent jamais à tes phrases : elles ajoutent seulement les nouveaux titres.

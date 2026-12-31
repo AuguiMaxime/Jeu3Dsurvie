@@ -27,6 +27,7 @@ const GROUPES := {
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
 	"ordres": ["_compagnon", "_passage", "_conge", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
+	"textes": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
 	"prouts": ["_prouts"],
@@ -64,7 +65,7 @@ const GROUPES := {
 	"souterrains": [],
 	"camps": [],
 }
-const SANS_MONDE := ["generation", "economie", "editeur", "souterrains", "camps", "refuge"]
+const SANS_MONDE := ["generation", "textes", "economie", "editeur", "souterrains", "camps", "refuge"]
 var echecs := 0
 var m: Monde
 
@@ -89,6 +90,8 @@ func _ready() -> void:
 		await _editeur()
 	if "refuge" in choix:
 		await _refuge_couvert()
+	if "textes" in choix:
+		_textes()
 	if "economie" in choix:
 		_economie()
 		_finances()
@@ -3986,6 +3989,87 @@ func _nouvelle_societe() -> Societe:
 	return s
 
 
+func _textes() -> void:
+	print("Dialogues : chaque titre demandé par le code existe")
+	Textes.suite("Mado : premier réveil")
+	var titres := []
+	for c: String in Annexes.SERVICES.values():
+		titres += [c + " : demande", c + " : pas encore fini", c + " : merci"]
+	for c: String in Evenements.NOMS.values():
+		titres += [c + " : ce qu'il crie", c + " : adieu"]
+	for b: Dictionary in Recrues.BESOINS.values():
+		if b.has("titre"):
+			titres.append(b["titre"])
+	for g: String in Societe.METIERS:
+		if g != "":
+			titres.append("Métier : " + g)
+	for g in ["fruits et légumes", "viandes", "armes", "cuirs", "outils", "remèdes", "blobs", "animaux"]:
+		titres.append("Marchand : " + g)
+	for g in ["calme", "salut", "travail", "fier", "peur", "mal", "dodo", "triste"]:
+		titres.append("Blob : " + g)
+	for g in ["premier", "deuxième", "troisième"]:
+		titres.append("Toi et le blob : %s choix" % g)
+	for g in ["village de zombies", "nid", "repaire de pillards", "maison isolée", "village", "bivouac"]:
+		titres.append("Rumeur : " + g)
+	for g in ["tu t'enfuis", "tu tardes trop", "tu refuses", "tu les frappes"]:
+		titres.append("Brigands : " + g)
+	for g in ["1", "2", "3,50"]:
+		titres.append("Sans-abri : tu donnes " + g)
+	titres += ["Tournée : encore un verre", "Tournée : boutons des autres verres", "Tournée : tu arrêtes", "Habitant : la ville est à toi", "Habitant : la ville est à toi, content", "Habitant : la ville est à toi, mécontent"]
+	var dit := RegEx.create_from_string("Textes\\.(?:hasard|suite|scene|boutons)\\(\"([^\"]+)\"(?! \\+| %)")
+	var ou := ["res://scripts/"]
+	while not ou.is_empty():
+		var d: String = ou.pop_back()
+		for x in DirAccess.get_directories_at(d):
+			ou.append(d + x + "/")
+		for f in DirAccess.get_files_at(d):
+			if f.ends_with(".gd") and f != "textes.gd":
+				for r in dit.search_all(FileAccess.get_file_as_string(d + f)):
+					titres.append(r.get_string(1))
+	var sans := titres.filter(func(t): return not Textes._base.has(Textes._cle(t)))
+	ok(titres.size() > 180 and sans.is_empty(), "%d titres, sans texte : %s" % [titres.size(), sans])
+	var servis := titres.map(func(t): return Textes._cle(t))
+	var perdus := Textes._base.keys().filter(func(c): return not c in servis and not c.begins_with("notes"))
+	ok(perdus.is_empty(), "aucun texte écrit pour rien : %s" % [perdus])
+
+	print("Dialogues : le dossier de Max")
+	Textes.dossier = OS.get_user_data_dir() + "/DIALOGUES/"
+	Textes.installer()
+	ok(Textes.problemes.is_empty() and Textes._a_lui.size() == Textes._base.size(), "créé, complet et sans souci : %s" % [Textes.problemes])
+	var fichier := Textes.dossier + "1 - Refuge des Cendres.txt"
+	var relire := func():
+		Textes._dates = {}
+		Textes._vu = -Textes.RELIRE
+	var t := FileAccess.get_file_as_string(fichier)
+	ok(t.contains("\r\n"), "fins de ligne de Windows")
+	var debut := t.find("[Mado : tout est fini]")
+	var a_moi := t.left(debut) + "[MADO  : tout est fini ]\r\nÀ moi, 100 % vrai {menu} {rien}.\r\n\r\n[Ilyès : discussions\r\nUn.\r\nDeux.\r\n[Titre inventé]\r\nPerdu.\r\n"
+	var f := FileAccess.open(fichier, FileAccess.WRITE)
+	f.store_string(a_moi)
+	f.close()
+	relire.call()
+	ok(Textes.hasard("Mado : tout est fini") == "À moi, 100 % vrai {menu} {rien}.", "sa phrase est lue : " + Textes.hasard("Mado : tout est fini"))
+	ok(Textes.scene("Ilyès : discussions") == ["Un.", "Deux."], "même avec un crochet oublié")
+	ok(Textes.scene("Nour : discussions")[0].length() > 5, "un titre effacé reprend l'origine")
+	ok(FileAccess.get_file_as_string(fichier) == a_moi, "pendant la partie, le jeu n'écrit pas dans son fichier")
+	ok(Textes.problemes.size() == 3 and FileAccess.file_exists(Textes.dossier + Textes.RAPPORT), "le rapport dit ce qui cloche : %s" % [Textes.problemes])
+	Textes.installer()
+	t = FileAccess.get_file_as_string(fichier)
+	ok(t.contains("À moi, 100 % vrai") and t.contains("[Nour : discussions]"), "au lancement suivant, le titre qui manque revient, sa phrase reste")
+	DirAccess.remove_absolute(fichier)
+	Textes.installer()
+	ok(Textes.hasard("Mado : tout est fini").begins_with("À moi"), "fichier disparu : sa copie revient")
+	f = FileAccess.open(Textes.dossier + "5 - Événements des villes.txt", FileAccess.WRITE)
+	f.store_buffer("[Demandeur : boutons]\nD'accord\n[Ivrogne : adieu]\n".to_utf8_buffer() + PackedByteArray([0xC9, 0x74, 0xE9, 0x20, 0x9C, 0x75, 0x66]))
+	f.close()
+	relire.call()
+	ok(Textes.boutons("Demandeur : boutons") == ["D'accord", "Non"], "un bouton oublié revient")
+	ok(Textes.hasard("Ivrogne : adieu") == "Été œuf", "ancien codage de Windows : " + Textes.hasard("Ivrogne : adieu"))
+	Textes.dossier = ""
+	relire.call()
+	Textes._a_lui = {}
+
+
 func _economie() -> void:
 	print("Économie de la ville")
 	seed(3)
@@ -5424,7 +5508,7 @@ func _blobs_de_ville() -> void:
 	ui._repondre(1)
 	ok(ui._dialogue.visible and ui._reponses.size() == 2, "« C'est quoi, blober ? » n'avance à rien")
 	ui._repondre(0)
-	ok(ui._reponses == ParolesBlobage.CHOIX, "puis il faut choisir : %s" % [ui._reponses])
+	ok(ui._reponses == Textes.boutons("Toi et le blob : boutons du choix"), "puis il faut choisir : %s" % [ui._reponses])
 	ui._repondre(2)
 	ok(j().fiche["argent"] == 50 - Blobage.PRIX and ui.occupe(), "payé %d éclats, tout devient flou" % Blobage.PRIX)
 	ok(await jusqua(func(): return ui._dialogue.visible, 9), "le récit : « %s »" % ui._dialogue_txt.text)

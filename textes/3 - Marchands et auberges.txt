@@ -1,0 +1,82 @@
+# 3 - MARCHANDS ET AUBERGES
+# Ce que dit celui qui tient un commerce, au Refuge comme dans les villes.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Marchand : fruits et légumes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Léonie, au Refuge, et les primeurs des villes.
+Cueilli ce matin. Enfin, hier. Enfin, ça se mange.
+Avec des légumes, on tient l'hiver. Sans légumes, on tient jusqu'à mardi.
+
+
+[Marchand : viandes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Gustave, au Refuge, et les bouchers des villes.
+C'est du cerf. Si je te le dis, c'est que c'est du cerf.
+Tu chasses ? Je prends tout, tant que ça a quatre pattes.
+
+
+[Marchand : armes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Regarde avec les yeux. Les mains, c'est après avoir payé.
+Ce que tu ramasses sur les morts, je le reprends. Je ne demande jamais d'où ça vient.
+
+
+[Marchand : cuirs]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Touche-moi ce cuir. Une morsure là-dedans, et c'est le zombie qui pleure.
+Rapporte-moi des peaux, je te les paie mieux que les autres.
+
+
+[Marchand : outils]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Un outil, ça se répare. Un doigt, non.
+Bois, fer, boulons : si ça traîne, je l'achète.
+
+
+[Marchand : remèdes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Mords dans quelque chose, ça va piquer. Ah, tu viens juste acheter ?
+Fleurs, champignons, bandages. Pour les miracles, c'est la chapelle.
+
+
+[Marchand : blobs]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Docile, increvable, mange n'importe quoi. Il ne dit que blob, mais on s'habitue.
+Les cages, c'est pour les clients. Eux, ils ne pensent même pas à sortir.
+Regarde-moi ces petites bouches rondes. Celui-là blobe comme quatre.
+
+
+[Marchand : animaux]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Ils sont doux. Presque tous. Pas celui-là.
+Un animal bien nourri, ça vaut trois gardes du corps.
+
+
+[Aubergiste : accueil]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Honorine, au Refuge, et les aubergistes des villes.
+Assieds-toi, il reste de la soupe. Les lits sont à l'étage.
+Ici, on mange, on boit, on dort, et on ne parle pas de dehors.
+Tu as des choses à vendre ? Pose-les là, on verra.
+
+
+[Acheteur : bonjour]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Ceux qui viennent acheter dans ta ville. Mot magique : {ville} (d'où il vient)
+Je viens de loin : {ville}. On m'a dit qu'ici, on trouvait de quoi remplir un chariot.
+
+
+[Acheteur : il cherche encore]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je regarde encore. Les bonnes affaires, ça se mérite.
+Chez nous, il manque toujours quelque chose.
+
+
+[Acheteur : il a acheté]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {argent}
+J'ai ce qu'il me faut. {argent} éclats dans le coffre de la ville : tout le monde y gagne.

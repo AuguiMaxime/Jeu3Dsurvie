@@ -133,7 +133,7 @@ func _rater(j: Joueur, e: Entite) -> void:
 	elif e is Acheteur:
 		e.fuir()
 	if e is Citoyen or e is Acheteur:
-		e.ville.delit(j, "coup", 0, "À l'aide ! On m'attaque !")      # cette fois, la victime est témoin
+		e.ville.delit(j, "coup", 0, Textes.hasard("Témoin : on m'attaque"))      # cette fois, la victime est témoin
 	if e is Citoyen and e.rancune != "":
 		e.attaquer(j)
 
@@ -148,7 +148,7 @@ func _sur_ses_gardes(j: Joueur, e: Entite) -> bool:
 
 ## Quelqu'un de la ville l'a-t-il vu faire ? Si oui, elle réagit comme pour un vol.
 func _vu(v: Ville, j: Joueur, victime: Entite) -> bool:
-	return v.delit(j, "coup", 0, "À l'aide ! On l'a assommé !", victime) != null
+	return v.delit(j, "coup", 0, Textes.hasard("Témoin : quelqu'un est assommé"), victime) != null
 
 
 ## La ville dont les gens s'indigneraient : la sienne, ou celle où il se trouve.

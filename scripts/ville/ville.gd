@@ -2176,7 +2176,7 @@ func _inspecter(c: Citoyen) -> void:
 		var j := c.suspect
 		c.suspect = null
 		if not ennemi_public(j):
-			delit(j, "vol", 0, "Qu'est-ce que tu fais là ?")
+			delit(j, "vol", 0, Textes.hasard("Témoin : un intrus"))
 			return
 	if c.pas >= c.chemin.size() and c.attente <= 0.0:
 		c.sort = "routine"
@@ -2185,12 +2185,12 @@ func _inspecter(c: Citoyen) -> void:
 
 ## Un mauvais coup dans la ville : si quelqu'un le voit, il crie, et les gardes accourent. Renvoie le témoin, ou null.
 ## genre : voir Factions.CRIMES ; victime : elle ne compte pas comme témoin.
-func delit(j: Joueur, genre: String, valeur := 0, cri := "Au voleur !", victime: Entite = null) -> Citoyen:
+func delit(j: Joueur, genre: String, valeur := 0, cri := "", victime: Entite = null) -> Citoyen:
 	if est_chez_lui(j):
 		return null
 	for c: Citoyen in _corps.values():
 		if c != victime and not c.mort and c.etat != "dort" and c.global_position.distance_to(j.global_position) < 14.0 and c.remarque(j):
-			monde.actions.prevenir(j, "« %s » %s t'a vu." % [cri, c.nom])
+			monde.actions.prevenir(j, "« %s » %s t'a vu." % [cri if cri != "" else Textes.hasard("Témoin : un vol"), c.nom])
 			if societe.proprietaire == "":
 				monde.factions.crime(j, societe.faction, genre, valeur)
 			prison.rompre_treve(j)

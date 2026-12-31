@@ -1,0 +1,284 @@
+# 5 - ÉVÉNEMENTS DES VILLES
+# Ivrognes, sans-abri, arène, tournées et gens qui cherchent de l'aide.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Événement : il est en colère]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tire-toi avant que je m'énerve encore plus.
+
+
+[Ivrogne : ce qu'il crie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Hé ! Toi, là ! Oui, vous deux !
+J'prends n'importe qui ! Hic !
+Qui veut se battre ?
+J'suis pas bourré, c'est la rue qui penche !
+
+
+[Ivrogne : bonjour]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Toi... t'as une tête à claques. Hic.
+Tu m'as regardé, là ? Tu m'as regardé !
+J'ai battu un ours, une fois. Enfin, il dormait.
+
+
+[Ivrogne : défi]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+Viens dans l'arène, derrière. À mains nues, comme des gens bien. {prix} éclats si tu me couches !
+
+
+[Ivrogne : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+Allez, on y va
+Va dormir
+
+
+[Ivrogne : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Poule mouillée !
+C'est ça, va... hic... va blober !
+J't'aurais eu !
+
+
+[Ivrogne : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Hic.
+
+
+[Sans-abri : ce qu'il crie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Une petite pièce ?
+Trois éclats cinquante, c'est tout ce que je demande.
+T'aurais pas un peu de monnaie ?
+
+
+[Sans-abri : bonjour]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Avant, j'avais une maison, un chien et un crédit. Il me reste le crédit.
+Je dors sous l'étal du primeur. Il ronfle, le primeur.
+J'étais comptable. Tu vois à quoi ça sert, maintenant.
+
+
+[Sans-abri : demande]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+T'aurais pas un peu de monnaie ? Trois cinquante au plus, je ne suis pas un voleur.
+
+
+[Sans-abri : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+1 éclat
+2 éclats
+3,50 éclats
+Non
+
+
+[Sans-abri : tu donnes 1]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Un éclat. Je vais le mettre avec l'autre.
+
+
+[Sans-abri : tu donnes 2]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Deux éclats ! Ce soir, c'est soupe.
+
+
+[Sans-abri : tu donnes 3,50]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Trois cinquante, tout rond ! Tu es quelqu'un de bien.
+
+
+[Sans-abri : il rend la monnaie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Dit juste après, quand il te rend un demi-éclat.
+Tiens, ton demi-éclat.
+
+
+[Sans-abri : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Radin.
+Bonne journée quand même.
+Je m'en souviendrai. Enfin, non.
+
+
+[Sans-abri : tu n'as pas assez]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+T'es encore plus fauché que moi ! Garde tout, va.
+
+
+[Sans-abri : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Que les éclats te le rendent.
+
+
+[Arène : ce qu'il crie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Approchez ! Des vrais zombies, des vrais morceaux !
+Qui ose entrer dans l'arène ?
+Des éclats pour les braves, des bandages pour les autres !
+
+
+[Arène : le défi]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {nb} (de zombies)
+Le grand défi du jour : {nb} zombies, une arène, et toi au milieu !
+
+
+[Arène : avec une arme]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mots magiques : {arme} et {prix}
+Ton arme, tirée au sort : {arme}. Si tu restes debout, {prix} éclats. Sinon, on te ramasse.
+
+
+[Arène : à mains nues]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+Ton arme, tirée au sort... rien du tout ! À mains nues ! Si tu restes debout, {prix} éclats. Sinon, on te ramasse.
+
+
+[Arène : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+J'entre
+Très peu pour moi
+
+
+[Arène : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Pas de héros aujourd'hui, messieurs dames !
+
+
+[Arène : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Reviens un autre jour. Il y aura d'autres zombies.
+
+
+[Tournée : ce qu'il crie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+C'est ma tournée !
+Aubergiste, la même chose !
+Viens boire, on n'est pas encore morts !
+
+
+[Tournée : premier verre]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Assieds-toi pas, on boit debout ! C'est moi qui paie !
+On a survécu jusqu'à ce soir. Ça se fête, non ?
+
+
+[Tournée : encore un verre]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Encore un ! Pour les blobs !
+Un petit dernier. Le vrai. Promis.
+Tu tiens bien, toi. Hic. Une autre ?
+
+
+[Tournée : boutons du premier verre]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+Santé !
+Non merci
+
+
+[Tournée : boutons des autres verres]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+Santé !
+J'arrête là
+
+
+[Tournée : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Petite nature !
+
+
+[Tournée : tu arrêtes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+À la prochaine, l'ami !
+
+
+[Tournée : le verre de trop]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+On est quittes... beurk.
+
+
+[Tournée : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+J'crois que j'vais m'asseoir par terre.
+
+
+[Demandeur : ce qu'il crie]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+S'il vous plaît ! Quelqu'un !
+J'ai du travail, et je paie !
+Hé ! J'ai besoin d'un coup de main !
+
+
+[Demandeur : zombies]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mots magiques : {lieu} et {nb}
+Les morts de {lieu} viennent rôder jusqu'ici. J'y ai perdu mon frère.
+Abats-en {nb} là-bas. La prime t'attendra sur place.
+
+
+[Demandeur : chef des pillards]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+Des pillards m'ont tout pris. Ils se terrent ici : {lieu}.
+Fais tomber leur chef. J'ai mis tout ce qui me reste sur sa tête.
+
+
+[Demandeur : colis]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+J'ai promis un colis aux gens de {lieu}, et je n'ose plus prendre la route.
+Porte-le pour moi. Ils te paieront à l'arrivée.
+
+
+[Demandeur : le prix]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+{prix} éclats pour toi. Alors, oui ou non ?
+
+
+[Demandeur : il lui faut un objet]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mots magiques : {nb}, {objet}, {prix} et {en_poche} (ce que tu as sur toi)
+Il me faut {nb} × {objet}, et vite. Je paie {prix} éclats.
+Tu en as {en_poche} sur toi. Tu m'aides, oui ou non ?
+
+
+[Demandeur : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+Oui
+Non
+
+
+[Demandeur : il t'en manque]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Il t'en manque. Trouve-les, je ne bouge pas d'ici. Enfin, pas tout de suite.
+
+
+[Demandeur : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+Tu me sauves ! Voilà tes {prix} éclats.
+
+
+[Demandeur : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tant pis. Merci quand même.
+Personne n'aide plus personne.
+Tu le regretteras, un jour.
+
+
+[Demandeur : tu refuses, il s'énerve]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Sur la route, il peut attaquer.
+Non ? NON ?! Tu vas voir !
+Alors je vais me servir sur ton cadavre !
+
+
+[Demandeur : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+J'ai plus besoin de rien.

@@ -4,14 +4,13 @@ extends Node
 ## L'hôte décide. Sans ville à soi, celui qu'on a aidé rentre dans la sienne et s'en souvient ; sinon il peut suivre, ou venir travailler (voir Societe).
 
 const BESOINS := {
-	"faim": {"etat": "affamé", "geste": "Donner à manger à %s", "demande": ["Je n'ai rien avalé depuis des jours...", "Tu aurais quelque chose à manger ? N'importe quoi."], "manque": "Il te faut de quoi manger dans ton sac."},
-	"blessure": {"etat": "blessé", "geste": "Soigner %s (bandage)", "demande": ["Ma jambe... je ne peux plus marcher.", "Avec un bandage, je pourrais me relever."], "manque": "Il te faut un bandage."},
-	"infection": {"etat": "infecté", "geste": "Soigner %s (antidote)", "demande": ["Ne t'approche pas trop. J'ai été mordu.", "On dit qu'un antidote suffit, si on le prend à temps."], "manque": "Il te faut un antidote."},
+	"faim": {"etat": "affamé", "geste": "Donner à manger à %s", "titre": "Survivant : affamé", "manque": "Il te faut de quoi manger dans ton sac."},
+	"blessure": {"etat": "blessé", "geste": "Soigner %s (bandage)", "titre": "Survivant : blessé", "manque": "Il te faut un bandage."},
+	"infection": {"etat": "infecté", "geste": "Soigner %s (antidote)", "titre": "Survivant : infecté", "manque": "Il te faut un antidote."},
 	"aide": {"etat": "", "geste": "Aider %s", "demande": [], "manque": ""},       # il appelle au secours, voir Annexes
 	"lien": {"etat": "ligoté", "geste": "Détacher %s", "demande": [], "manque": ""},
 }
 const GRATITUDE := 6              # relation gagnée auprès de la faction de celui qu'on a sauvé
-const MERCI := ["Merci. Je croyais que plus personne ne s'arrêtait.", "Encore un jour comme ça, et c'était fini.", "Tu m'as sauvé la vie. Dis-moi où je peux être utile."]
 const PRES := 95.0
 const EVASION := 24.0            # heures avant qu'un captif abandonné ne se libère
 
@@ -114,7 +113,7 @@ func aborder(j: Joueur, s: Survivant) -> void:
 	elif s.maitre == "":
 		remercier(j, s)
 	else:
-		monde.actions.montrer_dialogue(j, s.nom, ["Je suis déjà avec quelqu'un. Mais merci."])
+		monde.actions.montrer_dialogue(j, s.nom, [Textes.hasard("Survivant : déjà avec quelqu'un")])
 
 
 ## Ce qui nourrit le moins, mais nourrit : on garde le bon ragoût pour soi. "" = rien.
@@ -139,7 +138,7 @@ func _aider(j: Joueur, s: Survivant) -> void:
 		"infection":
 			donne = "antidote" if Inventaire.compter(sac, "antidote") > 0 else ""
 	if donne == "" and s.besoin != "lien":
-		a.montrer_dialogue(j, s.nom, BESOINS[s.besoin]["demande"] + [BESOINS[s.besoin]["manque"]])
+		a.montrer_dialogue(j, s.nom, Textes.suite(BESOINS[s.besoin]["titre"]) + [BESOINS[s.besoin]["manque"]])
 		return
 	if donne != "":
 		Inventaire.retirer(sac, donne, 1)
@@ -181,7 +180,7 @@ func foyer(p: Vector3, f: String) -> Ville:
 ## On vient de le tirer d'affaire. Sa faction l'apprend, et lui ne l'oubliera pas.
 func remercier(j: Joueur, s: Survivant, textes := []) -> void:
 	var f: String = s.fiche.get("origine", faction_de(s.global_position))
-	var dit: Array = textes if not textes.is_empty() else [MERCI.pick_random()]
+	var dit: Array = textes if not textes.is_empty() else [Textes.hasard("Survivant : merci")]
 	if s.fiche.get("sauve_par", "") == "":
 		s.fiche["sauve_par"] = j.ident
 		s.fiche["origine"] = f
@@ -193,7 +192,7 @@ func remercier(j: Joueur, s: Survivant, textes := []) -> void:
 		return
 	_adopter(j, s)
 	monde.annexes._attente[j.ident] = {"genre": "rescape", "eid": s.eid}
-	monde.actions.montrer_dialogue(j, s.nom, dit + ["Qu'est-ce que je peux faire pour toi ?"], ["Viens travailler " + Negoce.vers(v.societe.nom), "Accompagne-moi", "Rentre chez toi"])
+	monde.actions.montrer_dialogue(j, s.nom, dit + [Textes.hasard("Survivant : que puis-je faire")], Textes.boutons("Survivant : boutons", {"vers_ville": Negoce.vers(v.societe.nom)}))
 
 
 func repondre(j: Joueur, a: Dictionary, i: int) -> void:
@@ -218,9 +217,9 @@ func rentrer(j: Joueur, s: Survivant, dit: Array) -> void:
 	s.rentre = true
 	if v:
 		v.societe.en_route.append([v.societe.fait + Societe.ACCUEIL, s.fiche])
-		dit = dit + ["Je rentre %s. Passe me voir, là-bas on saura qui tu es." % Negoce.vers(v.societe.nom)]
+		dit = dit + [Textes.hasard("Survivant : il rentre en ville", {"vers_ville": Negoce.vers(v.societe.nom)})]
 	else:
-		dit = dit + ["Je vais retrouver les miens. Bonne route à toi."]
+		dit = dit + [Textes.hasard("Survivant : il s'en va")]
 	synchro(s)
 	monde.entites.montrer_action(s, "salut")
 	monde.actions.montrer_dialogue(j, s.nom, dit)
@@ -241,15 +240,15 @@ func retrouver(j: Joueur, c: Citoyen) -> bool:
 		var don := randi_range(30, 70)
 		monde.commerce._payer(j, don)
 		monde.factions.changer(j.ident, v.societe.faction, 4)
-		t = ["C'est toi ! Sans toi, je serais encore là-bas. J'ai tout raconté ici.", "On s'est cotisés, avec les voisins. Prends ces %d %s, ne discute pas." % [don, DB.MONNAIE]]
+		t = Textes.suite("Survivant retrouvé : première fois", {"prix": don})
 	else:
-		t = [["Content de te revoir. Ici, tu auras toujours une place à table.", "Je pense souvent à ce jour-là. Merci encore."].pick_random() if not g["femme"] else ["Contente de te revoir. Ici, tu auras toujours une place à table.", "Je pense souvent à ce jour-là. Merci encore."].pick_random()]
+		t = [Textes.hasard("Survivant retrouvé : ensuite", {"e": "e" if g["femme"] else ""})]
 	var chez := ville_de(j.ident, v.plan.centre)
 	if chez == null:
 		monde.actions.montrer_dialogue(j, c.nom, t)
 		return true
 	monde.annexes._attente[j.ident] = {"genre": "embaucher", "ville": v.plan.id, "id": c.id}
-	monde.actions.montrer_dialogue(j, c.nom, t + ["On dit que %s est à toi, maintenant ?" % chez.societe.nom], ["Viens y travailler", "Prends soin de toi"])
+	monde.actions.montrer_dialogue(j, c.nom, t + [Textes.hasard("Survivant retrouvé : ta ville", {"ville": chez.societe.nom})], Textes.boutons("Survivant retrouvé : boutons"))
 	return true
 
 
@@ -298,7 +297,7 @@ func diriger(j: Joueur, s: Survivant, ordre: String) -> void:
 	if s.mort or s.a_terre() or s.porteur != 0:
 		return
 	if ordre == "ville" and s.donnees.has("escorte"):
-		monde.actions.montrer_dialogue(j, s.nom, ["Tu m'as promis de m'emmener ailleurs. On y va ?"])
+		monde.actions.montrer_dialogue(j, s.nom, [Textes.hasard("Survivant : tu avais promis")])
 	elif ordre == "ville":
 		if ville_de(j.ident) == null:
 			monde.actions.prevenir(j, "Tu n'as pas encore de ville où l'envoyer.")

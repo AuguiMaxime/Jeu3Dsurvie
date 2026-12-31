@@ -1,0 +1,201 @@
+# 6 - SURVIVANTS ET ESCLAVES
+# Ceux que tu sauves, et les camps d'esclaves.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Survivant : affamé]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+Je n'ai rien avalé depuis des jours...
+Tu aurais quelque chose à manger ? N'importe quoi.
+
+
+[Survivant : blessé]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+Ma jambe... je ne peux plus marcher.
+Avec un bandage, je pourrais me relever.
+
+
+[Survivant : infecté]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+Ne t'approche pas trop. J'ai été mordu.
+On dit qu'un antidote suffit, si on le prend à temps.
+
+
+[Survivant : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Merci. Je croyais que plus personne ne s'arrêtait.
+Encore un jour comme ça, et c'était fini.
+Tu m'as sauvé la vie. Dis-moi où je peux être utile.
+
+
+[Survivant : que puis-je faire]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Quand tu as une ville.
+Qu'est-ce que je peux faire pour toi ?
+
+
+[Survivant : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Mot magique : {vers_ville} (« à Hauteroche », par exemple)
+Viens travailler {vers_ville}
+Accompagne-moi
+Rentre chez toi
+
+
+[Survivant : il rentre en ville]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {vers_ville}
+Je rentre {vers_ville}. Passe me voir, là-bas on saura qui tu es.
+
+
+[Survivant : il s'en va]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je vais retrouver les miens. Bonne route à toi.
+
+
+[Survivant : déjà avec quelqu'un]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je suis déjà avec quelqu'un. Mais merci.
+
+
+[Survivant : tu avais promis]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Tu l'escortes et tu veux l'envoyer dans ta ville.
+Tu m'as promis de m'emmener ailleurs. On y va ?
+
+
+[Survivant retrouvé : première fois]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Tu l'as sauvé, tu le revois dans sa ville. Mot magique : {prix}
+C'est toi ! Sans toi, je serais encore là-bas. J'ai tout raconté ici.
+On s'est cotisés, avec les voisins. Prends ces {prix} éclats, ne discute pas.
+
+
+[Survivant retrouvé : ensuite]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {e} (ajoute un « e » quand c'est une femme)
+Content{e} de te revoir. Ici, tu auras toujours une place à table.
+Je pense souvent à ce jour-là. Merci encore.
+
+
+[Survivant retrouvé : ta ville]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {ville}
+On dit que {ville} est à toi, maintenant ?
+
+
+[Survivant retrouvé : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+Viens y travailler
+Prends soin de toi
+
+
+[Esclave : discussions]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Ne les regarde pas dans les yeux.
+J'ai arrêté de compter les jours. Puis j'ai arrêté de compter.
+Ils gardent nos affaires dans une malle, dehors, à droite de la porte.
+Au fond, il manque un pieu à la palissade. Personne n'a jamais osé.
+La nuit, deux des gardes dorment près du feu.
+Tape sur la pierre, pas trop fort. Il faut tenir longtemps.
+
+
+[Esclave : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Mot magique : {chance}
+Et si on se révoltait ? ({chance} %)
+Tiens bon
+
+
+[Esclave : il accepte la révolte]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+D'accord. Fais-moi signe et je frappe.
+J'attendais que quelqu'un le dise. J'en suis.
+Plutôt mourir debout. Compte sur moi.
+
+
+[Esclave : la suite du plan]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Dit juste après.
+Quand on sera assez nombreux, frappe un garde ou reviens me donner le signal.
+
+
+[Esclave : il refuse la révolte]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tais-toi. Tu vas nous faire tuer.
+Avec quoi ? Une pioche et du courage ?
+Le dernier qui a essayé est sous le tas de pierres.
+
+
+[Esclave : il boude]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+J'ai dit non. Laisse-moi tranquille un moment.
+
+
+[Esclave : prêt à se révolter]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Dis-moi quand.
+
+
+[Esclave : boutons du signal]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Mot magique : {nb} (combien te suivent)
+Maintenant ! ({nb} avec toi)
+Attends mon signal
+
+
+[Esclave : libre]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Merci. Je n'oublierai pas ton visage.
+
+
+[Geôlier : va miner]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Prends ta pioche et casse-moi ce rocher !
+
+
+[Geôlier : porte les pierres]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Porte ça au tas, et vite !
+
+
+[Geôlier : pause]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tiens, du pain et de l'eau. Deux minutes, pas plus.
+
+
+[Geôlier : rassemblement]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Rassemblement près du feu ! Tout de suite !
+
+
+[Geôlier : appel terminé]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Bien. Toujours là. Au travail.
+
+
+[Geôlier : la nuit]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Assez pour aujourd'hui. Que personne ne bouge jusqu'au matin.
+
+
+[Geôlier : plus vite]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Plus vite ! Ou tu vas le regretter.
+
+
+[Geôlier : tu désobéis]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tu crois que tu as le choix ?
+
+
+[Geôlier : tu tiens à peine debout]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tu tiens à peine debout. Travaille, ou tu ne manges pas.
+
+
+[Geôlier : après les coups]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Maintenant, obéis.

@@ -13,6 +13,7 @@ const ABANDON := 170.0            # au-delà, la rencontre est terminée
 const REGION := {"foret": "libres", "neige": "givre", "desert": "sables", "marais": "vase"}
 const CADEAUX := [["antidote", 2], ["bandage", 4], ["balle_pistolet", 20], ["cartouche", 8], ["balle_fusil", 12], ["mecanisme", 2], ["lingot_fer", 4], ["grenade", 2], ["trousse_outils", 1]]
 
+const SERVICES := {"nettoyer": "Service, zombies", "chef": "Service, chef des pillards", "souvenir": "Service, souvenir", "colis": "Service, colis", "escorte": "Service, escorte"}      # titres dans textes/
 const PLACE := {"infeste": "le village mort", "nid": "le nid", "repaire": "le repaire"}
 
 var monde: Monde
@@ -91,28 +92,28 @@ func parler(j: Joueur, p: Pnj) -> void:
 				_payer(j, q)
 			else:
 				_attente[j.ident] = {"genre": "rappel", "donneur": id}
-				monde.actions.montrer_dialogue(j, p.nom, ["Alors ? " + q["rappel"]], ["J'y retourne", "J'abandonne"])
+				monde.actions.montrer_dialogue(j, p.nom, [Textes.hasard(SERVICES[q["genre"]] + " : pas encore fini", {"lieu": q["court"]})], Textes.boutons("Bivouac : boutons pour un rappel"))
 			return
 	if _services(j).size() >= MAX_SERVICES:
-		monde.actions.montrer_dialogue(j, p.nom, ["Tu as déjà promis trop de choses à trop de monde. Reviens quand tu en auras fini."])
+		monde.actions.montrer_dialogue(j, p.nom, [Textes.hasard("Bivouac : trop de services en cours")])
 		return
 	if _heure() < _pret.get(j.ident + "|" + id, -1.0):
-		monde.actions.montrer_dialogue(j, p.nom, ["Rien pour l'instant. Repose-toi près du feu et repasse demain."])
+		monde.actions.montrer_dialogue(j, p.nom, [Textes.hasard("Bivouac : rien aujourd'hui")])
 		return
 	var att: Dictionary = _attente.get(j.ident, {})
 	var q: Dictionary = att["service"] if att.get("genre", "") == "offre" and att["service"]["donneur"] == id else _proposer(j, l)
 	if q.is_empty():
-		monde.actions.montrer_dialogue(j, p.nom, ["La région est calme, pour une fois. Profites-en."])
+		monde.actions.montrer_dialogue(j, p.nom, [Textes.hasard("Bivouac : région calme")])
 		return
 	_attente[j.ident] = {"genre": "offre", "service": q}
-	monde.actions.montrer_dialogue(j, p.nom, q["texte"] + ["Je te donnerai %d %s, et un petit quelque chose en plus." % [q["gain"], DB.MONNAIE]], ["J'accepte", "Pas maintenant"])
+	monde.actions.montrer_dialogue(j, p.nom, Textes.suite(SERVICES[q["genre"]] + " : demande", {"lieu": q["court"], "nb": q["nb"]}) + [Textes.hasard("Bivouac : récompense promise", {"prix": q["gain"]})], Textes.boutons("Bivouac : boutons pour une demande"))
 
 
 ## L'autre voyageur : il indique un endroit de temps en temps.
 func _rumeur(j: Joueur, nom: String, bivouac: String) -> void:
 	var cle := j.ident + "|" + bivouac + "|rumeur"
 	if _heure() < _pret.get(cle, -1.0):
-		monde.actions.montrer_dialogue(j, nom, ["Je t'ai dit tout ce que je savais. Si quelqu'un appelle à l'aide au bord d'une route, presse-toi : les zombies l'entendent aussi."])
+		monde.actions.montrer_dialogue(j, nom, [Textes.hasard("Rumeur : il a tout dit")])
 		return
 	_pret[cle] = _heure() + REPOS
 	_reveler(j, nom)
@@ -122,15 +123,13 @@ func _reveler(j: Joueur, nom: String) -> void:
 	var reperes: Array = j.fiche.get("reperes", [])
 	var l := _proche(j.global_position, ["infeste", "nid", "repaire", "isole", "village", "bivouac"], 200.0, func(x): return not x["id"] in reperes, 6)
 	if l.is_empty():
-		monde.actions.montrer_dialogue(j, nom, ["Je n'ai croisé personne depuis des jours."])
+		monde.actions.montrer_dialogue(j, nom, [Textes.hasard("Rumeur : il ne sait rien")])
 		return
 	reperes.append(l["id"])
 	j.fiche["reperes"] = reperes
 	monde.actions.salir(j)
-	var dit: String = {"infeste": "%s ? N'y va pas sans armes. Tous les habitants y sont encore, mais ils ne sont plus vivants.", "nid": "Il y a un trou qu'on appelle %s. Ça grouille, là-dessous. Et ce qu'ils ont amassé au fond n'a jamais été repris.",
-		"repaire": "Des pillards se sont installés : %s. Leur chef garde un beau coffre.", "isole": "J'ai vu une maison vide en venant : %s. Je n'ai pas osé fouiller.",
-		"village": "%s tient encore debout. Des gens bien, on peut y dormir.", "bivouac": "D'autres campent plus loin : %s. Ils cherchent toujours de l'aide."}[l["type"]]
-	monde.actions.montrer_dialogue(j, nom, [dit % l["nom"], "Je te le note sur ta carte ({carte})." ])
+	var sujet: String = {"infeste": "village de zombies", "nid": "nid", "repaire": "repaire de pillards", "isole": "maison isolée", "village": "village", "bivouac": "bivouac"}[l["type"]]
+	monde.actions.montrer_dialogue(j, nom, [Textes.hasard("Rumeur : " + sujet, {"lieu": l["nom"]}), Textes.hasard("Rumeur : notée sur la carte")])
 
 
 ## Un lieu au hasard parmi les plus proches qui conviennent.
@@ -171,32 +170,22 @@ func _proposer(j: Joueur, l: Dictionary) -> Dictionary:
 				if not c.is_empty():
 					q["nb"] = mini(8, _combien(c["id"])) if monde._camps.has(c["id"]) else 8
 					q["titre"] = "Tuer les zombies : %s" % c["nom"]
-					q["texte"] = ["Les morts de %s sortent la nuit et tournent autour de nos tentes." % c["nom"], "Va en abattre %d là-bas. Ça nous laissera respirer." % q["nb"]]
-					q["rappel"] = "Il en reste trop du côté de %s." % c["nom"]
 			"chef":
 				c = _proche(p, ["repaire"], 0.0, func(x): return not monde._camps.has(x["id"]) or _vivants(x["id"]).get("chef_pillard", 0) > 0)
 				if not c.is_empty():
 					q["titre"] = "Abattre le chef : %s" % c["nom"]
-					q["texte"] = ["Des pillards nous ont tout pris sur la route. Ils se terrent ici : %s." % c["nom"], "Sans leur chef, ils se disperseront. Fais-le tomber."]
-					q["rappel"] = "Leur chef respire toujours, là-bas : %s." % c["nom"]
 			"souvenir":
 				c = _proche(p, ["isole", "infeste"], 120.0, func(x): return not x["id"] in cibles and _coin_souvenir(x) != Vector3.INF, 5)
 				if not c.is_empty():
 					q["titre"] = "Retrouver le souvenir : %s" % c["nom"]
-					q["texte"] = ["On vivait ici, avant : %s. On est partis en courant." % c["nom"], "J'ai laissé un cadre, une photo de ma famille. Il doit traîner près d'une caisse. Tu me le rapporterais ?"]
-					q["rappel"] = "Le cadre est resté là-bas : %s." % c["nom"]
 			"colis":
 				c = _proche(p, ["village", "ville"], 150.0, func(x): return _accueillant(j, x))
 				if not c.is_empty():
 					q["titre"] = "Livrer le colis : %s" % c["nom"]
-					q["texte"] = ["J'ai promis ce colis aux gens de %s, mais ma cheville ne tiendra pas jusque-là." % c["nom"], "Porte-le pour moi. Ils te paieront à l'arrivée."]
-					q["rappel"] = "On attend toujours ce colis à %s." % c["nom"]
 			"escorte":
 				c = _proche(p, ["village", "ville"], 150.0, func(x): return _accueillant(j, x))
 				if not c.is_empty():
 					q["titre"] = "Escorter jusqu'à %s" % c["nom"]
-					q["texte"] = ["Quelqu'un ici doit rejoindre %s. Seul, c'est une condamnation à mort." % c["nom"], "Accompagne-le jusque là-bas, vivant. Il te paiera en arrivant."]
-					q["rappel"] = "La route de %s n'est pas si longue." % c["nom"]
 		if c.is_empty():
 			continue
 		q["cible"] = c["id"]
@@ -311,8 +300,7 @@ func _payer(j: Joueur, q: Dictionary) -> void:
 	if q.get("direct", false) and q["genre"] != "colis":
 		monde.actions.prevenir(j, "Contrat rempli pour %s : +%d %s." % [q["nom"], q["gain"], DB.MONNAIE])
 		return
-	monde.actions.montrer_dialogue(j, q["nom"], [{"nettoyer": "On a dormi sans bruit de griffes sur la toile. Merci.", "chef": "Il est tombé ? Alors la route est à tout le monde, maintenant.", "souvenir": "C'est bien elle. Je croyais avoir oublié son visage.",
-		"colis": "Colis bien arrivé.", "escorte": "Arrivée à bon port."}[q["genre"]], "Tiens, comme promis : %d %s." % [q["gain"], DB.MONNAIE]])
+	monde.actions.montrer_dialogue(j, q["nom"], [Textes.hasard(SERVICES[q["genre"]] + " : merci"), Textes.hasard("Bivouac : récompense donnée", {"prix": q["gain"]})])
 
 
 ## Où en sont les services de ce joueur.
@@ -499,14 +487,14 @@ func aborder(j: Joueur, s: Survivant) -> bool:
 		return false
 	if r["genre"] == "voyageur":
 		if r["fini"]:
-			monde.actions.montrer_dialogue(j, s.nom, ["Bonne route à toi."])
+			monde.actions.montrer_dialogue(j, s.nom, [Textes.hasard("Voyageur : adieu")])
 		else:
 			r["fini"] = true
 			_reveler(j, s.nom)
 		return true
 	r["ids"] = r["ids"].filter(func(i): return monde.entites.liste.has(i) and not monde.entites.liste[i].mort)
 	if r["ids"].any(func(i): return monde.entites.liste[i].global_position.distance_to(s.global_position) < 35.0):
-		monde.actions.montrer_dialogue(j, s.nom, ["Ils sont encore là ! Débarrasse-moi d'eux, je t'en supplie !"])
+		monde.actions.montrer_dialogue(j, s.nom, [Textes.hasard("Appel à l'aide : ils sont encore là")])
 		return true
 	if not r["fini"]:
 		r["fini"] = true
@@ -518,7 +506,7 @@ func aborder(j: Joueur, s: Survivant) -> bool:
 		monde.actions.donner(j, c[0], c[1])
 		j.fiche["argent"] += randi_range(20, 50)
 		monde.actions.salir(j)
-	monde.recrues.remercier(j, s, ["Tu es venu pour de vrai. Personne ne vient jamais.", "Prends ça, c'est tout ce qui me reste."])
+	monde.recrues.remercier(j, s, Textes.suite("Appel à l'aide : sauvé"))
 	return true
 
 

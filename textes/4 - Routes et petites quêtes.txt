@@ -1,0 +1,300 @@
+# 4 - ROUTES ET PETITES QUÊTES
+# Les bivouacs, les voyageurs et les brigands.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Bivouac : trop de services en cours]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tu as déjà promis trop de choses à trop de monde. Reviens quand tu en auras fini.
+
+
+[Bivouac : rien aujourd'hui]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Rien pour l'instant. Repose-toi près du feu et repasse demain.
+
+
+[Bivouac : région calme]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+La région est calme, pour une fois. Profites-en.
+
+
+[Bivouac : récompense promise]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+Je te donnerai {prix} éclats, et un petit quelque chose en plus.
+
+
+[Bivouac : récompense donnée]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+Tiens, comme promis : {prix} éclats.
+
+
+[Bivouac : boutons pour une demande]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+J'accepte
+Pas maintenant
+
+
+[Bivouac : boutons pour un rappel]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+J'y retourne
+J'abandonne
+
+
+[Service, zombies : demande]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mots magiques : {lieu} et {nb}
+Les morts de {lieu} sortent la nuit et tournent autour de nos tentes.
+Va en abattre {nb} là-bas. Ça nous laissera respirer.
+
+
+[Service, zombies : pas encore fini]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Alors ? Il en reste trop du côté de {lieu}.
+
+
+[Service, zombies : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+On a dormi sans bruit de griffes sur la toile. Merci.
+
+
+[Service, chef des pillards : demande]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+Des pillards nous ont tout pris sur la route. Ils se terrent ici : {lieu}.
+Sans leur chef, ils se disperseront. Fais-le tomber.
+
+
+[Service, chef des pillards : pas encore fini]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Alors ? Leur chef respire toujours, là-bas : {lieu}.
+
+
+[Service, chef des pillards : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Il est tombé ? Alors la route est à tout le monde, maintenant.
+
+
+[Service, souvenir : demande]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+On vivait ici, avant : {lieu}. On est partis en courant.
+J'ai laissé un cadre, une photo de ma famille. Il doit traîner près d'une caisse. Tu me le rapporterais ?
+
+
+[Service, souvenir : pas encore fini]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Alors ? Le cadre est resté là-bas : {lieu}.
+
+
+[Service, souvenir : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+C'est bien elle. Je croyais avoir oublié son visage.
+
+
+[Service, colis : demande]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+J'ai promis ce colis aux gens de {lieu}, mais ma cheville ne tiendra pas jusque-là.
+Porte-le pour moi. Ils te paieront à l'arrivée.
+
+
+[Service, colis : pas encore fini]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Alors ? On attend toujours ce colis à {lieu}.
+
+
+[Service, colis : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Colis bien arrivé.
+
+
+[Service, escorte : demande]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mot magique : {lieu}
+Quelqu'un ici doit rejoindre {lieu}. Seul, c'est une condamnation à mort.
+Accompagne-le jusque là-bas, vivant. Il te paiera en arrivant.
+
+
+[Service, escorte : pas encore fini]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Alors ? La route de {lieu} n'est pas si longue.
+
+
+[Service, escorte : merci]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Arrivée à bon port.
+
+
+[Rumeur : village de zombies]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+{lieu} ? N'y va pas sans armes. Tous les habitants y sont encore, mais ils ne sont plus vivants.
+
+
+[Rumeur : nid]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Il y a un trou qu'on appelle {lieu}. Ça grouille, là-dessous. Et ce qu'ils ont amassé au fond n'a jamais été repris.
+
+
+[Rumeur : repaire de pillards]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+Des pillards se sont installés : {lieu}. Leur chef garde un beau coffre.
+
+
+[Rumeur : maison isolée]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+J'ai vu une maison vide en venant : {lieu}. Je n'ai pas osé fouiller.
+
+
+[Rumeur : village]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+{lieu} tient encore debout. Des gens bien, on peut y dormir.
+
+
+[Rumeur : bivouac]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {lieu}
+D'autres campent plus loin : {lieu}. Ils cherchent toujours de l'aide.
+
+
+[Rumeur : notée sur la carte]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Dit juste après chaque rumeur.
+Je te le note sur ta carte ({carte}).
+
+
+[Rumeur : il a tout dit]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je t'ai dit tout ce que je savais. Si quelqu'un appelle à l'aide au bord d'une route, presse-toi : les zombies l'entendent aussi.
+
+
+[Rumeur : il ne sait rien]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je n'ai croisé personne depuis des jours.
+
+
+[Voyageur : discussions]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+On marche de jour, on dort peu. Les chemins ne sont plus sûrs.
+On cherche un endroit où il reste des portes qui ferment.
+Si tu entends grogner derrière la colline, ne va pas voir.
+Il y a des brigands sur les chemins. Ils prennent tout, même les chaussures.
+Bonne route. Et regarde derrière toi.
+On était neuf en partant.
+
+
+[Voyageur : adieu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Bonne route à toi.
+
+
+[Voyageur : méfiant]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Tu l'as frappé.
+Garde tes distances.
+
+
+[Voyageur : premier coup reçu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Hé ! Baisse ton arme !
+
+
+[Voyageur : merci pour l'aide]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Sans toi, on y passait. Prends ça.
+
+
+[Appel à l'aide : ils sont encore là]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Ils sont encore là ! Débarrasse-moi d'eux, je t'en supplie !
+
+
+[Appel à l'aide : sauvé]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+Tu es venu pour de vrai. Personne ne vient jamais.
+Prends ça, c'est tout ce qui me reste.
+
+
+[Brigands : ils t'arrêtent]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Hé, toi ! Plus un geste !
+
+
+[Brigands : menace d'un groupe]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {nb} (combien ils sont)
+Belle journée pour une promenade. Dommage que ce soit une route à péage.
+On est {nb}, tu es tout seul. Fais le calcul.
+Ta bourse, ou tes dents. On n'est pas difficiles.
+
+
+[Brigands : menace d'un homme seul]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Belle journée pour une promenade. Dommage que ce soit une route à péage.
+Tu m'as l'air raisonnable.
+Ta bourse, ou tes dents. On n'est pas difficiles.
+
+
+[Brigands : le prix]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {prix}
+{prix} éclats, et on ne s'est jamais vus.
+
+
+[Brigands : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Mot magique : {prix}
+Payer {prix} éclats
+Jamais
+
+
+[Brigands : tu as payé]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Un plaisir de faire affaire.
+
+
+[Brigands : tu refuses]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Mauvaise réponse.
+
+
+[Brigands : tu t'enfuis]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Il se tire ! Attrapez-le !
+
+
+[Brigands : tu tardes trop]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Trop long. Tapez !
+
+
+[Brigands : tu les frappes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tu l'auras voulu !
+
+
+[Messager de guerre : menace]
+# À la suite : toutes les lignes sont dites, dans l'ordre.
+# Mots magiques : {nb}, {ville} et {prix}
+{nb} des nôtres attendent devant {ville}, et ils ont apporté des torches.
+{prix} éclats, pris dans le trésor puis dans ta poche, et ils rentrent chez eux. Sinon, ils entrent chez toi.
+
+
+[Messager de guerre : boutons]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Mot magique : {prix}
+Payer {prix} éclats
+Qu'ils viennent !

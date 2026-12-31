@@ -808,7 +808,7 @@ func ecran_blobage(nom: String, textes: Array) -> void:
 
 
 func _bruit_de_blobage(sur: Control) -> void:
-	var l := Style.label(ParolesBlobage.BRUITS.pick_random(), randi_range(34, 58), Style.TEXTE, true)
+	var l := Style.label(Textes.hasard("Blober : bruits derrière la porte"), randi_range(34, 58), Style.TEXTE, true)
 	sur.add_child(l)
 	l.position = sur.size * Vector2(randf_range(0.12, 0.62), randf_range(0.15, 0.75))
 	l.rotation = randf_range(-0.2, 0.2)

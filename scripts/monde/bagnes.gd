@@ -36,10 +36,6 @@ const DORMEURS := 3                      # à partir de ce rang, on dort la nuit
 const PORTE := 0.26                      # demi-ouvertures, en radians
 const BRECHE := [-2.35, 0.13]
 
-const PAROLES := ["Ne les regarde pas dans les yeux.", "J'ai arrêté de compter les jours. Puis j'ai arrêté de compter.", "Ils gardent nos affaires dans une malle, dehors, à droite de la porte.",
-	"Au fond, il manque un pieu à la palissade. Personne n'a jamais osé.", "La nuit, deux des gardes dorment près du feu.", "Tape sur la pierre, pas trop fort. Il faut tenir longtemps."]
-const REFUS := ["Tais-toi. Tu vas nous faire tuer.", "Avec quoi ? Une pioche et du courage ?", "Le dernier qui a essayé est sous le tas de pierres."]
-const ACCORDS := ["D'accord. Fais-moi signe et je frappe.", "J'attendais que quelqu'un le dise. J'en suis.", "Plutôt mourir debout. Compte sur moi."]
 
 var monde: Monde
 var etats := {}                          # id -> {gardes, esclaves, retour, saisies : joueur -> {cases, tenue}}
@@ -584,7 +580,7 @@ func _mener(j: Joueur, b: Dictionary, v: Dictionary) -> void:
 	match o["genre"]:
 		"appel":
 			if j.global_position.distance_to(ici(b, FEU)) < 4.5:
-				_crier(b, j, "Bien. Toujours là. Au travail.")
+				_crier(b, j, Textes.hasard("Geôlier : appel terminé"))
 				_suite(j, b, "appel")
 				return
 		"repos":
@@ -596,7 +592,7 @@ func _mener(j: Joueur, b: Dictionary, v: Dictionary) -> void:
 				_suite(j, b, "repos")
 			return
 	if o["reste"] == 15.0:
-		_crier(b, j, "Plus vite ! Ou tu vas le regretter.")
+		_crier(b, j, Textes.hasard("Geôlier : plus vite"))
 	elif o["reste"] <= 0.0:
 		_punir(j, b, v)
 
@@ -605,26 +601,26 @@ func _mener(j: Joueur, b: Dictionary, v: Dictionary) -> void:
 func _suite(j: Joueur, b: Dictionary, fait: String) -> void:
 	if monde.ciel.nuit():
 		_ordonner(j, "nuit", "Il fait nuit : dors, ou profites-en")
-		_crier(b, j, "Assez pour aujourd'hui. Que personne ne bouge jusqu'au matin.")
+		_crier(b, j, Textes.hasard("Geôlier : la nuit"))
 	elif fait == "miner":
 		_ordonner(j, "porter", "Porte les pierres au grand tas ({interagir})")
-		_crier(b, j, "Porte ça au tas, et vite !")
+		_crier(b, j, Textes.hasard("Geôlier : porte les pierres"))
 	elif fait == "porter":
 		_ordonner(j, "repos", "Souffle un peu")
 	elif fait == "repos" and randf() < 0.3:
 		_ordonner(j, "appel", "Va te présenter près du feu")
-		_crier(b, j, "Rassemblement près du feu ! Tout de suite !")
+		_crier(b, j, Textes.hasard("Geôlier : rassemblement"))
 	else:
 		_ordonner(j, "miner", "Mine un rocher du camp ({frapper})")
-		_crier(b, j, "Prends ta pioche et casse-moi ce rocher !")
+		_crier(b, j, Textes.hasard("Geôlier : va miner"))
 
 
 func _punir(j: Joueur, b: Dictionary, v: Dictionary) -> void:
 	if j.fiche["pv"] <= PV_ROSSE:
-		_crier(b, j, "Tu tiens à peine debout. Travaille, ou tu ne manges pas.")
+		_crier(b, j, Textes.hasard("Geôlier : tu tiens à peine debout"))
 		_suite(j, b, "")
 		return
-	_crier(b, j, "Tu crois que tu as le choix ?")
+	_crier(b, j, Textes.hasard("Geôlier : tu désobéis"))
 	v["punis"][j.ident] = 3
 	_ordonner(j, "", "Tu as désobéi : ils viennent te frapper")
 
@@ -639,7 +635,7 @@ func _fin_de_rossee(j: Joueur, b: Dictionary, v: Dictionary) -> void:
 	v["punis"].erase(j.ident)
 	for g: Geolier in _gens(v, "g"):
 		g.oublier(j)
-	_crier(b, j, "Maintenant, obéis.")
+	_crier(b, j, Textes.hasard("Geôlier : après les coups"))
 	_bruit_ordre[j.ident] = 5.0
 	j.fiche["ordre"] = {}
 
@@ -753,16 +749,17 @@ func parler(j: Joueur, x: Esclave) -> void:
 		return
 	x.ecouter(j)
 	if x.libre:
-		monde.actions.montrer_dialogue(j, x.nom, ["Merci. Je n'oublierai pas ton visage."])
+		monde.actions.montrer_dialogue(j, x.nom, [Textes.hasard("Esclave : libre")])
 		return
 	var v := _vif(par_id(x.bagne))
-	var choix := []
+	var mots := []
 	if x.gagne:
-		choix = [["revolte", "Maintenant ! (%d avec toi)" % _gens(v, "e").filter(func(y): return y.gagne).size()], ["", "Attends mon signal"]]
+		mots = Textes.boutons("Esclave : boutons du signal", {"nb": _gens(v, "e").filter(func(y): return y.gagne).size()})
 	else:
-		choix = [["convaincre", "Et si on se révoltait ? (%d %%)" % roundi(chance(j, x) * 100.0)], ["", "Tiens bon"]]
-	monde.annexes._attente[j.ident] = {"genre": "bagne", "eid": x.eid, "choix": choix.map(func(c): return c[0])}
-	monde.actions.montrer_dialogue(j, x.nom, ["Dis-moi quand." if x.gagne else PAROLES[(x.rang + monde.ciel.jour) % PAROLES.size()]], choix.map(func(c): return c[1]))
+		mots = Textes.boutons("Esclave : boutons", {"chance": roundi(chance(j, x) * 100.0)})
+	var dit := Textes.suite("Esclave : discussions")
+	monde.annexes._attente[j.ident] = {"genre": "bagne", "eid": x.eid, "choix": ["revolte" if x.gagne else "convaincre", ""]}
+	monde.actions.montrer_dialogue(j, x.nom, [Textes.hasard("Esclave : prêt à se révolter") if x.gagne else dit[(x.rang + monde.ciel.jour) % dit.size()]], mots)
 
 
 ## Plus il reste peu de gardes et plus ils sont nombreux à y croire, plus ils osent.
@@ -779,13 +776,13 @@ func repondre(j: Joueur, a: Dictionary, i: int) -> void:
 	match a["choix"][i]:
 		"convaincre":
 			if monde.temps_jeu < x.boude:
-				monde.actions.montrer_dialogue(j, x.nom, ["J'ai dit non. Laisse-moi tranquille un moment."])
+				monde.actions.montrer_dialogue(j, x.nom, [Textes.hasard("Esclave : il boude")])
 			elif randf() < chance(j, x):
 				x.gagne = true
-				monde.actions.montrer_dialogue(j, x.nom, [ACCORDS.pick_random(), "Quand on sera assez nombreux, frappe un garde ou reviens me donner le signal."])
+				monde.actions.montrer_dialogue(j, x.nom, [Textes.hasard("Esclave : il accepte la révolte"), Textes.hasard("Esclave : la suite du plan")])
 			else:
 				x.boude = monde.temps_jeu + 60.0
-				monde.actions.montrer_dialogue(j, x.nom, [REFUS.pick_random()])
+				monde.actions.montrer_dialogue(j, x.nom, [Textes.hasard("Esclave : il refuse la révolte")])
 				var v := _vif(b)
 				var g := _proche(v, j)
 				if g and j.fiche.get("bagne", "") == b["id"] and g.global_position.distance_to(j.global_position) < 6.0 and randf() < 0.5 and not v["punis"].has(j.ident):
@@ -828,7 +825,7 @@ func utiliser(j: Joueur, quoi: String) -> void:
 		Sons.jouer("coup_pierre", j.global_position)
 		j.fiche["faim"] = minf(j.fiche["faim"] + 12.0, 100.0)
 		j.fiche["soif"] = minf(j.fiche["soif"] + 12.0, 100.0)
-		_crier(b, j, "Tiens, du pain et de l'eau. Deux minutes, pas plus.")
+		_crier(b, j, Textes.hasard("Geôlier : pause"))
 		_suite(j, b, "porter")
 
 

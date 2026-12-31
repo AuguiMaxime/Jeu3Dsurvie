@@ -1,0 +1,229 @@
+# 2 - HABITANTS DES VILLES
+# Ce que disent les habitants de toutes les villes et de tous les villages.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Métier : maire]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Notre ville n'appartient à personne. On vote, on se dispute, et le lendemain on se remet au travail.
+Tout est écrit dans le registre, à côté : les arrivées, les départs, les morts. Surtout les morts.
+
+
+[Métier : garde]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Range ton arme en ville et tout ira bien.
+La nuit, on les entend gratter contre le mur. On s'y habitue. Presque.
+Touche à un habitant et tu auras toute la caserne sur le dos.
+
+
+[Métier : fermier]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+La terre est fatiguée, mais elle nourrit encore son monde.
+Tant qu'il y a des bras aux champs, il y a de la soupe le soir.
+Si tu as des vivres en trop, le grenier est au bout de la grand-rue.
+
+
+[Métier : boulanger]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Du vrai pain ! Tu te rends compte ? Avant, on trouvait ça normal.
+Le four n'a pas refroidi depuis le premier hiver.
+
+
+[Métier : aubergiste]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Assieds-toi. Ici, on ne demande pas d'où tu viens.
+J'ai entendu un blob dire « blob » pendant trois heures. Personne n'a osé l'interrompre.
+
+
+[Métier : soignant]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Une morsure, ça se lave tout de suite. Après, il faut un antidote.
+Je n'ai pas sauvé tout le monde. Mais j'en ai sauvé.
+
+
+[Métier : forgeron]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Une bonne lame, c'est la moitié de la survie. L'autre moitié, c'est de courir.
+Ramène-moi de la ferraille et je te dirai ce qu'elle a été.
+
+
+[Métier : marchand]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Les étals se remplissent doucement. Repasse, il y aura du choix.
+Avant, je vendais des téléphones. Maintenant, des navets. On s'est bien moins disputés pour des téléphones.
+
+
+[Métier : instituteur]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Beaucoup ici ne sont jamais allés plus loin que le rempart. Je leur dessine la mer au tableau.
+Un élève m'a demandé ce que voulait dire « blober ». Il a cinquante ans. Je lui ai dit d'aller blober ailleurs.
+
+
+[Métier : prêtre]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Chaque nom gravé derrière la chapelle a été quelqu'un.
+On ne ramène personne. Alors on se souvient.
+
+
+[Métier : magasinier]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tout ce que mange la ville sort de ces caisses. Compte-les bien.
+Tu peux déposer des vivres ici. Te servir, c'est une autre histoire.
+
+
+[Métier : maçon]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+On ne construit pas une maison, on parie que quelqu'un viendra y vivre.
+Il reste des maisons vides. Il suffirait que les gens reviennent.
+
+
+[Métier : bûcheron]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Le bois, c'est la chaleur, les toits et les cercueils.
+Je ne m'éloigne plus des remparts. Les arbres, eux, ne bougent pas.
+
+
+[Métier : ferrailleur]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Cette voiture a fait trois cent mille kilomètres pour finir en casseroles.
+Sous la rouille, il y a toujours quelque chose qui sert.
+
+
+[Habitant : la nuit]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Il est tard. Rentre te mettre à l'abri.
+Chut... On dort, ici.
+
+
+[Habitant : la ville a faim]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+On n'a plus rien à manger. Mes voisins font leurs sacs.
+Les réserves sont vides. Si ça continue, je pars aussi.
+
+
+[Habitant : la ville a peur]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Je ne sors plus sans regarder derrière moi.
+Trop de sang dans ces rues, ces jours-ci.
+
+
+[Habitant : la ville va bien]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Le grenier est plein. Ça faisait longtemps qu'on n'avait pas dormi tranquilles.
+De nouvelles têtes chaque semaine ! La ville revit.
+
+
+[Habitant : un voisin est mort]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {mort} (le nom du dernier mort)
+Tu as su, pour {mort} ? On vient de poser sa pierre derrière la chapelle.
+{mort} nous manque. Personne ne prendra sa place.
+
+
+[Habitant : la ville est à toi]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Les greniers, les gardes, les impôts : tout passe par toi, maintenant.
+On t'a vu passer au registre. Ici, on parle déjà de toi.
+
+
+[Habitant : la ville est à toi, content]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Depuis que la ville est à toi, on respire. Continue comme ça.
+Ma famille mange à sa faim. Merci.
+
+
+[Habitant : la ville est à toi, mécontent]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Les impôts nous étranglent. Tu devrais écouter les gens, avant qu'ils crient.
+On ne travaille pas pour ton coffre. On en a chassé d'autres avant toi.
+
+
+[Habitant : tu es un ennemi]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Au secours ! C'est lui !
+Ne m'approche pas !
+
+
+[Habitant : insultes au hasard]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Lancées de temps en temps quand tu passes à côté de quelqu'un.
+Regardez-moi cette dégaine.
+T'as une tête de flageolet.
+Même les zombies n'en voudraient pas.
+Tu sens le blob mouillé.
+Change de trottoir, tu fais peur aux blobs.
+T'as perdu un pari, pour t'habiller comme ça ?
+Avance, tu gâches la vue.
+J'ai vu des cadavres avec plus de charisme.
+Va te faire blober.
+Encore un qui se prend pour un héros.
+Ta mère, c'était la Brute ?
+On t'a mordu, ou c'est ta vraie tête ?
+Dégage, face de navet.
+Alors, on a raté sa sieste ?
+Je parie dix éclats que tu tiens pas l'hiver.
+Même un blob ferait mieux la conversation.
+C'est ça, regarde ailleurs.
+Tu cours comme une citrouille.
+Qui a laissé sortir ça ?
+Prends un bain, l'apocalypse n'excuse pas tout.
+
+
+[Témoin : un vol]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Au voleur !
+
+
+[Témoin : un coffre forcé]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Il force un coffre !
+
+
+[Témoin : un intrus]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Qu'est-ce que tu fais là ?
+
+
+[Témoin : on m'attaque]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+À l'aide ! On m'attaque !
+
+
+[Témoin : quelqu'un est assommé]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+À l'aide ! On l'a assommé !
+
+
+[Soignant : tu es blessé]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Aussi pour Nour, au Refuge.
+Tu es dans un sale état. Allonge-toi, je m'occupe de toi.
+
+
+[Soignant : toi et tes bêtes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {betes}
+Vous êtes dans un sale état. Allonge-toi, je m'occupe de toi et de {betes}.
+
+
+[Soignant : tes bêtes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {betes}
+Je m'occupe de {betes}. Reste à côté, ça rassure.
+
+
+[Soignant : boutons pour accepter]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Dans l'ordre : toi seul, toi et tes bêtes, tes bêtes seulement.
+Soigne-moi
+Soigne-nous
+Merci, vas-y
+
+
+[Soignant : boutons pour refuser]
+# Boutons de réponse : garde le même nombre de lignes et le même ordre.
+# Dans l'ordre : devant un soignant, devant une infirmerie vide.
+Parlons d'autre chose
+Pas maintenant

@@ -156,7 +156,7 @@ func _chercher_client(b: Blob, v: Ville) -> bool:
 		c.chemin = PackedVector3Array()
 		c.pas = 0
 		v._liberer(c)
-		scenes[b.eid] = {"c": c.eid, "v": v.plan.id, "lot": i, "etape": "approche", "t": 0.0, "essais": 0, "mots": ParolesBlobage.RENCONTRES.pick_random().duplicate(), "au_blob": false, "avant_mot": 0.0}
+		scenes[b.eid] = {"c": c.eid, "v": v.plan.id, "lot": i, "etape": "approche", "t": 0.0, "essais": 0, "mots": Textes.scene("Blober en ville : la rencontre"), "au_blob": false, "avant_mot": 0.0}
 		_etape.rpc(b.eid, c.eid, v.plan.id, i, "approche")
 		monde.entites.montrer_action(c, "salut")
 		return true
@@ -230,14 +230,14 @@ func _jouer(b: Blob, s: Dictionary, delta: float) -> void:
 			if s["mots"].is_empty() and s["avant_mot"] < -2.5 and not s.has("muet"):
 				s["muet"] = true
 				s["au_blob"] = false
-				s["mots"] = [ParolesBlobage.EN_ROUTE.pick_random(), LangueBlob.phrase("fier")]
+				s["mots"] = [Textes.hasard("Blober en ville : en route"), LangueBlob.phrase("fier")]
 			_dans_les_bras(b, c)
 			if c.pas < c.chemin.size():
 				if s["t"] > 120.0:
 					_finir(b, s, false)
 			elif v.batiment_a(c.global_position) == s["lot"]:
 				if not libre(v, s["lot"], c):
-					_dire.rpc(c.eid, ParolesBlobage.OCCUPE.pick_random())
+					_dire.rpc(c.eid, Textes.hasard("Blober en ville : la maison est prise"))
 					_finir(b, s, false)
 					return
 				s["t"] = 0.0
@@ -254,9 +254,9 @@ func _jouer(b: Blob, s: Dictionary, delta: float) -> void:
 			if v.portes[s["lot"]] == null or v.portes[s["lot"]]["ouverte"]:       # on a forcé la porte
 				_finir(b, s, false)
 			elif s["t"] > s["fin"]:
-				var mots: Array = ParolesBlobage.FINI.pick_random()
+				var mots: Array = Textes.scene("Blober en ville : c'est fini")
 				_dire.rpc(c.eid, mots[0])
-				_finir(b, s, true, mots[1])
+				_finir(b, s, true, mots[1] if mots.size() > 1 else "Blob !")
 
 
 func _partir(b: Blob, c: Citoyen, v: Ville, s: Dictionary) -> void:
@@ -398,7 +398,7 @@ func aborder(j: Joueur, b: Blob) -> void:
 		return
 	b.saluer(j)
 	_retenir(b)
-	_proposer(j, b, ParolesBlobage.ACCUEIL.pick_random())
+	_proposer(j, b, Textes.scene("Toi et le blob : accueil"))
 
 
 func _tarif(j: Joueur, b: Blob) -> int:
@@ -407,10 +407,11 @@ func _tarif(j: Joueur, b: Blob) -> int:
 
 func _proposer(j: Joueur, b: Blob, textes: Array, explique := false) -> void:
 	var n := _tarif(j, b)
-	var choix := ["On va blober !" + (" (%d %s)" % [n, DB.MONNAIE] if n > 0 else "")]
+	var mots := Textes.boutons("Toi et le blob : boutons")
+	var choix := [mots[0] + (" (%d %s)" % [n, DB.MONNAIE] if n > 0 else "")]
 	if not explique:
-		choix.append("C'est quoi, blober ?")
-	choix.append("Pas aujourd'hui")
+		choix.append(mots[1])
+	choix.append(mots[2])
 	monde.annexes._attente[j.ident] = {"genre": "blober", "eid": b.eid, "page": "accueil", "explique": explique}
 	monde.actions.montrer_dialogue(j, b.nom, textes, choix)
 
@@ -428,18 +429,18 @@ func repondre(j: Joueur, a: Dictionary, i: int) -> void:
 		return
 	_retenir(b)
 	if a["page"] == "detail":
-		_blober_avec(j, b, clampi(i, 0, ParolesBlobage.CHOIX.size() - 1))
+		_blober_avec(j, b, clampi(i, 0, 2))
 	elif i == 0:
 		if j.fiche["argent"] < _tarif(j, b):
-			monde.actions.montrer_dialogue(j, b.nom, ["Blob.", "Il retourne tes poches, vides, et les remet en place avec tact."])
+			monde.actions.montrer_dialogue(j, b.nom, Textes.suite("Toi et le blob : tu n'as pas assez"))
 			return
 		monde.annexes._attente[j.ident] = {"genre": "blober", "eid": b.eid, "page": "detail"}
-		monde.actions.montrer_dialogue(j, b.nom, ParolesBlobage.DETAIL.pick_random(), ParolesBlobage.CHOIX)
+		monde.actions.montrer_dialogue(j, b.nom, Textes.scene("Toi et le blob : le choix"), Textes.boutons("Toi et le blob : boutons du choix"))
 	elif i == 1 and not a["explique"]:
-		_proposer(j, b, ParolesBlobage.EXPLIQUE.pick_random(), true)
+		_proposer(j, b, Textes.scene("Toi et le blob : c'est quoi, blober"), true)
 	else:
 		b._t = 1.0
-		monde.actions.montrer_dialogue(j, b.nom, ParolesBlobage.refus())
+		monde.actions.montrer_dialogue(j, b.nom, Textes.scene("Toi et le blob : tu refuses"))
 
 
 ## Tout devient flou, on entend n'importe quoi, puis on se retrouve là, avec un objet sans rapport.
@@ -456,7 +457,7 @@ func _blober_avec(j: Joueur, b: Blob, k: int) -> void:
 	var cadeau: String = CADEAUX.pick_random()
 	monde.actions.donner(j, cadeau, 1, false)
 	b._t = 8.0
-	var fin: Array = ParolesBlobage.REACTIONS[k] + ["...", ParolesBlobage.APRES.pick_random(), "Il te reste dans la main : %s." % DB.nom_objet(cadeau).to_lower()]
+	var fin: Array = Textes.suite("Toi et le blob : %s choix" % ["premier", "deuxième", "troisième"][k]) + ["...", Textes.hasard("Toi et le blob : après"), Textes.hasard("Toi et le blob : le cadeau", {"objet": DB.nom_objet(cadeau).to_lower()})]
 	if j.local:
 		_flouter(b.nom, fin)
 	else:
@@ -584,5 +585,5 @@ class Nuage extends Node3D:
 		_bruit -= delta
 		if _bruit < 0.0:
 			_bruit = randf_range(1.6, 3.4)
-			Blobage.bulle(_porte, ParolesBlobage.BRUITS.pick_random(), randf_range(2.5, 2.9), 1.8, 30.0)
+			Blobage.bulle(_porte, Textes.hasard("Blober : bruits derrière la porte"), randf_range(2.5, 2.9), 1.8, 30.0)
 			Sons.jouer(["blob", "coup_bois", "rebond", "sonnette", "blobage"].pick_random(), _porte.global_position, 25.0)

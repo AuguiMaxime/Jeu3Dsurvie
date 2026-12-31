@@ -15,16 +15,7 @@ const RAID_PARLE := 0.75
 const FACHE := 0.35                    # hors d'une ville, celui qu'on envoie promener peut le prendre mal
 
 const TITRES := {"ivrogne": ["ivrogne", "ivrogne"], "sdf": ["sans-abri", "sans-abri"], "defi": ["crieur de l'arène", "crieuse de l'arène"], "tournee": ["a le vin joyeux", "a le vin joyeux"], "crieur": ["cherche de l'aide", "cherche de l'aide"]}
-const CRIS := {
-	"ivrogne": ["Hé ! Toi, là ! Oui, vous deux !", "J'prends n'importe qui ! Hic !", "Qui veut se battre ?", "J'suis pas bourré, c'est la rue qui penche !"],
-	"sdf": ["Une petite pièce ?", "Trois éclats cinquante, c'est tout ce que je demande.", "T'aurais pas un peu de monnaie ?"],
-	"defi": ["Approchez ! Des vrais zombies, des vrais morceaux !", "Qui ose entrer dans l'arène ?", "Des éclats pour les braves, des bandages pour les autres !"],
-	"tournee": ["C'est ma tournée !", "Aubergiste, la même chose !", "Viens boire, on n'est pas encore morts !"],
-	"crieur": ["S'il vous plaît ! Quelqu'un !", "J'ai du travail, et je paie !", "Hé ! J'ai besoin d'un coup de main !"],
-}
-const PIQUES := ["Regardez-moi cette dégaine.", "T'as une tête de flageolet.", "Même les zombies n'en voudraient pas.", "Tu sens le blob mouillé.", "Change de trottoir, tu fais peur aux blobs.", "T'as perdu un pari, pour t'habiller comme ça ?",
-	"Avance, tu gâches la vue.", "J'ai vu des cadavres avec plus de charisme.", "Va te faire blober.", "Encore un qui se prend pour un héros.", "Ta mère, c'était la Brute ?", "On t'a mordu, ou c'est ta vraie tête ?",
-	"Dégage, face de navet.", "Alors, on a raté sa sieste ?", "Je parie dix éclats que tu tiens pas l'hiver.", "Même un blob ferait mieux la conversation.", "C'est ça, regarde ailleurs.", "Tu cours comme une citrouille.", "Qui a laissé sortir ça ?", "Prends un bain, l'apocalypse n'excuse pas tout."]
+const NOMS := {"ivrogne": "Ivrogne", "sdf": "Sans-abri", "defi": "Arène", "tournee": "Tournée", "crieur": "Demandeur"}      # titres dans textes/
 const DEMANDES := [["bandage", 2], ["eau_propre", 1], ["viande_cuite", 3], ["pain", 3], ["bois", 10], ["corde", 2], ["antidote", 1], ["tissu", 3], ["legumes", 6], ["ferraille", 4], ["biere", 2]]
 
 var monde: Monde
@@ -238,7 +229,7 @@ func _suivre(s: Dictionary, dt: float) -> void:
 			s["cri"] -= dt
 			if s["cri"] <= 0.0 and d < 30.0:
 				s["cri"] = randf_range(8.0, 15.0)
-				dire(e, CRIS[s["genre"]].pick_random())
+				dire(e, Textes.hasard(NOMS[s["genre"]] + " : ce qu'il crie"))
 				if not s.get("vient", false):
 					monde.entites.montrer_action(e, "salut")
 		"part":
@@ -294,11 +285,11 @@ func parler(j: Joueur, e: Passant) -> void:
 	if s.is_empty() or e.mort or e._ennemi != null or monde.arenes.en(e.global_position):
 		return
 	if not e.paisible():
-		monde.actions.montrer_dialogue(j, e.nom, ["Tire-toi avant que je m'énerve encore plus."])
+		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Événement : il est en colère")])
 		return
 	e.ecouter(j)
 	if s["etat"] != "attend":
-		monde.actions.montrer_dialogue(j, e.nom, [{"ivrogne": "Hic.", "sdf": "Que les éclats te le rendent.", "defi": "Reviens un autre jour. Il y aura d'autres zombies.", "tournee": "J'crois que j'vais m'asseoir par terre.", "crieur": "J'ai plus besoin de rien."}[s["genre"]]])
+		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard(NOMS[s["genre"]] + " : adieu")])
 		return
 	s["vient"] = false
 	s["t"] = minf(s["t"], s["patience"] - 40.0)
@@ -306,18 +297,18 @@ func parler(j: Joueur, e: Passant) -> void:
 		"ivrogne":
 			if not s.has("gain"):
 				s["gain"] = randi_range(5, 11) * 5
-			_demander(j, e, [["Toi... t'as une tête à claques. Hic.", "Tu m'as regardé, là ? Tu m'as regardé !", "J'ai battu un ours, une fois. Enfin, il dormait."].pick_random(), "Viens dans l'arène, derrière. À mains nues, comme des gens bien. %d éclats si tu me couches !" % s["gain"]], ["Allez, on y va", "Va dormir"])
+			_demander(j, e, [Textes.hasard("Ivrogne : bonjour"), Textes.hasard("Ivrogne : défi", {"prix": s["gain"]})], Textes.boutons("Ivrogne : boutons"))
 		"defi":
 			if not s.has("arme"):
 				s["arme"] = Arenes.ARMES.pick_random()
 				s["nb"] = clampi(randi_range(2, 4) + monde.ciel.jour / 5, 2, 8)
 				s["gain"] = int((30 + s["nb"] * 22) * (1.6 if s["arme"] == "" else 1.0) / 5.0) * 5
-			_demander(j, e, ["Le grand défi du jour : %d zombies, une arène, et toi au milieu !" % s["nb"],
-				("Ton arme, tirée au sort : %s." % DB.nom_objet(s["arme"]).to_lower() if s["arme"] != "" else "Ton arme, tirée au sort... rien du tout ! À mains nues !") + " Si tu restes debout, %d éclats. Sinon, on te ramasse." % s["gain"]], ["J'entre", "Très peu pour moi"])
+			_demander(j, e, [Textes.hasard("Arène : le défi", {"nb": s["nb"]}),
+				Textes.hasard("Arène : avec une arme", {"arme": DB.nom_objet(s["arme"]).to_lower(), "prix": s["gain"]}) if s["arme"] != "" else Textes.hasard("Arène : à mains nues", {"prix": s["gain"]})], Textes.boutons("Arène : boutons"))
 		"tournee":
-			_demander(j, e, [["Assieds-toi pas, on boit debout ! C'est moi qui paie !", "On a survécu jusqu'à ce soir. Ça se fête, non ?"].pick_random() if s["verres"] == 0 else ["Encore un ! Pour les blobs !", "Un petit dernier. Le vrai. Promis.", "Tu tiens bien, toi. Hic. Une autre ?"].pick_random()], ["Santé !", "Non merci" if s["verres"] == 0 else "J'arrête là"])
+			_demander(j, e, [Textes.hasard("Tournée : premier verre" if s["verres"] == 0 else "Tournée : encore un verre")], Textes.boutons("Tournée : boutons du premier verre" if s["verres"] == 0 else "Tournée : boutons des autres verres"))
 		"sdf":
-			_demander(j, e, [["Avant, j'avais une maison, un chien et un crédit. Il me reste le crédit.", "Je dors sous l'étal du primeur. Il ronfle, le primeur.", "J'étais comptable. Tu vois à quoi ça sert, maintenant."].pick_random(), "T'aurais pas un peu de monnaie ? Trois cinquante au plus, je ne suis pas un voleur."], ["1 éclat", "2 éclats", "3,50 éclats", "Non"])
+			_demander(j, e, [Textes.hasard("Sans-abri : bonjour"), Textes.hasard("Sans-abri : demande")], Textes.boutons("Sans-abri : boutons"))
 		"crieur":
 			_quete(j, e, s)
 
@@ -341,7 +332,7 @@ func repondre(j: Joueur, a: Dictionary, i: int) -> void:
 			elif i == 0:
 				monde.actions.prevenir(j, "Pas maintenant : pose d'abord ce que tu portes.")
 			else:
-				dire(e, ["Poule mouillée !", "C'est ça, va... hic... va blober !", "J't'aurais eu !"].pick_random())
+				dire(e, Textes.hasard("Ivrogne : tu refuses"))
 				_partir(s, e)
 		"defi":
 			if i == 0 and monde.arenes.lancer(j, "zombies", s["gain"], s["arme"], s["nb"]):
@@ -349,7 +340,7 @@ func repondre(j: Joueur, a: Dictionary, i: int) -> void:
 			elif i == 0:
 				monde.actions.prevenir(j, "Pas maintenant : pose d'abord ce que tu portes.")
 			else:
-				dire(e, "Pas de héros aujourd'hui, messieurs dames !")
+				dire(e, Textes.hasard("Arène : tu refuses"))
 				_partir(s, e)
 		"tournee":
 			_trinquer(j, e, s, i == 0)
@@ -361,7 +352,7 @@ func repondre(j: Joueur, a: Dictionary, i: int) -> void:
 
 func _trinquer(j: Joueur, e: Passant, s: Dictionary, oui: bool) -> void:
 	if not oui:
-		dire(e, "Petite nature !" if s["verres"] == 0 else "À la prochaine, l'ami !")
+		dire(e, Textes.hasard("Tournée : tu refuses" if s["verres"] == 0 else "Tournée : tu arrêtes"))
 		_partir(s, e)
 		return
 	s["verres"] += 1
@@ -372,7 +363,7 @@ func _trinquer(j: Joueur, e: Passant, s: Dictionary, oui: bool) -> void:
 		monde.ivresse.vomir(e, 2.2)
 		await get_tree().create_timer(4.0).timeout
 		if is_instance_valid(e) and not e.mort and s in scenes:
-			dire(e, "On est quittes... beurk.")
+			dire(e, Textes.hasard("Tournée : le verre de trop"))
 			_partir(s, e)
 		return
 	await get_tree().create_timer(1.6).timeout
@@ -383,13 +374,13 @@ func _trinquer(j: Joueur, e: Passant, s: Dictionary, oui: bool) -> void:
 ## 1, 2 ou 3,50 éclats. Le demi-éclat manquant est rendu, et compté la fois d'après.
 func _donner(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 	if i > 2:
-		dire(e, ["Radin.", "Bonne journée quand même.", "Je m'en souviendrai. Enfin, non."].pick_random())
+		dire(e, Textes.hasard("Sans-abri : tu refuses"))
 		_partir(s, e)
 		return
 	var demi: bool = j.fiche.get("demi", false)
 	var n: int = [1, 2, 3 if demi else 4][i]
 	if j.fiche["argent"] < n:
-		monde.actions.montrer_dialogue(j, e.nom, ["T'es encore plus fauché que moi ! Garde tout, va."])
+		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Sans-abri : tu n'as pas assez")])
 		_partir(s, e)
 		return
 	j.fiche["argent"] -= n
@@ -401,7 +392,7 @@ func _donner(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 	if i == 2 and randf() < 0.4:                  # il sait des choses
 		monde.annexes._reveler(j, e.nom)
 	else:
-		monde.actions.montrer_dialogue(j, e.nom, [["Un éclat. Je vais le mettre avec l'autre.", "Deux éclats ! Ce soir, c'est soupe.", "Trois cinquante, tout rond ! Tu es quelqu'un de bien."][i] + (" Tiens, ton demi-éclat." if i == 2 and not demi else "")])
+		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Sans-abri : tu donnes " + ["1", "2", "3,50"][i]) + (" " + Textes.hasard("Sans-abri : il rend la monnaie") if i == 2 and not demi else "")])
 	_partir(s, e)
 
 
@@ -424,22 +415,22 @@ func _quete(j: Joueur, e: Passant, s: Dictionary) -> void:
 		else:
 			q["direct"] = true
 			if q["genre"] == "nettoyer":
-				q["texte"] = ["Les morts de %s viennent rôder jusqu'ici. J'y ai perdu mon frère." % q["court"], "Abats-en %d là-bas. La prime t'attendra sur place." % q["nb"]]
+				q["texte"] = Textes.suite("Demandeur : zombies", {"lieu": q["court"], "nb": q["nb"]})
 			elif q["genre"] == "chef":
-				q["texte"] = ["Des pillards m'ont tout pris. Ils se terrent ici : %s." % q["court"], "Fais tomber leur chef. J'ai mis tout ce qui me reste sur sa tête."]
+				q["texte"] = Textes.suite("Demandeur : chef des pillards", {"lieu": q["court"]})
 			else:
-				q["texte"] = ["J'ai promis un colis aux gens de %s, et je n'ose plus prendre la route." % q["court"], "Porte-le pour moi. Ils te paieront à l'arrivée."]
+				q["texte"] = Textes.suite("Demandeur : colis", {"lieu": q["court"]})
 			s["service"] = q
 	if s.has("service"):
-		_demander(j, e, s["service"]["texte"] + ["%d %s pour toi. Alors, oui ou non ?" % [s["service"]["gain"], DB.MONNAIE]], ["Oui", "Non"])
+		_demander(j, e, s["service"]["texte"] + [Textes.hasard("Demandeur : le prix", {"prix": s["service"]["gain"]})], Textes.boutons("Demandeur : boutons"))
 	else:
-		_demander(j, e, ["Il me faut %d × %s, et vite. Je paie %d %s." % [s["nb"], DB.nom_objet(s["objet"]).to_lower(), s["gain"], DB.MONNAIE], "Tu en as %d sur toi. Tu m'aides, oui ou non ?" % Inventaire.compter(j.fiche["inv"], s["objet"])], ["Oui", "Non"])
+		_demander(j, e, Textes.suite("Demandeur : il lui faut un objet", {"nb": s["nb"], "objet": DB.nom_objet(s["objet"]).to_lower(), "prix": s["gain"], "en_poche": Inventaire.compter(j.fiche["inv"], s["objet"])}), Textes.boutons("Demandeur : boutons"))
 
 
 func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 	if i != 0:
 		if s["ville"] == null and randf() < FACHE:
-			dire(e, ["Non ? NON ?! Tu vas voir !", "Alors je vais me servir sur ton cadavre !"].pick_random())
+			dire(e, Textes.hasard("Demandeur : tu refuses, il s'énerve"))
 			monde.actions.prevenir(j, "%s le prend très mal !" % e.nom)
 			s["etat"] = "colere"
 			s["t"] = 0.0
@@ -449,7 +440,7 @@ func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 				e.garde = Vector3.INF
 				e.coleres[j.ident] = Voyageur.PATIENCE
 			return
-		dire(e, ["Tant pis. Merci quand même.", "Personne n'aide plus personne.", "Tu le regretteras, un jour."].pick_random())
+		dire(e, Textes.hasard("Demandeur : tu refuses"))
 		_partir(s, e)
 		return
 	if s.has("service"):
@@ -462,13 +453,13 @@ func _repondre_quete(j: Joueur, e: Passant, s: Dictionary, i: int) -> void:
 		return
 	if Inventaire.compter(j.fiche["inv"], s["objet"]) < s["nb"]:
 		s["patience"] = s["t"] + 420.0
-		monde.actions.montrer_dialogue(j, e.nom, ["Il t'en manque. Trouve-les, je ne bouge pas d'ici. Enfin, pas tout de suite."])
+		monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Demandeur : il t'en manque")])
 		return
 	Inventaire.retirer(j.fiche["inv"], s["objet"], s["nb"])
 	j.fiche["argent"] += s["gain"]
 	monde.actions.maj_main(j)
 	monde.actions.gagner(j, "resistance", 4.0)
-	monde.actions.montrer_dialogue(j, e.nom, ["Tu me sauves ! Voilà tes %d %s." % [s["gain"], DB.MONNAIE]])
+	monde.actions.montrer_dialogue(j, e.nom, [Textes.hasard("Demandeur : merci", {"prix": s["gain"]})])
 	_partir(s, e)
 
 
@@ -488,7 +479,9 @@ func _insulter(j: Joueur) -> void:
 
 func insulter(e: Entite, j: Joueur) -> void:
 	_suite.get(j.ident, {})["insulte"] = monde.temps_jeu + randf_range(INSULTES[0], INSULTES[1])
-	var pique: String = PIQUES.filter(func(t): return not t in _dites).pick_random()
+	var piques := Textes.suite("Habitant : insultes au hasard")
+	var neuves := piques.filter(func(t): return not t in _dites)
+	var pique: String = (neuves if not neuves.is_empty() else piques).pick_random()
 	_dites = (_dites + [pique]).slice(-10)
 	dire(e, pique)
 	monde.actions.prevenir(j, "%s : « %s »" % [e.nom, pique])
@@ -533,8 +526,9 @@ func racketter(j: Joueur, ids: Array, convoi: Dictionary) -> bool:
 	var chef: Bandit = monde.entites.liste[ids[0]]
 	for i: int in ids:
 		monde.entites.liste[i].oublier(null if convoi.is_empty() else j)
-	dire(chef, "Hé, toi ! Plus un geste !")
-	monde.actions.prevenir(j, "Des brigands t'encerclent : « Plus un geste ! »")
+	var halte := Textes.hasard("Brigands : ils t'arrêtent")
+	dire(chef, halte)
+	monde.actions.prevenir(j, "Des brigands t'encerclent : « %s »" % halte)
 	return true
 
 
@@ -565,14 +559,14 @@ func _suivre_racket(ident: String, dt: float) -> void:
 					gens[k].suivre(gens[k].global_position)
 					gens[k].tourner_vers(j.global_position - gens[k].global_position, dt, 6.0)
 			if d > 48.0 or j.vehicule:
-				_refuser(ident, "« Il se tire ! Attrapez-le ! »")
+				_refuser(ident, "tu t'enfuis")
 			elif r["etat"] == "approche" and (d < 5.0 or (r["t"] > 9.0 and d < 14.0)):
 				r["etat"] = "offre"
 				r["t"] = 0.0
 				monde.annexes._attente[ident] = {"genre": "evenement", "quoi": "racket", "eid": 0}
-				monde.actions.montrer_dialogue(j, "Brigand", [["Belle journée pour une promenade. Dommage que ce soit une route à péage.", "On est %d, tu es tout seul. Fais le calcul." % gens.size() if gens.size() > 1 else "Tu m'as l'air raisonnable.", "Ta bourse, ou tes dents. On n'est pas difficiles."].pick_random(), "%d %s, et on ne s'est jamais vus." % [r["prix"], DB.MONNAIE]], ["Payer %d %s" % [r["prix"], DB.MONNAIE], "Jamais"])
+				monde.actions.montrer_dialogue(j, "Brigand", [Textes.hasard("Brigands : menace d'un groupe", {"nb": gens.size()}) if gens.size() > 1 else Textes.hasard("Brigands : menace d'un homme seul"), Textes.hasard("Brigands : le prix", {"prix": r["prix"]})], Textes.boutons("Brigands : boutons", {"prix": r["prix"]}))
 			elif r["t"] > (REPONSE if r["etat"] == "offre" else 18.0):
-				_refuser(ident, "« Trop long. Tapez ! »")
+				_refuser(ident, "tu tardes trop")
 		_:
 			if r["t"] > (240.0 if r["etat"] == "paye" else 5.0):
 				_rackets.erase(ident)
@@ -583,13 +577,13 @@ func _repondre_racket(j: Joueur, i: int) -> void:
 	if r.is_empty() or r["etat"] != "offre":
 		return
 	if i != 0 or j.fiche["argent"] < r["prix"]:
-		_refuser(j.ident, "« Mauvaise réponse. »")
+		_refuser(j.ident, "tu refuses")
 		return
 	j.fiche["argent"] -= r["prix"]
 	monde.actions.salir(j)
 	r["etat"] = "paye"
 	r["t"] = 0.0
-	monde.actions.prevenir(j, "Tu paies %d %s. « Un plaisir de faire affaire. »" % [r["prix"], DB.MONNAIE])
+	monde.actions.prevenir(j, "Tu paies %d %s. « %s »" % [r["prix"], DB.MONNAIE, Textes.hasard("Brigands : tu as payé")])
 	if r["convoi"].is_empty():                   # les embusqués s'en vont ; les autres reprennent leur route
 		var loin := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * 80.0
 		for b: int in r["ids"]:
@@ -600,11 +594,11 @@ func _repondre_racket(j: Joueur, i: int) -> void:
 				e.suivre(p)
 
 
-func _refuser(ident: String, dit: String) -> void:
+func _refuser(ident: String, pourquoi: String) -> void:
 	var r: Dictionary = _rackets[ident]
 	r["etat"] = "refus"
 	r["t"] = 0.0
-	monde.entites.prevenir(ident, dit)
+	monde.entites.prevenir(ident, "« %s »" % Textes.hasard("Brigands : " + pourquoi))
 	var j := monde.entites.joueur_par_id(ident)
 	for i: int in r["ids"]:
 		var e = monde.entites.liste.get(i)
@@ -624,7 +618,7 @@ func rompre(b: Bandit, source: Entite) -> void:
 	elif source is Animal:
 		ident = source.maitre
 	if ident != "" and epargne(b, ident):
-		_refuser(ident, "« Tu l'auras voulu ! »")
+		_refuser(ident, "tu les frappes")
 
 
 # ============================================================ Raids : payer pour qu'ils repartent
@@ -637,7 +631,7 @@ func negocier_raid(ident: String, f: String, v: Ville, n: int) -> bool:
 		return false
 	_raids[ident] = {"faction": f, "ville": v, "n": n, "prix": prix, "t": 0.0}
 	monde.annexes._attente[ident] = {"genre": "evenement", "quoi": "raid", "eid": 0}
-	monde.actions.montrer_dialogue(j, "Messager : " + Factions.FACTIONS[f]["nom"], ["%d des nôtres attendent devant %s, et ils ont apporté des torches." % [n, v.societe.nom], "%d %s, pris dans le trésor puis dans ta poche, et ils rentrent chez eux. Sinon, ils entrent chez toi." % [prix, DB.MONNAIE]], ["Payer %d %s" % [prix, DB.MONNAIE], "Qu'ils viennent !"])
+	monde.actions.montrer_dialogue(j, "Messager : " + Factions.FACTIONS[f]["nom"], Textes.suite("Messager de guerre : menace", {"nb": n, "ville": v.societe.nom, "prix": prix}), Textes.boutons("Messager de guerre : boutons", {"prix": prix}))
 	return true
 
 
