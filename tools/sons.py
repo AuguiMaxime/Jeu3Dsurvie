@@ -1,7 +1,8 @@
 """Fabrique les bruits du jeu dans assets/sons.
 Matière : enregistrements CC0 du paquet npm game-sound-effects 0.2.6 (Kenney, OpenGameArt, Freesound).
 Les moteurs à piston, l'arc et la chaîne du vélo sont calculés ici.
-Usage : python3 tools/sons.py <package/public/sounds> <dossier de sortie>    (demande numpy et ffmpeg)
+Usage : python3 tools/sons.py <package/public/sounds> <dossier de sortie> [début de nom...]    (demande numpy et ffmpeg)
+Avec des débuts de nom, seuls ces sons-là sont réécrits.
 """
 import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -124,10 +125,30 @@ garder("pas_zombie", [melange((ton(x, 0.78), 1, 0), (coupe(traine, 0.05 * i, 0.0
 
 # ------------------------------------------------------------------ Coups
 souffle = [lire(O + "whoosh-2"), lire(O + "whoosh-5")]
-garder("frappe", [ton(x, k) for k in (0.62, 0.8) for x in souffle])
+vent = np.random.default_rng(11)
+
+def fendre(duree, aigu):
+    """L'air fendu par un bras ou une arme : du souffle seul, sans aucune note."""
+    t = np.arange(int(duree * HZ)) / HZ / duree
+    y = 0
+    for bas, haut, quand, large, g in ((250, 700, 0.5, 0.2, 1.0), (700, 1800, 0.55, 0.13, 0.8), (1800, 4500, 0.58, 0.09, 0.45)):
+        bande = filtre(vent.normal(size=len(t)), bas * aigu, haut * aigu)
+        y = y + bande / bande.std() * np.exp(-((t - quand) / large) ** 2) * g
+    return y * np.sin(np.pi * t) ** 0.5
+
+garder("frappe", [fendre(d, k) for d, k in ((0.26, 0.9), (0.24, 1.05), (0.22, 1.2), (0.28, 0.8))])
 poing = suite(I + "impactPunch_heavy_00", 0, 1, 2, 3, 4)
 chair = suite(O + "squish-", 1, 2, 3, 4, 5)
-garder("impact_chair", [melange((coupe(p, 0, 0.35, 0.15), 1, 0), (ton(c, 0.85), 0.45, 0.01)) for p, c in zip(poing, chair)])
+
+def cogner(p, k):
+    """Un coup sec et sourd : le poing, un claquement très court, rien de mouillé (Max, 31/12)."""
+    p = coupe(ton(p, k), debuts(p, 0.4)[0] / k, None, 0.05, 0.001)
+    p = p[:int(0.24 * HZ)] * np.exp(-np.arange(len(p[:int(0.24 * HZ)])) / HZ / 0.07)
+    t = np.arange(int(0.05 * HZ)) / HZ
+    claque = filtre(vent.normal(size=len(t)), 500, 3500) * np.exp(-t / 0.008)
+    return sature(melange((p, 1, 0), (claque, 0.4, 0)), 1.6)
+
+garder("impact_chair", [cogner(p, k) for p, k in zip(poing + poing[:3], (1.0, 0.94, 1.06, 0.9, 1.0, 0.84, 1.12, 0.88))])
 garder("assomme", melange((ton(poing[2], 0.8), 1, 0), (ton(lire(I + "impactSoft_heavy_001"), 0.6), 0.9, 0.42), (traine, 0.2, 0.3)))
 garder("coup_bois", [coupe(lire(f"{O}wood_chop-{i}"), 0, 0.3) for i in (2, 3, 4, 5)])
 garder("coup_pierre", suite(I + "impactMining_00", 0, 1, 2, 3, 4))
@@ -309,6 +330,8 @@ def ecrire(cas):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(HZ), "-ac", "1", "-i", "-", "-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", "4", f"{OUT}/{nom}.ogg"], input=x.astype(np.float32).tobytes(), check=True)
 
 os.makedirs(OUT, exist_ok=True)
+if sys.argv[3:]:
+    sorties = {n: x for n, x in sorties.items() if n.startswith(tuple(sys.argv[3:]))}
 with ThreadPoolExecutor(4) as e:
     list(e.map(ecrire, sorties.items()))
 print(len(sorties), "sons ;", sum(os.path.getsize(f"{OUT}/{n}.ogg") for n in sorties) // 1024, "Ko")
