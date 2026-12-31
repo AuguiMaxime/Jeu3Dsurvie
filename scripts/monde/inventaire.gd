@@ -3,6 +3,7 @@ extends RefCounted
 ## Fonctions sur les listes de cases. Une case vaut null ou {"id": String, "n": int}.
 ## Une gourde entamée porte aussi "g" : les gorgées qui restent dans celle du dessus.
 ## Une arme ou une tenue qui a servi porte "u" : l'usure déjà subie (voir DB.SOLIDITE).
+## Au-dessus du commun, elle porte "r", et un plan porte "p" : voir Rarete.
 
 static func vide(taille: int) -> Array:
 	var a := []
@@ -48,19 +49,34 @@ static func gorgees(c) -> int:
 	return mini(c.get("g", pleine), pleine) if c != null else 0
 
 
+## Cette case porte plus qu'un nom et un nombre : à déplacer entière, jamais à recréer.
+static func singuliere(c: Dictionary) -> bool:
+	return c.has("g") or c.has("u") or c.has("r") or c.has("p")
+
+
+## Deux cases de la même sorte se confondent dans une liste.
+static func sorte(c: Dictionary) -> String:
+	return "%s|%d|%s" % [c["id"], c.get("r", 0), c.get("p", "")] if c.has("r") else c["id"]
+
+
 ## État d'un objet, de 1 (neuf) à 0 (détruit).
 static func etat(c) -> float:
-	var solide := DB.solidite(c["id"]) if c != null else 0
-	return clampf(1.0 - float(c.get("u", 0)) / solide, 0.0, 1.0) if solide > 0 else 1.0
+	var solide: float = DB.solidite(c["id"]) * Rarete.SOLIDE[Rarete.rang(c)] if c != null else 0.0
+	return clampf(1.0 - float(c.get("u", 0)) / solide, 0.0, 1.0) if solide > 0.0 else 1.0
 
 
-## États des objets de cette sorte, du plus usé au plus neuf ; vide s'ils ne s'usent pas.
+## Ce qui part en premier quand on en prend un : le moins rare, puis le plus usé.
+static func _rebut(c: Dictionary) -> float:
+	return Rarete.rang(c) * 10.0 + etat(c)
+
+
+## Part du prix neuf que vaut chaque objet de cette sorte, dans l'ordre où « retirer » les prend ; vide s'ils ne s'usent pas.
 static func etats(cases: Array, id: String) -> Array:
 	if DB.solidite(id) == 0:
 		return []
-	var r := cases.filter(func(c): return c != null and c["id"] == id).map(func(c): return etat(c))
-	r.sort()
-	return r
+	var r := cases.filter(func(c): return c != null and c["id"] == id)
+	r.sort_custom(func(a, b): return _rebut(a) < _rebut(b))
+	return r.map(func(c): return etat(c) * Rarete.COUT[Rarete.rang(c)])
 
 
 static func compter(cases: Array, id: String) -> int:
@@ -71,13 +87,13 @@ static func compter(cases: Array, id: String) -> int:
 	return t
 
 
-## Retire des objets, les plus usés d'abord. Renvoie ce qui manquait.
+## Retire des objets, les moins rares et les plus usés d'abord. Renvoie ce qui manquait.
 static func retirer(cases: Array, id: String, n: int) -> int:
 	if DB.solidite(id) > 0:
 		while n > 0:
 			var pire := -1
 			for i in cases.size():
-				if cases[i] != null and cases[i]["id"] == id and (pire < 0 or etat(cases[i]) < etat(cases[pire])):
+				if cases[i] != null and cases[i]["id"] == id and (pire < 0 or _rebut(cases[i]) < _rebut(cases[pire])):
 					pire = i
 			if pire < 0:
 				return n
@@ -115,9 +131,10 @@ static func deplacer(de: Array, i: int, vers: Array, j: int, moitie := false) ->
 		if a.has("g"):          # la gourde entamée part avec ce qu'on prend
 			vers[j]["g"] = a["g"]
 			a.erase("g")
-		if a.has("u"):
-			vers[j]["u"] = a["u"]
-	elif b["id"] == a["id"]:
+		for cle: String in ["u", "r", "p"]:
+			if a.has(cle):
+				vers[j][cle] = a[cle]
+	elif b["id"] == a["id"] and DB.OBJETS[a["id"]]["pile"] > 1:
 		n = clampi(DB.OBJETS[a["id"]]["pile"] - b["n"], 0, n)
 		b["n"] += n
 	else:
@@ -134,7 +151,7 @@ static func deplacer(de: Array, i: int, vers: Array, j: int, moitie := false) ->
 static func transferer(de: Array, i: int, vers: Array) -> void:
 	if i < 0 or i >= de.size() or de[i] == null:
 		return
-	if de[i].has("g") or de[i].has("u"):
+	if singuliere(de[i]):
 		var k := vers.find(null)
 		if k >= 0:
 			vers[k] = de[i]
