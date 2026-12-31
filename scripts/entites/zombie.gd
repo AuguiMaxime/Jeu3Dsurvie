@@ -85,7 +85,7 @@ func initialiser() -> void:
 		_parer()
 
 
-## Le monstre porte l'arme qu'il garde, et une lueur le précède dans le noir.
+## Une lueur précède le monstre dans le noir. Aucun ne porte d'arme (Max) : celle qu'il garde est dans son coffre.
 func _parer() -> void:
 	var l := OmniLight3D.new()
 	l.light_color = (def["lueur"] as Color).lerp(Color.WHITE, 0.35)
@@ -97,15 +97,6 @@ func _parer() -> void:
 	l.distance_fade_length = 10.0
 	add_child(l)
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
-	var main := ""
-	for i in sq.get_bone_count():
-		var n := sq.get_bone_name(i)
-		if n in ["Wrist.R", "Palm.R"]:
-			main = n
-	var arme := Modeles.objet(def["tresor"])
-	arme.basis = Basis(Vector3.BACK, 2.15).scaled(arme.scale)
-	arme.position = Vector3(0, 0.09, 0.02)
-	_sur_l_os(sq, main).add_child(arme)
 	if type == "roi_gele":                      # sa couronne de glace
 		var tete := _sur_l_os(sq, "Head")
 		for i in 7:
