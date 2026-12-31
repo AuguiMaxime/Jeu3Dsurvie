@@ -30,6 +30,7 @@ const GROUPES := {
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
 	"gardes": ["_ville_violence"],
 	"prouts": ["_prouts"],
+	"sons": ["_sons"],
 	"crochetage": ["_crochetage", "_crochet_coffre", "_crochet_chez_eux"],
 	"panique": ["_panique"],
 	"panique_monde": ["_panique"],     # tous les villages de la grande carte : à demander
@@ -503,6 +504,69 @@ func _gourde() -> void:
 	ok(f["inv"][9]["n"] == 2 and _compte("gourde_vide") == 1, "les anciennes piles de gourdes marchent encore")
 	f["inv"][9] = {"id": "eau_propre", "n": 1, "g": 5}
 	ok(gorgees == 4 and Inventaire.gorgees(f["inv"][9]) == 4, "quatre utilisations, même pour une gourde entamée avant")
+
+
+## Les bruits partent bien, et le mélange ne sature pas. Enregistre la sortie du jeu dans user://sons_*.wav.
+func _sons() -> void:
+	print("Sons")
+	await sans_zombies()
+	await aller(plat())
+	Sons._muet = false
+	for n: String in ["pas", "pas_neige", "pas_dur", "pas_bois", "pas_sable", "pas_boue", "pas_eau", "pas_zombie", "frappe", "impact_chair", "zombie_rale", "zombie_repere", "zombie_attaque", "zombie_mort", "zombie_hurlement", "horde", "explosion"]:
+		if Sons._trouver(n).is_empty():
+			ok(false, "le son %s manque" % n)
+	for id: String in DB.OBJETS:
+		if DB.OBJETS[id].get("munition", "") in ["balle_pistolet", "balle_fusil", "cartouche"] and not DB.OBJETS[id].has("silence"):
+			ok(not Sons._trouver("tir_" + id).is_empty(), "tir_" + id)
+	for t: String in DB.VEHICULES:
+		var b := Sons.boucle("moteur_" + t)
+		ok(b != null and b.get("loop") == true, "moteur_%s tourne en boucle" % t)
+	var prise := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(0, prise)
+	var p := j().global_position
+	var scenes := {
+		"pas": func():
+			Input.action_press("avant")
+			await attendre(2.0)
+			Input.action_release("avant"),
+		"tir": func():
+			for k in 3:
+				Sons.varier("tir_fusil_assaut", "fusil", j().global_position, 200.0)
+				await attendre(0.12)
+			await attendre(1.0),
+		"zombie": func():
+			var z: Zombie = m.entites.creer("zombie", {"type": "rodeur"}, p + Vector3(5, 0.3, 0), 0.0)
+			await attendre(0.2)
+			z._rale = 0.0
+			z._raler(0.1)
+			await attendre(2.0)
+			m.entites.retirer(z.eid),
+		"voiture": func():
+			var v: Vehicule = m.entites.creer("vehicule", {"type": "voiture"}, p + Vector3(6, 0.5, 0), 0.0)
+			await attendre(0.3)
+			v.set_process(false)
+			v.set_physics_process(false)
+			for k in 60:
+				v.vitesse = k * 0.4
+				v.gaz = 0.8
+				v._sonner(true, 1.0 / 30.0)
+				await get_tree().process_frame
+			await attendre(0.5),
+	}
+	for nom: String in scenes:
+		prise.set_recording_active(true)
+		await scenes[nom].call()
+		prise.set_recording_active(false)
+		var son := prise.get_recording()
+		var haut := 0
+		if son:
+			son.save_to_wav("user://sons_%s.wav" % nom)
+			var d := son.data
+			for i in range(0, d.size() - 1, 2):
+				haut = maxi(haut, absi(d.decode_s16(i)))
+		var db := linear_to_db(maxf(haut / 32768.0, 0.00001))
+		ok(db > -45.0 and db < -0.1, "%s : %.1f dB au plus fort" % [nom, db])
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
 
 
 func _prouts() -> void:

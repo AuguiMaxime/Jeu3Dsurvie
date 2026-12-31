@@ -129,6 +129,24 @@ func _pointe(parent: Node3D, ou: Vector3, angle: Vector3, longueur: float) -> vo
 	parent.add_child(mi)
 
 
+## Grave pour les gros, aiguë pour les coureurs, et chacun garde la sienne.
+func voix() -> float:
+	var k: float = {"coureur": 1.18, "hurleur": 1.2, "brute": 0.72, "gonfle": 0.82, "blinde": 0.85, "rampant": 1.08}.get(type, 0.62 if def.has("boss") else 1.0)
+	return k * (0.94 + 0.12 * absf(_boite))
+
+
+## Il râle de temps en temps, plus souvent quand il court après quelqu'un.
+var _rale := randf_range(1.0, 9.0)
+func _raler(delta: float) -> void:
+	_rale -= delta
+	if _rale > 0.0 or monde.headless:
+		return
+	var chasse := etat == "course"
+	_rale = randf_range(2.5, 5.0) if chasse else randf_range(6.0, 16.0)
+	if not mort and assomme <= 0.0 and etat != "mort":
+		Sons.jouer("zombie_rale", global_position, 45.0 if chasse else 32.0, 3.0 if chasse else 0.0, voix() * (1.12 if chasse else 1.0))
+
+
 var _boite := 0.0          # chacun boite à sa façon
 var _phase := 0.0
 var _geste := ""
@@ -145,6 +163,7 @@ func animer(delta: float) -> void:
 		_gelee.animer(delta, "dort" if inerte else ("marche" if etat == "course" and def["blob"].get("lourd", false) else etat), Vector2(_vitesse.x, _vitesse.z).length() / maxf(_gelee.scale.y, 0.6), 0)
 		return
 	super(delta)
+	_raler(delta)
 	if posture == null:
 		return
 	_voir -= delta
@@ -207,6 +226,11 @@ func animer(delta: float) -> void:
 		var flotte := sin(_phase * 0.8) * 0.07
 		posture.droite = {"poids": _bras * 0.85, "pos": Vector3(0.2, 1.32 + flotte + _boite * 0.12, 0.5)}
 		posture.gauche = {"poids": _bras * 0.85, "pos": Vector3(-0.2, 1.32 - flotte - _boite * 0.12, 0.5)}
+
+
+func sol_foule() -> String:
+	var s := super()
+	return "pas_zombie" if s == "pas" else s
 
 
 func geste(cle: String, vitesse := 1.0) -> void:

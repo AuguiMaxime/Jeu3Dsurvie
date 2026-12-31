@@ -43,4 +43,4 @@ func lacher(j: Joueur) -> void:
 ## Tout le monde entend le même.
 @rpc("authority", "call_local", "reliable")
 func _entendre(p: Vector3, lequel: int) -> void:
-	Sons.jouer("prout_%d" % lequel, p, BRUIT * 1.5)
+	Sons.jouer("prout_%d" % lequel, p, BRUIT * 1.5, 5.0)

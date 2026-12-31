@@ -627,7 +627,7 @@ func _montrer(delta: float) -> void:
 	var actif := occupants[0] != 0
 	for l in _lumieres:
 		l.visible = phares and loin < 180.0
-	_sonner(actif or gaz > 0.05)
+	_sonner(actif or gaz > 0.05, delta)
 	if arrete or loin > 300.0 and not vol:
 		return
 	# Roues, guidon, pédales
@@ -684,14 +684,37 @@ func _souffler() -> void:
 		monde.effets.nuage(global_transform * Vector3(0, 0.12, def["essieux"][1]), c, 3, 0.5 + allure * 0.035, -global_basis.z + Vector3.UP * 0.7, 1.4, 1.1)
 
 
-func _sonner(tourne: bool) -> void:
+## Ralenti, montée en régime, passage des vitesses.
+func _regime() -> float:
+	if def["genre"] in ["avion", "helico"]:
+		return 0.55 + gaz * 0.5
+	var allure := clampf(absf(vitesse) / def["vitesse"], 0.0, 1.2)
+	if type in ["velo", "scooter"]:
+		return maxf(allure, 0.05) * 1.6 if type == "velo" else 0.55 + allure * 0.9 + gaz * 0.15
+	var k := allure * 4.0
+	var rapport := minf(floorf(k), 3.0)
+	return 0.5 + (0.55 if rapport > 0.0 else 0.35) * (k - rapport) + rapport * 0.14 + gaz * 0.2
+
+
+var _crisse := 0.0
+func _sonner(tourne: bool, delta: float) -> void:
+	_crisse -= delta
+	if _crisse <= 0.0 and not en_air and def["genre"] == "voiture" and absf(vitesse) > 5.0 and (absf(_glisse) > 3.0 or frein and absf(vitesse) > 14.0) and monde.gen.route_en(position.x, position.z) > 0.5:
+		_crisse = 1.4
+		Sons.jouer("derapage", global_position, 70.0)
 	if _son == null or _son.stream == null:
 		return
+	if type == "velo":            # la roue libre ne cliquette qu'en roulant
+		tourne = tourne and absf(vitesse) > 0.6
 	if tourne and marche() and not _son.playing:
+		if def["genre"] == "voiture":
+			Sons.jouer("demarreur", global_position, 40.0)
+		_son.pitch_scale = _regime()
 		_son.play()
-	elif not tourne and _son.playing:
+	elif not (tourne and marche()) and _son.playing:
 		_son.stop()
-	_son.pitch_scale = 0.7 + gaz * 0.9
+	_son.pitch_scale = lerpf(_son.pitch_scale, _regime(), 1.0 - exp(-7.0 * delta))
+	_son.volume_db = -14.0 + 6.0 * gaz
 
 
 ## Posture d'un occupant sur un véhicule ouvert, en mètres dans le repère du véhicule.

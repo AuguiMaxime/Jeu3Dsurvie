@@ -115,15 +115,41 @@ var _foulee := 0.0
 func _marquer_pas(delta: float) -> void:
 	var allure := Vector2(_vitesse.x, _vitesse.z).length()
 	var eau := position.y < -0.1
-	if monde.headless or mort or (allure < 4.0 and not (eau and allure > 0.8)):
+	if monde.headless or mort or allure < 0.4:
 		return
 	_foulee -= allure * delta
 	if _foulee > 0.0:
 		return
-	_foulee = 1.9
+	_foulee = enjambee(allure)
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_squared_to(global_position) < 900.0:
-		monde.effets.pas(global_position, eau, 0.25)
+		if allure >= 4.0 or (eau and allure > 0.8):
+			monde.effets.pas(global_position, eau, 0.25)
+		bruit_de_pas(allure)
+
+
+## Mètres entre deux pas, à cette vitesse.
+static func enjambee(allure: float) -> float:
+	return 0.55 + allure * 0.2
+
+
+## Le bruit du pied, selon ce qu'il foule. Les bêtes, les blobs et les véhicules n'en font pas.
+func bruit_de_pas(allure: float) -> void:
+	if genre in ["animal", "blob", "vehicule", "sac"]:
+		return
+	Sons.jouer(sol_foule(), global_position, 28.0, -6.0 if allure < 2.2 else (-3.0 if allure < 4.3 else 0.0))
+
+
+func sol_foule() -> String:
+	var p := global_position
+	if p.y < -0.1 and p.y > -3.0 and monde.gen.hauteur(p.x, p.z) < -0.1:
+		return "pas_eau"
+	var ecart := p.y - monde.gen.hauteur(p.x, p.z)
+	if ecart > 0.35:              # un plancher, un toit, un pont
+		return "pas_bois"
+	if ecart < -1.5 or monde.gen.route_en(p.x, p.z) > 0.5:      # une grotte, une route
+		return "pas_dur"
+	return {"neige": "pas_neige", "desert": "pas_sable", "marais": "pas_boue", "ruine": "pas_dur"}.get(monde.gen.milieu_en(p.x, p.z), "pas")
 
 
 func suivre_reseau(delta: float) -> void:

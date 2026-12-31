@@ -271,6 +271,11 @@ func _animer_conduite(delta: float) -> void:
 	posture.tete = posture.tete.lerp(regard, 1.0 - exp(-8.0 * delta))
 
 
+func bruit_de_pas(allure: float) -> void:
+	if not local:                # les siens partent de ses propres mouvements, plus bas
+		super(allure)
+
+
 func animer(delta: float) -> void:
 	if vehicule and _arbre:
 		_animer_conduite(delta)
@@ -869,8 +874,8 @@ func _bouger(delta: float) -> void:
 		etat = "repos"
 	_pas -= allure * delta
 	if _pas < 0.0 and is_on_floor():
-		_pas = 1.9
-		Sons.jouer("pas", global_position)
+		_pas = enjambee(allure)
+		Sons.jouer(sol_foule(), global_position, 28.0, -11.0 if accroupi else (-4.0 if allure < 4.3 else 0.0))
 	if libre and _roule <= 0.0:
 		_actions(delta)
 

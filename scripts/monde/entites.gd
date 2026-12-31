@@ -320,7 +320,7 @@ func _action(id: int, cle: String, vitesse: float) -> void:
 		var e: Entite = liste[id]
 		e.geste(cle, vitesse)
 		if e is Zombie:
-			Sons.jouer("zombie_attaque", e.global_position)
+			Sons.jouer("zombie_attaque", e.global_position, 40.0, 0.0, e.voix())
 		elif e is Animal:
 			Sons.jouer(e.type + "_attaque", e.global_position)
 		elif cle == "attaque":
@@ -328,12 +328,12 @@ func _action(id: int, cle: String, vitesse: float) -> void:
 
 
 func crier(e: Entite, son: String) -> void:
-	_son.rpc(son, e.global_position)
+	_son.rpc(son, e.global_position, e.voix() if e is Zombie else 1.0)
 
 
 @rpc("authority", "call_local", "unreliable")
-func _son(son: String, p: Vector3) -> void:
-	Sons.jouer(son, p, 60.0)
+func _son(son: String, p: Vector3, hauteur := 1.0) -> void:
+	Sons.jouer(son, p, 140.0 if son == "horde" else 60.0, 0.0, hauteur)
 
 
 func montrer_coup(e: Entite, degats: float, source: Entite = null) -> void:
@@ -388,7 +388,7 @@ func _mourir(id: int) -> void:
 		e.assomme = 0.0
 		e.etat = "mort"
 		e.collision_layer = 0
-		Sons.jouer(e.genre + "_mort", e.global_position)
+		Sons.jouer(e.genre + "_mort", e.global_position, 40.0, 0.0, e.voix() if e is Zombie else 1.0)
 
 
 func relever(e: Entite) -> void:

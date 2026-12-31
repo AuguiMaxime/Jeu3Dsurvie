@@ -1,10 +1,15 @@
 # Noms de sons reconnus
 
-Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `pas_2.ogg` jusqu'à 4.
+Un fichier par nom, en .ogg, .wav ou .mp3. Variantes possibles : `pas_1.ogg`, `pas_2.ogg` jusqu'à 8. Les volumes se règlent dans `scripts/auto/sons.gd`.
+
+Pour remplacer un bruit, déposer le nouveau sous le même nom (et supprimer les anciennes variantes `_1`, `_2`...). Presque tout est fourni par `tools/sons.py` ; **il manque encore** : blob, blobage, blob_frappe, blob_capture, vomi, captif_appel, appel, embuscade, objectif, cerf, biche, alpaga, apprivoise.
 
 | Nom | Quand |
 |---|---|
-| pas | Chaque pas |
+| pas, pas_neige, pas_dur, pas_bois, pas_sable, pas_boue, pas_eau | Chaque pas, selon le sol (`pas` = herbe et terre, `pas_dur` = route, ruine, grotte) |
+| pas_zombie | Pas traînant des zombies sur l'herbe |
+| zombie_rale | Râle d'un zombie, de temps en temps ; plus souvent quand il court après quelqu'un |
+| demarreur, derapage | Voiture qui démarre, pneus qui crissent sur la route |
 | frappe | Coup dans le vide ou début d'attaque |
 | impact_chair | Coup reçu par une créature ou un joueur |
 | coup_bois, coup_pierre | Hache sur un arbre, pioche sur un rocher |

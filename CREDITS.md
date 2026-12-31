@@ -26,6 +26,9 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Presque tous les modèles
 | Polices Barlow et Barlow Condensed | The Barlow Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
 | Police Alegreya | The Alegreya Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
 | Textures et pictogrammes de l'interface (`assets/interface`) | Faits pour le jeu (`tools/textures_interface.py`, `tools/pictos_interface.mjs`) | Aucune image extérieure |
+| Bruits (`sons`) : pas, coups, tirs, zombies, portes, animaux... | Kenney (www.kenney.nl) et auteurs d'OpenGameArt et de Freesound, réunis par Chris Wu dans le paquet npm `game-sound-effects` 0.2.6 ; découpés, mélangés et retouchés par `tools/sons.py` | CC0 1.0 |
+| Moteurs du vélo, du scooter, de la moto, de la voiture et du pick-up, tronçonneuse, cordes d'arc | Calculés par `tools/sons.py` | Au projet |
+| Prouts | Max | Au projet |
 | Moteur Godot | Godot Engine contributors | MIT |
 
 Les modèles ont été récupérés dans les paquets npm `@nice2dev/assets-3d-games` 1.1.0 et `@netforge/asset-library-files` 0.2.0, qui redistribuent ces packs en indiquant leur licence CC0, puis convertis en GLB standard pour Godot. Le catalogue de l'éditeur (`packs`) en vient aussi, avec `@nice2dev/assets-3d` 1.0.0 ; ses couleurs sont assombries par `tools/catalogue_assets.mjs`. Les meubles et textures de Poly Haven viennent du paquet npm `fitout-assets` 1.2.0, les textures du sol du paquet `aframe-enviropacks` 0.10.0.
