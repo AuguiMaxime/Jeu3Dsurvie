@@ -58,7 +58,6 @@ var headless := DisplayServer.get_name() == "headless"
 var fiches := {}                 # identifiant -> fiche, pour les joueurs absents aussi
 var cages_fermees: Array[bool] = []
 var _portes: Array[Node3D] = []
-var _t_cage: Array[float] = []
 const RETOUR_LOOT := 3600.0     # une heure de jeu réelle : caisses et épaves ont de nouveau du butin
 var pvp := false                 # les joueurs peuvent se blesser ; l'hôte décide, les invités le savent
 var illimite := false            # mode essai : fabriquer et construire ne coûte rien (réglage de l'hôte, gardé avec le monde)
@@ -350,7 +349,6 @@ func _construire_cages() -> void:
 		cage.add_child(porte)
 		_portes.append(porte)
 		cages_fermees.append(false)
-		_t_cage.append(0.0)
 		porte.rotation.y = -1.9
 
 
@@ -689,12 +687,6 @@ func _physics_process(delta: float) -> void:
 	if _t_sauve > 120.0:
 		_t_sauve = 0.0
 		enregistrer()
-	for i in cages_fermees.size():
-		if cages_fermees[i]:
-			_t_cage[i] += delta
-			if _t_cage[i] > 75.0:
-				ouvrir_cage(i)
-				actions.annoncer("La Brute vient chercher son repas... sauve-toi !")
 
 
 ## Toutes les deux secondes : apparitions, disparitions, repousse, attaques de base.
@@ -917,11 +909,11 @@ func enfermer(j: Joueur, camp: Dictionary) -> int:
 			break
 	j.fiche["prison"] = k
 	j.en_cage = true
-	_t_cage[k] = 0.0
 	_cage.rpc(k, true)
 	return k
 
 
+## Une cage ne s'ouvre jamais seule : le prisonnier crochète la serrure (voir Crochetage).
 func ouvrir_cage(k: int, bruyant := true) -> void:
 	_cage.rpc(k, false)
 	if bruyant:

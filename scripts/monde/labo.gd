@@ -276,10 +276,10 @@ static func _etendre(n: Node3D, nom: String, ech: float) -> void:
 			_personne(tout, "adventurer", "Death", 9.0, true)
 			_tacher(tout, "#l_sang_mare", 0.62)
 		"#l_mort_blouse":
-			_personne(tout, "worker", "Man_Death", 9.0, true, PEAU, Color(0.72, 0.74, 0.74))
+			_personne(tout, "adventurer", "Death", 9.0, true, PEAU, Color(0.72, 0.74, 0.74))
 			_tacher(tout, "#l_sang_mare", 0.62)
 		"#l_mort_entier":
-			_personne(tout, "worker", "Man_Death", 9.0, false)
+			_personne(tout, "adventurer", "Death", 9.0, false)
 			_tacher(tout, "#l_sang_flaque", 1.0)
 		"#l_mort_assis":
 			_personne(tout, "worker", "Man_Sitting", 9.0, true)
@@ -296,12 +296,13 @@ static func _etendre(n: Node3D, nom: String, ech: float) -> void:
 			_tacher(tout, "#l_sang_flaque", 1.0)
 		"#l_mort_tas":
 			for i in 6:
-				var p := _personne(tout, ["adventurer", "worker"][i % 2], ["Death", "Man_Death"][i % 2], 9.0, i % 3 != 2)
+				var p := _personne(tout, "adventurer", "Death", 9.0, i % 3 != 2)
 				p.rotation = Vector3(0.12 * (i % 3 - 1), i * 1.13, 0.1 * (i % 2))
 				p.position = Vector3(sin(i * 2.1) * 0.5, 0.17 * i, cos(i * 2.1) * 0.5)
 			_tacher(tout, "#l_sang_mare", 1.0)
 
 
+const MORTS := ["rodeur_1", "rodeur_3", "coureur_1", "rodeur_6", "rodeur_4"]
 ## Un corps figé dans une pose. Sans tête si on le demande : le cou s'arrête net.
 static func _personne(parent: Node3D, modele: String, clip: String, instant: float, sans_tete: bool, peau := PEAU, habits := Color.TRANSPARENT) -> Node3D:
 	var p := Node3D.new()
@@ -319,7 +320,15 @@ static func _personne(parent: Node3D, modele: String, clip: String, instant: flo
 	a.seek(minf(instant, a.current_animation_length - 0.01), true)
 	a.pause()
 	a.process_mode = Node.PROCESS_MODE_DISABLED
+	if modele == "adventurer":
+		var mort: String = MORTS[(parent.get_child_count() + int(sans_tete)) % MORTS.size()]
+		var c := Corps.vetir(m, mort)
+		c.visibility_range_end = 70.0
+		if habits.a > 0.0:
+			c.set_instance_shader_parameter("ton_habit", habits)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		if modele == "adventurer":
+			break
 		mi.visibility_range_end = 70.0
 		for s in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(s)

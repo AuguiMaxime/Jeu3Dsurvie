@@ -5,20 +5,20 @@ extends RefCounted
 ## Ces listes sont lues par numéro dans les sauvegardes : ajouter à la fin, ne jamais réordonner.
 
 const MODELE := "personnages/adventurer"
-const PIECES := "res://assets/models/personnages/pieces/"
+const PIECES := "res://assets/models/humains/"
 
+# Chaque visage a sa silhouette ; les morceaux portent sa lettre (voir tools/personnages_realistes.py)
+const FORMES := ["h", "f", "m"]
+enum {PEAU, TISSU, CUIR, POIL, YEUX}
 const VISAGES := ["Homme", "Femme", "Homme mûr"]
-const COIFFURES := [["Rasé", ""], ["Mèches", "cheveux_meches"], ["En arrière", "cheveux_arriere"], ["Carré", "cheveux_carre"],
-	["Queue de cheval", "cheveux_queue"], ["Chignon", "cheveux_chignon"], ["Crête", "cheveux_crete"], ["Capuche", "capuche"]]
+const COIFFURES := [["Rasé", ""], ["Mèches", "cheveux_meches", "short02"], ["En arrière", "cheveux_arriere", "short04"], ["Carré", "cheveux_carre", "bob02"],
+	["Queue de cheval", "cheveux_queue", "ponytail01"], ["Chignon", "cheveux_chignon", "rehmanpolanski_hair_bun_brown"], ["Crête", "cheveux_crete", "short01"], ["Capuche", "capuche"]]
 const BARBES := [["Aucune", ""], ["Moustache", "barbe_moustache"], ["Bouc", "barbe_bouc"], ["Courte", "barbe_courte"], ["Fournie", "barbe_fournie"]]
-# Haut : [nom, corps, matériaux de la couleur choisie, matériaux assombris]
-const HAUTS := [["T-shirt", 1, ["Green"], ["LightGreen"]], ["Manches longues", 1, ["Green", "Bras"], ["LightGreen"]],
-	["Cuir et épaulière", 2, ["Black"], []]]
-# Bas et chaussures : [nom, modèle, maillage, matériaux de la couleur choisie, matériaux assombris]
-const BAS := [["Pantalon", "adventurer", "Adventurer_Legs", ["Brown"], ["Brown2"]],
-	["Bouffant et bottes hautes", "hooded_adventurer", "Medieval_Legs", ["Black"], []]]
-const CHAUSSURES := [["Chaussures", "adventurer", "Adventurer_Feet", ["Black"], ["Grey"]],
-	["Bottes", "hooded_adventurer", "Medieval_Feet", ["LightBrown"], ["DarkBrown"]]]
+# Haut : [nom, texture pour un homme, pour une femme, matière]
+const HAUTS := [["T-shirt", "male_casualsuit04", "female_casualsuit01", TISSU], ["Chemise", "male_casualsuit03", "male_casualsuit03", TISSU],
+	["Blouson sans manches", "male_casualsuit05", "male_casualsuit05", CUIR]]
+const BAS := [["Pantalon"], ["Bouffant et bottes hautes"]]
+const CHAUSSURES := [["Chaussures", "shoes02"], ["Bottes", "shoes03"]]
 const GANTS := ["Mains nues", "Gants"]
 const SACS := ["Sans sac", "Sac à dos"]
 
@@ -38,7 +38,8 @@ const DEFAUT := {"visage": 0, "coiffure": 1, "barbe": 3, "haut": 0, "bas": 0, "c
 const FEMME := {"visage": 1, "coiffure": 3, "barbe": 0, "haut": 2, "bas": 0, "chaussures": 1, "gants": 0, "sac": 1,
 	"peau": 1, "cheveux": 2, "c_haut": 8, "c_bas": 0, "c_chaussures": 3, "taille": 0.97, "carrure": 1.0}
 
-static var _maillages := {}
+static var _matieres := {}
+static var _dos := []
 
 
 ## Nombre de choix possibles pour chaque réglage numéroté.
@@ -72,17 +73,21 @@ static func nettoyer(a: Variant) -> Dictionary:
 	return r
 
 
-static func hasard() -> Dictionary:
+## Toujours la même pour une même graine.
+static func hasard(graine := -1) -> Dictionary:
+	var alea := RandomNumberGenerator.new()
+	if graine >= 0:
+		alea.seed = graine
 	var r := {}
 	for cle: String in DEFAUT:
 		if DEFAUT[cle] is int:
-			r[cle] = randi() % choix(cle)
-	r["taille"] = snappedf(randf_range(TAILLE_MIN, TAILLE_MAX), 0.01)
-	r["carrure"] = snappedf(randf_range(CARRURE_MIN, CARRURE_MAX), 0.01)
+			r[cle] = alea.randi() % choix(cle)
+	r["taille"] = snappedf(alea.randf_range(TAILLE_MIN, TAILLE_MAX), 0.01)
+	r["carrure"] = snappedf(alea.randf_range(CARRURE_MIN, CARRURE_MAX), 0.01)
 	if r["visage"] == 1:
 		r["barbe"] = 0
-	if randf() < 0.75:
-		r["cheveux"] = randi() % 9       # couleurs naturelles le plus souvent
+	if alea.randf() < 0.75:
+		r["cheveux"] = alea.randi() % 9       # couleurs naturelles le plus souvent
 	return r
 
 
@@ -92,101 +97,84 @@ static func habiller(modele: Node3D, voulue: Dictionary, tenue := {}) -> void:
 	var a := Tenue.dessous(nettoyer(voulue), tenue)
 	var sq: Skeleton3D = modele.find_child("Skeleton3D", true, false)
 	for n in sq.get_children():
-		if n is MeshInstance3D or n.name == &"Tete":
+		if n is MeshInstance3D:
 			sq.remove_child(n)
 			n.queue_free()
 	if not modele.has_meta("echelle"):
 		modele.set_meta("echelle", modele.scale)
 	var e: float = a["taille"]
 	modele.scale = modele.get_meta("echelle") * Vector3(e * a["carrure"], e, e * a["carrure"])
+	var f: String = FORMES[a["visage"]]
+	Corps.allonger(sq, attaches(f).get_meta("longueurs"))
 	var peau: Color = PEAUX[a["peau"]]
 	var poil: Color = POILS[a["cheveux"]]
 	# Corps et vêtements
+	var nu := matiere("peau_" + f, peau, PEAU)
+	_poser(sq, f, "tete", nu)
+	_poser(sq, f, "corps_%d" % a["haut"], nu)
+	_poser(sq, f, "mains", matiere("peau_" + f, HABITS[a["c_chaussures"]].darkened(0.1), CUIR) if a["gants"] == 1 else nu)
 	var haut: Array = HAUTS[a["haut"]]
-	var c_haut: Color = HABITS[a["c_haut"]]
-	var couleurs := _nuances(haut[2], haut[3], c_haut)
-	couleurs["Skin"] = peau
-	couleurs.get_or_add("Bras", peau)
-	couleurs["Mains"] = HABITS[a["c_chaussures"]].darkened(0.1) if a["gants"] == 1 else peau
-	_poser(sq, _piece_animee("corps_%d" % haut[1]), couleurs)
-	var bas: Array = BAS[a["bas"]]
-	_poser(sq, _du_modele(bas[1], bas[2]), _nuances(bas[3], bas[4], HABITS[a["c_bas"]]))
-	# Le pantalon bouffant s'arrête au genou : il lui faut les bottes hautes
-	var pied: Array = CHAUSSURES[1 if a["bas"] == 1 else a["chaussures"]]
+	_poser(sq, f, "haut_%d" % a["haut"], matiere(haut[2 if f == "f" else 1], HABITS[a["c_haut"]], haut[3]))
+	_poser(sq, f, "bas_%d" % a["bas"], matiere(HAUTS[0][2 if f == "f" else 1], HABITS[a["c_bas"]], TISSU))
+	# Le pantalon bouffant se glisse dans des bottes
+	var pied: int = 1 if a["bas"] == 1 else a["chaussures"]
 	if not tenue.has("pieds"):
-		_poser(sq, _du_modele(pied[1], pied[2]), _nuances(pied[3], pied[4], HABITS[a["c_chaussures"]]))
+		_poser(sq, f, "pieds_%d" % pied, matiere(CHAUSSURES[pied][1], HABITS[a["c_chaussures"]], CUIR))
 	if a["sac"] == 1:
-		_poser(sq, _du_modele("adventurer", "Backpack"), {})
-	Tenue.poser(sq, tenue)
+		_sac(sq)
+	Tenue.poser(sq, tenue, f)
 	# Visage, cheveux et barbe
-	var i: int = a["visage"] + 1
-	var sourcils := poil.darkened(0.35)
-	_poser(sq, _piece_animee("visage_%d" % i), {"Skin": peau, "Eyebrows": sourcils, "Eye": Color(0.07, 0.05, 0.04), "Brown": sourcils.darkened(0.3)})
-	if i == 2:
-		_poser(sq, _piece_animee("crane_2"), {"Skin": peau})
-	var tete := BoneAttachment3D.new()
-	tete.name = "Tete"
-	sq.add_child(tete)
-	tete.bone_name = "Head"
-	if i == 3:
-		_coller(tete, "sourcils_3", sourcils)
-	if BARBES[a["barbe"]][1] != "":
-		_coller(tete, BARBES[a["barbe"]][1], poil)
-	var coiffure: String = COIFFURES[a["coiffure"]][1]
-	var casque: String = tenue.get("tete", "")
-	if coiffure == "capuche":
-		_coller(tete, coiffure, HABITS[a["c_haut"]].darkened(0.15), true)
-		_coller(tete, "cheveux_carre", poil)
-	elif coiffure != "":
-		_coller(tete, coiffure, poil, false, casque)
+	_poser(sq, f, "yeux", matiere("yeux", Color.WHITE, YEUX))
+	_poser(sq, f, "sourcils", matiere("sourcils", poil.darkened(0.35), POIL))
+	var barbe: String = BARBES[a["barbe"]][1]
+	if barbe != "":
+		_poser(sq, f, barbe, matiere(barbe, poil, POIL))
+	var coiffure: Array = COIFFURES[a["coiffure"]]
+	if coiffure[1] == "capuche":
+		_poser(sq, f, "capuche", matiere(haut[2 if f == "f" else 1], HABITS[a["c_haut"]].darkened(0.15), TISSU))
+	elif coiffure[1] != "":
+		_poser(sq, f, coiffure[1], matiere(coiffure[2], poil, POIL), tenue.get("tete", ""))
 
 
-static func _nuances(claires: Array, sombres: Array, c: Color) -> Dictionary:
-	var r := {}
-	for m: String in claires:
-		r[m] = c
-	for m: String in sombres:
-		r[m] = c.darkened(0.3)
-	return r
+## Les attaches aux os d'une silhouette, communes à tous ses morceaux.
+static func attaches(f: String) -> Skin:
+	return load("%s%s_attaches.res" % [PIECES, f])
 
 
-static func _piece_animee(nom: String) -> Array:
-	return [load(PIECES + nom + ".res"), load(PIECES + nom + "_peau.res")]
+static func matiere(dessin: String, couleur: Color, sorte: int) -> ShaderMaterial:
+	var cle := "%s/%s/%d" % [dessin, couleur.to_html(), sorte]
+	if not _matieres.has(cle):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://assets/shaders/humain.gdshader")
+		m.set_shader_parameter("dessin", load(PIECES + dessin + ".webp"))
+		if sorte < POIL:
+			m.set_shader_parameter("relief", load(PIECES + dessin + "_n.webp"))
+		m.set_shader_parameter("couleur", couleur)
+		m.set_shader_parameter("matiere", sorte)
+		_matieres[cle] = m
+	return _matieres[cle]
 
 
-static func _du_modele(modele: String, maillage: String) -> Array:
-	var cle := modele + "/" + maillage
-	if not _maillages.has(cle):
-		var s := Modeles.scene("personnages/" + modele)
-		var mi: MeshInstance3D = s.find_child(maillage, true, false)
-		_maillages[cle] = [mi.mesh, mi.skin]
-		s.free()
-	return _maillages[cle]
-
-
-static func _poser(sq: Skeleton3D, piece: Array, couleurs: Dictionary) -> void:
+static func _poser(sq: Skeleton3D, f: String, morceau: String, m: Material, casque := "") -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = piece[0]
-	mi.skin = piece[1]
-	for s in mi.mesh.get_surface_count():
-		var mat := mi.mesh.surface_get_material(s)
-		var nom: String = mat.resource_name if mat else (mi.mesh as ArrayMesh).surface_get_name(s)
-		if couleurs.has(nom):
-			mi.set_surface_override_material(s, Modeles.materiau(couleurs[nom]))
+	mi.mesh = load("%s%s_%s.res" % [PIECES, f, morceau])
+	if casque != "":
+		mi.mesh = Tenue.couper_cheveux(mi.mesh, casque, f)
+	mi.skin = attaches(f)
+	mi.material_override = m
 	sq.add_child(mi)
 	mi.skeleton = NodePath("..")
 
 
-## Pièce rigide, en mètres dans le repère de la tête. L'os garde l'échelle du modèle : 1 unité = 100 m.
-static func _coller(tete: BoneAttachment3D, piece: String, c: Color, deux_faces := false, casque := "") -> void:
+## Le sac à dos vient du modèle d'origine.
+static func _sac(sq: Skeleton3D) -> void:
+	if _dos.is_empty():
+		var s := Modeles.scene(MODELE)
+		var o: MeshInstance3D = s.find_child("Backpack", true, false)
+		_dos = [o.mesh, o.skin]
+		s.free()
 	var mi := MeshInstance3D.new()
-	mi.mesh = load(PIECES + piece + ".res")
-	if casque != "":
-		mi.mesh = Tenue.couper_cheveux(mi.mesh, casque)
-	mi.material_override = Modeles.materiau(c)
-	if deux_faces:
-		var m: StandardMaterial3D = mi.material_override.duplicate()
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mi.material_override = m
-	mi.scale = Vector3.ONE * 0.01
-	tete.add_child(mi)
+	mi.mesh = _dos[0]
+	mi.skin = _dos[1]
+	sq.add_child(mi)
+	mi.skeleton = NodePath("..")

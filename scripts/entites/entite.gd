@@ -40,6 +40,7 @@ var valeur_poches := 0
 var porteur := 0                 # eid du joueur qui le porte
 # Prisonnier d'un joueur (voir Captifs) : survivants et zombies seulement
 var captif := false
+var rancune := ""                # côté hôte : le joueur qui l'a raté en voulant l'assommer ; il se bat contre lui jusqu'à la mort
 var noue := false                # ligoté : il ne se libérera pas en reprenant connaissance
 var place := -1                  # poteau ou cellule où il est, -1 = nulle part
 var eveil := 0.0                 # secondes avant qu'il ne reprenne connaissance, s'il n'est pas ligoté
@@ -273,6 +274,19 @@ func coucher(duree: float) -> void:
 	_anim_action = 0.0
 	velocity = Vector3.ZERO
 	collision_layer = 0
+
+
+const LACHE := 45.0              # distance à laquelle il renonce à sa rancune
+
+## Celui dont il veut la peau, ou null. Il l'oublie s'il est mort, enfermé ou trop loin.
+func adversaire() -> Joueur:
+	if rancune == "":
+		return null
+	var j := monde.entites.joueur_par_id(rancune)
+	if j == null or j.mort or j.en_cage or j.protege() or global_position.distance_to(j.global_position) > LACHE:
+		rancune = ""
+		return null
+	return j
 
 
 ## Au sol, inconscient. Vrai tant que ça dure ; à appeler avant toute autre chose dans la simulation.

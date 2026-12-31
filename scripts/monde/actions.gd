@@ -481,7 +481,7 @@ func _mourir(j: Joueur) -> void:
 			monde.entites.creer_sac(p, f["inv"], "Sac de " + j.nom, true)
 		f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
 		ou = monde.gen.cages[monde.enfermer(j, camp)]
-		texte = "Tu es dans la cage des zombies. Ton sac est tout près, à côté des cages."
+		texte = "Tu es dans la cage des zombies. Maintiens {interagir} pour crocheter la serrure. Ton sac est tout près, à côté des cages."
 	else:
 		ou = refuge["pos"]
 		texte = "On t'a jeté hors de %s. Tu as gardé ton sac." % refuge["nom"] if refuge["hostile"] else "On t'a ramassé à %s, tout juste vivant. Tu as gardé ton sac." % refuge["nom"]
