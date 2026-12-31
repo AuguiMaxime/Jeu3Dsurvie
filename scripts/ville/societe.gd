@@ -30,7 +30,6 @@ const PIECE_LONGUE := 3.5
 const IMPORTS := {"cartouche": [30, 6], "balle_fusil": [40, 10], "poudre": [12, 4], "mecanisme": [3, 1], "arbalete": [1, 1], "revolver": [1, 1], "carabine": [1, 1], "mitraillette": [1, 1], "fusil_assaut": [1, 1], "grenade": [4, 1], "mine": [2, 1], "katana": [1, 1], "arc": [2, 1], "manteau": [2, 1], "collier": [3, 1], "gourde_vide": [4, 1], "eau_propre": [6, 2], "antidote": [3, 1], "bandage": [10, 2], "corde": [14, 3], "tissu": [24, 4], "cuir": [12, 2], "lingot_fer": [12, 2]}
 const COUT_MAISON := {"bois": 40, "pierre": 25}
 const COUT_RENOVATION := {"bois": 15}
-const ADULTE := 8          # jours de jeu pour qu'un enfant grandisse
 
 # --- Gouvernement ---
 # Impôt : [nom, éclats par adulte et par jour, effet sur l'humeur]
@@ -59,8 +58,8 @@ const ARROSAGE := 10.0       # eau pour rendre 50 % à un champ
 const CITERNE := 120.0       # ce que contient un récolteur d'eau
 const PLUIE_CITERNE := 14.0  # par heure de forte pluie
 const ROSEE := 0.8           # par heure, même par temps sec
-# Naissances : [nom, facteur]
-const NAISSANCES := [["Attendre", 0.0], ["Laisser faire", 1.0], ["Encourager", 2.2]]
+# Accueil des nouveaux venus : [nom, facteur]
+const ACCUEILS := [["Attendre", 0.0], ["Laisser faire", 1.0], ["Encourager", 2.2]]
 const PETIT_BOURG := 6     # en dessous, une ville neuve n'attire ni horde ni révolte
 const ACCUEIL := 4.0       # heures de marche d'un nouveau venu envoyé en ville
 # Structures défensives : un niveau par porte de la ville
@@ -96,12 +95,11 @@ var etals_plus := 0
 var ouvriers := {}          # métier -> force des blobs qui travaillent ici ; recompté par Ville
 var en_route: Array = []    # [heure d'arrivée, fiche] : ceux qu'on a envoyés ici
 var gens := {}              # id -> fiche d'habitant
-var enfants := {}           # id -> fiche, comme les habitants ; « age » est en jours, jusqu'à ADULTE
 var cultures := {}          # champ -> {plante, phase (semer, pousse, recolte), avance, pousse, eau}
 var choix_plantes := {}     # champ -> plante voulue par le propriétaire
 var eau := 0.0              # dans les récolteurs d'eau
 var citernes := 0
-var naissances := 1
+var accueil := 1            # rang dans ACCUEILS
 var produit := {}           # ce qui est entré dans les réserves aujourd'hui
 var produit_hier := {}
 var meteo := func(_h: float) -> float: return 0.0       # force de la pluie à une heure donnée ; voir Ville
@@ -128,7 +126,6 @@ var _reste := {}            # fractions de production
 var arrives: Array = []
 var partants: Array = []
 var changes: Array = []
-var grandis: Array = []     # enfants dont la taille a changé, ou devenus adultes
 
 var _lits: Array = []       # lits par terrain
 var _types: Array = []
@@ -363,10 +360,8 @@ func fonder(graine: int, jour: int, heure: float) -> void:
 		elif k == int(11 * part):
 			lots[maisons[k]] = {"etat": "chantier", "avance": 0.4, "vide": 0}
 	marchands_venus = true
-	for k in (58 if part == 1.0 else 17) + comptoirs.size() / 2:
+	for k in (62 if part == 1.0 else 20) + comptoirs.size() / 2:
 		_naturaliser(randi_range(19, 68), jour - randi_range(5, 400))
-	for age in [2, 3, 5, 6, 7, 1, 4]:
-		_naitre(age, jour - age)
 	_loger()
 	_embaucher()
 	arrives.clear()
@@ -377,7 +372,7 @@ func fonder(graine: int, jour: int, heure: float) -> void:
 
 
 func population() -> int:
-	return gens.size() + enfants.size()
+	return gens.size()
 
 
 func noter(jour: int, texte: String) -> void:
@@ -423,7 +418,7 @@ func rations() -> float:
 
 
 func besoin_par_jour() -> float:
-	return maxf(gens.size() + enfants.size() * 0.5, 0.5) * PORTIONS[portion][1]
+	return maxf(gens.size(), 0.5) * PORTIONS[portion][1]
 
 
 func jours_de_vivres() -> float:
@@ -523,7 +518,7 @@ func _apparence(femme: bool, age: int) -> Dictionary:
 
 func _lits_pris(i: int) -> Array:
 	var r := []
-	for g in gens.values() + enfants.values():
+	for g in gens.values():
 		if g["logis"] == i:
 			r.append(g["lit"])
 	return r
@@ -538,7 +533,7 @@ func lits_total() -> int:
 
 
 func sans_lit() -> int:
-	return (gens.values() + enfants.values()).filter(func(g): return g["logis"] < 0).size()
+	return gens.values().filter(func(g): return g["logis"] < 0).size()
 
 
 ## Un lit que personne n'occupe : [terrain, lit], hors de ceux déjà promis. Pour les blobs.
@@ -566,11 +561,11 @@ func lits_libres() -> int:
 
 ## Lits où quelqu'un de plus peut s'installer : un blob compte comme un habitant.
 func places_libres() -> int:
-	return maxi(mini(lits_libres(), lits_total() - gens.size() - enfants.size() - blobs), 0)
+	return maxi(mini(lits_libres(), lits_total() - gens.size() - blobs), 0)
 
 
 func blobs_dehors() -> int:
-	return clampi(blobs - (lits_total() - gens.size() - enfants.size() + sans_lit()), 0, blobs)
+	return clampi(blobs - (lits_total() - gens.size() + sans_lit()), 0, blobs)
 
 
 ## Marchands, humains et blobs.
@@ -580,20 +575,19 @@ func marchands() -> int:
 
 ## Donne un lit à chacun. Les gardes dorment à la caserne (les autres aussi, faute de mieux, si le propriétaire manque de place), l'aubergiste et le boulanger au-dessus de leur salle.
 func _loger() -> void:
-	for g in gens.values() + enfants.values():
+	for g in gens.values():
 		if g["logis"] >= 0 and not habitable(g["logis"]):
 			g["logis"] = -1
-	for g in gens.values() + enfants.values():
+	for g in gens.values():
 		if g["logis"] >= 0:
 			continue
-		var parent: Dictionary = gens.get(g.get("mere", -1), {})      # un enfant dort chez sa mère s'il y a de la place
 		var choix := []
 		for i in lots.size():
 			if habitable(i) and (_logement[i] or (_types[i] == "caserne" and (g["metier"] == "garde" or proprietaire != ""))):
 				var libres := _lits[i] - _lits_pris(i).size() as int
 				if libres > 0:
 					# On remplit d'abord les maisons déjà habitées
-					choix.append([float(libres) / _lits[i] - ((2.0 if g["metier"] == "garde" else -2.0) if _types[i] == "caserne" else 0.0) - (3.0 if parent.get("logis", -1) == i else 0.0) + g["id"] % 7 * 0.01, i])
+					choix.append([float(libres) / _lits[i] - ((2.0 if g["metier"] == "garde" else -2.0) if _types[i] == "caserne" else 0.0) + g["id"] % 7 * 0.01, i])
 		if choix.is_empty():
 			continue
 		choix.sort()
@@ -1113,7 +1107,6 @@ func _nouveau_jour(jour: int) -> void:
 	peur = maxf(peur * 0.82 - 0.01, 0.0)
 	produit_hier = produit
 	produit = {}
-	_eduquer(jour)
 	var manque: float = _reste.get("manque", 0.0)
 	_reste["manque"] = 0.0
 	if manque > 0.3:
@@ -1122,7 +1115,7 @@ func _nouveau_jour(jour: int) -> void:
 	else:
 		faim = 0
 		if proprietaire != "":
-			_naissances(jour)
+			_venues(jour)
 		_grandir(jour)
 	_finances(jour)
 	_juger(jour)
@@ -1169,30 +1162,16 @@ func _grandir(jour: int) -> void:
 	for k in n:
 		var id := _naturaliser(randi_range(18, 55), jour)
 		noter(jour, "%s arrive en ville et s'y installe." % gens[id]["nom"])
-	if proprietaire == "" and gens.size() >= 6 and randf() < elan * gens.size() * 0.008:
-		_naitre(0, jour)
-		noter(jour, "Une naissance ! La ville fête un nouveau-né.")
+	if proprietaire == "" and n < libres and gens.size() >= 6 and randf() < elan * gens.size() * 0.008:
+		_rejoindre(jour)
 
 
-# ============================================================ Enfants
-
-func _peut_enfanter(g: Dictionary) -> bool:
-	return g["age"] >= 18 and g["age"] <= (45 if g["femme"] else 60) and g.get("captif", 0.0) <= 0.0 and not g.get("mission", false) and g["logis"] >= 0
-
-
-## Un homme et une femme qui ont un toit : autant de couples possibles.
-func couples() -> int:
-	var libres := gens.values().filter(_peut_enfanter)
-	var meres := libres.filter(func(g): return g["femme"]).size()
-	return mini(meres, libres.size() - meres)
-
+# ============================================================ Nouveaux venus
 
 ## Il faut de quoi manger, un lit de plus et une ville calme.
-func empeche_naissances() -> String:
-	if naissances == 0:
+func empeche_venues() -> String:
+	if accueil == 0:
 		return "Tu as demandé d'attendre."
-	if couples() == 0:
-		return "Il faut au moins un homme et une femme qui ont chacun un lit."
 	if places_libres() <= 0:
 		return "Plus un lit libre."
 	if jours_de_vivres() < 2.5:
@@ -1200,74 +1179,32 @@ func empeche_naissances() -> String:
 	return "La ville a trop peur." if peur > 0.5 else ("Les habitants sont trop malheureux." if humeur < 0.35 else "")
 
 
-## Chances de naissance par jour.
-func fecondite() -> float:
-	return 0.0 if empeche_naissances() != "" else couples() * 0.10 * NAISSANCES[naissances][1] * (0.5 + humeur)
+## Proches et connaissances que les habitants font venir chaque jour ; une école qui tourne en attire davantage.
+func attrait() -> float:
+	if empeche_venues() != "":
+		return 0.0
+	return gens.size() * 0.04 * ACCUEILS[accueil][1] * (0.5 + humeur) * (1.5 if debout("ecole") > 0 and bras("instituteur") > 0.0 else 1.0)
 
 
-func _naissances(jour: int) -> void:
-	var n := mini(int(fecondite() + randf()), mini(places_libres(), 3)) if fecondite() > 0.0 else 0
-	for k in n:
-		var libres := gens.values().filter(_peut_enfanter)
-		var mere: Dictionary = libres.filter(func(g): return g["femme"]).pick_random()
-		var pere: Dictionary = libres.filter(func(g): return not g["femme"]).pick_random()
-		var e := _naitre(0, jour, mere, pere)
-		noter(jour, "%s et %s ont %s : %s." % [mere["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 0), "une fille" if e["femme"] else "un fils", e["nom"].get_slice(" ", 0)])
+func _venues(jour: int) -> void:
+	for k in mini(int(attrait() + randf()), mini(places_libres(), 3)) if attrait() > 0.0 else 0:
+		_rejoindre(jour)
 
 
-func _naitre(age: float, jour: int, mere := {}, pere := {}) -> Dictionary:
-	var id := _naturaliser(18, jour)
-	arrives.erase(id)
-	var e: Dictionary = gens[id]
-	gens.erase(id)
-	e.merge({"metier": "enfant", "age": float(age)}, true)
-	e["apparence"]["barbe"] = 0
-	if not mere.is_empty():
-		e["mere"] = mere["id"]
-		e["pere"] = pere["id"]
-		e["parents"] = "%s et %s" % [mere["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 0)]
-		e["nom"] = "%s %s" % [e["nom"].get_slice(" ", 0), pere["nom"].get_slice(" ", 1)]
-		for trait_ in ["peau", "cheveux"]:
-			if e["apparence"].has(trait_):
-				e["apparence"][trait_] = [mere, pere].pick_random()["apparence"].get(trait_, e["apparence"][trait_])
-	enfants[id] = e
-	return e
+## Un adulte vient vivre près d'un habitant qu'il connaît.
+func _rejoindre(jour: int) -> void:
+	var hote: Dictionary = gens.values().pick_random()
+	var g: Dictionary = gens[_naturaliser(randi_range(18, 45), jour)]
+	noter(jour, "%s rejoint %s et s'installe en ville." % [g["nom"], hote["nom"].get_slice(" ", 0)])
 
 
-## Habitant ou enfant, par son numéro ; vide s'il n'est plus là.
+## Habitant, par son numéro ; vide s'il n'est plus là.
 func qui(id: int) -> Dictionary:
-	return gens.get(id, enfants.get(id, {}))
+	return gens.get(id, {})
 
 
-## Un nouveau-né reste au berceau ; ensuite on le voit courir partout.
 func visible_en_ville(id: int) -> bool:
-	return gens.has(id) and not gens[id].get("mission", false) or enfants.has(id) and enfants[id]["age"] >= 1.0
-
-
-static func taille_de(g: Dictionary) -> float:
-	return g["taille"] if g["metier"] != "enfant" else lerpf(0.85, g["taille"] * 0.9, clampf(g["age"] / ADULTE, 0.0, 1.0))
-
-
-## Un jour de plus ; avec une école et quelqu'un pour la tenir, on grandit plus vite.
-func _eduquer(jour: int) -> void:
-	var pas_ := 1.5 if proprietaire != "" and debout("ecole") > 0 and bras("instituteur") > 0.0 else 1.0
-	for id: int in enfants.keys():
-		var e: Dictionary = enfants[id]
-		if gens.is_empty():          # plus personne pour s'en occuper : des voisins l'emmènent
-			enfants.erase(id)
-			partants.append([id, "depart"])
-			continue
-		var bebe: bool = e["age"] < 1.0
-		e["age"] += pas_
-		if bebe:
-			arrives.append(id)
-		else:
-			grandis.append(id)
-		if e["age"] >= ADULTE:
-			enfants.erase(id)
-			e.merge({"metier": "", "age": 18, "depuis": jour - ADULTE}, true)
-			gens[id] = e
-			noter(jour, "%s a grandi et commence à travailler." % e["nom"])
+	return gens.has(id) and not gens[id].get("mission", false)
 
 
 func _batir(jour: int) -> void:
@@ -1342,9 +1279,9 @@ func mettre_en_vente() -> void:
 
 # ============================================================ Sauvegarde
 
-const CHAMPS := ["nom", "proprietaire", "faction", "gens", "enfants", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
+const CHAMPS := ["nom", "proprietaire", "faction", "gens", "lots", "coffres", "journal", "histoire", "tombes", "peur", "faim", "fait", "_suivant", "_reste",
 	"tresor", "impot", "portion", "humeur", "colere", "voulus", "commande", "commandes", "defenses", "travaux", "partage", "bilan", "en_route", "ventes", "en_vente",
-	"cultures", "choix_plantes", "eau", "naissances", "produit", "produit_hier", "marchands_venus"]
+	"cultures", "choix_plantes", "eau", "accueil", "produit", "produit_hier", "marchands_venus"]
 
 func exporter() -> Dictionary:
 	var r := {}
@@ -1355,22 +1292,37 @@ func exporter() -> Dictionary:
 
 func importer(d: Dictionary) -> void:
 	for c: String in CHAMPS:
-		if d.has(c) and not (c == "enfants" and d[c] is Array):
+		if d.has(c):
 			set(c, d[c])
 	if commande != "":
 		commandes = [commande]
 		commande = ""
-	if d.get("enfants") is Array:          # partie d'avant : les enfants n'étaient que des âges
-		for age: int in d["enfants"]:
-			_naitre(age, int(fait) / 24 - age)
-		_loger()
+	accueil = d.get("naissances", accueil)
+	_adultes(d.get("enfants", {}))
 	if not d.has("cultures") and proprietaire != "":
 		_reprendre_champs()
 
 
+## Il n'y a plus d'enfants dans le jeu : ceux d'une partie d'avant (des fiches, ou de simples âges) sont des adultes comme les autres.
+func _adultes(d: Variant) -> void:
+	if d.is_empty():
+		return
+	var jour := int(fait) / 24
+	if d is Array:
+		for k in d.size():
+			_naturaliser(randi_range(18, 25), jour)
+	else:
+		for id: int in d:
+			var g: Dictionary = d[id]
+			for cle in ["mere", "pere", "parents"]:
+				g.erase(cle)
+			g.merge({"metier": "", "age": randi_range(18, 25), "depuis": jour}, true)
+			gens[id] = g
+	_loger()
+	_embaucher()
+
+
 func metier_de(g: Dictionary) -> String:
-	if g["metier"] == "enfant":
-		return "enfant"
 	if g["metier"] == "marchand" and g.get("comptoir", -1) in range(comptoirs.size()):
 		return Boutiques.GENRES[comptoirs[g["comptoir"]]]["titres"][1 if g["femme"] else 0]
 	return METIERS[g["metier"]][1 if g["femme"] else 0] if METIERS.has(g["metier"]) else "sans travail"
@@ -1385,7 +1337,7 @@ func resume() -> Dictionary:
 	for i in lots.size():
 		if _logement[i]:
 			compte[lots[i]["etat"]] = compte.get(lots[i]["etat"], 0) + 1
-	return {"nom": nom, "habitants": population(), "enfants": enfants.size(), "vivres": jours_de_vivres(), "rations": int(rations()), "peur": peur, "faim": faim, "metiers": metiers, "maisons": compte,
+	return {"nom": nom, "habitants": population(), "vivres": jours_de_vivres(), "rations": int(rations()), "peur": peur, "faim": faim, "metiers": metiers, "maisons": compte,
 		"lits": lits_libres(), "morts": tombes.size(), "journal": journal.slice(-9), "histoire": histoire.slice(-30), "stock": {"bois": stock("bois"), "pierre": stock("pierre"), "ferraille": stock("ferraille")}, "proprietaire": proprietaire}
 
 
@@ -1411,9 +1363,6 @@ func _stats() -> Dictionary:
 		for o in coffre:
 			if o != null:
 				stocks[o["id"]] = stocks.get(o["id"], 0) + o["n"]
-	var petits := []
-	for e: Dictionary in enfants.values():
-		petits.append({"nom": e["nom"], "age": e["age"], "parents": e.get("parents", "")})
 	return {"champs": champs, "eau": roundi(eau), "eau_max": roundi(eau_max()), "citernes": citernes + pieces_eau, "stocks": stocks, "produit": produit.duplicate(), "hier": produit_hier.duplicate(), "besoin": besoin_par_jour(),
-		"lits": lits_total(), "sans_lit": sans_lit(), "blobs_dehors": blobs_dehors(), "petits": petits, "couples": couples(), "naissances": naissances, "fecondite": fecondite(), "non_naissance": empeche_naissances(),
+		"lits": lits_total(), "sans_lit": sans_lit(), "blobs_dehors": blobs_dehors(), "accueil": accueil, "attrait": attrait(), "sans_venue": empeche_venues(),
 		"blobs": ouvriers.duplicate(), "praticables": TACHES.filter(praticable)}

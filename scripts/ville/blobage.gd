@@ -3,7 +3,7 @@ extends Node
 ## Le métier « blober ». Un blob maquillé se promène en ville ; un habitant l'emporte, s'enferme à clé avec lui,
 ## puis le paie, et le blob range ses éclats dans le coffre de son maître.
 ## Règle du jeu : personne ne sait ce que « blober » veut dire. Ni texte, ni image, ni son ne doit l'expliquer
-## ou suggérer quoi que ce soit : c'est absurde, et ça le reste. Jamais avec un enfant.
+## ou suggérer quoi que ce soit : c'est absurde, et ça le reste.
 
 const PORTEE_VILLE := 120.0      # le blob doit être à cette distance d'une ville pour prendre ce métier
 const RENCONTRE := 4.5           # distance à laquelle un passant l'attrape
@@ -11,7 +11,7 @@ const REPOS := [35.0, 80.0]      # secondes entre deux clients
 const DUREE := [20.0, 30.0]      # secondes enfermés
 const LOIN := [110.0, 190.0]     # secondes entre deux paies quand aucun joueur n'est en ville
 const COFFRE := 60.0             # un coffre à cette distance des murs de la ville convient encore
-const OCCUPES := ["garde", "marchand", "soignant", "aubergiste", "maire", "enfant"]
+const OCCUPES := ["garde", "marchand", "soignant", "aubergiste", "maire"]
 const PAIE := [12, 20]
 
 const ATTRAPE := ["Hmm, j'vais te blober, toi !", "Toi, viens là que je te blobe.", "Ah, un blobeur ! Allez, hop.", "Ça tombe bien, j'ai justement rien blobé cette semaine.", "Blobons, blobons. Par ici !"]
@@ -113,7 +113,7 @@ func _chercher_client(b: Blob, v: Ville) -> bool:
 
 ## Un adulte qui se promène dehors, sans rien d'important à faire.
 func convient(c: Citoyen, v: Ville) -> bool:
-	return not c.enfant() and not c.metier in OCCUPES and not c.mort and c.assomme <= 0.0 and c.sort == "routine" and c.is_physics_processing() \
+	return not c.metier in OCCUPES and not c.mort and c.assomme <= 0.0 and c.sort == "routine" and c.is_physics_processing() \
 		and not c.etat in ["dort", "assis", "porte", "porte_eau"] and c.id != v.prison.gardien and _dates.get(c.eid, -1) != monde.ciel.jour \
 		and v.batiment_a(c.global_position) < 0
 

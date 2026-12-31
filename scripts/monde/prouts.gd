@@ -3,7 +3,7 @@ extends Node
 ## Chaque fois qu'un joueur se baisse, il risque de lâcher un prout, et les zombies ont l'ouïe fine.
 ## Les flageolets augmentent la chance ; l'effet passe avec la digestion. L'hôte décide.
 
-const CHANCE := 0.005            # à chaque fois qu'on se baisse
+const CHANCE := 0.02             # à chaque fois qu'on se baisse
 const CHANCE_MAX := 0.6          # même gavé de flageolets
 const DIGESTION := 0.0003        # chance perdue par seconde : une boîte (0.15) passe en un peu plus de huit minutes
 const BRUIT := 30.0              # en mètres : bien plus que des pas de course, bien moins qu'un coup de feu

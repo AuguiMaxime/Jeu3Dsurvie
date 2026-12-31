@@ -56,6 +56,9 @@ var _alerte := 0.0
 var _pv_envoye := 0.0
 var _litiere: MeshInstance3D
 var _petit := false
+var _ecart := Vector3.INF   # où il va pour laisser une porte libre
+var _range := false        # rangé à côté d'une porte
+var _t_ecart := 0.0
 var _dehors := 0.0         # secondes passées à chercher l'entrée de son élevage
 
 
@@ -532,6 +535,8 @@ func _paitre(delta: float) -> void:
 			_but = Vector3.INF
 			_t = randf_range(4.0, 12.0)
 		return
+	if ordre == "base" and _laisser_passer(global_position, delta):
+		return
 	_t -= delta
 	etat = "mange" if _t > 1.0 and (def["regime"] != "viande" or global_position.distance_to(poste) < 2.5) else "repos"
 	avancer(global_position, 0.0, delta)
@@ -602,7 +607,15 @@ func _suivre(delta: float) -> void:
 			return
 		global_position = _pres_de(j)
 		velocity = Vector3.ZERO
-	if d > 9.0:
+	if d < (6.5 if _range else 3.5) and _laisser_passer(j.global_position, delta):
+		return
+	if d > 6.5:
+		_range = false
+		_ecart = Vector3.INF
+	if _range:
+		etat = "repos"
+		avancer(global_position, 0.0, delta)
+	elif d > 9.0:
 		etat = "course"
 		avancer(j.global_position, allure(), delta)
 	elif d > 3.5:
@@ -611,6 +624,60 @@ func _suivre(delta: float) -> void:
 	else:
 		etat = "repos"
 		avancer(global_position, 0.0, delta)
+
+
+const PASSAGE := Vector2(1.5, 2.4)      # de part et d'autre d'une porte, ce qui doit rester libre : demi-largeur, profondeur
+
+func _gene(portes: Array, p: Vector3) -> bool:
+	return portes.any(func(q):
+		var v: Vector3 = p - q[0]
+		var n := absf(v.dot(q[1]))
+		return absf(v.y) < 2.0 and n < PASSAGE.y and absf(v.dot(q[1].cross(Vector3.UP))) < PASSAGE.x)
+
+
+## Arrêté devant une porte, il se range sur le côté. Vrai tant qu'il se déplace.
+func _laisser_passer(vers: Vector3, delta: float) -> bool:
+	_t_ecart -= delta
+	if _ecart != Vector3.INF:
+		if Vector2(global_position.x - _ecart.x, global_position.z - _ecart.z).length() > 0.5 and _t_ecart > 0.0:
+			etat = "marche"
+			avancer(_ecart, def["vitesse"] * 1.4, delta)
+			return true
+		_ecart = Vector3.INF
+		_range = true
+		_t_ecart = 0.0
+	if _t_ecart > 0.0:
+		return false
+	_t_ecart = 0.5
+	var portes: Array = monde.paysage.portes_pres(global_position, 8.0)
+	if not _gene(portes, global_position):
+		return false
+	portes.sort_custom(func(a, b): return a[0].distance_squared_to(global_position) < b[0].distance_squared_to(global_position))
+	var c: Vector3 = portes[0][0]
+	var n: Vector3 = portes[0][1]
+	var cote: float = n.dot(global_position - c)
+	if absf(cote) < 0.8:              # sur le seuil même : du côté de son maître
+		cote = n.dot(vers - c)
+	n *= 1.0 if cote >= 0.0 else -1.0
+	var lateral := n.cross(Vector3.UP)
+	var seuil := c + n * 1.2 + Vector3.UP * 0.7
+	var mieux := INF
+	for k: Array in [[1.2, 2.2], [1.2, -2.2], [2.2, 2.2], [2.2, -2.2], [3.2, 1.6], [3.2, -1.6], [3.4, 0.0], [4.5, 0.0]]:
+		var p: Vector3 = c + n * k[0] + lateral * k[1]
+		var note := p.distance_to(global_position) + p.distance_to(vers) * 0.3
+		if note < mieux and not _gene(portes, p) and _voie_libre(seuil, p + Vector3.UP * 0.7):
+			mieux = note
+			_ecart = p
+	if _ecart == Vector3.INF:
+		return false
+	_t_ecart = 4.0                    # au bout de ce temps, il renonce
+	return true
+
+
+## Ni mur ni meuble entre ces deux points.
+func _voie_libre(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b + (b - a).normalized() * 0.4, 1 | 2)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Son maître monte dans un véhicule : il disparaît, et réapparaît à côté de lui à la descente.
@@ -661,6 +728,10 @@ func _au_parc(delta: float) -> void:
 
 func _errer(delta: float) -> void:
 	if not sauvage() and ordre == "rester":
+		if global_position.distance_to(poste) <= 3.0 and _laisser_passer(poste, delta):
+			if _ecart != Vector3.INF:
+				poste = _ecart        # il attend là, désormais
+			return
 		if global_position.distance_to(poste) > 3.0:
 			etat = "marche"
 			avancer(poste, def["vitesse"], delta)
