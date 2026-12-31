@@ -180,8 +180,8 @@ func _defilant(nom := "") -> VBoxContainer:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 8)
 	s.add_child(v)
-	# La position de lecture survit à une mise à jour
-	var cle := "defile_" + _vue + _faction + _rayon + nom
+	# La position de lecture survit à une mise à jour. Le nom est haché : Godot refuse espaces et apostrophes dans une métadonnée
+	var cle := "defile_%d" % (_vue + _faction + _rayon + nom).hash()
 	var ou: int = get_meta(cle, 0) if has_meta(cle) else 0
 	s.set_deferred("scroll_vertical", ou)
 	s.get_v_scroll_bar().value_changed.connect(func(x): set_meta(cle, int(x)))
