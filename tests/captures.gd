@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
-			"assommer", "captifs", "styles", "panneaux", "autour", "fuite", "perche", "competences", "potager",
+			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"arene", "blober", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -2101,6 +2101,41 @@ func _fuite() -> void:
 	for i in 40:
 		await get_tree().physics_frame
 	await photo("fuite_sortie", 3)
+
+
+## Des zombies qui arrivent, de tout près, au crépuscule.
+func _epouvante() -> void:
+	m.interface._hud.visible = false
+	m.ciel.heure = 18.6
+	m.entites.set_physics_process(false)
+	m.entites.set_process(false)
+	var p := _clairiere()
+	p.y = m.gen.hauteur(p.x, p.z)
+	m.local.visible = false
+	var types := ["hurleur", "rodeur", "cracheur", "noye", "coureur", "rodeur", "brute", "blinde"]
+	for i in types.size():
+		var q := p + Vector3([-0.95, 0.1, 1.05, -2.0, 2.1, -0.6, 0.9, -2.9][i], 0, [0.0, 0.5, -0.1, -1.1, -1.2, -1.9, -2.6, -2.4][i])
+		q.y = m.gen.hauteur(q.x, q.z)
+		var z := m.entites.creer("zombie", {"type": types[i], "allure": i + 11}, q, 0.0) as Zombie
+		z.set_physics_process(false)
+		z.etat = "marche"
+		for k in 12 + i * 5:
+			z.animer(0.033)
+		z.set_process(false)
+	for i in m.nature.autour(p, 6.0):
+		m.nature.recolter(i)
+	var c := _cam(p + Vector3(0.1, 1.55, 3.0), p + Vector3(0.0, 1.35, -0.5))
+	c.fov = 50
+	var l := OmniLight3D.new()       # la lampe de celui qui regarde
+	l.light_color = Color(1.0, 0.86, 0.66)
+	l.light_energy = 2.2
+	l.omni_range = 9.0
+	l.position = p + Vector3(0.7, 2.0, 3.0)
+	m.add_child(l)
+	await photo("epouvante", 9)
+	l.queue_free()
+	c.queue_free()
+	m.interface._hud.visible = true
 
 
 ## Tous les styles de zombies côte à côte, de face puis de près.

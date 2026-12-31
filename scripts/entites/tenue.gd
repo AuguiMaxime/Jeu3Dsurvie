@@ -21,7 +21,10 @@ static var _noms := {}                          # os -> numéro
 static var _peau: Skin
 static var _sources := {}
 static var _faites := {}
+static var _coiffe := Transform3D()             # du repère où sont dessinés les couvre-chefs à celui de la tête
+static var _etats := {}                         # silhouette -> tout ce qui précède : une veste se taille sur chacune
 static var _mats := {}
+static var _forme_du_corps := "h"
 
 var _surfaces := {}          # matière -> tableaux de sommets
 
@@ -51,21 +54,21 @@ static func dessous(apparence: Dictionary, tenue: Dictionary) -> Dictionary:
 	return a
 
 
-static func poser(sq: Skeleton3D, tenue: Dictionary) -> void:
+static func poser(sq: Skeleton3D, tenue: Dictionary, forme := "h") -> void:
 	for e: String in tenue:
 		# Le manteau se porte par-dessus une veste, mais sous des plaques
 		if e == "armure" and tenue.has("corps") and tenue[e] != "armure":
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = maille(tenue[e])
+		mi.mesh = maille(tenue[e], forme)
 		mi.skin = _peau
 		sq.add_child(mi)
 		mi.skeleton = NodePath("..")
 
 
-static func maille(id: String) -> ArrayMesh:
+static func maille(id: String, forme := "h") -> ArrayMesh:
+	_preparer(forme)
 	if not _faites.has(id):
-		_preparer()
 		var t := Tenue.new()
 		t.call("_" + id)
 		_faites[id] = t._finir(true)
@@ -86,14 +89,19 @@ static func posee(id: String) -> ArrayMesh:
 
 
 ## Cheveux sous un couvre-chef : on ne garde que ce qui dépasse en dessous.
-static func couper_cheveux(m: Mesh, casque: String) -> Mesh:
+static func couper_cheveux(m: Mesh, casque: String, forme := "h") -> Mesh:
+	_preparer(forme)
 	var cle := "%s/%s" % [m.resource_path, casque]
 	if _faites.has(cle):
 		return _faites[cle]
 	var tab := m.surface_get_arrays(0)
 	var ix: PackedInt32Array = tab[Mesh.ARRAY_INDEX]
-	var pts: PackedVector3Array = tab[Mesh.ARRAY_VERTEX]
+	var pts: PackedVector3Array = tab[Mesh.ARRAY_VERTEX].duplicate()
 	var garde := PackedInt32Array()
+	# Le repère du couvre-chef, en mètres
+	var vers := _coiffe.affine_inverse() * Transform3D(Basis().scaled(Vector3.ONE * 100.0), Vector3.ZERO) * _attache("Head", forme)
+	for i in pts.size():
+		pts[i] = vers * pts[i]
 	for i in range(0, ix.size(), 3):
 		var haut := -INF
 		var c := Vector3.ZERO
@@ -127,7 +135,16 @@ static func matiere(nom: String) -> ShaderMaterial:
 
 # ============================================================ Le corps de référence
 
-static func _preparer() -> void:
+static func _preparer(forme := "h") -> void:
+	if not _etats.has(forme):
+		_etats[forme] = {"repos": [] as Array[Transform3D], "sources": {}, "faites": {}, "peau": null, "coiffe": Transform3D()}
+	var etat: Dictionary = _etats[forme]
+	_forme_du_corps = forme
+	_repos = etat["repos"]
+	_sources = etat["sources"]
+	_faites = etat["faites"]
+	_peau = etat["peau"]
+	_coiffe = etat["coiffe"]
 	if _peau:
 		return
 	var s := Modeles.scene(Apparence.MODELE)
@@ -137,6 +154,7 @@ static func _preparer() -> void:
 	while n is Node3D:
 		monde = (n as Node3D).transform * monde
 		n = n.get_parent()
+	Corps.allonger(sq, Apparence.attaches(forme).get_meta("longueurs"))
 	# Le squelette au repos fait un pas ; la première image de l'attente, elle, est droite
 	var anim: Animation = (s.find_child("AnimationPlayer", true, false) as AnimationPlayer).get_animation(POSE)
 	for t in anim.get_track_count():
@@ -154,6 +172,26 @@ static func _preparer() -> void:
 		_noms[sq.get_bone_name(i)] = i
 		_peau.add_bind(i, _repos[i].affine_inverse())
 	s.free()
+	etat["peau"] = _peau
+	# Le crâne de cette silhouette : sa largeur, sa longueur et son sommet
+	var vers := Transform3D(Basis().scaled(Vector3.ONE * 100.0), Vector3.ZERO) * _attache("Head", forme)
+	var boite := AABB(Vector3(0.0, 0.1, 0.0), Vector3.ZERO)
+	for p: Vector3 in (load("%s%s_tete.res" % [Apparence.PIECES, forme]) as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var q := vers * p
+		if q.y > 0.07:
+			boite = boite.expand(q)
+	var taille := Vector3((boite.size.x / 2.0 + 0.016) / 0.114, 0.95, (boite.size.z / 2.0 + 0.017) / 0.129)
+	_coiffe = Transform3D(Basis().scaled(taille), Vector3(0.0, boite.end.y + 0.022 - 0.257 * taille.y, boite.get_center().z - TETE.z * taille.z))
+	etat["coiffe"] = _coiffe
+
+
+## Du corps en mètres vers un os.
+static func _attache(os: String, forme: String) -> Transform3D:
+	var peau := Apparence.attaches(forme)
+	for b in peau.get_bind_count():
+		if peau.get_bind_name(b) == StringName(os):
+			return peau.get_bind_pose(b)
+	return Transform3D()
 
 
 static func _os(nom: String) -> Vector3:
@@ -165,33 +203,30 @@ static func _os(nom: String) -> Vector3:
 static func _source(nom: String) -> Dictionary:
 	if _sources.has(nom):
 		return _sources[nom]
-	var piece: Array
-	var voulues := []
-	match nom:
-		"torse":
-			piece = Apparence._piece_animee("corps_1")
-			voulues = ["Green", "LightGreen"]
-		"bras", "mains":
-			piece = Apparence._piece_animee("corps_1")
-			voulues = [nom.capitalize()]
-		"cou":
-			piece = Apparence._piece_animee("visage_1")
-			voulues = ["Skin"]
-		"jambes": piece = Apparence._du_modele("adventurer", "Adventurer_Legs")
-		"bottes": piece = Apparence._du_modele("hooded_adventurer", "Medieval_Feet")
-	var m: ArrayMesh = piece[0]
-	var peau: Skin = piece[1]
+	var morceaux: Array = {"torse": ["haut_1"], "bras": ["haut_1"], "mains": ["mains"], "cou": ["tete", "corps_0"], "jambes": ["bas_0"], "bottes": ["pieds_0"]}[nom]
+	var peau := Apparence.attaches(_forme_du_corps)
 	var os_de := PackedInt32Array()
+	var bras := {}
 	for b in peau.get_bind_count():
-		os_de.append(_noms[String(peau.get_bind_name(b))] if peau.get_bind_name(b) != &"" else peau.get_bind_bone(b))
+		var o := String(peau.get_bind_name(b))
+		os_de.append(_noms[o])
+		if o.begins_with("UpperArm") or o.begins_with("LowerArm") or o.begins_with("Wrist"):
+			bras[b] = true
 	var r := {"p": PackedVector3Array(), "n": PackedVector3Array(), "d": PackedVector3Array(), "os": PackedInt32Array(), "poids": PackedFloat32Array(), "tri": PackedInt32Array(), "libre": PackedByteArray()}
-	for s in m.get_surface_count():
-		var mat := m.surface_get_material(s)
-		if not voulues.is_empty() and not (mat.resource_name if mat else m.surface_get_name(s)) in voulues:
-			continue
-		var tab := m.surface_get_arrays(s)
+	for morceau: String in morceaux:
+		var tab := (load("%s%s_%s.res" % [Apparence.PIECES, _forme_du_corps, morceau]) as ArrayMesh).surface_get_arrays(0)
+		var ix: PackedInt32Array = tab[Mesh.ARRAY_INDEX]
 		var neuf := {}          # numéro d'origine -> numéro ici : beaucoup de sommets ne servent pas
-		for i: int in tab[Mesh.ARRAY_INDEX]:
+		for j in ix.size():
+			var i := ix[j]
+			if nom == "torse" or nom == "bras":        # la chemise se partage en deux au niveau de l'épaule
+				var part := 0.0
+				var t := j - j % 3
+				for k in 12:
+					if bras.has(tab[Mesh.ARRAY_BONES][ix[t + k / 4] * 4 + k % 4]):
+						part += tab[Mesh.ARRAY_WEIGHTS][ix[t + k / 4] * 4 + k % 4]
+				if (part > 1.5) != (nom == "bras"):
+					continue
 			if not neuf.has(i):
 				neuf[i] = r["p"].size()
 				var p := Vector3.ZERO
@@ -447,7 +482,7 @@ const TETE := Vector3(0.0, 0.125, 0.012)      # milieu du crâne dans le repère
 static func bord(casque: String, a: float) -> float:
 	var d := absf(angle_difference(0.0, a))
 	match casque:
-		"bonnet": return lerpf(0.135, 0.075, smoothstep(0.3, 2.6, d))
+		"bonnet": return lerpf(0.152, 0.075, smoothstep(0.3, 2.6, d))
 		"casque_cuir": return lerpf(0.145, 0.0, smoothstep(0.75, 1.25, d)) + 0.035 * smoothstep(2.0, 2.7, d)
 		"casque_fer": return lerpf(0.130, 0.045, smoothstep(0.7, 1.35, d))
 	return 1.0
@@ -481,7 +516,7 @@ func _calotte(mat: String, casque: String, r: Vector2, sommet: float, bas := 0.0
 
 ## Repère de la tête, en mètres.
 static func _tete() -> Transform3D:
-	return _repos[_noms["Head"]].orthonormalized()
+	return _repos[_noms["Head"]].orthonormalized() * _coiffe
 
 
 func _bonnet() -> void:

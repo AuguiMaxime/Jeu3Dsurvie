@@ -19,7 +19,7 @@ void fragment() {
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	bool tissu = habit && h.y < 0.664 && (h.x < 0.664 || h.y < 0.336);
-	ALBEDO = c.rgb * 1.22 * (habit ? (tissu ? ton_habit : vec3(1.0)) : ton_peau);
+	ALBEDO = c.rgb * (habit ? (tissu ? ton_habit * 1.7 : vec3(1.3)) : ton_peau * 1.3);
 	NORMAL_MAP = habit ? texture(habits_n, h).rgb : texture(peau_n, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
 	float rouge = clamp((c.r - max(c.g, c.b) * 2.2) * 9.0, 0.0, 1.0);      // le sang et la chair luisent

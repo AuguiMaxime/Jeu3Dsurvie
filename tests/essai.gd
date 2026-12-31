@@ -3356,8 +3356,8 @@ func _survivant() -> void:
 	ok(sale["visage"] == Apparence.DEFAUT["visage"] and sale["coiffure"] == Apparence.DEFAUT["coiffure"] and sale["peau"] == Apparence.DEFAUT["peau"]
 		and sale["taille"] == Apparence.TAILLE_MAX and sale["carrure"] == 1.0 and sale["haut"] == 2 and not sale.has("inconnu"), "une apparence invalide est corrigée")
 	ok(j().fiche["apparence"] == Apparence.FEMME, "l'apparence choisie est dans la fiche")
-	var peaux := func() -> Array: return j().modele.find_children("*", "MeshInstance3D", true, false).filter(func(x): return x.mesh.resource_path.contains("visage_"))
-	ok(peaux.call().size() == 1 and peaux.call()[0].mesh.resource_path.contains("visage_2"), "le bon visage est affiché, un seul")
+	var peaux := func() -> Array: return j().modele.find_children("*", "MeshInstance3D", true, false).filter(func(x): return x.mesh.resource_path.contains("_tete"))
+	ok(peaux.call().size() == 1 and peaux.call()[0].mesh.resource_path.contains("f_tete"), "le bon visage est affiché, un seul")
 	var bons := true
 	for k in 60:
 		Apparence.habiller(j().modele, Apparence.hasard())
