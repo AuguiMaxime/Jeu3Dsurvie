@@ -71,7 +71,7 @@ func _ready() -> void:
 		_pouce[c] = sq.find_bone("Thumb1." + c)
 	active = not _os.values().has(-1)
 	if active:
-		_metre = sq.get_bone_global_rest(_os["Head"]).origin.z / 1.5555
+		_metre = sq.get_meta("metre", sq.get_bone_global_rest(_os["Head"]).origin.z / 1.5555)
 
 
 ## Coup reçu : direction de la poussée dans le repère du personnage (z devant, x à gauche).

@@ -98,6 +98,7 @@ func interrompre() -> void:
 	if etat in ["dort", "assis"]:
 		position.y = ville.sol(global_position) + 0.05
 	_ennemi = null
+	rancune = ""
 	sort = "routine"
 	chemin = PackedVector3Array()
 	pas = 0
@@ -270,7 +271,7 @@ func ecouter(j: Joueur) -> void:
 # ============================================================ Danger
 
 func attaquer(e: Entite) -> void:
-	if mort or assomme > 0.0 or (metier != "garde" and not (e is Zombie and brave())):
+	if mort or assomme > 0.0 or (metier != "garde" and not (e is Zombie and brave()) and not (e is Joueur and rancune == e.ident)):
 		return
 	if sort != "combat":
 		_piste = 0.0
@@ -339,7 +340,11 @@ func fuir() -> void:
 
 
 func _se_battre(delta: float) -> void:
-	if not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi) or (_ennemi is Joueur and (_perdu > 12.0 or not ville.contient(_ennemi.global_position, 45.0))) or (metier != "garde" and (not brave() or not ville.contient(_ennemi.global_position, 12.0))):
+	var duel := adversaire()       # il ne fuit plus et ne se calme plus : c'est lui ou le joueur
+	if duel:
+		_ennemi = duel
+		_perdu = 0.0
+	elif not is_instance_valid(_ennemi) or _ennemi.mort or global_position.distance_to(_ennemi.global_position) > 170.0 or not ville.est_ennemi(_ennemi) or (_ennemi is Joueur and (_perdu > 12.0 or not ville.contient(_ennemi.global_position, 45.0))) or (metier != "garde" and (not brave() or not ville.contient(_ennemi.global_position, 12.0))):
 		_ennemi = null
 		sort = "routine"
 		attente = 0.0

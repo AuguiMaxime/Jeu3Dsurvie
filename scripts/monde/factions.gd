@@ -280,7 +280,7 @@ func _finir_guerre(ident: String, f: String, nouvelle: int) -> void:
 
 ## Des soldats de la faction sont tombés.
 func pertes(f: String, n: int) -> void:
-	if villes_libres(f).is_empty():
+	if etats.has(f) and villes_libres(f).is_empty():
 		etats[f]["force"] = maxi(etats[f]["force"] - n, 0)
 
 

@@ -149,6 +149,10 @@ func hait(e: Entite) -> bool:
 
 
 func _reflechir() -> void:
+	var duel := adversaire()
+	if duel:
+		_ennemi = duel
+		return
 	if _ennemi and (not is_instance_valid(_ennemi) or _ennemi.mort or not hait(_ennemi) or global_position.distance_to(_ennemi.global_position) > 45.0):
 		_ennemi = null
 	var dmin := PORTEE_VUE if _ennemi == null else global_position.distance_to(_ennemi.global_position) - 4.0
@@ -168,6 +172,8 @@ func _reflechir() -> void:
 
 ## Ce joueur ne l'intéresse plus ; sans joueur, plus personne.
 func oublier(j: Joueur = null) -> void:
+	if j == null or rancune == j.ident:
+		rancune = ""
 	if j == null or _ennemi == j:
 		_ennemi = null
 	if j == null or proie == j.ident:

@@ -38,12 +38,29 @@ static func _fondre(morceaux: Array[MeshInstance3D]) -> Array:
 	var poids := PackedFloat32Array()
 	var index := PackedInt32Array()
 	var peau := Skin.new()
+	var debuts := {}          # peau d'un morceau -> où commencent ses attaches : les morceaux d'un survivant ont la même
 	for mi in morceaux:
+		if mi.mesh.has_meta("ombre") and (mi.mesh.get_meta("ombre") as Array).is_empty():
+			continue
 		var attaches := peau.get_bind_count()
-		for b in mi.skin.get_bind_count():
-			peau.add_bind(mi.skin.get_bind_bone(b), mi.skin.get_bind_pose(b))
-			if mi.skin.get_bind_name(b) != &"":
-				peau.set_bind_name(attaches + b, mi.skin.get_bind_name(b))
+		if debuts.has(mi.skin):
+			attaches = debuts[mi.skin]
+		else:
+			debuts[mi.skin] = attaches
+			for b in mi.skin.get_bind_count():
+				peau.add_bind(mi.skin.get_bind_bone(b), mi.skin.get_bind_pose(b))
+				if mi.skin.get_bind_name(b) != &"":
+					peau.set_bind_name(attaches + b, mi.skin.get_bind_name(b))
+		if mi.mesh.has_meta("ombre"):      # une version simple, faite d'avance (tools/personnages_realistes.gd)
+			var o: Array = mi.mesh.get_meta("ombre")
+			var debut := points.size()
+			points.append_array(o[0])
+			poids.append_array(o[2])
+			for b: int in o[1]:
+				os.append(b + attaches)
+			for i: int in o[3]:
+				index.append(i + debut)
+			continue
 		for s in mi.mesh.get_surface_count():
 			var t := mi.mesh.surface_get_arrays(s)
 			var premier := points.size()
