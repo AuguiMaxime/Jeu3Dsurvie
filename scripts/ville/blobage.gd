@@ -39,7 +39,7 @@ func effectif(v: Ville) -> Array:
 	var n := v.societe.population()
 	if n < 3:
 		return [0, 0]
-	return DE_VILLE[v.plan.modele] if DE_VILLE.has(v.plan.modele) else [clampi(2 + n / 3, 3, 14), clampi(n / 8, 1, 3)]
+	return DE_VILLE["village"] if v.plan.bourgade() else DE_VILLE[v.plan.modele] if DE_VILLE.has(v.plan.modele) else [clampi(2 + n / 3, 3, 14), clampi(n / 8, 1, 3)]
 
 
 ## Les blobs de la ville n'existent que quand un joueur y est. Appelé chaque seconde par la ville.

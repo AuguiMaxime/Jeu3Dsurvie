@@ -117,6 +117,11 @@ func ok(cond: bool, quoi: String) -> void:
 		echecs += 1
 
 
+## Villes ajoutées après coup qui ont trouvé leur place (voir Bourgs).
+func _bourgs() -> int:
+	return m.gen.bourgs.filter(func(b): return b.has("pos") and Bourgs.fiche(b)["genre"] == "ville").size()
+
+
 func attendre(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
@@ -5098,7 +5103,7 @@ func _boite_libre(p: Vector3, rayon := 0.34) -> bool:
 func _grand_monde() -> void:
 	print("Grande carte")
 	ok(m.grand and m.gen.taille >= 4000.0, "carte de %d m de côté" % m.gen.taille)
-	ok(m.villes.size() == 20, "quatre villes et seize villages")
+	ok(m.villes.size() == 20 + _bourgs(), "quatre villes, seize villages et %d villes ajoutées" % _bourgs())
 	ok(m.villes.values().all(func(v): return v.prison.existe() and v.prison.boites.size() > 0), "une prison et une boîte aux lettres partout, sauf : %s" % [m.villes.values().filter(func(v): return not v.prison.existe() or v.prison.boites.is_empty()).map(func(v): return v.plan.nom)])
 	for f: String in Factions.FACTIONS:
 		ok(m.gen.lieux.filter(func(l): return l.get("faction", "") == f and l["type"] in ["ville", "village"]).size() >= 2, "territoire de la faction « %s »" % f)
@@ -6168,7 +6173,7 @@ func _vie_ancienne() -> void:
 	s["structures"] = [{"sid": 1, "type": "coffre", "t": Transform3D(Basis(), c), "pv": 100.0, "contenu": Inventaire.vide(24)}]
 	_reecrire(s)
 	await _recharger(false)
-	ok(m.gen.version == 3 and m.villes.size() == 20 and m.gen.grottes.size() == 15, "les nouveaux lieux sont là")
+	ok(m.gen.version == 3 and m.villes.size() == 20 + _bourgs() and m.gen.grottes.size() == 15, "les nouveaux lieux sont là")
 	ok(m.structures.pieces.size() == 1 and m.gen.lieu_id("infeste_0")["pos"].distance_to(c) > 60.0, "le village mort s'est posé à %d m de la base" % m.gen.lieu_id("infeste_0")["pos"].distance_to(c))
 	ok(absf(m.gen.hauteur(c.x, c.z) - _hauteur_v2(s, c)) < 0.05, "le sol sous la base n'a pas bougé")
 	var avant := m.gen.lieux.map(func(l): return l["pos"])

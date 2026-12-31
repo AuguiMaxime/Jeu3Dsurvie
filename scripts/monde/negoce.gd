@@ -97,7 +97,7 @@ func envoyer(v: Ville, o: Dictionary) -> Acheteur:
 	var p := v.plan.monde(dehors)
 	p.y = monde.gen.hauteur(p.x, p.z) + 0.2
 	var fiche := Societe.fiche_neuve()
-	var place := v.plan.monde(Vector2(randf_range(-3.0, 3.0), 9.0), 0.05)
+	var place := v.plan.monde(v.plan.accueil + Vector2(randf_range(-3.0, 3.0), 1.0), 0.05)
 	var rot := randf() * TAU
 	if not v.etals.is_empty():
 		var t: Transform3D = v.etals.pick_random()

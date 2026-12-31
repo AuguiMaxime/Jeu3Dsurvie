@@ -5,7 +5,7 @@ extends Node3D
 const DOSSIER := "user://mondes/"
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
 const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2",
-	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4",
+	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4", "arene",
 	"fondee_1", "fondee_2", "fondee_3", "fondee_4", "fondee_5", "fondee_6", "fondee_7", "fondee_8"]      # celles des joueurs
 const RETOUR_BOSS := 7           # jours avant qu'un monstre de grotte ne revienne
 
@@ -162,7 +162,11 @@ func _demarrer_edition() -> void:
 	_choisir_carte(Reseau.edition.generation, Reseau.edition)
 	if gen is GenerateurMonde:
 		gen.remplir = gen.version >= 4      # une vieille carte s'ouvre telle qu'elle a été dessinée
+		if Reseau.edition.bourgs != null:
+			gen.bourgs = Reseau.edition.bourgs
 	await _construire(Reseau.edition.graine)
+	if gen is GenerateurMonde and gen.version >= 4:
+		gen.retouches.bourgs = gen.bourgs
 	var e := Editeur.new()
 	_enfant(e, "Editeur")
 	interface.chargement(-1.0)
@@ -193,6 +197,10 @@ func _demarrer_hote() -> void:
 	gen.bagnes = s.get("bagnes", {}).get("places", [])
 	_bagnes_a_choisir = not s.has("bagnes")
 	_occupe = _terrains_pris(s) if grand and _bagnes_a_choisir else []
+	if grand:
+		gen.occupes = _terrains_pris(s)
+		var places = s["bourgs"] if s.has("bourgs") else (gen.retouches.bourgs if gen.retouches else null)
+		gen.bourgs = places.duplicate(true) if places != null else []
 	await _construire(g, s.get("fondees", []), s.get("structures", []).map(func(p): return p["t"].origin))
 	charge = true
 	pvp = Reseau.pvp and Reseau.en_ligne
@@ -1076,11 +1084,11 @@ func _demander_monde(delta: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demande_graine() -> void:
 	if multiplayer.is_server() and charge:
-		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [], gen.refuge, gen.bagnes)
+		_graine.rpc_id(Reseau.expediteur(), gen.graine, gen.eviter, gen.version if grand else 1, gen.retouches.paquet() if gen.retouches else PackedByteArray(), gen.fondees, gen.menagees if grand else [], gen.refuge, gen.bagnes, gen.bourgs)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array, refuge: Dictionary, camps: Array) -> void:
+func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fondees: Array, menagees: Array, refuge: Dictionary, camps: Array, bourgs: Array) -> void:
 	if gen.graine != 0:
 		return
 	_choisir_carte(version, Retouches.depuis_paquet(retouches))
@@ -1088,6 +1096,7 @@ func _graine(g: int, eviter: Array, version: int, retouches: PackedByteArray, fo
 	gen.eviter = eviter
 	gen.refuge = refuge
 	gen.bagnes = camps
+	gen.bourgs = bourgs
 	if grand:
 		gen.menagees = menagees
 	await _construire(g, fondees)
@@ -1205,6 +1214,7 @@ func enregistrer() -> void:
 	if grand:
 		s["menagees"] = gen.menagees
 		s["bagnes"] = bagnes.exporter()
+		s["bourgs"] = gen.bourgs
 		s["annexes"] = annexes.exporter()
 	if gen.retouches:
 		s["retouches"] = gen.retouches.paquet()

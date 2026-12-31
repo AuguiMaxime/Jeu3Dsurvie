@@ -30,6 +30,7 @@ var eviter: Array = []                  # points où elle ne doit pas se poser (
 var fondees: Array = []                 # fiches des villes fondées par les joueurs {id, nom, faction, centre, quart, graine}
 var enclos := Vector3.ZERO              # où attendent les blobs à vendre
 var bagnes: Array = []                 # camps d'esclaves {id, nom, faction, pos, rot} (voir Bagnes)
+var bourgs: Array = []                 # villes et arènes ajoutées après coup {id, pos, rot} (voir Bourgs)
 var refuge := {}                        # qui se tient où au refuge (voir Refuge)
 
 # Ressources naturelles, en tableaux parallèles (l'indice sert d'identifiant)

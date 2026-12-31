@@ -468,7 +468,7 @@ func _palissade() -> void:
 
 
 func _remparts() -> void:
-	if plan.modele == "village":
+	if plan.bourgade():
 		_palissade()
 		return
 	if plan.modele == "fondee":
@@ -551,16 +551,17 @@ func _place_et_halle() -> void:
 	var c := plan.centre
 	var pierre := ["beton", Color(0.70, 0.66, 0.58)]
 	# Fontaine
-	var f := c + Vector3(4, 0, 0)
-	for k in 12:
-		var b := Transform3D(Basis(Vector3.UP, k * TAU / 12), f)
-		m.boite(pierre, Vector3(1.55, 0.6, 0.35), Vector3(0, 0.3, 2.7), Vector3.ZERO, true, b)
-		m.boite(["beton", Color(0.55, 0.52, 0.46)], Vector3(1.62, 0.1, 0.48), Vector3(0, 0.63, 2.7), Vector3.ZERO, false, b)
-	m.cylindre(["uni", Color(0.13, 0.22, 0.23)], 2.6, 0.38, f, false, 24)
-	m.cylindre(pierre, 0.45, 1.5, f, true, 12, 0.3)
-	m.cylindre(pierre, 0.3, 0.3, f + Vector3.UP * 1.5, false, 16, 1.15)
-	m.cylindre(["uni", Color(0.16, 0.27, 0.28)], 1.05, 0.02, f + Vector3.UP * 1.79, false, 16)
-	m.cylindre(pierre, 0.16, 1.3, f + Vector3.UP * 1.8, false, 10, 0.1)
+	if plan.fontaine:
+		var f := c + Vector3(4, 0, 0)
+		for k in 12:
+			var b := Transform3D(Basis(Vector3.UP, k * TAU / 12), f)
+			m.boite(pierre, Vector3(1.55, 0.6, 0.35), Vector3(0, 0.3, 2.7), Vector3.ZERO, true, b)
+			m.boite(["beton", Color(0.55, 0.52, 0.46)], Vector3(1.62, 0.1, 0.48), Vector3(0, 0.63, 2.7), Vector3.ZERO, false, b)
+		m.cylindre(["uni", Color(0.13, 0.22, 0.23)], 2.6, 0.38, f, false, 24)
+		m.cylindre(pierre, 0.45, 1.5, f, true, 12, 0.3)
+		m.cylindre(pierre, 0.3, 0.3, f + Vector3.UP * 1.5, false, 16, 1.15)
+		m.cylindre(["uni", Color(0.16, 0.27, 0.28)], 1.05, 0.02, f + Vector3.UP * 1.79, false, 16)
+		m.cylindre(pierre, 0.16, 1.3, f + Vector3.UP * 1.8, false, 10, 0.1)
 	# Halle du marché
 	var r := plan.halle
 	var h := 3.4
@@ -924,11 +925,14 @@ func _tracer_trajets() -> void:
 		for q in plan.reserves:
 			_boucher(Rect2(q - Vector2.ONE * 0.8, Vector2.ONE * 1.6))
 	else:
-		_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
+		if plan.fontaine:
+			_boucher(Rect2(0.9, -3.1, 6.2, 6.2))
 		for r: Rect2 in [Rect2(-2.7, -2.5, 5.4, 1.6), Rect2(-2.9, -2.5, 0.9, 3.0), Rect2(2.0, -2.5, 0.9, 3.0), Rect2(-2.7, 1.0, 2.0, 0.9), Rect2(-2.9, 1.8, 0.9, 0.9), Rect2(2.0, 1.8, 0.9, 0.9)]:
 			_boucher(Rect2(plan.enclos - r.end, r.size))          # la façade regarde le nord : tout est retourné
 		if plan.vend_des_betes():
 			_boucher(Rect2(plan.parc - Boutiques.PARC / 2, Boutiques.PARC).grow(0.2))
+	for r in plan.masses:
+		_boucher(r)
 	for d in plan.decor:
 		if d["solide"] and not d.get("retire", false):
 			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
@@ -1231,7 +1235,7 @@ func reveil(j: Joueur) -> Vector3:
 		return p
 	if a_debout("infirmerie"):
 		return devant_infirmerie()
-	return plan.monde(Vector2(_case_libre(Vector2(0, 8))) + Vector2(0.5, 0.5), 0.03)
+	return plan.monde(Vector2(_case_libre(plan.accueil)) + Vector2(0.5, 0.5), 0.03)
 
 
 ## Une maison habitée protège du froid.
@@ -1295,7 +1299,7 @@ func exporter() -> Dictionary:
 
 func _incarner(id: int) -> Citoyen:
 	var g: Dictionary = societe.qui(id)
-	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"], "arme": Nations.arme(societe.armement, id)}, plan.monde(Vector2(0, 8), 0.05)) as Citoyen
+	var c := monde.entites.creer("citoyen", {"ville": plan.id, "id": id, "nom": g["nom"], "metier": g["metier"], "comptoir": g.get("comptoir", -1), "titre": societe.metier_de(g), "apparence": g["apparence"], "taille": g["taille"], "arme": Nations.arme(societe.armement, id)}, plan.monde(plan.accueil, 0.05)) as Citoyen
 	_corps[id] = c
 	c.set_physics_process(_eveillee)
 	return c
@@ -1850,6 +1854,8 @@ func _sur_la_place(c: Citoyen) -> Dictionary:
 		return b
 	if plan.modele == "fondee":
 		return _point(Vector2.from_angle(randf() * TAU) * randf_range(5.0, 9.0), randf() * TAU, "repos", 12.0)
+	if not plan.fontaine:
+		return _point(plan.accueil + Vector2(randf_range(-12, 12), randf_range(-1.5, 1.5)), randf() * TAU, "repos", 12.0)
 	return _point(Vector2(randf_range(-15, 15), randf_range(-11, -4)), randf() * TAU, "repos", 12.0)
 
 
@@ -2001,7 +2007,7 @@ func empeche_piece(type: String, t: Transform3D, p: Vector3, j: Joueur) -> Strin
 # ============================================================ Maisons achetées par les joueurs
 
 func prix_maison(i: int) -> int:
-	return roundi((1000 if plan.terrains[i]["type"] == "maison" else 600) * (0.75 if plan.modele == "village" else 1.0) / 10.0) * 10
+	return roundi((1000 if plan.terrains[i]["type"] == "maison" else 600) * (0.75 if plan.bourgade() else 1.0) / 10.0) * 10
 
 
 ## Devant la porte ou à l'intérieur.

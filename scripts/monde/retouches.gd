@@ -21,6 +21,7 @@ var retires := {}             # choses générées enlevées : cle_objet -> vrai
 var sous_sols := {}           # cartes souterraines creusées : id -> {sol, vide}
 var sols := {}                # sols peints : "surface" ou id de carte souterraine -> tuiles, voir Peinture
 var bagnes = null             # camps d'esclaves de cette carte (voir Bagnes) ; null = pas encore placés
+var bourgs = null             # villes et arènes ajoutées à cette carte (voir Bourgs) ; null = pas encore placées
 var deplaces := {}            # identifiant d'un lieu généré -> Vector2
 
 
@@ -38,12 +39,12 @@ func vide() -> bool:
 
 
 func exporter() -> Dictionary:
-	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires, "sous_sols": sous_sols, "sols": sols, "bagnes": bagnes}
+	return {"version": 1, "nom": nom, "graine": graine, "generation": generation, "relief": relief, "sol": sol, "routes": routes, "arraches": arraches, "plantes": plantes, "objets": objets, "lieux": lieux, "deplaces": deplaces, "retires": retires, "sous_sols": sous_sols, "sols": sols, "bagnes": bagnes, "bourgs": bourgs}
 
 
 static func importer(d: Dictionary) -> Retouches:
 	var r := Retouches.new()
-	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires", "sous_sols", "sols", "bagnes"]:
+	for c: String in ["nom", "graine", "generation", "relief", "sol", "routes", "arraches", "plantes", "objets", "lieux", "deplaces", "retires", "sous_sols", "sols", "bagnes", "bourgs"]:
 		if d.has(c):
 			r.set(c, d[c])
 	return r

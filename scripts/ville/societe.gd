@@ -135,7 +135,7 @@ var _logement: Array = []
 func preparer(plan: PlanVille) -> void:
 	nb_portes = plan.portes.size()
 	fondee = plan.modele == "fondee"
-	maisons_a_vendre = {"ville": 4, "village": 2}.get(plan.modele, 0)
+	maisons_a_vendre = 4 if plan.modele == "ville" else (2 if plan.bourgade() else 0)
 	champs_origine = plan.champs.size()
 	reprendre_comptoirs(plan)
 	for t in plan.terrains:

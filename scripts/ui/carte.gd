@@ -2,9 +2,9 @@ class_name Carte
 extends Control
 ## Carte du monde sur parchemin : lieux connus, quêtes, base, animaux, joueurs, et le marqueur que pose le joueur.
 
-const IMPORTANCE := ["ville", "metropole", "village", "aerodrome", "grotte", "camp", "nid", "infeste", "repaire", "bagne", "bivouac", "ruine", "isole"]
+const IMPORTANCE := ["ville", "metropole", "village", "arene", "aerodrome", "grotte", "camp", "nid", "infeste", "repaire", "bagne", "bivouac", "ruine", "isole"]
 ## Teinte de chaque signe ; le dessin porte le même nom que le type de lieu.
-const COULEURS := {"ville": Color(1.0, 0.80, 0.40), "metropole": Color(0.72, 0.77, 0.88), "village": Color(1.0, 0.80, 0.40), "aerodrome": Color(0.55, 0.85, 0.98), "grotte": Color(0.79, 0.57, 1.0), "nid": Color(0.66, 0.50, 0.80),
+const COULEURS := {"arene": Color(0.96, 0.56, 0.36), "ville": Color(1.0, 0.80, 0.40), "metropole": Color(0.72, 0.77, 0.88), "village": Color(1.0, 0.80, 0.40), "aerodrome": Color(0.55, 0.85, 0.98), "grotte": Color(0.79, 0.57, 1.0), "nid": Color(0.66, 0.50, 0.80),
 	"camp": Color(0.97, 0.38, 0.30), "infeste": Color(0.70, 0.80, 0.60), "repaire": Color(1.0, 0.56, 0.24), "bagne": Color(0.90, 0.45, 0.50), "bivouac": Color(1.0, 0.93, 0.66), "ruine": Color(0.76, 0.72, 0.64), "isole": Color(0.76, 0.72, 0.64)}
 const TAILLES := {"ville": 40.0, "metropole": 44.0, "village": 31.0, "camp": 31.0, "grotte": 31.0, "ruine": 22.0, "isole": 19.0}      # 28 pour les autres
 const PETITS := ["ruine", "isole"]
@@ -12,7 +12,7 @@ const MIENS := Color(0.55, 0.95, 0.92)              # ce qui appartient au joueu
 const LEGENDE := [
 	["Quêtes", [["quete", "Quête principale"], ["annexe", "Quête annexe"], ["appel", "Appel à l'aide"]]],
 	["À toi", [["joueur", "Toi et tes amis"], ["marqueur", "Ton marqueur"], ["base", "Ta base"], ["patte", "Tes animaux"], ["vehicule", "Tes véhicules"], ["sac", "Un sac perdu"]]],
-	["Lieux", [["ville", "Ville"], ["village", "Village"], ["bivouac", "Bivouac"], ["aerodrome", "Aérodrome"], ["metropole", "Ville en ruine"], ["ruine", "Hameau en ruine"], ["isole", "Maison isolée"]]],
+	["Lieux", [["ville", "Ville"], ["village", "Village"], ["arene", "Arène"], ["bivouac", "Bivouac"], ["aerodrome", "Aérodrome"], ["metropole", "Ville en ruine"], ["ruine", "Hameau en ruine"], ["isole", "Maison isolée"]]],
 	["Dangers", [["camp", "Camp de zombies"], ["infeste", "Village de zombies"], ["nid", "Nid de zombies"], ["grotte", "Grotte et son monstre"], ["repaire", "Repaire de pillards"], ["bagne", "Camp d'esclaves"]]]]
 const CONNUS := ["refuge", "camp", "hauteroche", "bivouac_0"]        # lieux dont on a entendu parler dès le début
 const FICHIER := "user://decouvertes.cfg"
