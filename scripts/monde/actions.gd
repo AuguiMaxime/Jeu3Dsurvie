@@ -43,6 +43,12 @@ func salir(j: Joueur) -> void:
 		Inventaire.retirer(j.fiche["inv"], "eclats", n)
 		j.fiche["argent"] += n
 		prevenir(j, "+%d %s" % [n, DB.MONNAIE])
+	# Un plan s'apprend dès qu'il est dans le sac, et pour toujours
+	for i in j.fiche["inv"].size():
+		var c = j.fiche["inv"][i]
+		if c != null and c["id"] == Rarete.PLAN and Rarete.apprendre(j.fiche, c):
+			j.fiche["inv"][i] = null
+			prevenir(j, "Plan débloqué pour toujours : %s (%s). Atelier : %s." % [DB.nom_objet(c["p"]), Rarete.NOMS[c["r"]].to_lower(), DB.CONSTRUCTIONS[Rarete.station(c["p"], c["r"])]["nom"]])
 	_sales[j.pair] = true
 
 
@@ -156,6 +162,21 @@ func donner(j: Joueur, id: String, n: int, trouve := true) -> void:
 	salir(j)
 
 
+## Donne une case entière (objet rare, plan) ; au sol si le sac est plein.
+func _donner_case(j: Joueur, c: Dictionary) -> void:
+	var id: String = c["id"]
+	var libre: int = j.fiche["inv"].find(null)
+	if libre >= 0:
+		j.fiche["inv"][libre] = c
+		_gain(j, id, 1)
+	else:
+		monde.entites.creer_sac(j.global_position + j.avant(), [c, null, null, null], "Objets au sol")
+		prevenir(j, "Sac plein !")
+	evenement(j, "obtenir", id, 1)
+	maj_main(j)
+	salir(j)
+
+
 func _gain(j: Joueur, id: String, n: int) -> void:
 	if j.local:
 		monde.interface.gain(id, n)
@@ -181,7 +202,7 @@ func _survie(j: Joueur, dt: float) -> void:
 	var ressenti: float = monde.ciel.temperature(j.global_position.y, monde.gen.milieux(j.global_position.x, j.global_position.z))
 	for e: String in DB.EMPLACEMENTS:
 		if f[e] != "":
-			ressenti += DB.OBJETS[f[e]].get("chaleur", 0)
+			ressenti += Rarete.portee(f, e).get("chaleur", 0)
 	if j.objet_main == "torche":
 		ressenti += 3.0
 	var eau := j.global_position.y < -0.5
@@ -258,7 +279,7 @@ static func protection(f: Dictionary) -> float:
 	var r := minf(f["niv"]["resistance"] * 0.01, 0.4)
 	for e: String in DB.EMPLACEMENTS:
 		if f[e] != "":
-			r += DB.OBJETS[f[e]].get("armure", 0.0)
+			r += Rarete.portee(f, e).get("armure", 0.0)
 	return minf(r, 0.75)
 
 
@@ -341,7 +362,7 @@ func _user_tenue(j: Joueur, degats: float) -> void:
 		maj_tenue(j)
 
 
-## La pièce portée à cet emplacement, comme une case de sac. La fiche garde son usure à part, dans "usure".
+## La pièce portée à cet emplacement, comme une case de sac. La fiche garde à part son usure ("usure") et sa rareté ("raretes").
 static func piece_portee(f: Dictionary, e: String) -> Variant:
 	if f.get(e, "") == "":
 		return null
@@ -349,6 +370,9 @@ static func piece_portee(f: Dictionary, e: String) -> Variant:
 	var u: float = f.get("usure", {}).get(e, 0.0)
 	if u > 0.0:
 		c["u"] = u
+	var r: int = f.get("raretes", {}).get(e, 0)
+	if r > 0:
+		c["r"] = r
 	return c
 
 
@@ -359,6 +383,11 @@ static func _porter(f: Dictionary, e: String, c) -> void:
 	f["usure"].erase(e)
 	if c != null and c.has("u"):
 		f["usure"][e] = c["u"]
+	if not f.has("raretes"):
+		f["raretes"] = {}
+	f["raretes"].erase(e)
+	if c != null and Rarete.rang(c) > 0:
+		f["raretes"][e] = c["r"]
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -608,7 +637,7 @@ func attaquer(dir: Vector3, regard: Vector3) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	if _recharge.get(j.pair, 0.0) > t:
 		return
-	var arme: Dictionary = DB.OBJETS.get(j.objet_main, {})
+	var arme := Rarete.fiche(j.objet_main, Rarete.en_main(j))
 	var cadence: float = arme.get("cadence", 0.6)
 	_recharge[j.pair] = t + cadence * 0.85
 	j.repit = 0.0
@@ -1752,6 +1781,8 @@ func utiliser(i: int) -> void:
 			Sons.jouer("boire" if o.has("soif") else "manger", j.global_position)
 		"equip":
 			_enfiler(j, f["inv"], i)
+	if id == Rarete.PLAN:
+		prevenir(j, "Tu connais déjà ce plan. Il peut servir à un autre joueur.")
 	maj_main(j)
 	salir(j)
 
@@ -1886,26 +1917,35 @@ func _payer(j: Joueur, cout: Dictionary, fois := 1) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func fabriquer(id: String, fois: int) -> void:
+func fabriquer(id: String, fois: int, rarete := 0) -> void:
 	var j := _joueur()
 	if j == null or j.mort or not DB.RECETTES.has(id) or fois < 1 or fois > 50:
 		return
 	var r: Dictionary = DB.RECETTES[id]
 	_maj_base(j)
-	if r.get("station", "") != "" and not r["station"] in j.fiche["stations"]:
-		prevenir(j, "Il faut être près de : %s." % DB.CONSTRUCTIONS[r["station"]]["nom"])
+	if rarete < 0 or rarete > Rarete.connue(j.fiche, id):
+		prevenir(j, "Il te manque le plan.")
 		return
-	if not payable(j.fiche, r["cout"], fois):
+	var station := Rarete.station(id, rarete)
+	var cout := Rarete.cout(id, rarete)
+	if station != "" and not station in j.fiche["stations"]:
+		prevenir(j, "Il faut être près de : %s." % DB.CONSTRUCTIONS[station]["nom"])
+		return
+	if not payable(j.fiche, cout, fois):
 		prevenir(j, "Il manque des ressources.")
 		return
-	_payer(j, r["cout"], fois)
+	_payer(j, cout, fois)
 	# L'artisanat fait parfois économiser
 	if randf() < j.niveau("artisanat") * 0.01:
-		var eco: String = r["cout"].keys().pick_random()
+		var eco: String = cout.keys().pick_random()
 		donner(j, eco, 1, false)
 	for o: String in r.get("rend", {}):
 		donner(j, o, r["rend"][o] * fois, false)
-	donner(j, id, r.get("nb", 1) * fois)
+	if rarete > 0:
+		for k in fois:
+			_donner_case(j, {"id": id, "n": 1, "r": rarete})
+	else:
+		donner(j, id, r.get("nb", 1) * fois)
 	gagner(j, "artisanat", 3.0 * fois)
 	evenement(j, "fabriquer", id, fois)
 	if DB.OBJETS[id]["type"] in ["arme", "tir"]:

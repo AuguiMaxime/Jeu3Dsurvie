@@ -989,6 +989,12 @@ func contenu_caisse(i: int) -> Array:
 				var p: Vector3 = gen.caisses[i]["pos"]
 				for l: Array in Butin.de_la_region(gen.milieu_en(p.x, p.z)):
 					Inventaire.ajouter(cases, l[0], l[1])
+		var pres: Joueur = null          # le plan est choisi pour celui qui ouvre
+		for j in entites.joueurs():
+			if pres == null or j.global_position.distance_to(gen.caisses[i]["pos"]) < pres.global_position.distance_to(gen.caisses[i]["pos"]):
+				pres = j
+		if pres:
+			Rarete.glisser(cases, pres.fiche, "caisse:" + nom_table)
 		_contenus[i] = {"t": temps_jeu, "cases": cases}
 	return _contenus[i]["cases"]
 

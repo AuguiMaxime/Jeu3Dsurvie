@@ -609,7 +609,7 @@ func fiche_changee() -> void:
 	for i in DB.TAILLE_BARRE:
 		_cases_barre[i].maj(f["inv"][i], i == f["main"])
 	var c = f["inv"][f["main"]]
-	_nom_objet.text = DB.nom_objet(c["id"]) if c != null else ""
+	_nom_objet.text = Rarete.nom(c) if c != null else ""
 	_munitions.text = ""
 	if c != null and DB.OBJETS[c["id"]].has("munition"):
 		var arme: Dictionary = DB.OBJETS[c["id"]]
@@ -956,11 +956,25 @@ func _creer_sac(p: Container) -> void:
 	p.add_child(droite)
 
 
-func _montrer_objet(id: String, etat := 1.0) -> void:
+func _montrer_objet(c: Dictionary) -> void:
 	Style.vider(_detail)
-	var o: Dictionary = DB.OBJETS[id]
-	_detail.add_child(Style.image(DB.icone(id), 90))
-	_detail.add_child(Style.label(o["nom"], 24, Style.ACCENT, true))
+	var id: String = c["id"]
+	var etat := Inventaire.etat(c)
+	var rang := Rarete.rang(c)
+	var o := Rarete.fiche(id, rang)
+	var tete := HBoxContainer.new()
+	tete.add_theme_constant_override("separation", 14)
+	tete.add_child(Style.image(DB.icone(id), 80))
+	var noms := VBoxContainer.new()
+	noms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	noms.alignment = BoxContainer.ALIGNMENT_CENTER
+	tete.add_child(noms)
+	_detail.add_child(tete)
+	var titre := Style.label(Rarete.nom(c) if id == Rarete.PLAN else o["nom"], 24, Style.ACCENT, true)
+	titre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	noms.add_child(titre)
+	if Rarete.concerne(id):
+		noms.add_child(Style.label(Rarete.NOMS[rang], 18, Rarete.COULEURS[rang].lightened(0.25)))
 	_detail.add_child(_paragraphe(o["desc"]))
 	var infos := []
 	for k in [["degats", "Dégâts"], ["bois", "Coupe du bois"], ["roche", "Minage"], ["faim", "Faim"], ["soif", "Soif"], ["pv", "Vie"], ["chaleur", "Chaleur"], ["infection", "Infection"]]:
@@ -971,7 +985,7 @@ func _montrer_objet(id: String, etat := 1.0) -> void:
 	if o["type"] == "equip":
 		infos.append("%s : coups réduits de %d %%" % [DB.EMPLACEMENTS[o["emplacement"]], roundi(o.get("armure", 0.0) * 100.0)])
 	if DB.solidite(id) > 0:
-		infos.append("État : %d %%. %s, sans réparation possible." % [ceili(etat * 100.0), ("Neuf, encaisse %d points de dégâts" if o["type"] == "equip" else "Neuf, tient %d coups portés à l'ennemi") % DB.solidite(id)])
+		infos.append("État : %d %%. %s, sans réparation possible." % [ceili(etat * 100.0), ("Neuf, encaisse %d points de dégâts" if o["type"] == "equip" else "Neuf, tient %d coups portés à l'ennemi") % roundi(DB.solidite(id) * Rarete.SOLIDE[rang])])
 	if o.has("gorgees"):
 		infos.append("Pleine, elle sert %d fois (effets d'une fois ci-dessus)" % o["gorgees"])
 	if o.has("cadence") and o["type"] in ["arme", "tir", "jet"]:
@@ -1101,7 +1115,7 @@ func _maj_catalogue(o: String) -> void:
 	# Détail
 	var id: String = _choix[o]
 	var def: Dictionary = _fiches(o)[id]
-	var cle := [id, f["inv"].map(func(c): return [c["id"], c["n"]] if c != null else 0), f.get("stock", {}), f.get("stations", [])]
+	var cle := [id, f["inv"].map(func(c): return [c["id"], c["n"]] if c != null else 0), f.get("stock", {}), f.get("stations", []), ChoixRarete.vu(f)]
 	var h := hash(cle)
 	var d: VBoxContainer = _details[o]
 	if d.get_meta("cle", 0) == h:
@@ -1114,10 +1128,17 @@ func _maj_catalogue(o: String) -> void:
 		titre += "  x%d" % def["nb"]
 	d.add_child(Style.label(titre, 26, Style.ACCENT, true))
 	d.add_child(_paragraphe(Commandes.texte(DB.OBJETS[id]["desc"] if o == "Fabrication" else def["desc"])))
-	if o == "Fabrication" and def.get("station", "") != "":
-		var ok: bool = def["station"] in f.get("stations", [])
-		d.add_child(Style.label("%s : %s" % [DB.CONSTRUCTIONS[def["station"]]["nom"], "à portée" if ok else "trop loin ou à construire"], 17, Style.VERT if ok else Style.ROUGE))
-	for r: String in def["cout"]:
+	var rang := ChoixRarete.actuel(f, id) if o == "Fabrication" else 0
+	if o == "Fabrication" and Rarete.concerne(id):
+		d.add_child(ChoixRarete.new(f, id, _maj_page))
+		if rang > 0:
+			d.add_child(_paragraphe(Rarete.bienfait(id, rang)))
+	var station: String = Rarete.station(id, rang) if o == "Fabrication" else ""
+	if station != "":
+		var ok: bool = station in f.get("stations", [])
+		d.add_child(Style.label("%s : %s" % [DB.CONSTRUCTIONS[station]["nom"], "à portée" if ok else "trop loin ou à construire"], 17, Style.VERT if ok else Style.ROUGE))
+	var cout: Dictionary = Rarete.cout(id, rang) if o == "Fabrication" else def["cout"]
+	for r: String in cout:
 		var sac := Inventaire.compter(f["inv"], r)
 		var base: int = f.get("stock", {}).get(r, 0)
 		var l := HBoxContainer.new()
@@ -1125,7 +1146,7 @@ func _maj_catalogue(o: String) -> void:
 		var n := Style.label(DB.nom_objet(r), 17)
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.add_child(n)
-		l.add_child(Style.label("%d / %d" % [sac + base, def["cout"][r]], 18, Style.VERT if sac + base >= def["cout"][r] else Style.ROUGE))
+		l.add_child(Style.label("%d / %d" % [sac + base, cout[r]], 18, Style.VERT if sac + base >= cout[r] else Style.ROUGE))
 		d.add_child(l)
 	if not f.get("stock", {}).is_empty():
 		d.add_child(Style.label("Ressources illimitées activées" if f.get("illimite", false) else "Coffres de la base et réserves de ta ville inclus", 15, Style.DOUX))
@@ -1143,15 +1164,15 @@ func _possible(o: String, id: String, n := 1) -> bool:
 	var f := monde.local.fiche
 	if o == "Construction":
 		return Actions.payable(f, _fiches(o)[id]["cout"])
-	var r: Dictionary = DB.RECETTES[id]
-	return Actions.payable(f, r["cout"], n) and (r.get("station", "") == "" or r["station"] in f.get("stations", []))
+	var r := ChoixRarete.actuel(f, id)
+	return Actions.payable(f, Rarete.cout(id, r), n) and (Rarete.station(id, r) == "" or Rarete.station(id, r) in f.get("stations", []))
 
 
 func _valider(o: String, id: String, n: int) -> void:
 	if not _possible(o, id, n):
 		return
 	if o == "Fabrication":
-		monde.actions.fabriquer.rpc_id(1, id, n)
+		monde.actions.fabriquer.rpc_id(1, id, n, ChoixRarete.actuel(monde.local.fiche, id))
 	else:
 		fermer_menu()
 		monde.local.construction.commencer(id)

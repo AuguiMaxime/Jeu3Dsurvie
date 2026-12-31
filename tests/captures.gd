@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"regrets", "assommer", "captifs", "styles", "epouvante", "nage", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"grand_obscur", "arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne", "grand_casino", "grand_jeux"]:
+			"plans", "grand_obscur", "arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne", "grand_casino", "grand_jeux"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -770,7 +770,7 @@ func _tenue() -> void:
 	m.local.fiche["inv"][0]["u"] = 90
 	m.local.fiche["inv"][1]["u"] = 130
 	m.interface.ouvrir_menu("Sac")
-	m.interface._montrer_objet("casque_cuir", 0.6)
+	m.interface._montrer_objet({"id": "casque_cuir", "n": 1, "u": 260.0})
 	await photo("tenue_vestiaire", 10)
 	m.interface.fermer_menu()
 	var coffre := m.structures.poser("coffre", Transform3D(Basis(), p + Vector3(2, 0, 1)))
@@ -783,7 +783,7 @@ func _sac() -> void:
 	_remplir()
 	await get_tree().create_timer(0.5).timeout
 	m.interface.ouvrir_menu("Sac")
-	m.interface._montrer_objet("machette")
+	m.interface._montrer_objet({"id": "machette", "n": 1})
 	await photo("sac")
 
 
@@ -832,6 +832,37 @@ func _etabli() -> void:
 		m.interface._cat[l[0]] = l[1]
 		m.interface.ouvrir_menu(l[0])
 		await photo("onglet_" + l[0].to_lower())
+	m.interface.fermer_menu()
+
+
+## Les raretés à l'établi, dans le sac et dans l'onglet Fabrication.
+func _plans() -> void:
+	var f := m.local.fiche
+	f["inv"] = Inventaire.vide(DB.TAILLE_INVENTAIRE)
+	donner({"lingot_fer": 40, "cuir": 12, "planche": 20, "branche": 20, "ferraille": 20})
+	f["plans"] = {"epee": 3, "machette": 1, "sabre": 2, "couteau": 1}
+	var q := m.local.global_position + Vector3(3, 0, 0)
+	q.y = m.gen.hauteur(q.x, q.z)
+	var sid := m.structures.poser("etabli", Transform3D(Basis(), q))
+	aller(q + Vector3(0, 0, 2.2), q)
+	await _patienter(1.2)
+	ChoixRarete._choisis = {"epee": 3, "machette": 1}
+	m.interface.panneau.montrer(sid)
+	m.interface.panneau._choisir_onglet("Corps à corps")
+	await photo("plans_etabli")
+	m.interface.panneau.fermer()
+	for k in 4:
+		f["inv"][8 + k] = {"id": ["machette", "arc", "sabre", "epee"][k], "n": 1, "r": k, "u": 30 * k}
+	f["inv"][12] = {"id": "plan", "n": 1, "p": "couteau", "r": 1}
+	Actions._porter(f, "armure", {"id": "armure", "n": 1, "r": 2})
+	m.actions.salir(m.local)
+	m.interface._cat["Fabrication"] = "Corps à corps"
+	m.interface._choix["Fabrication"] = "epee"
+	m.interface.ouvrir_menu("Fabrication")
+	await photo("plans_fabrication")
+	m.interface.ouvrir_menu("Sac")
+	m.interface._montrer_objet(f["inv"][11])
+	await photo("plans_sac")
 	m.interface.fermer_menu()
 
 

@@ -11,8 +11,10 @@ var _icone: TextureRect
 var _nb: Label
 var _num: Label
 var _usure: ProgressBar
+var _bord: Panel          # à la couleur de la rareté
+var _rang := -1
 
-signal survol(id: String, etat: float)
+signal survol(c: Dictionary)
 
 
 func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
@@ -20,6 +22,11 @@ func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
 	cle = c
 	indice = i
 	custom_minimum_size = Vector2(cote, cote)
+	_bord = Panel.new()
+	_bord.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bord.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	_bord.visible = false
+	add_child(_bord)
 	_icone = Style.image(null, 0)
 	_icone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 	add_child(_icone)
@@ -49,7 +56,7 @@ func _init(m: Monde, c: String, i: int, cote := 68.0, numero := "") -> void:
 	mouse_entered.connect(func():
 		_style(true)
 		if contenu != null:
-			survol.emit(contenu["id"], Inventaire.etat(contenu)))
+			survol.emit(contenu))
 	mouse_exited.connect(func(): _style())
 
 
@@ -63,6 +70,10 @@ func maj(c, sel := false) -> void:
 		choisie = sel
 		_style()
 	_icone.texture = DB.icone(c["id"]) if c != null else null
+	_bord.visible = c != null and (c["id"] == Rarete.PLAN or Rarete.concerne(c["id"]))
+	if _bord.visible and _rang != Rarete.rang(c):
+		_rang = Rarete.rang(c)
+		_bord.add_theme_stylebox_override("panel", Style.boite(Color(Rarete.COULEURS[_rang], 0.10 if _rang == 0 else 0.24), 5, 0, Color(Rarete.COULEURS[_rang], 0.55 if _rang == 0 else 1.0)))
 	var etat := Inventaire.etat(c)
 	_usure.visible = etat < 1.0
 	if _usure.visible and _usure.value != etat:
