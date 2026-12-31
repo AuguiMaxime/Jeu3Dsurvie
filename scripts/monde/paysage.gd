@@ -557,6 +557,8 @@ func abri(p: Vector3) -> float:
 			var q := v.rotated(Vector3.UP, -b["rot"])
 			if absf(q.x) < b["t"]["l"] / 2 and absf(q.z) < b["t"]["p"] / 2 and q.y > -1.0 and q.y < b["t"]["etages"] * 4.0:
 				return 0.7 if b["etat"] == "habitee" else 0.4
+	if monde.casino.dedans(p):
+		return 0.7
 	return 0.4 if sous_roche(p) or gen is GenerateurMonde and gen.sous_un_toit(p) else 0.0
 
 

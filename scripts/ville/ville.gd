@@ -696,6 +696,13 @@ func _decor() -> void:
 		if d.get("retire", false) or d.has("champ"):
 			continue
 		var t := Transform3D(Basis(Vector3.UP, d["rot"]).scaled(Vector3.ONE * d["ech"]), plan.monde(Vector2(d["x"], d["z"]), 0.03))
+		if MobilierCasino.connait(d["modele"]):
+			var n := Node3D.new()
+			add_child(n)
+			n.position = plan.monde(Vector2(d["x"], d["z"]), 0.03 + d.get("y", 0.0))
+			n.rotation.y = d["rot"]
+			MobilierCasino.installer(n, d["modele"], d["ech"], monde.headless)
+			continue
 		if d["solide"]:
 			var corps := StaticBody3D.new()
 			corps.collision_layer = 1
@@ -705,7 +712,7 @@ func _decor() -> void:
 			var c := CollisionShape3D.new()
 			var b := Modeles.maille(d["modele"]).get_aabb()
 			var f := BoxShape3D.new()
-			var arbre: bool = d["modele"].begins_with("foret/tree")
+			var arbre := PlanVille.tronc(d["modele"])
 			f.size = Vector3(0.5, 5, 0.5) if arbre else b.size * d["ech"]
 			c.shape = f
 			c.position = Vector3(0, 2.5, 0) if arbre else b.get_center() * d["ech"]
@@ -935,9 +942,8 @@ func _tracer_trajets() -> void:
 		_boucher(r)
 	for d in plan.decor:
 		if d["solide"] and not d.get("retire", false):
-			var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
-			var r := clampf(maxf(b.x, b.z) / 2, 0.3, 2.6) if not d["modele"].begins_with("foret/tree") else 0.4
-			_boucher(Rect2(Vector2(d["x"], d["z"]) - Vector2.ONE * r, Vector2.ONE * r * 2))
+			if d["modele"] != "#c_salle":
+				_boucher(PlanVille.emprise_decor(d))
 	for i in 4 if plan.halle.has_area() else 0:           # poteaux de la halle
 		for x in [plan.halle.position.x, plan.halle.end.x]:
 			_boucher(Rect2(x - 0.6, lerpf(plan.halle.position.y, plan.halle.end.y, i / 3.0) - 0.6, 1.2, 1.2))

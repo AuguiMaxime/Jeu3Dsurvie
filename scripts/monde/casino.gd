@@ -9,6 +9,7 @@ const PORTEE := 1.5
 var monde: Monde
 var _tables := []            # {jeu, inverse, pos, demi}
 var _connues := -1
+var _salles := []            # transforms inverses des grandes salles
 var _parties := {}           # pair -> {ou, partie}
 
 
@@ -17,18 +18,29 @@ func tables() -> Array:
 	if n != _connues:
 		_connues = n
 		_tables.clear()
+		_salles.clear()
 		for d: Dictionary in monde.gen.decors:
 			_ajouter(d["modele"], Transform3D(Basis(Vector3.UP, d["rot"]), d["pos"]), d["ech"])
 		for v: Ville in monde.villes.values():
 			for d: Dictionary in v.plan.decor:
 				if MobilierCasino.connait(d["modele"]):
-					_ajouter(d["modele"], Transform3D(Basis(Vector3.UP, d["rot"]), v.plan.monde(Vector2(d["x"], d["z"]), 0.03)), d["ech"])
+					_ajouter(d["modele"], Transform3D(Basis(Vector3.UP, d["rot"]), v.plan.monde(Vector2(d["x"], d["z"]), 0.03 + d.get("y", 0.0))), d["ech"])
 	return _tables
 
 
 func _ajouter(modele: String, t: Transform3D, ech: float) -> void:
+	if modele == "#c_salle":
+		_salles.append(t.affine_inverse().scaled(Vector3.ONE / ech))
 	if MobilierCasino.JEU.has(modele):
 		_tables.append({"jeu": MobilierCasino.JEU[modele], "inverse": t.affine_inverse(), "pos": t.origin, "demi": MobilierCasino.demi(modele) * ech})
+
+
+## Dans une grande salle, on est au chaud.
+func dedans(p: Vector3) -> bool:
+	tables()
+	return _salles.any(func(s: Transform3D):
+		var q := s * p
+		return absf(q.x) < MobilierCasino.SALLE.x / 2 and absf(q.z) < MobilierCasino.SALLE.z / 2 and q.y > -1.0 and q.y < MobilierCasino.SALLE.y)
 
 
 ## Du joueur au bord de la table, à plat ; infini s'il n'est pas à la même hauteur.

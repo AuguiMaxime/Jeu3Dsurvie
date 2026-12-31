@@ -77,6 +77,8 @@ static func pour(plan: PlanVille) -> Array[Dictionary]:
 		suite = VILLE
 	elif plan.modele == "arene":
 		suite = ["blobs", "armes", "cuir", "animaux", "boucher", "primeur"]
+	elif plan.modele == "casino":
+		suite = ["blobs", "primeur", "cuir", "soins", "outils"]
 	elif plan.modele == "village":
 		var rang := plan.id.right(1).to_int()        # les villages 1 et 2 de chaque région sont plus gros que les 3 et 4
 		var local: Array = VILLAGE.get(plan.faction, VILLAGE["libres"])

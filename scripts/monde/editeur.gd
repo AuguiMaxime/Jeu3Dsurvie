@@ -19,10 +19,12 @@ const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "p
 	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
 	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
 const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
-const A_POSER := ["Maisons", "Objets", "Labos entiers", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]
+const A_POSER := ["Maisons", "Objets", "Labos entiers", "Casino", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]
 const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]
-const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]      # on choisit leur hauteur et leur taille
+const REGLABLES := ["Objets", "Casino", "Labo", "Horreur", "Lumières", "Loot", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]      # on choisit leur hauteur et leur taille
 const OTER_LABO := "Supprimer un labo entier"
+const CASINO_GARNI := "Grand casino tout garni"
+const OTER_CASINO := "Supprimer un casino garni"
 const NEUVE := "Nouvelle arène"
 const OTER_BOURG := "Supprimer une arène ou sa ville"
 const CAMP_OUTILS := ["Nouveau camp", "Changer le propriétaire", "Supprimer le camp"]
@@ -38,7 +40,7 @@ const COTE := 4.0
 # Les onglets, par famille. « Favoris » rassemble aussi ce qu'on vient de poser.
 const FAMILLES := {
 	"Terrain": ["Relief", "Sol", "Routes", "Nature", "Paysage", "Lieux"],
-	"Bâtiments": ["Maisons", "Immeubles", "Ruines", "Industrie", "Rue", "Transports"],
+	"Bâtiments": ["Maisons", "Casino", "Immeubles", "Ruines", "Industrie", "Rue", "Transports"],
 	"Objets": ["Intérieur", "Nourriture", "Loot", "Objets", "Militaire"],
 	"Labo": ["Labos entiers", "Labo", "Horreur", "Lumières", "Accès"],
 	"Vivants": ["Zombies", "Blobs", "Humains", "Animaux", "Camps", "Véhicules"],
@@ -800,6 +802,16 @@ func _entamer() -> void:
 		else:
 			_poser_labo(_caler(_curseur))
 		return
+	if outil == OTER_CASINO:
+		_oter_labo()
+		return
+	if outil == CASINO_GARNI:
+		var tout := [["#c_salle", Vector3.ZERO, 0.0, 0]]
+		for q: Array in MobilierCasino.garniture():
+			tout.append([q[0], Vector3(q[1], q[4] + 0.05, q[2]), q[3], 0])
+		_poser_ensemble(_curseur, rot, tout, MobilierCasino.demi("#c_salle") + Vector2(0, 5), MobilierCasino.SALLE.y)
+		_dire("Casino posé. Chaque table se gomme ou se déplace à part.")
+		return
 	if _outil_camp():
 		_gerer_camp()
 		return
@@ -974,6 +986,10 @@ func _poser(p: Vector3, angle: float) -> void:
 			_arracher(p, rayon, true)
 	if o["genre"] in ["maison", "tour", "entree"]:
 		_arracher(p, {"maison": 9.0, "tour": 12.0, "entree": 7.0}[o["genre"]], true)
+	if o["modele"] == "#c_salle":
+		_preparer_sol(p, angle, (MobilierCasino.demi("#c_salle") + Vector2(0, 5)) * grandeur, MobilierCasino.SALLE.y * grandeur)
+		if dessous == null:
+			_arracher(p, 27.0 * grandeur, true)
 	if categorie == "Immeubles":          # comme une maison : terrain plat, et plus d'arbres dessous
 		var t := Modeles.maille(o["modele"]).get_aabb().size * grandeur
 		var rayon := maxf(t.x, t.z) / 2.0
@@ -1007,6 +1023,7 @@ func _choix() -> Dictionary:
 				return {}
 			return {"genre": "presence", "modele": Presences.catalogue(categorie)[outil], "nombre": nombre}
 		"Labo": return {"modele": Labo.MATOS[outil]}
+		"Casino": return {"modele": MobilierCasino.MEUBLES.get(outil, "#c_salle")}
 		"Horreur": return {"modele": Labo.HORREUR[outil]}
 		"Lumières": return {"modele": Labo.LUMIERES[outil]}
 		"Accès":
@@ -1097,9 +1114,14 @@ func _caler_labo(p: Vector3) -> Array:
 func _poser_labo(ou: Array) -> void:
 	var p: Vector3 = ou[0]
 	var angle: float = ou[1]
-	var n := Labos.cases(outil)
-	var demi := Vector2(n) * COTE / 2.0
-	_preparer_sol(p, angle, demi, Labos.PLANS[outil].size() * Labos.H)
+	_poser_ensemble(p, angle, Labos.pieces(outil), Vector2(Labos.cases(outil)) * COTE / 2.0, Labos.PLANS[outil].size() * Labos.H)
+	_labo_pose = p
+	_dire("Labo posé." + (" Les toits sont cachés pour voir dedans." if _toits > 0 else ""))
+
+
+## pieces : [modèle, position, rotation, étage], autour de p.
+func _poser_ensemble(p: Vector3, angle: float, pieces: Array, demi: Vector2, haut: float) -> void:
+	_preparer_sol(p, angle, demi, haut)
 	if dessous == null:
 		_arracher(p, demi.length() + 1.0, true)
 	_retenir()
@@ -1107,7 +1129,7 @@ func _poser_labo(ou: Array) -> void:
 	var id := "%d" % (Time.get_unix_time_from_system() * 1000.0)
 	var repere := Transform3D(Basis(Vector3.UP, angle), p)
 	var poses := []
-	for q: Array in Labos.pieces(outil):
+	for q: Array in pieces:
 		var ici: Vector3 = repere * q[1]
 		var m: String = q[0]
 		if voisins.any(func(o): return o["pos"].distance_to(ici) < 0.5 and _est_pan(o["modele"]) == _est_pan(m) and _est_dalle(o["modele"]) == _est_dalle(m)):
@@ -1120,8 +1142,6 @@ func _poser_labo(ou: Array) -> void:
 	if dessous == null:
 		monde.terrain.refaire_herbe(p, demi.length() + 4.0)
 	_geste["inverse"].append(func(): _oter_pieces(poses))
-	_labo_pose = p
-	_dire("Labo posé." + (" Les toits sont cachés pour voir dedans." if _toits > 0 else ""))
 
 
 ## Enlève d'un coup beaucoup de pièces posées à la main.
@@ -1154,7 +1174,7 @@ func _oter_labo() -> void:
 				mieux = e
 				id = d["source"]["labo"]
 	if id == "":
-		_dire("Aucun labo ici : clique sur le sol ou sur un mur d'un labo posé en entier.")
+		_dire("Rien à supprimer ici : clique au milieu d'un labo ou d'un casino posé en entier.")
 		return
 	var l := gen.decors.filter(func(d): return d.get("source", {}).get("labo", "") == id)
 	_oter_pieces(l)
@@ -1164,7 +1184,7 @@ func _oter_labo() -> void:
 			gen.decors.append(d)
 			monde.paysage.ajouter("decor", d, -1)
 		gen._nb_dalles = -1)
-	_dire("Labo supprimé. Ce que tu avais mis dedans est resté : gomme-le si besoin.")
+	_dire("Supprimé. Ce que tu avais mis dedans est resté : gomme-le si besoin.")
 
 
 ## Terrain plat sous un rectangle ; sous terre, la roche est creusée assez haut pour contenir le bâtiment.
@@ -1208,7 +1228,7 @@ func _maj_toits() -> void:
 		if c.get("genre", "") != "decor":
 			continue
 		var d: Dictionary = c["d"]
-		var cache: bool = _toits > 0 and d["modele"] in Labo.TOITS or _toits > 1 and d.get("source", {}).get("etage", 0) > 0
+		var cache: bool = _toits > 0 and d["modele"] in Labo.TOITS or _toits > 1 and (d["modele"] == "#c_salle" or d.get("source", {}).get("etage", 0) > 0)
 		var n: Node3D = monde.paysage._noeuds[k]
 		if n.visible == cache:
 			n.visible = not cache
@@ -1649,7 +1669,7 @@ func peut_quitter() -> bool:
 const OUTILS := {
 	"Gomme": ["Gomme"],
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": [], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Labos entiers": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": [],
+	"Nature": [], "Maisons": [], "Objets": [], "Labos entiers": [], "Casino": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": [],
 	"Intérieur": [], "Nourriture": [], "Rue": [], "Immeubles": [], "Industrie": [], "Transports": [], "Ruines": [], "Paysage": [], "Militaire": []}
 const AIDES := {
 	"Labos entiers": "Clic gauche : poser le labo vide      Molette ou R : tourner      Ensuite, chaque pièce se gomme et se remplace",
@@ -1658,6 +1678,7 @@ const AIDES := {
 	"Relief": "Clic gauche maintenu : sculpter      Molette : taille du pinceau", "Sol": "Clic gauche maintenu : peindre le sol      Molette : taille du pinceau      Région : change aussi l'herbe et le climat", "Routes": "Clic gauche maintenu : tracer      Molette : largeur",
 	"Nature": "Clic gauche maintenu : planter ou arracher      Molette : taille du pinceau", "Maisons": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner", "Objets": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner", "Loot": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Entre dans une maison pour poser sur son plancher",
 	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche, maintenu pour continuer : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche, maintenu pour continuer : poser      Les pillards attaquent, les rescapés demandent de l'aide",
+	"Casino": "Clic gauche : poser      Molette ou R : tourner      Chaque table et chaque machine se joue vraiment, où que tu la mettes",
 	"Labo": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Murs, sols et plafonds s'emboîtent", "Horreur": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Le sang épouse le sol ou le mur qu'il touche",
 	"Lumières": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Règle la hauteur à gauche", "Accès": "Clic gauche : poser      Molette ou R : tourner      Chaque porte s'ouvre avec la carte de sa couleur",
 	"Immeubles": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner      On n'entre pas dans ces bâtiments, sauf ceux de l'onglet Maisons",
@@ -1853,6 +1874,7 @@ func outils_de(c: String) -> Array:
 	match c:
 		"Relief": return RELIEF_DESSOUS if dessous else OUTILS[c]
 		"Labo": return ["Retirer"] + Labo.MATOS.keys()
+		"Casino": return ["Retirer", OTER_CASINO, CASINO_GARNI] + MobilierCasino.MEUBLES.keys()
 		"Labos entiers": return ["Retirer", OTER_LABO] + Labos.PLANS.keys()
 		"Horreur": return ["Retirer"] + Labo.HORREUR.keys()
 		"Lumières": return ["Retirer"] + Labo.LUMIERES.keys()
@@ -2080,7 +2102,7 @@ func cle_image(c: String, n: String) -> String:
 		return ""
 	if c in Catalogue.ONGLETS:
 		return Catalogue.onglet(c)[n]
-	if n == OTER_LABO:
+	if n in [OTER_LABO, OTER_CASINO]:
 		return ""
 	if c in ["Nature", "Maisons", "Labos entiers"]:
 		return c + "/" + n
@@ -2096,7 +2118,7 @@ func cle_image(c: String, n: String) -> String:
 ## Un néon va au plafond, une éclaboussure à hauteur d'homme : l'éditeur propose, on règle ensuite.
 func _proposer() -> void:
 	if categorie in REGLABLES and outil != "Retirer":
-		eleve = Labo.EN_HAUTEUR.get(_choix()["modele"], 0.0)
+		eleve = Labo.EN_HAUTEUR.get(_choix()["modele"], MobilierCasino.HAUTS.get(_choix()["modele"], 0.0))
 		_maj_curseurs()
 
 

@@ -64,6 +64,7 @@ const GROUPES := {
 	"editeur": [],
 	"souterrains": [],
 	"camps": [],
+	"casino": ["_casino_regles", "_casino_ville", "_casino_jouer"],
 }
 const SANS_MONDE := ["generation", "textes", "economie", "editeur", "souterrains", "camps", "refuge"]
 var echecs := 0
@@ -224,7 +225,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "casino"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
 	m = get_tree().current_scene as Monde
@@ -6875,7 +6876,7 @@ func _editeur() -> void:
 		var rates := []
 		for b in e._liste.get_children():
 			var n: String = b.text
-			if n in ["Retirer", Editeur.OTER_LABO]:
+			if n in ["Retirer", Editeur.OTER_LABO, Editeur.OTER_CASINO]:
 				continue
 			var avant := w.paysage._choses.filter(func(x): return not x.is_empty()).size()
 			faire.call(c, n, p + Vector3(-30, 0, 70), 1)
@@ -7154,7 +7155,7 @@ func _souterrains() -> void:
 			continue
 		e._choisir(c, "")
 		for texte: String in e._liste.get_children().map(func(b): return b.text):
-			if texte in ["Retirer", Editeur.OTER_LABO]:
+			if texte in ["Retirer", Editeur.OTER_LABO, Editeur.OTER_CASINO]:
 				continue
 			var avant := w.paysage._choses.size()
 			faire.call(c, texte, a + Vector3(6, 0, 2))
@@ -8541,3 +8542,141 @@ func _bagne_sauvegarde() -> void:
 	ok(j().fiche["bagne"] == b["id"] and j().global_position.distance_to(b["pos"]) < 20.0, "toujours esclave")
 	ok(j().ident in m.bagnes.malles[b["id"]], "ses affaires sont toujours dans la malle")
 	ok(await jusqua(func(): return not m.bagnes._vif(b)["g"].is_empty() and j().fiche["ordre"].get("genre", "") != "", 15), "les gardes et leurs ordres aussi")
+
+
+# ============================================================ Casino
+
+## Joue n parties et renvoie [ce qui est rendu pour 100 misés, parties restées bloquées].
+func _casino_rend(jeu: String, arg: Variant, n: int, suite: Callable) -> Array:
+	var p := PartieCasino.new(jeu)
+	p.alea.seed = 7
+	var c := [0, 0]
+	p.bourse = func() -> int: return 100000
+	p.payer = func(x: int) -> void: c[int(x < 0)] += absi(x)
+	var bloque := 0
+	for i in n:
+		var v := p.agir("miser", arg)
+		for k in 200:
+			if v["phase"] != "jeu":
+				break
+			var a: Array = suite.call(v)
+			v = p.agir(a[0], a[1])
+		bloque += int(v["phase"] != "fini")
+	return [100.0 * c[1] / maxi(c[0], 1), bloque]
+
+
+func _casino_regles() -> void:
+	print("Casino : les règles")
+	var rien := func(_v): return ["", null]
+	for l: Array in [["machine", 10, rien], ["roulette", {"rouge": 10, "d2": 10, "c1": 10}, rien], ["baccara", {"joueur": 20, "banque": 20}, rien], ["craps", {"passe": 10, "champ": 10}, func(_v): return ["lancer", null]], ["sic_bo", {"petit": 10, "f3": 10}, rien],
+		["roue", {"1": 10, "2": 10}, rien], ["bataille", 10, func(_v): return ["guerre", null]], ["course", [10, 2], rien],
+		["blackjack", 20, func(v): return ["tirer" if v["totaux"][v["active"]] < 12 or (v["totaux"][v["active"]] < 17 and v["total_croupier"] >= 7) else "rester", null]]]:
+		var r := _casino_rend(l[0], l[1], 12000, l[2])
+		ok(r[1] == 0 and r[0] > 78.0 and r[0] < 104.0, "%s rend %.0f éclats pour 100 misés" % [l[0], r[0]])
+	for n in range(1, PartieCasino.KENO_MAX + 1):          # calculé : au hasard, les gros lots font trop varier
+		var c := func(a: int, b: int) -> float: return range(b).reduce(func(x, i): return x * (a - i) / (i + 1.0), 1.0)
+		var p := PartieCasino.paie_keno(n)
+		var s: float = p.keys().reduce(func(x, k): return x + p[k] * c.call(10, k) * c.call(30, n - k) / c.call(40, n), 0.0)
+		ok(s > 0.85 and s < 0.95 and _casino_rend("keno", [10, range(1, n + 1)], 50, rien)[1] == 0, "keno à %d numéros rend %.0f pour 100" % [n, s * 100])
+	var r := _casino_rend("poker", 10, 60, func(_v): return ["suivre", null])
+	ok(r[1] == 0 and r[0] > 20.0 and r[0] < 180.0, "poker : 60 parties jusqu'au bout")
+	ok(_casino_rend("video_poker", 10, 500, func(_v): return ["changer", [0, 1]])[1] == 0, "vidéo poker : 500 parties jusqu'au bout")
+	# Mains : du plus faible au plus fort
+	var mains := [[0, 15, 4, 19, 8, 23, 12], [0, 13, 4, 19, 8, 23, 25], [0, 13, 4, 17, 8, 23, 25], [0, 13, 26, 17, 8, 23, 25], [12, 13, 1, 15, 3, 21, 23], [1, 3, 5, 7, 9, 24, 25], [0, 13, 26, 4, 17, 21, 23], [0, 13, 26, 39, 17, 21, 23], [12, 0, 1, 2, 3, 24, 23], [12, 11, 10, 9, 8, 13, 14]]
+	ok(range(10).all(func(i): return PartieCasino.valeur(mains[i])[0] == i), "les dix mains de poker sont reconnues %s" % [mains.map(func(x): return PartieCasino.valeur(x)[0])])
+	ok(PartieCasino.mieux(PartieCasino.valeur([0, 13, 12, 4, 6]), PartieCasino.valeur([26, 39, 11, 17, 19])) > 0, "à paire égale, la plus haute carte gagne")
+	ok(PartieCasino.total([12, 25, 7]) == 21 and PartieCasino.total([12, 11]) == 21 and PartieCasino.total([8, 9, 10]) == 30, "l'as vaut 1 ou 11")
+	# Rien ne se gagne avec une demande truquée
+	var p := PartieCasino.new("roulette")
+	var paye := [0]
+	p.bourse = func() -> int: return 100000
+	p.payer = func(x: int) -> void: paye[0] += x
+	for faux: Variant in [null, -50, {"rouge": -50}, {"rouge": 9999}, {"n99": 10}, {"n-1": 10}, {5: 10}, {"rouge": 5.5}, {}, "rouge", [1, 2]]:
+		p.agir("miser", faux)
+	ok(paye[0] == 0 and p.phase == "mise", "mises truquées refusées")
+	p = PartieCasino.new("blackjack")
+	p.bourse = func() -> int: return 3
+	ok(p.agir("miser", 10)["phase"] == "mise", "pas de mise à crédit")
+	p.bourse = func() -> int: return 1000
+	for i in 40:
+		var v := p.agir("miser", 10)
+		if v["phase"] == "jeu":
+			ok(v["croupier"][1] == -1 and not v.keys().any(func(c): return c.begins_with("_")), "la carte cachée du croupier n'est pas envoyée")
+			break
+
+
+func _casino_ville() -> void:
+	print("Casino : la ville")
+	var v: Ville = m.villes.get("casino")
+	ok(v != null, "la ville du casino a trouvé sa place")
+	if v == null:
+		return
+	var plan := v.plan
+	ok(plan.centre.distance_to(m.lieu_par_id("ocreval")["pos"]) < 1600.0 and m.gen.milieu_en(plan.centre.x, plan.centre.z) == "desert", "en plein désert, à %d m d'Ocreval" % plan.centre.distance_to(m.lieu_par_id("ocreval")["pos"]))
+	var gene := []
+	for i in plan.terrains.size():
+		var e := plan._emprise(plan.terrains[i])
+		for k in i:
+			if e.intersects(plan._emprise(plan.terrains[k])):
+				gene.append([plan.terrains[i]["type"], plan.terrains[k]["type"]])
+		if (plan.masses + plan.champs + plan.rues + [plan.cimetiere, plan.halle]).any(func(r): return r.intersects(e)):
+			gene.append([plan.terrains[i]["type"], i, "mord sur autre chose"])
+		if not [e.position, e.end, Vector2(e.position.x, e.end.y), Vector2(e.end.x, e.position.y)].all(func(q): return plan.dedans(q, 0.5)):
+			gene.append([plan.terrains[i]["type"], i, "sort de l'enceinte"])
+	for d in plan.decor:
+		if d["solide"] and d["modele"] != "#c_salle" and not d.has("y"):
+			var e := PlanVille.emprise_decor(d)
+			if plan.masses.any(func(r): return r.intersects(e)) or plan.terrains.any(func(t): return plan._emprise(t).intersects(e)):
+				gene.append(d["modele"])
+	ok(gene.is_empty(), "rien ne se chevauche %s" % [gene])
+	await v.dresser(func(_x: float): pass)
+	ok(v.prison.existe() and v.societe.gens.size() >= 15, "%d habitants, une prison" % v.societe.gens.size())
+	var jeux := {}
+	for t: Dictionary in m.casino.tables():
+		jeux[t["jeu"]] = jeux.get(t["jeu"], 0) + 1
+	ok(PartieCasino.JEUX.keys().all(func(x): return jeux.has(x)), "les douze jeux sont là : %s" % [jeux])
+
+
+func _casino_jouer() -> void:
+	print("Casino : jouer")
+	var v: Ville = m.villes["casino"]
+	calmer()
+	var ui := m.interface.casino
+	var muets := []
+	# On entre à pied par la grande porte
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, -8), 0.3))
+	await attendre(1.0)
+	j().lacet = 0.0
+	Input.action_press("avant")
+	await attendre(2.2)
+	Input.action_release("avant")
+	var q := j().global_position - v.plan.centre
+	ok(q.z < -13.5 and m.casino.dedans(j().global_position), "on entre dans le casino en marchant (z = %.1f)" % q.z)
+	ok(m.paysage.abri(j().global_position) > 0.5, "il y fait bon")
+	var vus := {}
+	for t: Dictionary in m.casino.tables():
+		if vus.has(t["jeu"]):
+			continue
+		vus[t["jeu"]] = true
+		var devant: Vector3 = t["inverse"].affine_inverse() * Vector3(0, 0.1, t["demi"].y + 0.6)
+		m.actions.teleporter(j(), devant)
+		await attendre(0.25)
+		var c := m.casino.cible(j().global_position, (t["pos"] - devant) * Vector3(1, 0, 1), j())
+		if c.get("id") != t["pos"] or j().global_position.distance_to(devant) > 0.7:
+			muets.append([t["jeu"], c, j().global_position - devant])
+			continue
+		j().fiche["argent"] = 500
+		m.actions.interagir("casino", c["id"])
+		if not ui.visible or ui.v["jeu"] != t["jeu"]:
+			muets.append(t["jeu"] + " : ne s'ouvre pas")
+			continue
+		ui.demander("miser", {"rouge": 10} if t["jeu"] == "roulette" else {"passe": 10} if t["jeu"] == "craps" else {"joueur": 10} if t["jeu"] == "baccara" else {"petit": 10} if t["jeu"] == "sic_bo" else {"1": 10} if t["jeu"] == "roue" else [10, [3, 4]] if t["jeu"] == "keno" else [10, 1] if t["jeu"] == "course" else 10)
+		if ui.v["mise"] < 10 or j().fiche["argent"] != 500 - ui.v["mise"] + ui.v["gain"]:
+			muets.append([t["jeu"], ui.v, j().fiche["argent"]])
+		ui.fermer()
+	ok(muets.is_empty() and vus.size() == 12, "les douze jeux se jouent et la bourse suit %s" % [muets])
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, 5), 0.3))
+	await attendre(0.2)
+	var avant: int = j().fiche["argent"]
+	m.casino.jouer.rpc_id(1, "miser", [10, 1])
+	ok(j().fiche["argent"] == avant, "on ne joue pas de loin")

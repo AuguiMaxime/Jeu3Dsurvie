@@ -11,7 +11,7 @@ const ENDUITS := [Color(0.80, 0.70, 0.52), Color(0.84, 0.78, 0.66), Color(0.72, 
 const VOLETS := [Color(0.22, 0.34, 0.30), Color(0.28, 0.36, 0.45), Color(0.45, 0.20, 0.15), Color(0.42, 0.38, 0.28), Color(0.24, 0.26, 0.22)]
 const TOITS := [Color(0.42, 0.20, 0.13), Color(0.47, 0.25, 0.16), Color(0.36, 0.19, 0.14), Color(0.20, 0.22, 0.25), Color(0.26, 0.26, 0.27)]
 
-const SPECIAUX := ["arene"]      # villes bâties autour d'une grande bâtisse : chacune a sa fonction « _tracer_... »
+const SPECIAUX := ["arene", "casino"]      # villes bâties autour d'une grande bâtisse : chacune a sa fonction « _tracer_... »
 
 var id := "hauteroche"
 var nom := "Hauteroche"
@@ -178,6 +178,69 @@ func _tracer_arene() -> void:
 		var q := Vector2(_alea.randf_range(-dx + 6, dx - 6), _alea.randf_range(-dz + 4, dz - 4))
 		if _libre(q, 1.1) and dedans(q, 3.0) and not rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
 			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 5], q.x, q.y, _alea.randf() * TAU, 0.85)
+	_cultiver()
+
+
+## La ville du casino : le grand casino ferme la place, les commerces bordent la rue, les maisons sont derrière.
+func _tracer_casino() -> void:
+	dx = 62.0
+	dz = 54.0
+	coin = 14.0
+	ouverture = 7.0
+	accueil = Vector2(0, 14)
+	enclos = Vector2(11.5, 7.6)
+	rondes = [Vector2(40, 0), Vector2(-40, 0), Vector2(0, 13), Vector2(30, 32), Vector2(-30, 32), Vector2(0, 45), Vector2(-12, -5), Vector2(24, -21), Vector2(-24, -21)]
+	groupes = [Vector2(-5, -6), Vector2(-2, 8), Vector2(9.5, -5), Vector2(-12, -3), Vector2(1, -7), Vector2(27, 0), Vector2(-27, 0), Vector2(47, 1), Vector2(-47, -1), Vector2(0, 32), Vector2(22, 32), Vector2(-20, 32)]
+	postes = {"chantier": Vector2(36.0, 15.5), "bois": Vector2(-54.0, 13.0), "epaves": [Vector2(52.0, 25.5), Vector2(-52.0, 25.5)]}
+	rues = [Rect2(-dx - 14, -3.5, dx * 2 + 28, 7), Rect2(-15, -11, 30, 22), Rect2(-3.5, 11, 7, dz + 3), Rect2(-48, 29, 96, 6)]
+	_tracer_enceinte()
+	const Z := -26.0                          # milieu du casino, façade au sud
+	masses.append(Rect2(-20, Z - 13, 40, 26.2))
+	for x in [-8.3, -3.8, 3.8, 8.3]:          # colonnes de l'auvent
+		masses.append(Rect2(x - 0.6, Z + 16.1, 1.2, 1.2))
+	_batir("taverne", -28.5, -10.6, 0)
+	_batir("hotel", -46.0, -10.9, 0)
+	_batir("mairie", 30.5, -11.2, 0)
+	_batir("infirmerie", 48.0, -9.8, 0)
+	_batir("forge", 22.5, 9.8, PI)
+	_batir("restaurant", 37.0, 9.9, PI)
+	_batir("armurerie", 51.5, 9.6, PI)
+	_batir("entrepot", -24.0, 10.4, PI)
+	_batir("epicerie", -40.0, 9.8, PI)
+	_rangee(["maison", "petite_maison", "maison"], -36.0, -5.0, 29.0, true)
+	_rangee(["petite_maison", "maison", "petite_maison"], 5.0, 36.0, 29.0, true)
+	_rangee(["petite_maison", "maison", "petite_maison", "maison"], -45.0, -5.0, 35.0, false)
+	_rangee(["maison", "petite_maison", "maison", "petite_maison"], 5.0, 45.0, 35.0, false)
+	halle = Rect2(-13.0, 3.0, 8.6, 7.0)
+	for i in 2:
+		for c in [-1, 1]:
+			etals.append({"pos": Vector2(halle.get_center().x + c * 2.5, halle.position.y + 1.8 + i * 3.3), "rot": -PI / 2 if c > 0 else PI / 2})
+	cimetiere = Rect2(-7, -51.0, 14, 8)
+	champs = [Rect2(-46, -44, 18, 13), Rect2(28, -44, 18, 13)]
+	for t in terrains:
+		cours.append(_emprise(t).grow(2.0))
+	for x in [-55.0, -37.0, -20.0, 20.0, 38.5, 55.0]:
+		lampadaires.append(Vector2(x, -3.4 if absf(x) < 40.0 else 3.4))
+	lampadaires.append_array([Vector2(-14, 12), Vector2(14, 12), Vector2(-4.2, 24), Vector2(4.2, 38), Vector2(-28, 34.6), Vector2(28, 29.4)])
+	for k in 4:
+		var a := k * PI / 2 + PI / 4
+		_objet("mobilier/banc", 4.0 + cos(a) * 4.8, sin(a) * 4.8, atan2(-cos(a), -sin(a)), 1.25)
+	_objet("#c_salle", 0, Z, 0.0, 1.0)
+	for o: Array in MobilierCasino.garniture():
+		_objet(o[0], o[1], Z + o[2], o[3], 1.0)
+		decor[-1]["y"] = o[4] + 0.05
+	for o: Array in [["#c_enseigne", 8.5, 48.6, 0.0], ["#c_enseigne", 57.6, -7.0, PI / 2], ["#c_enseigne", -57.6, -7.0, -PI / 2], ["#c_neon_palmier", -11.5, -9.8, 0.0], ["#c_neon_palmier", 11.0, -9.8, 0.0], ["#c_neon_palmier", -5.4, 13.6, 0.0], ["#c_neon_palmier", 5.4, 13.6, 0.0]]:
+		_objet(o[0], o[1], o[2], o[3], 1.0)
+	for o: Array in [[-17.5, -9.5], [17.5, -9.5], [-15.6, 14.0], [15.6, 14.0], [-4.6, 19.5], [4.6, 19.5], [-4.6, 27.6], [4.6, 27.6], [-4.8, 42.0], [4.8, 42.0], [-55.0, 6.5], [57.5, 14.5], [-22.5, -36.0], [22.5, -36.0], [-51.0, 31.0], [51.0, 33.0]]:
+		_objet(["nature/tree-palm", "nature/tree-palm-tall", "nature/tree-palm-bend"][_alea.randi() % 3], o[0], o[1], _alea.randf() * TAU, 1.15)
+	_objet("rue/car-taxi", 20.5, 2.2, PI / 2, 1.0)
+	_objet("props/sedan", -53.0, 21.5, 0.5, 1.0)
+	_objet("props/van", 52.5, 21.5, 0.4, 1.0)
+	_objet("ressources/wood-log-stack", -54.5, 15.5, 0.2, 1.2)
+	for essai in 40:
+		var q := Vector2(_alea.randf_range(-dx + 6, dx - 6), _alea.randf_range(-dz + 4, dz - 4))
+		if _libre(q, 1.1) and dedans(q, 3.0) and not (rues + masses).any(func(r: Rect2): return r.grow(0.8).has_point(q)):
+			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "nature/cactus-short"][_alea.randi() % 4], q.x, q.y, _alea.randf() * TAU, 0.85)
 	_cultiver()
 
 
@@ -592,6 +655,23 @@ static func cultures(c: Rect2, i: int, alea: RandomNumberGenerator) -> Array[Dic
 
 func _objet(modele: String, x: float, z: float, rot: float, ech: float) -> void:
 	decor.append({"modele": modele, "x": x, "z": z, "rot": rot, "ech": ech, "solide": true})
+
+
+## Ce qu'un décor solide occupe au sol, autour de son pied.
+static func emprise_decor(d: Dictionary) -> Rect2:
+	var c := Vector2(d["x"], d["z"])
+	if MobilierCasino.connait(d["modele"]):
+		var m: Vector2 = MobilierCasino.demi(d["modele"]) * d["ech"]
+		var q := Vector2(absf(cos(d["rot"])) * m.x + absf(sin(d["rot"])) * m.y, absf(sin(d["rot"])) * m.x + absf(cos(d["rot"])) * m.y)
+		return Rect2(c - q, q * 2)
+	var b := Modeles.maille(d["modele"]).get_aabb().size * d["ech"] as Vector3
+	var r := clampf(maxf(b.x, b.z) / 2, 0.3, 2.6) if not tronc(d["modele"]) else 0.4
+	return Rect2(c - Vector2.ONE * r, Vector2.ONE * r * 2)
+
+
+## Un arbre ne gêne que par son tronc.
+static func tronc(modele: String) -> bool:
+	return modele.begins_with("foret/tree") or modele.begins_with("nature/tree")
 
 
 ## Petite ville à palissade, avec les commerces d'un village.

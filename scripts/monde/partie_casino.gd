@@ -645,7 +645,7 @@ func _jouer_baccara(tapis: Dictionary) -> void:
 		elif qui == "egalite":
 			rendu += m
 	d = {"tapis": tapis, "joueur": a, "banque": b, "points": [points(a), points(b)], "gagnant": qui}
-	_finir(rendu, "%s, %d à %d. %s" % [{"joueur": "Le joueur gagne", "banque": "La banque gagne", "egalite": "Égalité"}[qui], points(a), points(b), _bilan(rendu)])
+	_finir(rendu, "%s, %d à %d. %s" % [{"joueur": "Le joueur gagne", "banque": "La banque gagne", "egalite": "Égalité"}[qui], maxi(points(a), points(b)), mini(points(a), points(b)), _bilan(rendu)])
 
 
 # ============================================================ Dés

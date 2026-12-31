@@ -5,7 +5,7 @@ extends Node3D
 const DOSSIER := "user://mondes/"
 # Les appels réseau visent ces noeuds : ils existent dès le départ, même si la carte n'a pas toutes ces villes
 const VILLES := ["hauteroche", "blanchecombe", "ocreval", "noiretang", "libres_1", "libres_2", "givre_1", "givre_2", "sables_1", "sables_2", "vase_1", "vase_2",
-	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4", "arene",
+	"libres_3", "libres_4", "givre_3", "givre_4", "sables_3", "sables_4", "vase_3", "vase_4", "arene", "casino",
 	"fondee_1", "fondee_2", "fondee_3", "fondee_4", "fondee_5", "fondee_6", "fondee_7", "fondee_8"]      # celles des joueurs
 const RETOUR_BOSS := 7           # jours avant qu'un monstre de grotte ne revienne
 

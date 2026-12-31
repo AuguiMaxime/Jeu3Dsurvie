@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
+			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne", "grand_casino", "grand_jeux"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -2411,3 +2411,50 @@ func _arene() -> void:
 		if c["etat"] == "combat":
 			break
 	await photo("arene_combat", 9)
+
+
+## La ville du casino, dehors et dedans.
+func _grand_casino() -> void:
+	var p: Vector3 = m.lieu_par_id("casino")["pos"]
+	await m.villes["casino"].dresser(func(_x: float): pass)
+	await _vue(p + Vector3(1.5, 0, 25), p + Vector3(0, 9, -26), 3.2, "grand_casino_nuit", 21.5)
+	await _vue(p + Vector3(58, 0, 66), p + Vector3(0, 0, -6), 40.0, "grand_casino_ville", 10.0)
+	await _vue(p + Vector3(0.6, 0, -15), p + Vector3(-2.5, 1.6, -30), 2.6, "grand_casino_salle", 21.0)
+	await _vue(p + Vector3(-2.5, 0, -19), p + Vector3(-13, 0.8, -30), 2.7, "grand_casino_tables", 21.0)
+
+
+## L'écran de chaque jeu.
+## Seulement certains : -- <dossier> grand_jeux roue keno
+func _grand_jeux() -> void:
+	await m.villes["casino"].dresser(func(_x: float): pass)
+	m.ciel.heure = 21.0
+	m.local.fiche["argent"] = 2400
+	var c := m.casino
+	var ui := m.interface.casino
+	for jeu: String in PartieCasino.JEUX:
+		if voulues.size() > 1 and not jeu in voulues:
+			continue
+		RenderingServer.render_loop_enabled = false
+		var t: Dictionary = c.tables().filter(func(x): return x["jeu"] == jeu)[0]
+		m.actions.teleporter(m.local, t["inverse"].affine_inverse() * Vector3(0, 0.1, t["demi"].y + 0.7))
+		m.casino.utiliser(m.local, t["pos"])
+		var p: PartieCasino = c._parties[m.local.pair]["partie"]
+		p.alea.seed = 11
+		ui.jeton = 25
+		RenderingServer.render_loop_enabled = true
+		for z: String in {"roulette": ["rouge", "n17", "d2", "n32"], "baccara": ["joueur"], "craps": ["passe", "champ"], "sic_bo": ["petit", "f3", "s9"], "roue": ["2", "blob"], "keno": ["7", "12", "21", "33"], "course": ["2"]}.get(jeu, []):
+			ui.cliquer(z, false)
+		if jeu == "roulette":
+			ui.t = 99.0
+			await photo("jeu_roulette_mises", 3)
+		ui.demander("miser", ui.mises if jeu in CasinoUI.TAPIS else [25, ui.coches] if jeu == "keno" else [25, 2] if jeu == "course" else 25)
+		if jeu == "poker":
+			ui.t = 99.0
+			ui._process(0.0)
+			ui.demander("suivre")
+		if jeu == "course":
+			ui.t = 2.6
+			await photo("jeu_course_depart", 2)
+		ui.t = 50.0
+		await photo("jeu_" + jeu, 3)
+		ui.fermer()

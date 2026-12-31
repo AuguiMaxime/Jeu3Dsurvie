@@ -17,7 +17,7 @@ const HAUTS := {"#c_lustre": 5.2, "#c_enseigne": 0.0}
 const ENTREE := 6.0
 const LUEURS_C := {
 	"#c_roue": [Color(1.0, 0.8, 0.45), 6.0, Vector3(0, 2.4, 1.6), 1.2], "#c_keno": [Color(0.4, 0.7, 1.0), 5.0, Vector3(0, 2.0, 1.2), 1.0], "#c_bar": [Color(1.0, 0.45, 0.75), 7.0, Vector3(0, 2.3, 0.6), 1.3],
-	"#c_lustre": [Color(1.0, 0.82, 0.55), 15.0, Vector3(0, -0.5, 0), 2.6], "#c_statue": [Color(1.0, 0.8, 0.35), 8.0, Vector3(0, 2.4, 2.2), 1.6], "#c_enseigne": [Color(1.0, 0.35, 0.6), 14.0, Vector3(0, 3.6, 1.5), 2.2],
+	"#c_lustre": [Color(1.0, 0.84, 0.62), 19.0, Vector3(0, -0.6, 0), 6.5], "#c_statue": [Color(1.0, 0.8, 0.35), 8.0, Vector3(0, 2.4, 2.2), 1.6], "#c_enseigne": [Color(1.0, 0.35, 0.6), 14.0, Vector3(0, 3.6, 1.5), 2.2],
 	"#c_neon_palmier": [Color(0.35, 1.0, 0.6), 10.0, Vector3(0, 3.4, 0.4), 1.8], "#c_caisse": [Color(1.0, 0.85, 0.6), 5.0, Vector3(0, 2.2, 1.0), 1.0]}
 # Qui est là : [x, z, vers où il regarde, tient la table]. Le devant de la table reste libre.
 const GENS := {
@@ -538,7 +538,7 @@ static func salle() -> Dictionary:
 	var lz := SALLE.z / 2
 	var h := SALLE.y
 	var mur := ["enduit", Color(0.52, 0.20, 0.22)]
-	var dedans := ["enduit", Color(0.36, 0.10, 0.12)]
+	var dedans := ["enduit", Color(0.62, 0.20, 0.22)]
 	var bois := ["bois", Color(0.42, 0.22, 0.14)]
 	var or_ := ["metal", Color(0.86, 0.62, 0.22)]
 	var nuit := ["enduit", Color(0.20, 0.18, 0.27)]
@@ -547,7 +547,7 @@ static func salle() -> Dictionary:
 	var chaud := ["braise", Color(1.0, 0.70, 0.35)]
 	var sombre := ["uni", Color(0.07, 0.06, 0.09)]
 	# Sol : moquette et allées
-	m.boite(["tapis", Color(0.50, 0.10, 0.14)], Vector3(SALLE.x - 0.4, 0.10, SALLE.z - 0.4), Vector3(0, 0.0, 0), Vector3.ZERO, true)
+	m.boite(["tapis", Color(0.68, 0.17, 0.21)], Vector3(SALLE.x - 0.4, 0.10, SALLE.z - 0.4), Vector3(0, 0.0, 0), Vector3.ZERO, true)
 	m.boite(["tapis", Color(0.62, 0.45, 0.18)], Vector3(4.4, 0.012, 17.0), Vector3(0, 0.052, 4.3))
 	m.boite(["tapis", Color(0.24, 0.09, 0.28)], Vector3(3.9, 0.014, 17.0), Vector3(0, 0.054, 4.3))
 	m.boite(["beton_sol", Color(0.60, 0.56, 0.52)], Vector3(18.0, 0.10, 5.0), Vector3(0, 0.0, lz + 2.3), Vector3.ZERO, true)
@@ -570,7 +570,7 @@ static func salle() -> Dictionary:
 		if i != 5:
 			m.boite(sombre, plat + Vector3(0.44 if t.x < 1.0 else 0.0, 0.7, 0.44 if t.z < 1.0 else 0.0), Vector3(c.x, 0.35, c.z))
 	# Plafond et toit
-	m.boite(["enduit", Color(0.16, 0.11, 0.15)], Vector3(SALLE.x - 0.1, 0.45, SALLE.z - 0.1), Vector3(0, h + 0.1, 0), Vector3.ZERO, true)
+	m.boite(["enduit", Color(0.30, 0.20, 0.26)], Vector3(SALLE.x - 0.1, 0.45, SALLE.z - 0.1), Vector3(0, h + 0.1, 0), Vector3.ZERO, true)
 	for x in range(-18, 19, 6):
 		m.boite(or_, Vector3(0.18, 0.16, SALLE.z - 0.8), Vector3(x + 0.0, h - 0.2, 0))
 	for z in [-9.0, -3.0, 3.0, 9.0]:
