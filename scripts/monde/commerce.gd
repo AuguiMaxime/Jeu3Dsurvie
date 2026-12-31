@@ -469,7 +469,7 @@ func vendre_blob(eid: int, id: String) -> void:
 	# Il rend d'abord ce qu'il portait
 	for i in b.contenu.size():
 		if b.contenu[i] != null:
-			if b.contenu[i].has("u"):          # donner() rendrait un objet neuf
+			if Inventaire.singuliere(b.contenu[i]):          # donner() rendrait un objet neuf
 				Inventaire.transferer(b.contenu, i, j.fiche["inv"])
 				if b.contenu[i] != null:
 					monde.actions._au_sol(j, [b.contenu[i]])

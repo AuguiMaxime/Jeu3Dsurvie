@@ -45,6 +45,7 @@ const GROUPES := {
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"tenue": ["_couture", "_vestiaire", "_glisser", "_usure", "_tenue_sauvegarde"],
+	"plans": ["_plans", "_plans_objets", "_plans_butin", "_plans_sauvegarde"],
 	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"nations": ["_nations", "_nations_armes", "_nations_eteinte", "_nations_temps", "_nations_sauvegarde"],
@@ -3553,6 +3554,132 @@ func _survivant() -> void:
 	m = get_tree().current_scene as Monde
 	await attendre(0.5)
 	ok(j().fiche["apparence"] == Apparence.FEMME, "apparence retrouvée après sauvegarde")
+
+
+func _plans() -> void:
+	print("Plans et raretés")
+	sans_zombies()
+	base = plat()
+	aller(base)
+	vider_sac()
+	var f := j().fiche
+	f["plans"] = {}
+	m.structures.poser("etabli", Transform3D(Basis(), base + Vector3(0, 0, 3)))
+	donner("lingot_fer", 50)
+	donner("cuir", 20)
+	m.actions.fabriquer("epee", 1, 1)
+	ok(_compte("epee") == 0, "pas d'épée rare sans le plan")
+	f["inv"][20] = {"id": "plan", "n": 1, "p": "epee", "r": 2}
+	m.actions.salir(j())
+	ok(f["plans"] == {"epee": 2} and _compte("plan") == 0, "le plan est appris et ne prend plus de place")
+	f["inv"][20] = {"id": "plan", "n": 1, "p": "epee", "r": 1}
+	m.actions.salir(j())
+	ok(f["plans"] == {"epee": 2} and _compte("plan") == 1, "un plan déjà connu reste dans le sac")
+	f["inv"][20] = null
+	m.actions.fabriquer("epee", 1, 3)
+	ok(_compte("epee") == 0, "le plan épique ne donne pas le légendaire")
+	m.actions.fabriquer("epee", 1, 2)
+	var i := _case("epee")
+	ok(i >= 0 and f["inv"][i].get("r", 0) == 2 and _compte("lingot_fer") >= 38, "épée épique fabriquée, deux fois plus chère")
+	m.actions.fabriquer("epee", 1)
+	ok(_compte("epee") == 2 and _compte("lingot_fer") <= 33, "l'épée commune se fait toujours")
+	ok(Rarete.station("lance", 1) == "etabli" and Rarete.station("lance", 0) == "", "au-dessus du commun, il faut l'établi")
+	ok(Rarete.cout("pistolet_silencieux", 3)["pistolet"] == 1, "un seul pistolet pour le silencieux légendaire")
+	m.interface.panneau.montrer(m.structures.plus_proche(base + Vector3(0, 0, 3), 1.0, "etabli"))
+	m.interface.panneau._choisir_onglet("Corps à corps")
+	ChoixRarete._choisis["epee"] = 3
+	ok(m.interface.panneau.visible and ChoixRarete.actuel(f, "epee") == 2, "l'établi propose ce qu'on sait faire, pas plus")
+	m.interface.panneau.fermer()
+	for o: String in ["epee", "bonnet", "plan"]:
+		m.interface._montrer_objet({"id": o, "n": 1, "r": 1, "p": "epee"})
+	m.interface.ouvrir_menu("Fabrication")
+	m.interface.fermer_menu()
+
+
+func _plans_objets() -> void:
+	print("Effets des raretés")
+	vider_sac()
+	var f := j().fiche
+	var inv: Array = f["inv"]
+	inv[0] = {"id": "epee", "n": 1, "r": 3}
+	inv[1] = {"id": "epee", "n": 1}
+	f["main"] = 0
+	m.actions.maj_main(j())
+	ok(is_equal_approx(Rarete.fiche("epee", Rarete.en_main(j()))["degats"], DB.OBJETS["epee"]["degats"] * 1.5), "l'épée légendaire frappe moitié plus fort")
+	inv[0]["u"] = DB.solidite("epee")
+	ok(Inventaire.etat(inv[0]) > 0.6, "et tient trois fois plus longtemps")
+	Inventaire.deplacer(inv, 0, inv, 1)
+	ok(inv[1].get("r", 0) == 3 and inv[0].get("r", 0) == 0, "deux épées de rareté différente s'échangent")
+	ok(Commerce.use(100, Inventaire.etats(inv, "epee"), 1) == 100, "la commune se vend en premier")
+	Inventaire.retirer(inv, "epee", 1)
+	ok(inv[0] == null and inv[1].get("r", 0) == 3, "la légendaire est gardée")
+	var coffre := Inventaire.vide(4)
+	Inventaire.transferer(inv, 1, coffre)
+	ok(coffre[0].get("r", 0) == 3, "rangée au coffre, elle reste légendaire")
+	Inventaire.deplacer(coffre, 0, inv, 5)
+	ok(inv[5].get("r", 0) == 3 and inv[5]["u"] == DB.solidite("epee"), "reprise aussi, avec son usure")
+	inv[2] = {"id": "armure", "n": 1}
+	m.actions.utiliser(2)
+	var avant := Actions.protection(f)
+	inv[2] = {"id": "armure", "n": 1, "r": 3}
+	m.actions.utiliser(2)
+	ok(Actions.protection(f) > avant and f["raretes"] == {"armure": 3} and inv[2].get("r", 0) == 0, "la cuirasse légendaire protège mieux")
+	m.actions.retirer_equipement("armure")
+	ok(f["raretes"].is_empty() and inv.any(func(c): return c != null and c["id"] == "armure" and c.get("r", 0) == 3), "enlevée, elle garde sa rareté")
+	m.entites.creer_sac(j().global_position, [{"id": "epee", "n": 1, "r": 1}, {"id": "epee", "n": 1}], "Essai")
+	ok(m.ramassage.lister(j()).filter(func(l): return l["objet"] == "epee").size() == 2, "au sol, les deux raretés se distinguent")
+
+
+func _plans_butin() -> void:
+	print("Trouver des plans")
+	vider_sac()
+	var f := j().fiche
+	f["plans"] = {}
+	var tous := DB.RECETTES.keys().filter(Rarete.concerne)
+	ok(tous.all(func(o): return DB.RECETTES[o].get("nb", 1) == 1 and DB.OBJETS[o]["pile"] == 1), "%d objets ont leurs plans" % tous.size())
+	ok(Rarete.CHANCES.keys().all(func(s): return Butin.GENRES.has(s) or s.trim_prefix("caisse:") in ["boss", "chef"] or DB.BUTIN_CAISSES.has(s.trim_prefix("caisse:"))), "chaque source de plans existe")
+	var n := 0
+	while n < 1000:
+		var c = Rarete.tirer(f, "coffre")
+		if c == null:
+			break
+		if not Rarete.apprendre(f, c):
+			ok(false, "plan inutile : %s" % c)
+			break
+		n += 1
+	ok(f["plans"].size() == tous.size() and f["plans"].values().all(func(r): return r == 3), "on peut tout débloquer, sans doublon (%d plans)" % n)
+	f["plans"] = {}
+	for i in m.gen.caisses.size():
+		if m.gen.caisses[i]["table"] == "camp":
+			var vus := 0
+			for k in 200:
+				m._contenus.erase(i)
+				vus += int(m.contenu_caisse(i).any(func(c): return c != null and c["id"] == "plan" and c.has("p")))
+			ok(vus > 8 and vus < 65, "les caisses des camps en cachent (%d sur 200)" % vus)
+			break
+
+
+func _plans_sauvegarde() -> void:
+	print("Plans et sauvegarde")
+	var f := j().fiche
+	f["plans"] = {"arc": 3}
+	vider_sac()
+	f["inv"][4] = {"id": "arc", "n": 1, "r": 3}
+	Actions._porter(f, "tete", {"id": "casque_cuir", "n": 1, "r": 1})
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	f = j().fiche
+	ok(f["plans"] == {"arc": 3} and f["inv"][4].get("r", 0) == 3 and f["raretes"] == {"tete": 1}, "plans, armes et tenues rares sont gardés")
+	for cle: String in ["plans", "raretes"]:        # une partie d'avant les plans
+		f.erase(cle)
+	m.actions.salir(j())
+	ok(Rarete.connue(f, "arc") == 0 and Actions.piece_portee(f, "tete") == {"id": "casque_cuir", "n": 1}, "une ancienne partie continue sans rien perdre")
 
 
 func _couture() -> void:

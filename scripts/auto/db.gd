@@ -52,6 +52,7 @@ const OBJETS := {
 	"carte_delta": {"nom": "Carte d'accès Delta (violette)", "type": "cle", "pile": 1, "modele": "acces/carte_delta", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
 	"carte_epsilon": {"nom": "Carte d'accès Epsilon (rouge)", "type": "cle", "pile": 1, "modele": "acces/carte_epsilon", "desc": "Une carte magnétique. Elle ouvre la porte d'une grotte, quelque part."},
 	"carte_ville": {"nom": "Carte d'accès noire", "type": "cle", "pile": 1, "modele": "acces/carte_ville", "desc": "Noire, sans marque. Aucune porte connue ne la reconnaît."},
+	"plan": {"nom": "Plan de fabrication", "type": "cle", "pile": 1, "modele": "papier/plan", "desc": "Il apprend à fabriquer un objet dans une rareté supérieure, et toutes celles d'en dessous. Se retient dès qu'on le ramasse, pour toujours."},
 	"tissu": {"nom": "Tissu", "type": "ressource", "pile": 30, "modele": "ressources/textiles-b", "desc": "Trouvé dans les ruines ou tissé."},
 	"cuir": {"nom": "Cuir", "type": "ressource", "pile": 30, "modele": "ressources/textiles-a", "desc": "Récupéré sur les animaux."},
 	"ferraille": {"nom": "Ferraille", "type": "ressource", "pile": 50, "modele": "ressources/parts-pile-small", "desc": "Restes du monde d'avant."},

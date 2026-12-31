@@ -44,6 +44,19 @@ func maille(nom: String) -> Mesh:
 		_mailles[nom] = _fait_main([[plat.call(0.34, 0.21), Transform3D.IDENTITY, Color(0.10, 0.11, 0.13)], [plat.call(0.34, 0.07), Transform3D(Basis(), Vector3(0, 0.003, -0.05)), c],
 			[plat.call(0.06, 0.05), Transform3D(Basis(), Vector3(-0.10, 0.003, 0.04)), Color(0.80, 0.62, 0.22)], [plat.call(0.14, 0.015), Transform3D(Basis(), Vector3(0.07, 0.003, 0.03)), Color(0.75, 0.76, 0.78)], [plat.call(0.14, 0.015), Transform3D(Basis(), Vector3(0.07, 0.003, 0.06)), Color(0.75, 0.76, 0.78)]])
 		return _mailles[nom]
+	if nom == "papier/plan":            # une feuille bleue quadrillée, à demi déroulée
+		var ligne := func(x: float, y: float, t: Vector3) -> Array:
+			var b := BoxMesh.new()
+			b.size = Vector3(x, y, 0.012)
+			return [b, Transform3D(Basis(), t), Color(0.80, 0.90, 1.0)]
+		var feuille := BoxMesh.new()
+		feuille.size = Vector3(0.40, 0.30, 0.01)
+		var couche := Basis(Vector3.FORWARD, PI / 2)
+		_mailles[nom] = _fait_main([[feuille, Transform3D.IDENTITY, Color(0.10, 0.27, 0.58)],
+			[_cyl(0.025, 0.025, 0.42), Transform3D(couche, Vector3(0, 0.15, 0.012)), Color(0.16, 0.36, 0.70)], [_cyl(0.025, 0.025, 0.42), Transform3D(couche, Vector3(0, -0.15, 0.012)), Color(0.16, 0.36, 0.70)],
+			ligne.call(0.30, 0.008, Vector3(0, 0.09, 0)), ligne.call(0.30, 0.008, Vector3(0, -0.09, 0)), ligne.call(0.008, 0.18, Vector3(-0.15, 0, 0)), ligne.call(0.008, 0.18, Vector3(0.15, 0, 0)),
+			ligne.call(0.20, 0.022, Vector3(0.02, 0.01, 0)), ligne.call(0.022, 0.09, Vector3(-0.05, 0.01, 0)), ligne.call(0.05, 0.035, Vector3(-0.10, 0.01, 0))])
+		return _mailles[nom]
 	if nom.begins_with("tenue/"):
 		_mailles[nom] = Tenue.posee(nom.get_slice("/", 1))
 		return _mailles[nom]
