@@ -360,6 +360,9 @@ func oublier(j: Joueur) -> void:
 
 func _reflechir_sauvage() -> void:
 	_peur -= 0.3
+	if donnees.has("jeu"):
+		_cible = monde.jeux.proie_de(self)
+		return
 	if _cible and (not is_instance_valid(_cible) or _cible.mort or (_cible is Joueur and (_cible.en_cage or _cible.protege())) or global_position.distance_to(_cible.global_position) > 32.0):
 		_cible = null
 	if _cible:
@@ -741,7 +744,7 @@ func _voie_libre(a: Vector3, b: Vector3) -> bool:
 ## Chaque joueur le voit de lui-même : rien à envoyer.
 func _en_voiture(delta: float) -> bool:
 	var j := monde.entites.joueur_par_id(maitre) if compagnon and ordre == "suivre" and soin == "" else null
-	var dedans := j != null and (j.vehicule != null or monde.arenes.en(j.global_position))      # pas de bête dans l'arène
+	var dedans := j != null and (j.vehicule != null or monde.arenes.en(j.global_position) or monde.jeux.en_lice(j.global_position))      # pas de bête dans l'arène
 	if dedans != a_bord:
 		a_bord = dedans
 		visible = not dedans
@@ -902,7 +905,7 @@ func blesser(coup: float, source: Entite, _infos := {}) -> void:
 		return
 	if not sauvage():
 		coup *= 1.0 - armure()
-	pv = maxf(pv - coup, 0.0)
+	pv = maxf(pv - coup, pv_max * 0.1 if not sauvage() and monde.jeux.bete_en_lice(self) else 0.0)
 	_calme = 0.0
 	monde.entites.montrer_coup(self, coup, source)
 	if source:

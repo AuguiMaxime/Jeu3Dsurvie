@@ -147,6 +147,8 @@ func _nouvelle(genre: String) -> Entite:
 		"voyageur": return Voyageur.new()
 		"geolier": return Geolier.new()
 		"esclave": return Esclave.new()
+		"gladiateur": return Gladiateur.new()
+		"cible_tir": return CibleTir.new()
 		"passant": return Passant.new()
 		"blob": return Blob.new()
 		"survivant": return Survivant.new()

@@ -883,6 +883,8 @@ func trouver_cible(j: Joueur) -> Dictionary:
 			if meilleur.is_empty() and monde.elevage.infirmerie_ici(p) != "" and monde.elevage.a_soigner(j):
 				meilleur = {"genre": "infirmerie", "id": v.plan.id, "texte": "Se faire soigner"}
 	if meilleur.is_empty():
+		meilleur = monde.jeux.cible(p, dir, j)
+	if meilleur.is_empty():
 		meilleur = monde.bagnes.cible(p, dir, j)
 	if meilleur.is_empty():
 		meilleur = monde.auberges.cible(p, dir, j)
@@ -1187,6 +1189,9 @@ func interagir(genre: String, id: Variant) -> void:
 		"serrure", "geole", "saisie", "offrande":
 			if id is String and monde.villes.has(id):
 				monde.villes[id].prison.utiliser(j, genre)
+		"jeux":
+			if id is String:
+				monde.jeux.utiliser(j, id)
 		"bagne":
 			if id is String:
 				monde.bagnes.utiliser(j, id)
@@ -1909,7 +1914,7 @@ func fabriquer(id: String, fois: int) -> void:
 
 ## Pourquoi on ne bâtit pas là, ou "" : les villes ont leurs règles. Sert aussi à l'aperçu chez le joueur.
 func refus_piece(type: String, t: Transform3D, j: Joueur) -> String:
-	if monde.arenes.en(t.origin):
+	if monde.arenes.en(t.origin) or monde.colisees.proche(t.origin, 3.0) != "":
 		return "On ne bâtit pas dans l'arène."
 	var points := [t.origin]
 	if type == "garage":

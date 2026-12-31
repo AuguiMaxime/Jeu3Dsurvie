@@ -61,11 +61,14 @@ const GROUPES := {
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
+	"gladiateurs": ["_glad_lieux", "_glad_defis", "_glad_perdre", "_glad_pari", "_glad_bete"],
+	"glad_bete": ["_glad_bete"],
 	"editeur": [],
+	"arenes_editeur": [],
 	"souterrains": [],
 	"camps": [],
 }
-const SANS_MONDE := ["generation", "textes", "economie", "editeur", "souterrains", "camps", "refuge"]
+const SANS_MONDE := ["generation", "textes", "economie", "editeur", "arenes_editeur", "souterrains", "camps", "refuge"]
 var echecs := 0
 var m: Monde
 
@@ -84,6 +87,8 @@ func _ready() -> void:
 		await _generation()
 	if "camps" in choix:
 		await _camps_editeur()
+	if "arenes_editeur" in choix:
+		await _arenes_editeur()
 	if "souterrains" in choix:
 		await _souterrains()
 	if "editeur" in choix:
@@ -224,9 +229,9 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "gladiateurs", "glad_bete"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
-	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 90000)      # large : avec --fixed-fps, les images défilent plus vite que le chargement
 	m = get_tree().current_scene as Monde
 	if m and m.hordes:            # une horde de passage fausserait les autres essais ; elles ont le leur
 		m.hordes.maximum = 0
@@ -8605,3 +8610,166 @@ func _bagne_sauvegarde() -> void:
 	ok(j().fiche["bagne"] == b["id"] and j().global_position.distance_to(b["pos"]) < 20.0, "toujours esclave")
 	ok(j().ident in m.bagnes.malles[b["id"]], "ses affaires sont toujours dans la malle")
 	ok(await jusqua(func(): return not m.bagnes._vif(b)["g"].is_empty() and j().fiche["ordre"].get("genre", "") != "", 15), "les gardes et leurs ordres aussi")
+
+
+# ============================================================ Arènes de gladiateurs
+
+func _glad_aller(id: String) -> void:
+	m.actions.teleporter(j(), m.colisees.point(id, 5.2 / m.colisees.lieux[id]["d"]["dehors"], m.colisees.lieux[id]["d"]["dehors"] + 4.2, 0.3))
+	await attendre(0.3)
+
+
+func _glad_lieux() -> void:
+	print("Arènes de gladiateurs")
+	ok(m.colisees.lieux.size() == 5, "%d arènes debout" % m.colisees.lieux.size())
+	for id: String in m.colisees.lieux:
+		await _glad_aller(id)
+		var p := j().global_position
+		var c := m.colisees.cible(p, m.colisees.comptoir(id) - p, j())
+		ok(c.get("genre", "") == "jeux" and absf(p.y - m.colisees.lieux[id]["pos"].y) < 0.6, "%s : on peut parler au maître des jeux" % m.colisees.lieux[id]["nom"])
+	# L'escalier mène aux gradins, le mur invisible garde la fosse
+	var d: Dictionary = m.colisees.lieux["arene"]["d"]
+	m.actions.teleporter(j(), m.colisees.point("arene", PI / 2, d["dehors"] + 2.0, 0.3))
+	j().lacet = PI / 2
+	Input.action_press("avant")
+	await jusqua(func(): return Vector2(j().global_position.x - m.colisees.lieux["arene"]["pos"].x, j().global_position.z - m.colisees.lieux["arene"]["pos"].z).length() < d["podium"], 7)
+	await attendre(1.0)
+	Input.action_release("avant")
+	var q: Vector3 = j().global_position - m.colisees.lieux["arene"]["pos"]
+	ok(absf(q.y - d["mur"]) < 0.4 and Vector2(q.x, q.z).length() > d["piste"], "l'escalier monte aux gradins (%.1f m de haut), sans tomber dans la fosse" % q.y)
+
+
+func _glad_defis() -> void:
+	print("Défis")
+	vider_sac()
+	donner("epee", 1)
+	en_main("epee")
+	donner("pistolet", 1)
+	j().fiche["arene"] = {"gloire": 0, "jours": {}, "record": 0}
+	await _glad_aller("arene")
+	m.jeux.choisir("arene", "monstre")
+	ok(m.jeux.parties.is_empty(), "un défi verrouillé est refusé")
+	j().fiche["arene"]["gloire"] = 40
+	for d: Dictionary in Jeux.DEFIS:
+		if d["genre"] == "bete":
+			continue
+		await _glad_aller("arene")
+		j().fiche["pv"] = j().fiche["pv_max"]
+		var avant: int = j().fiche["argent"]
+		m.jeux.choisir("arene", d["id"])
+		var c: Dictionary = m.jeux.parties.get(j().ident, {})
+		if c.is_empty():
+			ok(false, "%s : ne démarre pas" % d["nom"])
+			continue
+		await attendre(0.4)
+		var main := j().objet_main
+		var dedans := m.colisees.fosse(j().global_position) == "arene" and m.arenes.position_sure(j()).distance_to(m.colisees.comptoir("arene")) < 7.0
+		var t := 0.0
+		while m.jeux.parties.has(j().ident) and t < 60.0:
+			j().repit = m.temps_jeu + 2.0
+			if c["etat"] == "combat":
+				if d["genre"] == "survie":
+					c["t"] = maxf(c["t"], 57.0)
+				if c.has("feu") and d["genre"] == "course":
+					j().global_position = c["feu"] + Vector3.UP * 0.1
+				if d["genre"] == "sansfin" and c["score"] >= 5:
+					m.arenes.perdre(j())
+				for i: int in c["ids"].duplicate():
+					var e = m.entites.liste.get(i)
+					if e is Entite and not e.mort and e.donnees["camp"] == "b":
+						e.blesser(500.0, j())
+			await attendre(0.1)
+			t += 0.1
+		var recu: int = j().fiche["argent"] - avant
+		ok(dedans and recu >= d["gain"] and main == d.get("arme", "epee"), "%s : gagné, %d éclats, arme %s" % [d["nom"], recu, main if main != "" else "aucune"])
+		await attendre(0.9)
+		m.interface.arene.fermer()
+	ok(Inventaire.compter(j().fiche["inv"], "fleche") == 0, "les flèches prêtées sont rendues")
+	ok(m.entites.liste.values().filter(func(e): return e.donnees.has("jeu")).is_empty() and m.colisees.lieux["arene"]["ouverte"], "le sable est vide, la grille est rouverte")
+	ok(j().fiche["arene"]["gloire"] > 40, "gloire : %d" % j().fiche["arene"]["gloire"])
+
+
+func _glad_perdre() -> void:
+	print("Perdre")
+	await _glad_aller("arene_ocreval")
+	j().fiche["pv"] = 60.0
+	j().repit = 0.0
+	var avant := j().global_position
+	m.jeux.choisir("arene_ocreval", "affames")
+	var p0: float = 60.0
+	await jusqua(func(): return m.jeux.parties.is_empty(), 100)
+	await attendre(1.0)
+	ok(j().global_position.distance_to(avant) < 3.0 and not j().mort and j().fiche["pv"] <= p0, "immobile, il perd et se retrouve dehors avec %d PV" % j().fiche["pv"])
+	ok(Inventaire.compter(j().fiche["inv"], "epee") == 1 and j().objet_main == "epee", "il garde ses affaires")
+	m.interface.arene.fermer()
+
+
+func _glad_pari() -> void:
+	print("Paris")
+	await _glad_aller("arene")
+	j().fiche["argent"] = 500
+	m.jeux.ouvrir(j(), "arene")
+	var cote: float = m.jeux._affiches["arene"][0]["cote"]
+	m.interface.arene.fermer()
+	m.jeux.parier("arene", 0, 100)
+	ok(j().fiche["argent"] == 400, "la mise est versée")
+	await attendre(6.0)
+	m.jeux.choisir("arene", "poings")
+	ok(m.jeux.parties.size() == 1 and m.jeux.parties[j().ident]["defi"]["id"] == "pari", "un seul spectacle à la fois")
+	var fini := await jusqua(func(): return m.jeux.parties.is_empty(), 120)
+	ok(fini and j().fiche["argent"] in [400, 500, 400 + roundi(100 * cote)], "les deux gladiateurs se battent jusqu'au bout : %d éclats en poche" % j().fiche["argent"])
+
+
+func _glad_bete() -> void:
+	print("Combat de bêtes")
+	await _glad_aller("arene")
+	var a := m.entites.creer("animal", {"type": "loup", "maitre": j().ident, "ordre": "suivre", "compagnon": true, "naissance": -1000.0}, j().global_position + Vector3(1.5, 0.2, 0)) as Animal
+	await attendre(0.5)
+	j().fiche["arene"] = {"gloire": 5, "jours": {}, "record": 0}
+	m.jeux.choisir("arene", "bete")
+	ok(m.jeux.parties.size() == 1 and m.colisees.fosse(a.global_position) == "arene", "l'animal entre dans l'arène")
+	var c: Dictionary = m.jeux.parties[j().ident]
+	var coups := await jusqua(func(): return c["etat"] == "combat" and a.pv < a.pv_max, 30)
+	await jusqua(func(): return m.jeux.parties.is_empty(), 120)
+	ok(coups and c.has("gagne"), "les deux bêtes se battent (%s)" % ("gagné" if c.get("gagne", false) else "perdu"))
+	await attendre(0.5)
+	ok(is_instance_valid(a) and not a.mort and a.pv > 0.0 and a.global_position.distance_to(j().global_position) < 9.0, "il revient à son maître, vivant (%d PV, à %.1f m)" % [a.pv, a.global_position.distance_to(j().global_position)])
+
+
+func _arenes_editeur() -> void:
+	print("Arènes dans l'éditeur")
+	var r := Retouches.new()
+	r.graine = 42
+	r.nom = "essai_auto_arenes"
+	r.generation = 4
+	var ouvrir := func() -> Monde:
+		await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.has_node("Editeur"), 90000)
+		return get_tree().current_scene
+	Reseau.editer(r)
+	var w: Monde = await ouvrir.call()
+	var e: Editeur = w.get_node("Editeur")
+	ok(w.colisees.lieux.size() == 5, "%d arènes sur une carte neuve" % w.colisees.lieux.size())
+	var clic := func(e: Editeur, outil: String, p: Vector3) -> void:
+		e._choisir("Lieux", outil)
+		e._curseur = p
+		e._commencer()
+		e._cliquer()
+		e._finir()
+	clic.call(e, Editeur.OTER_BOURG, w.colisees.lieux["arene_ocreval"]["pos"])
+	await attendre(1.0)
+	w = await ouvrir.call()
+	e = w.get_node("Editeur")
+	ok(w.colisees.lieux.size() == 4 and not w.colisees.lieux.has("arene_ocreval"), "supprimer une arène")
+	var p := Vector3.INF
+	for k in 4000:
+		var q := Vector3(randf_range(-1300, 1300), 0, randf_range(-1300, 1300))
+		q.y = w.gen.hauteur(q.x, q.z)
+		if q.y > 4.0 and e._place_libre(q, 45.0, ""):
+			p = q
+			break
+	clic.call(e, Editeur.NEUVE, p)
+	await attendre(1.0)
+	w = await ouvrir.call()
+	ok(w.colisees.lieux.has("arene_plus_1") and w.colisees.lieux["arene_plus_1"]["pos"].distance_to(p) < 1.0, "poser une nouvelle arène")
+	Reseau.retour_menu()
+	await attendre(0.5)

@@ -25,7 +25,7 @@ func _ready() -> void:
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
 			"assommer", "captifs", "styles", "epouvante", "nage", "panneaux", "autour", "fuite", "perche", "competences", "potager",
-			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
+			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne", "grand_arenes", "grand_defis"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
 	DirAccess.remove_absolute(Monde.chemin("captures"))
@@ -2434,3 +2434,45 @@ func _nage() -> void:
 	j.etat = "repos"
 	j.set_physics_process(true)
 	m.interface._hud.visible = true
+
+
+func _grand_arenes() -> void:
+	m.interface.visible = false
+	var c := m.colisees
+	var p: Vector3 = c.lieux["arene"]["pos"]
+	await _vue(p + Vector3(30, 0, 62), p + Vector3(0, 4, 0), 16.0, "arene_ville", 16.0)
+	await _vue(p + Vector3(1, 0, 60), p + Vector3(1, 5, 28), 2.4, "arene_entree", 10.0)
+	await _dormir(2.0)
+	await _vue(c.point("arene", 0.25, 14.0), c.point("arene", PI, 17.0, 4.5), 2.0, "arene_piste", 11.0)
+	await _vue(c.point("arene", 1.2, 26.0), c.point("arene", 1.2 + PI, 14.0, 0.0), 9.5, "arene_gradins", 18.6)
+	p = c.lieux["arene_hauteroche"]["pos"]
+	await _vue(c.point("arene_hauteroche", 0.5, 46.0), p + Vector3(0, 3, 0), 9.0, "arene_petite", 15.0)
+
+
+func _grand_defis() -> void:
+	var c := m.colisees
+	for x: Array in [["melee", "arene"], ["tir", "arene"], ["course", "arene"]]:
+		var q := c.comptoir(x[1]) + Vector3(0, 0, 2.2)
+		aller(q, c.comptoir(x[1]))
+		await _dormir(1.5)
+		m.local.fiche["arene"] = {"gloire": 10, "jours": {"poings": 1}, "record": 4}
+		m.local.fiche["argent"] = 340
+		if x[0] == "melee":
+			m.jeux.ouvrir(m.local, "arene")
+			await _dormir(0.5)
+			await photo("arene_panneau")
+			m.interface.arene.fermer()
+		m.jeux.choisir("arene", x[0])
+		await _dormir(7.5)
+		await photo("arene_" + x[0])
+		print(x[0], " ", m.jeux.parties.values().map(func(c): return [c["etat"], c["score"], c["ids"].size()]), " pv ", m.local.fiche["pv"])
+		m.jeux.abandonner(m.local)
+		await _dormir(6.0)
+		m.interface.arene.fermer()
+
+
+## Le jeu avance sans dessiner : bien plus rapide sans carte graphique (à lancer avec --fixed-fps 60).
+func _dormir(s: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(s).timeout
+	RenderingServer.render_loop_enabled = true

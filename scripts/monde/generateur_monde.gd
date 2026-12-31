@@ -174,6 +174,9 @@ func route_en(x: float, z: float) -> float:
 func sans_herbe(x: float, z: float) -> bool:
 	if route_en(x, z) > 0.25 or (peint and peint.en(x, z) > 1) or super(x, z):
 		return true
+	for b in bourgs:                 # le sable et les murs des arènes
+		if b.has("pos") and (b["id"] as String).begins_with("arene") and Vector2(x - b["pos"].x, z - b["pos"].z).length() < (31.0 if b["id"] == "arene" else 20.5):
+			return true
 	for g in grottes:
 		if Vector2(x - g["pos"].x, z - g["pos"].z).length() < PlanGrotte.RAYON:
 			return true

@@ -1,0 +1,59 @@
+# 9 - ARÈNES DE GLADIATEURS
+# Ce que dit le maître des jeux, au comptoir devant chaque arène.
+#
+# Écris tes phrases sous les titres, enregistre (Ctrl + S), et c'est dans le jeu.
+# Ne change pas les titres entre crochets. Les lignes qui commencent par # ne sont pas lues.
+
+
+[Maître des jeux : un inconnu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Un nouveau ! Le sable boit tout, tu verras. Choisis ton défi.
+Personne ne connaît ton nom. Ici, ça s'arrange en une minute.
+Tu veux de l'argent ? Fais du spectacle.
+
+
+[Maître des jeux : bonjour]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mots magiques : {nom} {rang}
+Te revoilà, {nom}. Le public commence à te reconnaître.
+Encore debout ? Tant mieux, j'ai des places à vendre.
+Le sable est sec. Il n'attend que toi.
+
+
+[Maître des jeux : une vedette]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mots magiques : {nom} {rang}
+{nom} ! Ils ont dormi devant les grilles pour te voir.
+Quand tu entres, les paris doublent. Continue comme ça, {nom}.
+
+
+[Maître des jeux : arène occupée]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Le sable est pris. Monte dans les gradins et profite du spectacle.
+Patience, il y en a un qui saigne encore.
+
+
+[Maître des jeux : victoire]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {nom}
+Voilà ce que j'appelle un spectacle ! Tiens, tu l'as mérité.
+Tu les as entendus ? C'est ton nom qu'ils crient, {nom}.
+Propre, rapide, un peu sale. Parfait. On recommence ?
+
+
+[Maître des jeux : défaite]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Mot magique : {nom}
+Tu respires encore. Ici, on appelle ça un match nul.
+Le public a bien ri. C'est déjà ça.
+Soigne-toi, mange un morceau, et reviens. Le sable ne bouge pas.
+
+
+[Maître des jeux : pari gagné]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Tu as l'œil. Trop, même.
+
+
+[Maître des jeux : pari perdu]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+La maison te remercie.

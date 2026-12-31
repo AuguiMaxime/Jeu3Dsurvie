@@ -23,7 +23,7 @@ var imposee := -1.0              # chance imposée par les essais automatiques
 
 ## Ceux que l'on peut surprendre. Ni les monstres des grottes, ni les gens du Refuge, ni ses propres compagnons.
 func possible(e: Entite) -> bool:
-	if e.mort or e.assomme > 0.0:
+	if e.mort or e.assomme > 0.0 or e.donnees.has("jeu"):      # dans l'arène, on se bat de face
 		return false
 	if e is Zombie:
 		return not e.def.has("boss") and not e.captif

@@ -363,6 +363,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _reflechir() -> void:
+	if donnees.has("jeu"):          # dans l'arène, il ne voit que ceux qu'on lui oppose
+		_cible = monde.jeux.proie_de(self)
+		_oubli = 0.0
+		return
 	var duel := adversaire()
 	if duel:
 		_cible = duel
@@ -420,6 +424,8 @@ func menace(j: Joueur) -> int:
 
 
 func _attaquable(e: Entite) -> bool:
+	if donnees.has("jeu"):
+		return monde.jeux.ennemis(self, e)
 	return e != self and not (e is Joueur and (e.en_cage or e.protege()))
 
 
@@ -869,6 +875,10 @@ func _paliers() -> void:
 	while _palier < voulu:
 		_palier += 1
 		monde.entites.crier(self, "horde")
+		if donnees.has("jeu"):
+			monde.jeux.renforts(self)
+			monde.jeux.renforts(self)
+			continue
 		for i in 3:
 			var p := camp + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(7.0, 11.0) + Vector3.UP * 0.4
 			monde.entites.creer("zombie", {"type": def["renforts"], "camp": camp, "lieu": donnees.get("lieu", ""), "renfort": true}, p)

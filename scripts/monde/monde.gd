@@ -39,6 +39,8 @@ var crochetage: Crochetage
 var prouts: Prouts
 var ivresse: Ivresse
 var arenes: Arenes
+var colisees: Colisees
+var jeux: Jeux
 var evenements: Evenements
 var ramassage: Ramassage
 var garage: Garage
@@ -116,6 +118,8 @@ func _ready() -> void:
 	sous_sols = _enfant(SousSols.new(), "SousSols")
 	ivresse = _enfant(Ivresse.new(), "Ivresse")
 	arenes = _enfant(Arenes.new(), "Arenes")
+	colisees = _enfant(Colisees.new(), "Colisees")
+	jeux = _enfant(Jeux.new(), "Jeux")
 	evenements = _enfant(Evenements.new(), "Evenements")
 	interface = _enfant(Interface.new(), "Interface")
 	get_tree().auto_accept_quit = false
@@ -301,6 +305,7 @@ func _construire(g: int, fondees := [], pieces := []) -> void:
 	_construire_cages()
 	_dresser_refuge()
 	bagnes.construire()
+	colisees.construire()
 	for i in gen.villes.size():
 		var p := gen.villes[i]
 		var v: Ville = get_node("Ville_" + p.id)

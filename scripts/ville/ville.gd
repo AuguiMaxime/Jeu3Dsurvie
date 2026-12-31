@@ -2308,6 +2308,8 @@ func ennemi_public(j: Joueur) -> bool:
 
 
 func est_ennemi(e: Entite) -> bool:
+	if e.donnees.has("jeu"):          # ceux de l'arène font partie du spectacle
+		return false
 	return (e is Zombie and not e.captif) or (e is Soldat and (e.ville == self or monde.factions.en_guerre(societe.proprietaire, e.faction))) or (e is Joueur and ennemi_public(e) and not e.en_cage and not e.protege() and not prison.treve(e))
 
 

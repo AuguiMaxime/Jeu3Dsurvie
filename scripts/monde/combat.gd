@@ -197,7 +197,7 @@ static func _a_la_tete(e: Entite, p: Vector3) -> bool:
 
 
 static func epargne(e: Entite) -> bool:
-	return e.mort or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Animal and not e.sauvage())
+	return e.mort or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Gladiateur and e.paisible()) or (e is Animal and not e.sauvage())
 
 
 const PVP := 0.6                 # part des dégâts entre joueurs : les armes sont réglées pour les zombies

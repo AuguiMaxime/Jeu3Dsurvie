@@ -51,6 +51,7 @@ var _detail: VBoxContainer
 var _vestiaire: Vestiaire
 var _dehors: Control         # lâcher un objet là le jette au sol
 var carte: Carte
+var arene: AreneUI
 var commerce: CommerceUI
 var _page_blobs: PageBlobs
 var _page_survivants: PageSurvivants
@@ -93,6 +94,8 @@ func _ready() -> void:
 	_creer_dialogue()
 	commerce = CommerceUI.new(monde)
 	_racine.add_child(commerce)
+	arene = AreneUI.new(monde)
+	_racine.add_child(arene)
 	ordres = PanneauOrdres.new(monde)
 	_racine.add_child(ordres)
 	_creer_pause()
@@ -819,7 +822,7 @@ func _bruit_de_blobage(sur: Control) -> void:
 
 
 func occupe() -> bool:
-	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
+	return _soigne or _curseur or ordres.visible or _onglet != "" or commerce.visible or arene.visible or _dialogue.visible or _pause.visible or _attente.visible or _registre.visible or ecriteau.visible or panneau.visible or tas.visible or Engine.get_physics_frames() < _fige
 
 
 func conteneur_ouvert() -> String:
@@ -1429,6 +1432,8 @@ func _input(ev: InputEvent) -> void:
 			tas.fermer()
 		elif commerce.visible:
 			commerce.fermer()
+		elif arene.visible:
+			arene.fermer()
 		elif ordres.visible:
 			ordres.fermer()
 		elif _onglet != "":
@@ -1468,6 +1473,11 @@ func _input(ev: InputEvent) -> void:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
 			commerce.fermer()
 			_prendre_conge()
+			get_viewport().set_input_as_handled()
+	elif arene.visible:
+		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu"):
+			arene.fermer()
+			_figer()
 			get_viewport().set_input_as_handled()
 	elif ordres.visible:
 		if ev.is_action_pressed("interagir") or ev.is_action_pressed("menu") or ev.is_action_pressed("ordre"):

@@ -36,7 +36,9 @@ func position_sure(j: Joueur) -> Vector3:
 
 ## Dans l'arène, on se bat avec ce qu'on nous donne.
 func arme_imposee(j: Joueur, id: String) -> String:
-	return combats[j.ident]["arme"] if combats.has(j.ident) else id
+	if not combats.has(j.ident):
+		return id
+	return monde.jeux.arme_permise(combats[j.ident], id) if combats[j.ident].has("jeu") else combats[j.ident]["arme"]
 
 
 # ============================================================ Combats (hôte)
@@ -60,6 +62,8 @@ func _physics_process(delta: float) -> void:
 		return
 	for ident: String in combats.keys():
 		var c: Dictionary = combats[ident]
+		if c.has("jeu"):              # un défi de gladiateur : voir Jeux
+			continue
 		var j := monde.entites.joueur_par_id(ident)
 		if j == null:
 			_vider(c)
@@ -163,7 +167,9 @@ func perdre(j: Joueur) -> bool:
 	j.fiche["infection"] = minf(j.fiche["infection"], 45.0)
 	j.pv = REVEIL
 	j.repit = monde.temps_jeu + 12.0
-	if c["etat"] in ["annonce", "combat"]:
+	if c.has("jeu"):
+		monde.jeux.perdre(j, c)
+	elif c["etat"] in ["annonce", "combat"]:
 		_etape(c, "fini")
 		_vider(c)
 		monde.actions.prevenir(j, "Tu es au tapis ! On te traîne dehors sous les rires.")
