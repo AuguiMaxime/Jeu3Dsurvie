@@ -53,6 +53,8 @@ const DECORS := {
 
 
 static func decor(modele: String) -> Array:
+	if modele.begins_with("packs/") or modele.begins_with("mobilier/"):
+		return Catalogue.butin(modele)
 	for debut: String in DECORS:
 		if modele.begins_with(debut):
 			return DECORS[debut]
@@ -95,4 +97,7 @@ static func tirer(genre: String, region: String) -> Array:
 
 ## Genre de butin d'une épave d'après son modèle.
 static func epave(modele: String) -> String:
+	if modele.begins_with("packs/"):
+		var m := modele.get_file()
+		return "police" if "police" in m else "fourgon" if m in ["van", "delivery", "ambulance"] else "camion" if m in ["firetruck", "garbage-truck", "delivery-flat", "truck", "truck-flat", "tractor", "tractor-shovel"] else "voiture"
 	return {"props/police_car": "police", "props/van": "fourgon", "props/truck": "camion"}.get(modele, "voiture")

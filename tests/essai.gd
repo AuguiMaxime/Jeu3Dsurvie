@@ -6614,6 +6614,23 @@ func _editeur() -> void:
 			if pose <= avant or w.paysage._choses.filter(func(x): return not x.is_empty()).size() != avant:
 				rates.append(n)
 		ok(rates.is_empty(), "%s : %d choses à poser%s" % [c, e._liste.get_child_count() - 1, "" if rates.is_empty() else ", ratées : %s" % ", ".join(rates)])
+	# Le catalogue : chaque modèle existe, à une taille plausible, avec son image et son filtre
+	var mauvais := []
+	for m: String in Catalogue.CHOSES:
+		var t: float = Modeles.maille(m).get_aabb().get_longest_axis_size()
+		if Modeles.maille(m).get_surface_count() == 0 or t < 0.04 or t > 60.0 or not VignettesDonnees.OU.has(m):
+			mauvais.append("%s (%.2f m)" % [m, t])
+	ok(mauvais.is_empty(), "%d modèles au catalogue%s" % [Catalogue.CHOSES.size(), "" if mauvais.is_empty() else ", mauvais : " + ", ".join(mauvais)])
+	e._choisir("Intérieur", "Réfrigérateur 1")
+	ok(e._filtre == "Cuisine" and not Butin.decor(e._modele()).is_empty(), "le réfrigérateur est au rayon Cuisine et se fouille")
+	e._cherche.text = "frigo"
+	e._chercher()
+	ok(e._liste.get_children().any(func(b): return b.text == "Réfrigérateur 1"), "« frigo » trouve le réfrigérateur")
+	e._cherche.text = ""
+	e._chercher()
+	faire.call("Ruines", "Mur de pierre 1", p + Vector3(-30, 0, 70), 1)
+	ok(e.recents[0] == ["Ruines", "Mur de pierre 1"] and e._caler(p + Vector3(-26.2, 0, 70))[0].distance_to(r.objets[-1]["pos"]) > 3.9, "un mur de pierre s'emboîte à 4 m du précédent")
+	e.annuler()
 	var q := p + Vector3(-30, 0, 60)
 	faire.call("Véhicules", "Moto", q, 1)
 	faire.call("Loot", "Caisse militaire", q + Vector3(4, 0, 0), 1)

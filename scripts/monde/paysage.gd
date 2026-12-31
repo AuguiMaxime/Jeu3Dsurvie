@@ -47,6 +47,16 @@ func _ranger(genre: String, d: Dictionary, i: int) -> void:
 	_choses.append({"genre": genre, "pos": d["pos"], "d": d, "i": i})
 
 
+## Un immeuble ou une falaise se voit de loin, une assiette non.
+func _portee(c: Dictionary) -> float:
+	if not c.has("portee"):
+		c["portee"] = PORTEES[c["genre"]]
+		if c["genre"] == "decor" and Catalogue.CHOSES.has(c["d"]["modele"]):
+			var g: float = Modeles.maille(c["d"]["modele"]).get_aabb().get_longest_axis_size() * c["d"]["ech"]
+			c["portee"] = 90.0 if g < 0.7 else 180.0 if g < 1.6 else 330.0 if g < 8.0 else 850.0
+	return c["portee"]
+
+
 func _process(delta: float) -> void:
 	if gen == null:
 		return
@@ -77,7 +87,7 @@ func _yeux() -> Array:
 
 
 func _distance(c: Dictionary, yeux: Array) -> float:
-	var portee: float = PORTEES[c["genre"]]
+	var portee := _portee(c)
 	var mieux := INF
 	for o: Array in yeux:
 		var p := portee * clampf(Reglages.distance_vue(), 0.6, 1.4) if o[1] else minf(portee, CHOC)
@@ -144,7 +154,7 @@ func _avancer() -> void:
 func preparer(p: Vector3, rayon := 90.0) -> void:
 	for k in _choses.size():
 		var c: Dictionary = _choses[k]
-		if not c.is_empty() and not _noeuds.has(k) and Vector2(c["pos"].x - p.x, c["pos"].z - p.z).length() < minf(rayon, PORTEES[c["genre"]]):
+		if not c.is_empty() and not _noeuds.has(k) and Vector2(c["pos"].x - p.x, c["pos"].z - p.z).length() < minf(rayon, _portee(c)):
 			var f := _calcul(c)
 			if f.is_valid():
 				_ranger_moule(c, f.call())
@@ -407,6 +417,7 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 		mi.scale = Vector3.ONE * d["ech"]
 		if d["modele"].begins_with("maisons/") or d["modele"].begins_with("props/") or d["modele"].begins_with("rue/"):
 			mi.material_overlay = monde._patine(d["modele"])
+		Catalogue.eclairer(corps, d["modele"], d["ech"])
 	if d["solide"]:
 		var c := CollisionShape3D.new()
 		c.shape = Modeles.forme(d["modele"])

@@ -26,6 +26,9 @@ var _formes := {}
 func maille(nom: String) -> Mesh:
 	if _mailles.has(nom):
 		return _mailles[nom]
+	if nom.ends_with("@geant"):  # le même modèle du catalogue, dans une autre taille
+		_mailles[nom] = _fusionner(nom)
+		return _mailles[nom]
 	if nom.contains("@"):        # « arbre@neige » : le même modèle, adapté à son milieu
 		_mailles[nom] = _variante(maille(nom.get_slice("@", 0)), nom.get_slice("@", 1), nom.begins_with("foret/tree"))
 		return _mailles[nom]
@@ -182,13 +185,25 @@ func silhouette(conifere: bool) -> Mesh:
 
 
 func echelle(nom: String) -> float:
+	if nom.begins_with("packs/"):
+		return Catalogue.echelle(nom)
 	for prefixe: String in ECHELLES:
 		if nom.begins_with(prefixe):
 			return ECHELLES[prefixe]
 	return 1.0
 
 
+var _packs := {}
 func scene(nom: String) -> Node3D:
+	if nom.begins_with("packs/"):         # un fichier par pack, un nœud par modèle ; ne sert qu'à en tirer le maillage
+		var pack := nom.get_slice("/", 1)
+		if not _packs.has(pack):
+			_packs[pack] = (load(RACINE + "packs/" + pack + ".glb") as PackedScene).instantiate()
+		var n := (_packs[pack] as Node).get_node_or_null(nom.get_slice("/", 2).get_slice("@", 0))
+		if n:
+			return n.duplicate()
+		push_error("Modèle introuvable : " + nom)
+		return Node3D.new()
 	return (load(RACINE + nom + ".glb") as PackedScene).instantiate()
 
 
@@ -200,7 +215,7 @@ func forme(nom: String) -> Shape3D:
 
 
 func _fusionner(nom: String) -> Mesh:
-	var chemin := RACINE + nom + ".glb"
+	var chemin := RACINE + ("packs/" + nom.get_slice("/", 1) if nom.begins_with("packs/") else nom) + ".glb"
 	if not ResourceLoader.exists(chemin):
 		push_error("Modèle introuvable : " + chemin)
 		return BoxMesh.new()
@@ -213,6 +228,12 @@ func _fusionner(nom: String) -> Mesh:
 		resultat.surface_set_material(resultat.get_surface_count() - 1, _adapter(mat, nom))
 	racine.free()
 	return resultat
+
+
+func _exit_tree() -> void:
+	for p: Node in _packs.values():
+		p.free()
+	_packs.clear()
 
 
 var _palette: ImageTexture

@@ -429,7 +429,7 @@ func _ralenti(id: int, f: float) -> void:
 # ============================================================ Épaves à fouiller
 
 func est_epave(modele: String) -> bool:
-	return EPAVES.any(func(m: String): return modele.begins_with(m))
+	return Catalogue.a(modele, "v") or EPAVES.any(func(m: String): return modele.begins_with(m))
 
 
 func _ranger() -> void:

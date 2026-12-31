@@ -19,12 +19,15 @@ Tout ce qui est utilisé ici autorise la vente du jeu. Presque tous les modèles
 | Ours brun, ours polaire (corps) | Phelippeau Rudy, opengameart.org/content/white-bear-low-poly ; même traitement | CC0 1.0 |
 | Sanglier (corps) | opengameart.org/content/low-poly-3d-pig, remodelé ; même traitement | CC0 1.0 |
 | Vélo, scooter, moto, voiture, pick-up, avion, hélicoptère (`vehicules`) | munimtechnologies, paquet npm `munim-maps-vehicles` 0.5.0 ; modèles découpés en pièces mobiles et recolorés (`tools/decoupe_vehicules.py`) | Apache 2.0, à citer (`assets/models/vehicules/LICENCE-APACHE-2.0.txt`) |
+| Catalogue de l'éditeur (`packs`) : meubles, cuisine, rues, donjon, village, forêt, armes, matériaux | Kay Lousberg, KayKit, www.kaylousberg.com ; Isa Lousberg, Tiny Treats (`logis`) | CC0 1.0 |
+| Catalogue de l'éditeur (`packs`) : immeubles, usines, routes, trains, voitures, nourriture, nature, meubles | Kenney, www.kenney.nl | CC0 1.0 |
+| Catalogue de l'éditeur (`packs/engins`) : chars, robots, vaisseaux, cristaux | Quaternius et Kenney | CC0 1.0 |
 | Épaves et accessoires (`props`) | Kenney et Quaternius | CC0 1.0 |
 | Polices Barlow et Barlow Condensed | The Barlow Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
 | Police Alegreya | The Alegreya Project Authors | SIL OFL 1.1 (`assets/polices/LICENCE-OFL.txt`) |
 | Textures et pictogrammes de l'interface (`assets/interface`) | Faits pour le jeu (`tools/textures_interface.py`, `tools/pictos_interface.mjs`) | Aucune image extérieure |
 | Moteur Godot | Godot Engine contributors | MIT |
 
-Les modèles ont été récupérés dans les paquets npm `@nice2dev/assets-3d-games` 1.1.0 et `@netforge/asset-library-files` 0.2.0, qui redistribuent ces packs en indiquant leur licence CC0, puis convertis en GLB standard pour Godot. Les meubles et textures de Poly Haven viennent du paquet npm `fitout-assets` 1.2.0, les textures du sol du paquet `aframe-enviropacks` 0.10.0.
+Les modèles ont été récupérés dans les paquets npm `@nice2dev/assets-3d-games` 1.1.0 et `@netforge/asset-library-files` 0.2.0, qui redistribuent ces packs en indiquant leur licence CC0, puis convertis en GLB standard pour Godot. Le catalogue de l'éditeur (`packs`) en vient aussi, avec `@nice2dev/assets-3d` 1.0.0 ; ses couleurs sont assombries par `tools/catalogue_assets.mjs`. Les meubles et textures de Poly Haven viennent du paquet npm `fitout-assets` 1.2.0, les textures du sol du paquet `aframe-enviropacks` 0.10.0.
 
 Les corps des zombies (`corps`) et des survivants (`humains`) viennent de MakeHuman : maillage de base, silhouettes, peaux, yeux, vêtements, chaussures et cheveux, CC0 1.0 (Data Collection AB, Joel Palmius, Jonas Hauquier ; paquets de la communauté : Margaret Toigo, Elvaerwyn, culturalibre, RehmanPolanski, aethelraed, mindfront, wdg). Récupérés dans le paquet npm `ara3d-data` 1.4.0 (sans ses animations CMU, qui ne sont pas CC0), puis transformés par `tools/corps_realistes.py` et `tools/personnages_realistes.py` : plaies, sang, déchirures, usure et barbes sont faits maison.

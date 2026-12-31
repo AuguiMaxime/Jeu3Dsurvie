@@ -19,9 +19,9 @@ const FOUILLES := {"Épave : berline": "props/sedan", "Épave : camionnette": "p
 	"Benne à ordures": "rue/dumpster", "Bidon d'essence": "ressources/fuel-a-barrel-dirty", "Bidons d'essence": "ressources/fuel-b-barrels", "Tonneau": "decor/barrel-large", "Caisses empilées": "decor/crates-stacked", "Cartons": "ressources/containers-pile-medium", "Grands cartons": "ressources/containers-pile-large",
 	"Vivres": "ressources/food-pile-medium", "Réserve de vivres": "ressources/food-pile-large", "Grande tente": "nature/tent-detailed-open", "Petite tente": "nature/tent-small-open"}
 const CAISSES := {"ruine": "Caisse", "camp": "Caisse militaire", "ville": "Caisse de ville", "hangar": "Caisse à outils et essence", "chef": "Coffre d'armes", "nid": "Beau coffre"}
-const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps"]
+const A_POSER := ["Maisons", "Objets", "Labo", "Horreur", "Lumières", "Loot", "Accès", "Véhicules", "Zombies", "Blobs", "Humains", "Animaux", "Camps", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]
 const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]
-const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot"]      # on choisit leur hauteur et leur taille
+const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]      # on choisit leur hauteur et leur taille
 const CAMP_OUTILS := ["Nouveau camp", "Changer le propriétaire", "Supprimer le camp"]
 const SURFACE := ["Camps", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
 const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
@@ -32,6 +32,20 @@ const DALLES := ["#l_sol", "#l_plafond"]
 const PANS := ["#l_mur", "#l_mur_vitre", "#l_mur_porte", "#l_grillage"]
 const LIGNES := ["#palissade", "nature/fence-simple", "#l_passerelle"]      # se suivent bout à bout, dans n'importe quelle direction
 const COTE := 4.0
+# Les onglets, par famille. « Favoris » rassemble aussi ce qu'on vient de poser.
+const FAMILLES := {
+	"Terrain": ["Relief", "Sol", "Routes", "Nature", "Paysage", "Lieux"],
+	"Bâtiments": ["Maisons", "Immeubles", "Ruines", "Industrie", "Rue", "Transports"],
+	"Objets": ["Intérieur", "Nourriture", "Loot", "Objets", "Militaire"],
+	"Labo": ["Labo", "Horreur", "Lumières", "Accès"],
+	"Vivants": ["Zombies", "Blobs", "Humains", "Animaux", "Camps", "Véhicules"],
+	"Favoris": ["Favoris", "Récents"]}
+# Pour la recherche : un mot d'une ligne trouve aussi les autres
+const SYNONYMES := ["tonneau baril tonnelet bidon fut", "frigo refrigerateur", "voiture berline sportive tout-terrain taxi pick-up epave", "camion fourgon camionnette", "toilette wc", "tele television ecran", "armoire penderie commode placard",
+	"rocher pierre caillou roche", "cadavre corps mort", "lampe lumiere lampadaire reverbere neon", "drapeau banniere", "baignoire bain", "caisse carton colis conteneur coffre malle", "arbre sapin pin feuillu palmier", "cloture barriere palissade muret grillage",
+	"immeuble gratte-ciel tour", "maison pavillon chaumiere", "bateau barque voilier cargo canoe", "train locomotive wagon metro tramway", "fauteuil canape sofa", "chaise siege tabouret", "plante fleur pot", "fusil arme", "argent billet piece", "bougie torche", "pc ordinateur", "meuble etagere bibliotheque"]
+const PREFS := "user://editeur.cfg"
+const TUILE := Vector2(110, 118)
 const B := Retouches.BLOC
 
 var monde: Monde
@@ -77,7 +91,7 @@ var _zone := Rect2()
 var _fantome: MeshInstance3D
 var _apercu: Node3D             # véhicule ou créature qu'on s'apprête à poser
 var _ui: CanvasLayer
-var _liste: VBoxContainer
+var _liste: GridContainer
 var _onglets := {}
 var _aide: Label
 var _titre: LineEdit
@@ -88,6 +102,17 @@ var _quitter_sur := false
 var _ouvrir_sur: Label
 var _lumiere: Button
 var _aller: OptionButton
+var _familles := {}             # famille -> bouton
+var _famille := "Terrain"
+var _filtre := ""               # rayon de l'onglet ouvert, "" pour tout
+var _vue := ""                  # ce que montre la liste quand ce n'est pas l'onglet de l'outil : "Favoris", "Récents", "Recherche"
+var _cherche: LineEdit
+var _rayons: HFlowContainer
+var _grille_onglets: GridContainer
+var _defile: ScrollContainer
+var _nom_outil: Label
+var favoris: Array = []         # [onglet, nom]
+var recents: Array = []
 
 
 func _ready() -> void:
@@ -494,8 +519,6 @@ func ouvrir(id: String) -> void:
 		cam.rotation = Vector3(-0.75, 0, 0)
 	else:
 		cam.transform = _camera_surface
-	for c: String in SURFACE:
-		_onglets[c].visible = dessous == null
 	_ouvrir_sur.text = "Tu es dans : " + dessous.nom if dessous else "Tu es à la surface"
 	_lumiere.visible = dessous != null
 	_aller.visible = dessous == null
@@ -503,7 +526,12 @@ func ouvrir(id: String) -> void:
 
 
 func _surelever() -> float:
-	return eleve if categorie in REGLABLES else 0.0
+	return (eleve if categorie in REGLABLES else 0.0) + (_ras_du_sol(_modele()) if categorie in Catalogue.ONGLETS else 0.0)
+
+
+## Les dalles du catalogue ont leur dessus à zéro : un rien plus haut, elles ne se mélangent pas au terrain.
+func _ras_du_sol(m: String) -> float:
+	return 0.05 if Catalogue.CHOSES.has(m) and _est_dalle(m) else 0.0
 
 
 ## Applique f(hauteur, force du pinceau, indice) dans un cercle.
@@ -685,23 +713,36 @@ func _modele() -> String:
 	return "" if categorie == "Maisons" or outil == "Retirer" else _choix().get("modele", "")
 
 
+func _est_dalle(m: String) -> bool:
+	return m in DALLES or Catalogue.a(m, "d") or Catalogue.a(m, "D")
+
+
+func _est_pan(m: String) -> bool:
+	return m in PANS or Catalogue.a(m, "p")
+
+
+func _cote(m: String) -> float:
+	return COTE * 2.0 if Catalogue.a(m, "D") else COTE
+
+
 ## Grille d'emboîtement au point visé : celle des pièces de 4 m déjà posées à côté, sinon une nouvelle.
 func _repere(p: Vector3) -> Dictionary:
-	var l := COTE * grandeur
-	var pan := _modele() in PANS
+	var cote := _cote(_modele())
+	var l := cote * grandeur
+	var pan := _est_pan(_modele())
 	var mieux := 1.6 * l
 	var r0 := {"l": l, "rot": rot, "neuf": true, "o": p + (Vector3(0, 0, l / 2) if pan else Vector3.ZERO).rotated(Vector3.UP, rot)}
 	if not _aimant:
 		return r0
 	for o in r.objets:
-		if o == null or not (o["modele"] in DALLES or o["modele"] in PANS) or absf(o["ech"] - grandeur) > 0.05:
+		if o == null or not (_est_dalle(o["modele"]) or _est_pan(o["modele"])) or _cote(o["modele"]) != cote or absf(o["ech"] - grandeur) > 0.05:
 			continue
 		var q: Vector3 = o["pos"]
-		q.y -= Labo.EN_HAUTEUR.get(o["modele"], 0.0)
+		q.y -= Labo.EN_HAUTEUR.get(o["modele"], 0.0) + _ras_du_sol(o["modele"])
 		var d := Vector2(q.x - p.x, q.z - p.z).length()
 		if d < mieux and absf(q.y - p.y) < 1.2:
 			mieux = d
-			r0 = {"l": l, "rot": o["rot"], "neuf": false, "o": q + (Vector3(0, 0, l / 2) if o["modele"] in PANS else Vector3.ZERO).rotated(Vector3.UP, o["rot"])}
+			r0 = {"l": l, "rot": o["rot"], "neuf": false, "o": q + (Vector3(0, 0, l / 2) if _est_pan(o["modele"]) else Vector3.ZERO).rotated(Vector3.UP, o["rot"])}
 	return r0
 
 
@@ -717,14 +758,14 @@ func _de_grille(g: Dictionary, c: Vector2) -> Vector3:
 ## Où se posera la pièce visée : [position, angle].
 func _caler(p: Vector3) -> Array:
 	var m := _modele()
-	if not (m in DALLES or m in PANS):
+	if not (_est_dalle(m) or _est_pan(m)):
 		return [p, rot]
 	var g := _repere(p)
 	if g["neuf"]:
 		return [p, rot]
 	var c := _vers_grille(g, p)
 	var case := c.round()
-	if m in DALLES:
+	if _est_dalle(m):
 		return [_de_grille(g, case), g["rot"]]
 	var f := c - case
 	if absf(f.y) >= absf(f.x):
@@ -743,15 +784,15 @@ func _entamer() -> void:
 	var p := _curseur
 	var m := _modele()
 	var ou := _caler(p)
-	if m in DALLES or m in PANS:
+	if _est_dalle(m) or _est_pan(m):
 		var g := _repere(p)
-		_trait = {"genre": "dalle" if m in DALLES else "pan", "g": g, "ici": _vers_grille(g, ou[0]), "axe": Vector2.RIGHT if absf(sin(ou[1] - g["rot"])) < 0.5 else Vector2.DOWN, "noeud": null}
+		_trait = {"genre": "dalle" if _est_dalle(m) else "pan", "g": g, "ici": _vers_grille(g, ou[0]), "axe": Vector2.RIGHT if absf(sin(ou[1] - g["rot"])) < 0.5 else Vector2.DOWN, "noeud": null}
 		_emboiter(ou[0], ou[1])
 		return
 	_poser(p, rot)
 	if categorie == "Accès":
 		return
-	if m in LIGNES and _fantome.mesh:
+	if (m in LIGNES or Catalogue.a(m, "l")) and _fantome.mesh:
 		_trait = {"genre": "ligne", "ici": p, "noeud": null, "l": _long()}
 	else:
 		_trait = {"genre": "libre", "ici": p, "l": _ecart()}
@@ -864,7 +905,7 @@ func _emboiter(p: Vector3, angle: float) -> void:
 	var m := _modele()
 	var h := p.y + _surelever()
 	for o in r.objets.duplicate():
-		if o == null or not (o["modele"] == m or (m in PANS and o["modele"] in PANS)):
+		if o == null or not (o["modele"] == m or (_est_pan(m) and _est_pan(o["modele"]) and _cote(m) == _cote(o["modele"]))):
 			continue
 		if o["pos"].distance_to(Vector3(p.x, h, p.z)) < 0.5 * grandeur:
 			if o["modele"] == m:
@@ -902,6 +943,13 @@ func _poser(p: Vector3, angle: float) -> void:
 		o.merge(_choix(), true)
 	if o["genre"] in ["maison", "tour", "entree"]:
 		_arracher(p, {"maison": 9.0, "tour": 12.0, "entree": 7.0}[o["genre"]], true)
+	if categorie == "Immeubles":          # comme une maison : terrain plat, et plus d'arbres dessous
+		var t := Modeles.maille(o["modele"]).get_aabb().size * grandeur
+		var rayon := maxf(t.x, t.z) / 2.0
+		if rayon > 2.5:
+			_aplanir_sous(p, rayon)
+			_arracher(p, rayon, true)
+	_retenir()
 	r.objets.append(o)
 	var d := gen.poser_objet(o)
 	monde.paysage.ajouter(d[0], d[1], -1)
@@ -940,6 +988,7 @@ func _choix() -> Dictionary:
 			if t != null:
 				return {"genre": "caisse", "modele": t}
 			return {"modele": FOUILLES[outil]}
+		_ when categorie in Catalogue.ONGLETS: return {"modele": Catalogue.onglet(categorie)[outil]}
 	return {"modele": DECORS[outil]}
 
 
@@ -1363,7 +1412,8 @@ func peut_quitter() -> bool:
 const OUTILS := {
 	"Gomme": ["Gomme"],
 	"Relief": ["Monter", "Creuser", "Aplanir", "Lisser"], "Sol": [], "Routes": ["Tracer une route", "Effacer la route"],
-	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": []}
+	"Nature": [], "Maisons": [], "Objets": [], "Labo": [], "Horreur": [], "Lumières": [], "Loot": [], "Accès": [], "Véhicules": [], "Zombies": [], "Blobs": [], "Humains": [], "Animaux": [], "Camps": [], "Lieux": [],
+	"Intérieur": [], "Nourriture": [], "Rue": [], "Immeubles": [], "Industrie": [], "Transports": [], "Ruines": [], "Paysage": [], "Militaire": []}
 const AIDES := {
 	"Camps": "Clic gauche : agir sur le camp visé, ou poser un garde aux couleurs de son propriétaire      Molette ou R : tourner      Gomme (X) : enlever une pièce du camp",
 	"Gomme": "Clic gauche : enlever ce qui est en rouge      Maintenu : enlever tout ce que tu as posé et que tu survoles      X : quitter la gomme",
@@ -1372,6 +1422,8 @@ const AIDES := {
 	"Véhicules": "Clic gauche : garer le véhicule, à conduire en jeu      Molette ou R : tourner", "Zombies": "Clic gauche, maintenu pour continuer : poser      Tués, ils reviennent après 2 jours de jeu", "Humains": "Clic gauche, maintenu pour continuer : poser      Les pillards attaquent, les rescapés demandent de l'aide",
 	"Labo": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Murs, sols et plafonds s'emboîtent", "Horreur": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Le sang épouse le sol ou le mur qu'il touche",
 	"Lumières": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Règle la hauteur à gauche", "Accès": "Clic gauche : poser      Molette ou R : tourner      Chaque porte s'ouvre avec la carte de sa couleur",
+	"Immeubles": "Clic gauche : poser (le terrain s'aplanit dessous)      Molette ou R : tourner      On n'entre pas dans ces bâtiments, sauf ceux de l'onglet Maisons",
+	"Ruines": "Clic gauche, maintenu pour continuer : poser      Molette ou R : tourner      Murs et sols de 4 m s'emboîtent",
 	"Blobs": "Clic gauche, maintenu pour continuer : poser      Blobs ennemis : seul le feu leur fait vraiment mal", "Animaux": "Clic gauche, maintenu pour continuer : poser      Ils vivent autour de cet endroit", "Lieux": "Clic gauche : placer le lieu"}
 
 
@@ -1388,31 +1440,60 @@ func _creer_ui() -> void:
 	var p := PanelContainer.new()
 	racine.add_child(p)
 	p.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE, Control.PRESET_MODE_MINSIZE, 14)
-	p.custom_minimum_size.x = 320
+	p.custom_minimum_size.x = 400
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 5)
 	p.add_child(v)
-	v.add_child(Style.label("Éditeur de carte", 26, Style.TEXTE, true))
-	var g := GridContainer.new()
-	g.columns = 2
-	for c: String in OUTILS:
-		var b := Style.bouton(c, func(): _choisir(c, ""), 17)
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(b)
-		_onglets[c] = b
-	_onglets["Gomme"].text = "Gomme (X)"
-	v.add_child(g)
-	g.add_theme_constant_override("v_separation", 3)
+	var haut := HBoxContainer.new()
+	v.add_child(haut)
+	var enseigne := Style.label("Éditeur de carte", 24, Style.TEXTE, true)
+	enseigne.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	haut.add_child(enseigne)
+	var gomme := Style.bouton("Gomme (X)", func(): _choisir("Gomme", ""), 15)
+	gomme.toggle_mode = true
+	haut.add_child(gomme)
+	_cherche = LineEdit.new()
+	_cherche.placeholder_text = "Chercher : lit, tonneau, train..."
+	_cherche.clear_button_enabled = true
+	_cherche.text_changed.connect(func(_t): _chercher())
+	_cherche.text_submitted.connect(func(_t): _cherche.release_focus())
+	v.add_child(_cherche)
+	var gf := _grille(v)
+	for f: String in FAMILLES:
+		var bf := _petit_bouton(f, func(): _ouvrir_famille(f), 15)
+		gf.add_child(bf)
+		_familles[f] = bf
+	v.add_child(HSeparator.new())
+	_grille_onglets = _grille(v)
+	for f: String in FAMILLES:
+		for c: String in FAMILLES[f]:
+			var b := _petit_bouton(c, func(): _montrer_vue(c) if f == "Favoris" else _choisir(c, ""), 14)
+			_grille_onglets.add_child(b)
+			_onglets[c] = b
+	_onglets["Gomme"] = gomme
+	_rayons = HFlowContainer.new()
+	_rayons.add_theme_constant_override("h_separation", 3)
+	_rayons.add_theme_constant_override("v_separation", 3)
+	v.add_child(_rayons)
+	_nom_outil = Style.label("", 16, Style.ACCENT)
+	_nom_outil.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(_nom_outil)
 	_curseurs = VBoxContainer.new()
+	_curseurs.add_theme_constant_override("separation", 1)
 	v.add_child(_curseurs)
-	var s := ScrollContainer.new()
-	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(s)
-	_liste = VBoxContainer.new()
+	_defile = ScrollContainer.new()
+	_defile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(_defile)
+	_liste = GridContainer.new()
 	_liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.add_child(_liste)
+	_liste.add_theme_constant_override("h_separation", 4)
+	_liste.add_theme_constant_override("v_separation", 4)
+	_defile.add_child(_liste)
+	var prefs := ConfigFile.new()
+	if prefs.load(PREFS) == OK:
+		favoris = prefs.get_value("editeur", "favoris", [])
+		recents = prefs.get_value("editeur", "recents", [])
 	# Carte, à droite
 	var d := PanelContainer.new()
 	racine.add_child(d)
@@ -1475,7 +1556,7 @@ func _creer_ui() -> void:
 	_aide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	racine.add_child(_aide)
 	_aide.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 18)
-	_aide.offset_left = 350
+	_aide.offset_left = 440
 	_aide.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	# Échap
 	_pause = PanelContainer.new()
@@ -1509,46 +1590,259 @@ func _choisir(c: String, o: String) -> void:
 		_avant_gomme = [categorie, outil]
 	categorie = c
 	taille = maxf(taille, _mini())
-	for k: String in _onglets:
-		_onglets[k].set_pressed_no_signal(k == c)
-	var l: Array = OUTILS[c] if c != "Relief" or dessous == null else RELIEF_DESSOUS
-	match c:
-		"Labo": l = ["Retirer"] + Labo.MATOS.keys()
-		"Horreur": l = ["Retirer"] + Labo.HORREUR.keys()
-		"Lumières": l = ["Retirer"] + Labo.LUMIERES.keys()
-		"Accès":
-			l = ["Retirer"] + ([] if dessous else SousSol.PLANS.values().map(func(x): return "Porte : " + x["nom"])) + DB.CARTES_ACCES.keys().map(func(x): return DB.OBJETS[x]["nom"])
-		"Sol": l = Peinture.SOLS.keys() + ["Effacer le sol peint"] + ([] if dessous else SOLS.keys())
-		"Nature": l = ["Tout arracher"] + ARBRES.keys()
-		"Maisons": l = ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
-		"Objets": l = ["Retirer"] + DECORS.keys()
-		"Loot": l = ["Retirer"] + _caisses().values() + FOUILLES.keys()
-		"Véhicules": l = ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
-		"Zombies", "Blobs", "Humains", "Animaux": l = ["Retirer"] + Presences.catalogue(c).keys()
-		"Camps": l = Presences.catalogue(c).keys() + CAMP_OUTILS + r.bagnes.map(func(x): return "Déplacer : " + x["nom"])
-		"Lieux": l = ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
-	outil = o if o in l else l[0 if c in ["Gomme", "Relief", "Sol", "Routes", "Lieux", "Camps"] else 1]
-	Style.vider(_liste)
-	var groupe := ButtonGroup.new()
-	for n: String in l:
-		var b := Style.bouton(n, func():
-			outil = n
-			_proposer()
-			if categorie == "Camps" and n.begins_with("Déplacer"):
-				for x: Dictionary in r.bagnes:
-					if n == "Déplacer : " + x["nom"]:
-						rot = x["rot"]
-			if categorie in ["Sol", "Camps"]:
-				_maj_curseurs()
-			_maj_fantome(), 17)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.toggle_mode = true
-		b.button_group = groupe
-		b.button_pressed = n == outil
-		_liste.add_child(b)
+	_vue = ""
+	if _cherche.text != "":
+		_cherche.text = ""
+	var l := outils_de(c)
+	outil = o if o in l else l[0 if c in ["Gomme", "Relief", "Sol", "Routes", "Lieux", "Camps"] or c in Catalogue.ONGLETS else 1]
+	if c in Catalogue.ONGLETS:
+		_filtre = Catalogue.filtre(Catalogue.onglet(c)[outil]) if o in l else Catalogue.filtres(c)[0]
+	_garnir()
 	_proposer()
 	_maj_curseurs()
 	_maj_fantome()
+
+
+## Tout ce qu'un onglet propose, quel que soit le rayon ouvert.
+func outils_de(c: String) -> Array:
+	match c:
+		"Relief": return RELIEF_DESSOUS if dessous else OUTILS[c]
+		"Labo": return ["Retirer"] + Labo.MATOS.keys()
+		"Horreur": return ["Retirer"] + Labo.HORREUR.keys()
+		"Lumières": return ["Retirer"] + Labo.LUMIERES.keys()
+		"Accès": return ["Retirer"] + ([] if dessous else SousSol.PLANS.values().map(func(x): return "Porte : " + x["nom"])) + DB.CARTES_ACCES.keys().map(func(x): return DB.OBJETS[x]["nom"])
+		"Sol": return Peinture.SOLS.keys() + ["Effacer le sol peint"] + ([] if dessous else SOLS.keys())
+		"Nature": return ["Tout arracher"] + ARBRES.keys()
+		"Maisons": return ["Retirer"] + Batiment.PLANS.values().map(func(x): return x["nom"]) + ["Tour en ruine"]
+		"Objets": return ["Retirer"] + DECORS.keys()
+		"Loot": return ["Retirer"] + _caisses().values() + FOUILLES.keys()
+		"Véhicules": return ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
+		"Zombies", "Blobs", "Humains", "Animaux": return ["Retirer"] + Presences.catalogue(c).keys()
+		"Camps": return Presences.catalogue(c).keys() + CAMP_OUTILS + r.bagnes.map(func(x): return "Déplacer : " + x["nom"])
+		"Lieux": return ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
+	return Catalogue.onglet(c).keys() if c in Catalogue.ONGLETS else OUTILS[c]
+
+
+func _grille(parent: Control) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 3)
+	g.add_theme_constant_override("v_separation", 3)
+	parent.add_child(g)
+	return g
+
+
+func _petit_bouton(texte: String, action: Callable, taille_texte: int) -> Button:
+	var b := Style.bouton(texte, action, taille_texte)
+	b.toggle_mode = true
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+
+func _ouvrir_famille(f: String) -> void:
+	if f == "Favoris":
+		_montrer_vue("Favoris")
+	else:
+		_choisir(categorie if categorie in FAMILLES[f] else FAMILLES[f][0], outil if categorie in FAMILLES[f] else "")
+
+
+func _montrer_vue(v: String) -> void:
+	_vue = v
+	_garnir()
+
+
+func _chercher() -> void:
+	_vue = "Recherche" if _cherche.text.strip_edges().length() >= 2 else ""
+	_garnir()
+
+
+static func _simple(t: String) -> String:
+	t = t.to_lower()
+	for q: Array in [["éèêë", "e"], ["àâä", "a"], ["îï", "i"], ["ôö", "o"], ["ûùü", "u"], ["ç", "c"]]:
+		for x: String in q[0]:
+			t = t.replace(x, q[1])
+	return t.replace("œ", "oe")
+
+
+## Ce qui correspond à la recherche dans tous les onglets : [onglet, nom]. Le début du nom passe devant, puis le rayon.
+func _trouver() -> Array:
+	var mots := []                   # pour chaque mot tapé, ce qui convient
+	for t in _simple(_cherche.text.strip_edges()).split(" ", false):
+		var m := t.trim_suffix("s") if t.length() > 3 else t
+		var l := [m]
+		for ligne: String in SYNONYMES:
+			if m.length() > 1 and m in ligne.split(" "):
+				l.append_array(ligne.split(" "))
+		mots.append(l)
+	var devant := []
+	var ensuite := []
+	var enfin := []                  # seul le rayon convient, pas le nom
+	for f: String in FAMILLES:
+		for c: String in FAMILLES[f]:
+			if not c in A_POSER and c != "Nature" or dessous and c in SURFACE:
+				continue
+			for n: String in outils_de(c):
+				if n in ["Retirer", "Tout arracher"] or n in CAMP_OUTILS or n.begins_with("Déplacer"):
+					continue
+				var nom := _simple(n)
+				var ou := nom + " " + _simple(c)
+				if c in Catalogue.ONGLETS:
+					ou += " " + _simple(Catalogue.filtre(Catalogue.onglet(c)[n]))
+				var va := func(texte: String) -> bool:
+					return mots.all(func(l): return l.any(func(m): return m in texte if m.length() > 3 else (" " + texte).contains(" " + m)))
+				if va.call(ou):
+					(devant if nom.begins_with(mots[0][0]) else ensuite if va.call(nom) else enfin).append([c, n])
+	return (devant + ensuite + enfin).slice(0, 150)
+
+
+## Remplit la liste : outils de l'onglet, favoris, récents ou recherche.
+func _garnir() -> void:
+	for f: String in FAMILLES:
+		if _vue in ["Favoris", "Récents"]:
+			_famille = "Favoris"
+		elif categorie in FAMILLES[f]:
+			_famille = f
+	for f: String in _familles:
+		_familles[f].set_pressed_no_signal(f == _famille)
+	for c: String in _onglets:
+		_onglets[c].set_pressed_no_signal(c == (_vue if _vue in ["Favoris", "Récents"] else categorie))
+		if c != "Gomme":
+			_onglets[c].visible = _vue != "Recherche" and c in FAMILLES[_famille] and not (dessous and c in SURFACE)
+	var paires := []
+	match _vue:
+		"Favoris": paires = favoris.filter(_existe)
+		"Récents": paires = recents.filter(_existe)
+		"Recherche": paires = _trouver()
+		_:
+			for n: String in outils_de(categorie):
+				if not categorie in Catalogue.ONGLETS or _dans_rayon(Catalogue.onglet(categorie)[n]):
+					paires.append([categorie, n])
+	Style.vider(_rayons)
+	if _vue == "" and categorie in Catalogue.ONGLETS:
+		for f: String in ["Tout"] + Catalogue.filtres(categorie) + ["À fouiller"]:
+			if f == "À fouiller" and not Catalogue.onglet(categorie).values().any(Catalogue.fouillable):
+				continue
+			var b := Style.bouton(f, func():
+				_filtre = "" if f == "Tout" else f
+				_garnir(), 13)
+			b.toggle_mode = true
+			b.set_pressed_no_signal(f == ("Tout" if _filtre == "" else _filtre))
+			_rayons.add_child(b)
+	Style.vider(_liste)
+	_defile.scroll_vertical = 0
+	if paires.is_empty() and _vue != "":
+		_liste.columns = 1
+		_liste.add_child(Style.label({"Favoris": "Clic droit sur une image : l'ajouter ici.", "Récents": "Ce que tu poses apparaîtra ici."}.get(_vue, "Rien ne correspond."), 15, Style.DOUX))
+		return
+	var tuiles := paires.any(func(x): return _image(x[0], x[1]) != null)
+	_liste.columns = 3 if tuiles else 1
+	for x: Array in paires:
+		_liste.add_child(_tuile(x[0], x[1], tuiles))
+	_nom_outil.text = outil
+
+
+func _dans_rayon(m: String) -> bool:
+	if _filtre == "À fouiller":
+		return Catalogue.fouillable(m)
+	return _filtre == "" or Catalogue.filtre(m) == _filtre
+
+
+func _existe(x: Array) -> bool:
+	return (OUTILS.has(x[0]) and x[1] in outils_de(x[0])) and not (dessous and x[0] in SURFACE)
+
+
+func _tuile(c: String, n: String, tuiles: bool) -> Button:
+	var b := Style.bouton(n, func(): _prendre(c, n), 13 if tuiles else 17)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(c == categorie and n == outil)
+	b.set_meta("outil", [c, n])
+	if not tuiles:
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return b
+	b.custom_minimum_size = TUILE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.tooltip_text = n + "\nClic droit : favori"
+	b.add_theme_stylebox_override("normal", Style.boite(Color(0.13, 0.10, 0.07, 0.85), 4, 4))
+	b.add_theme_stylebox_override("hover", Style.boite(Color(0.22, 0.17, 0.11, 0.95), 4, 4))
+	b.add_theme_stylebox_override("pressed", Style.boite(Color(0.30, 0.21, 0.10, 0.95), 4, 4, Style.ACCENT))
+	b.add_theme_stylebox_override("hover_pressed", Style.boite(Color(0.34, 0.24, 0.12, 0.95), 4, 4, Style.ACCENT))
+	b.icon = _image(c, n)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width", 76)
+	b.add_theme_constant_override("v_separation", 0)
+	var etoile := Style.ombre(Style.label("★", 17, Style.ACCENT))
+	etoile.position = Vector2(6, 2)
+	etoile.visible = [c, n] in favoris
+	b.add_child(etoile)
+	b.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			if [c, n] in favoris:
+				favoris.erase([c, n])
+			else:
+				favoris.append([c, n])
+			etoile.visible = [c, n] in favoris
+			_garder_prefs())
+	return b
+
+
+## Prend un outil sans changer ce que montre la liste.
+func _prendre(c: String, n: String) -> void:
+	categorie = c
+	outil = n
+	for b in _liste.get_children():
+		if b is Button:
+			b.set_pressed_no_signal(b.get_meta("outil") == [c, n])
+	_nom_outil.text = n
+	_proposer()
+	if c == "Camps" and n.begins_with("Déplacer"):
+		for x: Dictionary in r.bagnes:
+			if n == "Déplacer : " + x["nom"]:
+				rot = x["rot"]
+	_maj_curseurs()
+	_maj_fantome()
+
+
+func _retenir() -> void:
+	var x := [categorie, outil]
+	if recents.is_empty() or recents[0] != x:
+		recents.erase(x)
+		recents.push_front(x)
+		recents.resize(mini(recents.size(), 45))
+		_garder_prefs()
+
+
+func _garder_prefs() -> void:
+	var prefs := ConfigFile.new()
+	prefs.set_value("editeur", "favoris", favoris)
+	prefs.set_value("editeur", "recents", recents)
+	prefs.save(PREFS)
+
+
+## Image d'un outil, faite d'avance par tools/vignettes.gd, ou null.
+func _image(c: String, n: String) -> Texture2D:
+	return Vignettes.image(cle_image(c, n))
+
+
+## Nom de l'image d'un outil : la chose posée, quel que soit son nom affiché.
+func cle_image(c: String, n: String) -> String:
+	if n in ["Retirer", "Tout arracher"] or not (c in A_POSER or c == "Nature") or n in CAMP_OUTILS or n.begins_with("Déplacer"):
+		return ""
+	if c in Catalogue.ONGLETS:
+		return Catalogue.onglet(c)[n]
+	if c in ["Nature", "Maisons"]:
+		return c + "/" + n
+	var avant := [categorie, outil]
+	categorie = c
+	outil = n
+	var o := _choix()
+	categorie = avant[0]
+	outil = avant[1]
+	return o["modele"] if not o.has("genre") else o["genre"] + "/" + o["modele"]
 
 
 ## Un néon va au plafond, une éclaboussure à hauteur d'homme : l'éditeur propose, on règle ensuite.
@@ -1607,7 +1901,7 @@ func _maj_curseurs() -> void:
 				t.text = q[0] % x
 				_maj_fantome())
 			_curseurs.add_child(h)
-		if categorie == "Labo":
+		if categorie == "Labo" or _est_dalle(_modele()) or _est_pan(_modele()):
 			_curseurs.add_child(Style.bouton("Emboîter murs et sols : " + ("oui" if _aimant else "non"), func():
 				_aimant = not _aimant
 				_maj_curseurs(), 16))
@@ -1633,7 +1927,7 @@ func _maj_curseurs() -> void:
 			t.text = "Nombre par clic : %d" % nombre
 			_maj_fantome())
 		_curseurs.add_child(h)
-	_aide.text = AIDES[categorie] + "\nClic droit maintenu : regarder      " + Commandes.texte("{avant} {gauche} {arriere} {droite} : voler      {sauter} / {accroupi} : monter, descendre      {courir} : plus vite")
+	_aide.text = AIDES.get(categorie, AIDES["Objets"]) + "\nClic droit maintenu : regarder      " + Commandes.texte("{avant} {gauche} {arriere} {droite} : voler      {sauter} / {accroupi} : monter, descendre      {courir} : plus vite")
 
 
 func _type_maison() -> String:

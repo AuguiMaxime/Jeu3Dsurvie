@@ -47,7 +47,7 @@ static func connait(nom: String) -> bool:
 
 
 static func traversable(nom: String) -> bool:
-	return nom.begins_with("#l_sang") or nom.begins_with("#l_mort") or nom in TRAVERSABLES
+	return nom.begins_with("#l_sang") or nom.begins_with("#l_mort") or nom in TRAVERSABLES or Catalogue.a(nom, "x")
 
 
 # ============================================================ Pose
