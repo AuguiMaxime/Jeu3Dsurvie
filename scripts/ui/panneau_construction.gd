@@ -152,7 +152,7 @@ func maj() -> void:
 	var allume: bool = not _id is int or Structures.allume(monde.structures.pieces[_id])
 	var piece: Dictionary = monde.structures.pieces.get(_id, {}) if _id is int else {}
 	var sol := Cultures.etat(piece) if _type in ["potager", "recuperateur"] else []
-	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), _captifs_vus(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", [])])
+	var h := hash([_id, allume, sol, _troupeau_vu(), _garage_vu(), _captifs_vus(), monde.ciel.nuit(), f["inv"], f.get("stock", {}), f.get("stations", []), ChoixRarete.vu(f)])
 	if h == _hash:
 		return
 	_hash = h
@@ -430,8 +430,14 @@ func _recette(o: String, decrire := false) -> void:
 		var d := Style.label(Commandes.texte(DB.OBJETS[o]["desc"]), 14, Style.DOUX)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l[1].add_child(d)
-	var max_ := _prix(l[1], r["cout"])
-	var b := Style.bouton(VERBES.get(o, "Fabriquer"), func(): monde.actions.fabriquer.rpc_id(1, o, 1))
+	var f := monde.local.fiche
+	var rang := ChoixRarete.actuel(f, o)
+	if Rarete.concerne(o):
+		l[1].add_child(ChoixRarete.new(f, o, maj))
+		if rang > 0:
+			l[1].add_child(Style.label(Rarete.bienfait(o, rang), 14, Rarete.COULEURS[rang].lightened(0.3)))
+	var max_ := _prix(l[1], Rarete.cout(o, rang))
+	var b := Style.bouton(VERBES.get(o, "Fabriquer"), func(): monde.actions.fabriquer.rpc_id(1, o, 1, rang))
 	b.disabled = max_ < 1
 	l[0].add_child(b)
 	if max_ > 1 and DB.OBJETS[o]["pile"] * r.get("nb", 1) > 1 or (max_ > 1 and o == "eau_propre"):

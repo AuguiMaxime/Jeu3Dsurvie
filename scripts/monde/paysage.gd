@@ -380,8 +380,8 @@ func _creer_grotte(n: Node3D, c: Dictionary) -> void:
 			g.add_child(mi)
 		var l := OmniLight3D.new()
 		l.light_color = teinte
-		l.light_energy = 2.2
-		l.omni_range = 13.0
+		l.light_energy = 1.1
+		l.omni_range = 8.0
 		l.omni_attenuation = 1.2
 		l.position.y = 1.6
 		l.distance_fade_enabled = true
@@ -412,6 +412,9 @@ func _creer_decor(n: Node3D, d: Dictionary) -> void:
 		Labo.poser(self, n, d["modele"], d["ech"])
 		if d["modele"] in Labo.COULISSANTES:
 			_portes[n.get_meta("chose")] = {"battants": Labo.vantaux(n, d["ech"], not monde.headless), "centre": n.global_position, "face": n.global_basis.z, "angle": 0.0, "t": 0.0, "glisse": d["ech"]}
+		return
+	if MobilierCasino.connait(d["modele"]):
+		MobilierCasino.installer(n, d["modele"], d["ech"], monde.headless)
 		return
 	var corps := _corps(n)
 	if d["modele"].begins_with("#"):
@@ -554,6 +557,8 @@ func abri(p: Vector3) -> float:
 			var q := v.rotated(Vector3.UP, -b["rot"])
 			if absf(q.x) < b["t"]["l"] / 2 and absf(q.z) < b["t"]["p"] / 2 and q.y > -1.0 and q.y < b["t"]["etages"] * 4.0:
 				return 0.7 if b["etat"] == "habitee" else 0.4
+	if monde.casino.dedans(p):
+		return 0.7
 	return 0.4 if sous_roche(p) or gen is GenerateurMonde and gen.sous_un_toit(p) else 0.0
 
 

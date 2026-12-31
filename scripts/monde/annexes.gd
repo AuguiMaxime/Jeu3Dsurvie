@@ -61,14 +61,35 @@ func _tenir_bivouacs() -> void:
 			if monde.joueur_proche(l["pos"], PRESENCE):
 				_presents[id] = []
 				for g: Dictionary in l["gens"]:
-					var d := {"nom": g["nom"], "modele": g["modele"], "annexe": id}
-					var p: Vector3 = g["pos"]
-					p.y = monde.gen.hauteur(p.x, p.z)
-					_presents[id].append(monde.entites.creer("pnj", d, p, g["rot"]).eid)
+					_installer(l, g)
 		elif not monde.joueur_proche(l["pos"], PRESENCE + 60.0):
 			for eid: int in _presents[id]:
 				monde.entites.retirer(eid)
 			_presents.erase(id)
+
+
+## Le premier du bivouac propose les services : on peut le tuer, puis le regretter.
+func _installer(l: Dictionary, g: Dictionary) -> void:
+	var d := {"nom": g["nom"], "modele": g["modele"], "annexe": l["id"]}
+	if g["nom"] == l["gens"][0]["nom"]:
+		if parti(l["id"]):
+			return
+		d.merge({"cle": "bivouac:" + l["id"], "quete": {"genre": "annexe", "titre": "les services du bivouac"}})
+	var p: Vector3 = g["pos"]
+	p.y = monde.gen.hauteur(p.x, p.z)
+	_presents[l["id"]].append(monde.entites.creer("pnj", d, p, g["rot"]).eid)
+
+
+## A-t-on tué celui qui donne les services de ce bivouac ?
+func parti(id: String) -> bool:
+	return monde.regrets.absent("bivouac:" + id)
+
+
+## Ressuscité : il reprend sa place tout de suite si quelqu'un est là pour le voir.
+func revenu(id: String) -> void:
+	if _presents.has(id):
+		var l := monde.lieu_par_id(id)
+		_installer(l, l["gens"][0])
 
 
 func _services(j: Joueur) -> Array:
@@ -237,6 +258,16 @@ func repondre(i: int) -> void:
 			monde.recrues.repondre(j, a, i)
 
 
+## Ce service a-t-il encore un sens ? D'autres ont pu s'en charger entre-temps.
+func tient(j: Joueur, q: Dictionary) -> bool:
+	match q["genre"]:
+		"nettoyer":
+			return not monde._camps.has(q["cible"]) or _combien(q["cible"]) >= 4
+		"chef":
+			return not monde._camps.has(q["cible"]) or _vivants(q["cible"]).get("chef_pillard", 0) > 0
+	return _accueillant(j, monde.lieu_par_id(q["cible"]))
+
+
 func _accepter(j: Joueur, q: Dictionary) -> void:
 	if _services(j).size() >= MAX_SERVICES:
 		return
@@ -348,7 +379,7 @@ func _suivre_services(j: Joueur) -> void:
 		q["ou"] = q["retour"] if q["fini"] else l["pos"]
 		if avant != [q["n"], q["fini"], q["ou"]]:
 			if q["fini"] and not avant[1]:
-				monde.actions.prevenir(j, "C'est fait. Retourne voir %s pour ta récompense." % q["nom"])
+				monde.actions.prevenir(j, ("C'est fait, mais %s n'est plus : ta récompense attend dans l'onglet Regrets ({menu})." if parti(q["donneur"]) else "C'est fait. Retourne voir %s pour ta récompense.") % q["nom"])
 			monde.actions.salir(j)
 
 

@@ -80,3 +80,38 @@ Chez nous, il manque toujours quelque chose.
 # Au hasard : une ligne = une réplique, le jeu en tire une.
 # Mot magique : {argent}
 J'ai ce qu'il me faut. {argent} éclats dans le coffre de la ville : tout le monde y gagne.
+
+
+[Casino : accueil]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+# Les croupiers du casino, quand on s'assoit à une table.
+Faites vos jeux. La fin du monde attendra.
+Bienvenue au Blob d'Or. Ici, on perd avec le sourire.
+Une place vient de se libérer. Ne demande pas pourquoi.
+Les zombies dehors, les jetons dedans. Chacun sa horde.
+
+
+[Casino : tu gagnes]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+La maison paie. La maison n'aime pas ça.
+Bien joué. Reste donc encore un peu.
+Voilà pour toi. Ça reviendra, ça revient toujours.
+
+
+[Casino : tu perds]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+La maison remercie son généreux donateur.
+Pas cette fois. Ni la précédente, si je me souviens bien.
+C'est pour la bonne cause : le toit fuit.
+
+
+[Casino : gros lot]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Blob ! Enfin, je veux dire : BRAVO !
+Quelqu'un va chercher le patron. Et une chaise pour le patron.
+
+
+[Casino : plus un éclat]
+# Au hasard : une ligne = une réplique, le jeu en tire une.
+Plus un éclat ? La sortie est au bout du tapis violet.
+On ne prend pas les chaussures en gage. On ne les prend plus.

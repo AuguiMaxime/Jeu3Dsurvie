@@ -23,7 +23,10 @@ var _boites := []   # [taille, transform]
 ## Renvoie {maille, boites}. boites = [[taille, transform], ...]
 static func obtenir(type: String) -> Dictionary:
 	if not _cache.has(type):
-		var p: Pieces = Labo.new() if type.begins_with("#l_") or type.begins_with("#entree_") else Pieces.new()
+		if type == "#c_salle":
+			_cache[type] = MobilierCasino.salle()
+			return _cache[type]
+		var p: Pieces = MobilierCasino.new() if type.begins_with("#c_") else Labo.new() if type.begins_with("#l_") or type.begins_with("#entree_") else Pieces.new()
 		if type == "#enclos_blobs":          # le nom date des premières cartes ; c'est une boutique depuis
 			var m := Boutiques.boutique_blobs()
 			_cache[type] = {"maille": m.finir(), "boites": m.boites}

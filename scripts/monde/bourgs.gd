@@ -13,6 +13,7 @@ const LISTE := [
 	{"id": "arene_blanchecombe", "genre": "arene", "nom": "Arène de Blanchecombe", "ville": "blanchecombe", "rayon": 23.0, "bord": 18.0},
 	{"id": "arene_ocreval", "genre": "arene", "nom": "Arène d'Ocreval", "ville": "ocreval", "rayon": 23.0, "bord": 18.0},
 	{"id": "arene_noiretang", "genre": "arene", "nom": "Arène de Noirétang", "ville": "noiretang", "rayon": 23.0, "bord": 18.0},
+	{"id": "casino", "genre": "ville", "modele": "casino", "nom": "Blob-Vegas", "milieu": "desert", "pres": "ocreval", "rayon": 77.0, "bord": 40.0},
 ]
 const PETITE := {"genre": "arene", "nom": "Arène", "rayon": 23.0, "bord": 18.0}      # celles ajoutées à la main dans l'éditeur
 const ENTRE_EUX := 260.0         # mètres entre deux villes ajoutées

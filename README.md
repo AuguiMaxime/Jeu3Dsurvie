@@ -52,6 +52,7 @@ Code : `scripts/monde/pieges.gd`, réglages dans la clé `piege` de `DB.CONSTRUC
 ## Événements au hasard
 
 - En ville, de temps en temps : un ivrogne qui veut se battre, un sans-abri, un défi contre des zombies dans l'arène, un fêtard qui paie sa tournée à l'auberge, quelqu'un qui crie une quête. Sur les routes, un inconnu peut proposer un marché : lui dire non peut mal finir.
+- Tous ceux qui donnent une quête peuvent être tués : Mado, les voyageurs des bivouacs, les demandeurs des villes et des routes. L'onglet « Regrets » apparaît alors à côté de Carte, avec la quête principale ou secondaire de chacun, et permet de les ressusciter.
 - Des brigands ou une faction peuvent réclamer de l'argent avant d'attaquer.
 - Jamais deux fois de suite le même événement. Réglages en haut de `scripts/monde/evenements.gd`.
 - Bière et gnôle, dans certaines auberges : la vue tangue, et le verre de trop ressort.
@@ -112,6 +113,7 @@ Dépose un fichier `.ogg`, `.wav` ou `.mp3` dans `assets/sons` avec l'un des nom
 - `scripts/ui/` : interface.
 - `tools/icones.tscn` : refait les icônes après l'ajout d'un objet.
 - `tools/personnages_realistes.py` puis `.tscn` : refabrique têtes, vêtements, coiffures et barbes des survivants ; `tools/corps_realistes.py` puis `.tscn` : les zombies (réglages dans `corps_catalogue.py`). Il faut le paquet npm `ara3d-data` 1.4.0 (variable `ARA3D_DATA`, vers son dossier `assets`).
+- `scripts/monde/regrets.gd` : donneurs de quêtes tués et onglet « Regrets ». Un `Pnj` créé avec `"cle"` (nom unique) et `"quete": {"genre": "principale" ou "annexe", "titre"}` devient tuable, regretté et ressuscitable ; c'est la place prévue pour les personnages de l'histoire.
 - `scripts/monde/factions.gd` : relations, dettes, dons, guerres. `scripts/ville/gouvernement.gd` : achat, conquête, réglages du maître, défenses, assauts. `scripts/entites/soldat.gd` : hommes en armes. `scripts/ui/page_royaume.gd` : l'onglet « Royaume ». Les prix et les seuils sont en haut de ces fichiers et de `societe.gd`.
 - `scripts/monde/crochetage.gd` : compétence de crochetage (durée, chance, bruit par sorte de serrure). Les coffres fermés des maisons sont le dernier meuble de `batiment.gd` (`_coffre`) et s'ouvrent par `fouille.gd`.
 - `scripts/monde/nations.gd` : la vie du monde sans le joueur (PIB, équipement des gardes selon la richesse, commerce entre voisines, guerres entre factions, villes éteintes puis repeuplées). Tous les réglages sont en haut du fichier.

@@ -7,6 +7,14 @@ static var _images := {}
 
 
 static func image(cle: String) -> Texture2D:
+	if MobilierCasino.connait(cle):          # leur planche à part : « tools/vignettes.tscn -- casino »
+		var k: int = MobilierCasino.MEUBLES.values().find(cle)
+		if k >= 0 and not _images.has(cle):
+			var t := AtlasTexture.new()
+			t.atlas = _planches.get_or_add("casino", load("res://assets/vignettes/casino.webp"))
+			t.region = Rect2(k % 16 * COTE, k / 16 * COTE, COTE, COTE)
+			_images[cle] = t
+		return _images.get(cle)
 	if not VignettesDonnees.OU.has(cle):
 		return null
 	if not _images.has(cle):

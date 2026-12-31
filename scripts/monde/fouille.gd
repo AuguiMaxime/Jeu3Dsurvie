@@ -222,6 +222,7 @@ func cases(j: Joueur, cle: String, ouvre := false) -> Variant:
 			_contenus[cle] = Inventaire.vide(TAILLE_EPAVE if est_epave else TAILLE)
 		for l: Array in (_mecanique(j) if est_epave else []) + Butin.tirer(f[0][0], monde.gen.milieu_en(f[1].x, f[1].z)):
 			Inventaire.ajouter(_contenus[cle], l[0], l[1])
+		Rarete.glisser(_contenus[cle], j.fiche, f[0][0])
 		if est_epave:
 			monde.actions.evenement(j, "siphonner", "", 1)
 		_marquer.rpc(cle, monde.temps_jeu)

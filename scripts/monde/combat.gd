@@ -117,7 +117,8 @@ func _changer_fleches(j: Joueur, id: String, sortes: Array) -> void:
 const COUP_DE_FEU := 50         # bruit à partir duquel un tir s'entend de très loin
 
 func tirer(j: Joueur, id: String, dir: Vector3) -> void:
-	var a: Dictionary = DB.OBJETS[id]
+	var rang := Rarete.en_main(j)
+	var a := Rarete.fiche(id, rang)
 	if recharge_en_cours(j) or prets(j.fiche, id) <= 0:
 		return
 	var m := munition(j.fiche, id)
@@ -138,7 +139,7 @@ func tirer(j: Joueur, id: String, dir: Vector3) -> void:
 	if a["vitesse"] > 0.0:
 		monde.entites.montrer_action(j, "tir")
 		var d := _devier(dir, ecart)
-		envoyer(m, id, de, d * a["vitesse"], a.get("chute", 9.0), j, a["degats"] * force)
+		envoyer(m, id, de, d * a["vitesse"], a.get("chute", 9.0), j, a["degats"] * force, Rarete.FORCE[rang])
 		return
 	var plombs: int = a.get("plombs", 1)
 	var fins := PackedVector3Array()
@@ -197,7 +198,7 @@ static func _a_la_tete(e: Entite, p: Vector3) -> bool:
 
 
 static func epargne(e: Entite) -> bool:
-	return e.mort or e is Pnj or e is Sac or e is Survivant or e is Vehicule or (e is Gladiateur and e.paisible()) or (e is Animal and not e.sauvage())
+	return e.mort or (e is Pnj and not e.tuable()) or e is Sac or e is Survivant or e is Vehicule or (e is Gladiateur and e.paisible()) or (e is Animal and not e.sauvage())
 
 
 const PVP := 0.6                 # part des dégâts entre joueurs : les armes sont réglées pour les zombies
@@ -211,7 +212,7 @@ func rival(e: Entite, ident: String) -> bool:
 func intouchable(e: Entite, j: Joueur) -> bool:
 	if not e.mort and j and rival(e, j.ident):
 		return false
-	return e is Joueur or epargne(e)
+	return e is Joueur or epargne(e) or (e is Pnj and j == null)      # un donneur de quêtes ne meurt que de la main d'un joueur
 
 
 static func adouci(e: Entite) -> float:
@@ -310,10 +311,12 @@ static func depart(j: Joueur) -> Vector3:
 	return j.global_position + Vector3.UP * (j.hauteur_tir() + 0.2)
 
 
-func envoyer(objet: String, arme: String, de: Vector3, vitesse: Vector3, chute: float, j: Joueur, degats: float) -> void:
+func envoyer(objet: String, arme: String, de: Vector3, vitesse: Vector3, chute: float, j: Joueur, degats: float, souffle := 1.0) -> void:
 	_num += 1
 	var reprend: bool = randf() < DB.OBJETS[objet].get("reprise", 0.0)
 	_projectile.rpc(_num, objet, arme, de, vitesse, chute, j.eid if j else 0, degats, reprend)
+	if projectiles.has(_num):
+		projectiles[_num].souffle = souffle
 
 
 @rpc("authority", "call_local", "reliable")
@@ -358,7 +361,7 @@ func arrivee(p: Projectile, ou: Vector3, e: Entite) -> void:
 	elif p.objet == p.arme or not d.has("explosion"):
 		monde.bruit(ou, 6.0)
 	if d.has("explosion"):
-		use = exploser(ou, d["explosion"][0], d["explosion"][1], j) or use
+		use = exploser(ou, d["explosion"][0], d["explosion"][1] * p.souffle, j) or use
 	if use and j:
 		monde.actions.user_arme(j, p.arme)
 	if d.has("brasier"):
@@ -371,7 +374,7 @@ func meche_finie(p: Projectile) -> void:
 	var j = monde.entites.liste.get(p.tireur) as Joueur
 	if d.has("explosion"):
 		retirer_projectile(p.num)
-		exploser(p.global_position, d["explosion"][0], d["explosion"][1], j)
+		exploser(p.global_position, d["explosion"][0], d["explosion"][1] * p.souffle, j)
 	elif d.has("fumee"):
 		_zones.append({"genre": "fumee", "pos": p.global_position, "rayon": d["fumee"][0], "reste": d["fumee"][1], "source": 0})
 	elif d.has("leurre"):

@@ -24,10 +24,11 @@ func _ready() -> void:
 	_studio()
 	var ou := {}
 	var planche: Image = null
-	for c: String in Editeur.A_POSER + ["Nature"]:
+	var a_part := "casino" in OS.get_cmdline_user_args()          # la planche du casino, seule
+	for c: String in ["Casino"] if a_part else Editeur.A_POSER.filter(func(x): return x != "Casino") + ["Nature"]:
 		for n: String in e.outils_de(c):
 			var cle := e.cle_image(c, n)
-			if cle == "" or ou.has(cle):
+			if cle == "" or ou.has(cle) or n == Editeur.CASINO_GARNI:
 				continue
 			var scene := Node3D.new()
 			vp.add_child(scene)
@@ -59,6 +60,10 @@ func _ready() -> void:
 			ou[cle] = k
 			scene.free()
 		print("VIGNETTES ", c, " ", ou.size())
+	if a_part:
+		planche.get_region(Rect2i(0, 0, Vignettes.COTE * 16, Vignettes.COTE * ceili(ou.size() / 16.0))).save_webp("res://assets/vignettes/casino.webp", true, 0.86)
+		get_tree().quit()
+		return
 	_ecrire(planche, (ou.size() - 1) / 256)
 	var f := FileAccess.open("res://scripts/monde/vignettes_donnees.gd", FileAccess.WRITE)
 	f.store_string("class_name VignettesDonnees\n## Écrit par tools/vignettes.gd : ne pas modifier à la main. Image de chaque chose à poser, par numéro.\n\nconst OU := %s\n" % JSON.stringify(ou, "\t", false))

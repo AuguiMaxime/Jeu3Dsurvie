@@ -45,6 +45,7 @@ const GROUPES := {
 	"guerre": ["_declaration", "_vengeance", "_raid", "_defenses", "_expedition", "_roi"],
 	"survivant": ["_survivant", "_raccourcis"],
 	"tenue": ["_couture", "_vestiaire", "_glisser", "_usure", "_tenue_sauvegarde"],
+	"plans": ["_plans", "_plans_objets", "_plans_butin", "_plans_sauvegarde"],
 	"vehicules": ["_garage", "_conduite", "_animal_a_bord", "_essence", "_coffre_auto", "_renverser", "_atelier", "_garage_sauvegarde"],
 	"vol": ["_vol", "_vehicules_sauvegarde"],
 	"nations": ["_nations", "_nations_armes", "_nations_eteinte", "_nations_temps", "_nations_sauvegarde"],
@@ -60,6 +61,7 @@ const GROUPES := {
 	"geolier": ["_geolier_emporte"],
 	"bagne": ["_bagne_places", "_bagne_travail", "_bagne_evasion", "_bagne_revolte", "_bagne_ou_prison", "_bagne_sauvegarde"],
 	"convois": ["_convois_route", "_convois_horde", "_convois_brigands", "_convois_tues", "_convois_reveil"],
+	"regrets": ["_regrets_mado", "_regrets_bivouac", "_regrets_demandeur", "_regrets_sauvegarde"],
 	"evenements": ["_alcool", "_passants", "_arene", "_quetes_criees", "_racket", "_raid_paye", "_hasard"],
 	"gladiateurs": ["_glad_lieux", "_glad_defis", "_glad_perdre", "_glad_pari", "_glad_bete"],
 	"glad_bete": ["_glad_bete"],
@@ -67,6 +69,7 @@ const GROUPES := {
 	"arenes_editeur": [],
 	"souterrains": [],
 	"camps": [],
+	"casino": ["_casino_regles", "_casino_ville", "_casino_jouer"],
 }
 const SANS_MONDE := ["generation", "textes", "economie", "editeur", "arenes_editeur", "souterrains", "camps", "refuge"]
 var echecs := 0
@@ -229,7 +232,7 @@ func _generation() -> void:
 
 func _lancer() -> void:
 	print("Démarrage")
-	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "gladiateurs", "glad_bete"].any(func(g): return g in OS.get_cmdline_user_args())
+	Reseau.petite_ile = not ["monde", "aerodromes", "vie", "rencontres", "services", "commerces", "convois", "bruit", "panique_monde", "nations", "bagne", "geolier", "evenements", "regrets", "casino", "gladiateurs", "glad_bete"].any(func(g): return g in OS.get_cmdline_user_args())
 	Reseau.jouer_solo(NOM, 42)
 	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 90000)      # large : avec --fixed-fps, les images défilent plus vite que le chargement
 	m = get_tree().current_scene as Monde
@@ -3629,6 +3632,132 @@ func _survivant() -> void:
 	ok(j().fiche["apparence"] == Apparence.FEMME, "apparence retrouvée après sauvegarde")
 
 
+func _plans() -> void:
+	print("Plans et raretés")
+	sans_zombies()
+	base = plat()
+	aller(base)
+	vider_sac()
+	var f := j().fiche
+	f["plans"] = {}
+	m.structures.poser("etabli", Transform3D(Basis(), base + Vector3(0, 0, 3)))
+	donner("lingot_fer", 50)
+	donner("cuir", 20)
+	m.actions.fabriquer("epee", 1, 1)
+	ok(_compte("epee") == 0, "pas d'épée rare sans le plan")
+	f["inv"][20] = {"id": "plan", "n": 1, "p": "epee", "r": 2}
+	m.actions.salir(j())
+	ok(f["plans"] == {"epee": 2} and _compte("plan") == 0, "le plan est appris et ne prend plus de place")
+	f["inv"][20] = {"id": "plan", "n": 1, "p": "epee", "r": 1}
+	m.actions.salir(j())
+	ok(f["plans"] == {"epee": 2} and _compte("plan") == 1, "un plan déjà connu reste dans le sac")
+	f["inv"][20] = null
+	m.actions.fabriquer("epee", 1, 3)
+	ok(_compte("epee") == 0, "le plan épique ne donne pas le légendaire")
+	m.actions.fabriquer("epee", 1, 2)
+	var i := _case("epee")
+	ok(i >= 0 and f["inv"][i].get("r", 0) == 2 and _compte("lingot_fer") >= 38, "épée épique fabriquée, deux fois plus chère")
+	m.actions.fabriquer("epee", 1)
+	ok(_compte("epee") == 2 and _compte("lingot_fer") <= 33, "l'épée commune se fait toujours")
+	ok(Rarete.station("lance", 1) == "etabli" and Rarete.station("lance", 0) == "", "au-dessus du commun, il faut l'établi")
+	ok(Rarete.cout("pistolet_silencieux", 3)["pistolet"] == 1, "un seul pistolet pour le silencieux légendaire")
+	m.interface.panneau.montrer(m.structures.plus_proche(base + Vector3(0, 0, 3), 1.0, "etabli"))
+	m.interface.panneau._choisir_onglet("Corps à corps")
+	ChoixRarete._choisis["epee"] = 3
+	ok(m.interface.panneau.visible and ChoixRarete.actuel(f, "epee") == 2, "l'établi propose ce qu'on sait faire, pas plus")
+	m.interface.panneau.fermer()
+	for o: String in ["epee", "bonnet", "plan"]:
+		m.interface._montrer_objet({"id": o, "n": 1, "r": 1, "p": "epee"})
+	m.interface.ouvrir_menu("Fabrication")
+	m.interface.fermer_menu()
+
+
+func _plans_objets() -> void:
+	print("Effets des raretés")
+	vider_sac()
+	var f := j().fiche
+	var inv: Array = f["inv"]
+	inv[0] = {"id": "epee", "n": 1, "r": 3}
+	inv[1] = {"id": "epee", "n": 1}
+	f["main"] = 0
+	m.actions.maj_main(j())
+	ok(is_equal_approx(Rarete.fiche("epee", Rarete.en_main(j()))["degats"], DB.OBJETS["epee"]["degats"] * 1.5), "l'épée légendaire frappe moitié plus fort")
+	inv[0]["u"] = DB.solidite("epee")
+	ok(Inventaire.etat(inv[0]) > 0.6, "et tient trois fois plus longtemps")
+	Inventaire.deplacer(inv, 0, inv, 1)
+	ok(inv[1].get("r", 0) == 3 and inv[0].get("r", 0) == 0, "deux épées de rareté différente s'échangent")
+	ok(Commerce.use(100, Inventaire.etats(inv, "epee"), 1) == 100, "la commune se vend en premier")
+	Inventaire.retirer(inv, "epee", 1)
+	ok(inv[0] == null and inv[1].get("r", 0) == 3, "la légendaire est gardée")
+	var coffre := Inventaire.vide(4)
+	Inventaire.transferer(inv, 1, coffre)
+	ok(coffre[0].get("r", 0) == 3, "rangée au coffre, elle reste légendaire")
+	Inventaire.deplacer(coffre, 0, inv, 5)
+	ok(inv[5].get("r", 0) == 3 and inv[5]["u"] == DB.solidite("epee"), "reprise aussi, avec son usure")
+	inv[2] = {"id": "armure", "n": 1}
+	m.actions.utiliser(2)
+	var avant := Actions.protection(f)
+	inv[2] = {"id": "armure", "n": 1, "r": 3}
+	m.actions.utiliser(2)
+	ok(Actions.protection(f) > avant and f["raretes"] == {"armure": 3} and inv[2].get("r", 0) == 0, "la cuirasse légendaire protège mieux")
+	m.actions.retirer_equipement("armure")
+	ok(f["raretes"].is_empty() and inv.any(func(c): return c != null and c["id"] == "armure" and c.get("r", 0) == 3), "enlevée, elle garde sa rareté")
+	m.entites.creer_sac(j().global_position, [{"id": "epee", "n": 1, "r": 1}, {"id": "epee", "n": 1}], "Essai")
+	ok(m.ramassage.lister(j()).filter(func(l): return l["objet"] == "epee").size() == 2, "au sol, les deux raretés se distinguent")
+
+
+func _plans_butin() -> void:
+	print("Trouver des plans")
+	vider_sac()
+	var f := j().fiche
+	f["plans"] = {}
+	var tous := DB.RECETTES.keys().filter(Rarete.concerne)
+	ok(tous.all(func(o): return DB.RECETTES[o].get("nb", 1) == 1 and DB.OBJETS[o]["pile"] == 1), "%d objets ont leurs plans" % tous.size())
+	ok(Rarete.CHANCES.keys().all(func(s): return Butin.GENRES.has(s) or s.trim_prefix("caisse:") in ["boss", "chef"] or DB.BUTIN_CAISSES.has(s.trim_prefix("caisse:"))), "chaque source de plans existe")
+	var n := 0
+	while n < 1000:
+		var c = Rarete.tirer(f, "coffre")
+		if c == null:
+			break
+		if not Rarete.apprendre(f, c):
+			ok(false, "plan inutile : %s" % c)
+			break
+		n += 1
+	ok(f["plans"].size() == tous.size() and f["plans"].values().all(func(r): return r == 3), "on peut tout débloquer, sans doublon (%d plans)" % n)
+	f["plans"] = {}
+	for i in m.gen.caisses.size():
+		if m.gen.caisses[i]["table"] == "camp":
+			var vus := 0
+			for k in 200:
+				m._contenus.erase(i)
+				vus += int(m.contenu_caisse(i).any(func(c): return c != null and c["id"] == "plan" and c.has("p")))
+			ok(vus > 8 and vus < 65, "les caisses des camps en cachent (%d sur 200)" % vus)
+			break
+
+
+func _plans_sauvegarde() -> void:
+	print("Plans et sauvegarde")
+	var f := j().fiche
+	f["plans"] = {"arc": 3}
+	vider_sac()
+	f["inv"][4] = {"id": "arc", "n": 1, "r": 3}
+	Actions._porter(f, "tete", {"id": "casque_cuir", "n": 1, "r": 1})
+	m.enregistrer()
+	Reseau.retour_menu()
+	await attendre(0.5)
+	Reseau.petite_ile = true
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	await attendre(0.5)
+	f = j().fiche
+	ok(f["plans"] == {"arc": 3} and f["inv"][4].get("r", 0) == 3 and f["raretes"] == {"tete": 1}, "plans, armes et tenues rares sont gardés")
+	for cle: String in ["plans", "raretes"]:        # une partie d'avant les plans
+		f.erase(cle)
+	m.actions.salir(j())
+	ok(Rarete.connue(f, "arc") == 0 and Actions.piece_portee(f, "tete") == {"id": "casque_cuir", "n": 1}, "une ancienne partie continue sans rien perdre")
+
+
 func _couture() -> void:
 	print("Machine à coudre")
 	sans_zombies()
@@ -6052,6 +6181,139 @@ func _arene() -> void:
 	ok(not m.arenes.en(j().global_position) and f["argent"] == argent and c["ids"].is_empty(), "ramené en ville, sans gain")
 
 
+func _pnj(cle: String) -> Pnj:
+	for p: Pnj in m.entites.de_genre("pnj"):
+		if p.donnees.get("cle", "") == cle and not p.mort:
+			return p
+	return null
+
+
+func _regrets_mado() -> void:
+	print("Tuer Mado, puis la ressusciter")
+	sans_zombies()
+	var mado := _pnj("refuge:mado")
+	var nour := _pnj("refuge:nour")
+	var place := mado.global_position
+	ok(m.combat.intouchable(nour, j()) and not m.combat.intouchable(mado, j()) and m.combat.intouchable(mado, null), "Mado est tuable, par un joueur seulement ; Nour ne l'est pas")
+	aller(mado.global_position + mado.avant() * 1.4)
+	await attendre(0.3)
+	j().repit = 0.0
+	j().fiche["pv"] = j().fiche["pv_max"]
+	m.actions._frapper(j(), {}, mado.global_position - j().global_position)
+	ok(mado.pv < mado.pv_max and mado.en_colere() and not mado.mort, "un coup de poing la blesse et la fâche")
+	ok(await jusqua(func(): return j().fiche["pv"] < j().fiche["pv_max"] - 1.0, 8), "elle se défend")
+	m.interface.ouvrir_menu("Sac")
+	ok(not m.interface._boutons_onglets["Regrets"].visible, "pas encore d'onglet Regrets")
+	m.interface.fermer_menu()
+	mado.blesser(999.0, j())
+	ok(mado.mort and m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "principale", "morte : un regret, quête principale")
+	ok(m.interface._messages.get_children().any(func(l): return "destiné à donner une quête principale" in l.text), "le message le dit")
+	ok("Regrets" in m.interface._objectif.text, "l'objectif renvoie à l'onglet : " + m.interface._objectif.text)
+	m.interface.ouvrir_menu("Regrets")
+	ok(m.interface._boutons_onglets["Regrets"].visible and m.interface._page_regrets._liste.find_children("*", "Button", true, false).size() == 1, "l'onglet apparaît, avec un bouton")
+	m.interface._page_regrets._liste.find_children("*", "Button", true, false)[0].pressed.emit()
+	await attendre(0.3)
+	m.interface.fermer_menu()
+	mado = _pnj("refuge:mado")
+	ok(mado != null and mado.global_position.distance_to(place) < 1.0 and m.regrets.liste.is_empty() and m.entites.de_genre("pnj").filter(func(p): return p.nom == "Mado").size() == 1, "elle revient à sa place")
+	var q: int = j().fiche["quete"]
+	m.actions._parler(j(), mado)
+	ok(j().fiche["quete"] == q + 1, "et sa quête se fait")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_bivouac() -> void:
+	print("Tuer un voyageur de bivouac")
+	var l := m.lieu_par_id("bivouac_0")
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	var p := _pnj("bivouac:bivouac_0")
+	m.actions._parler(j(), p)
+	m.annexes.repondre(0)
+	var q: Dictionary = j().fiche["annexes"][0]
+	p.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["genre"] == "annexe" and m.regrets.liste[0]["lieu"] == l["nom"], "regret, quête secondaire : " + m.regrets.liste[0]["lieu"])
+	aller(l["pos"] + Vector3(500, 0, 0))
+	await jusqua(func(): return not m.annexes._presents.has("bivouac_0"), 8.0)
+	aller(l["pos"] + Vector3(2, 0, 2))
+	await jusqua(func(): return m.annexes._presents.has("bivouac_0"), 8.0)
+	ok(_pnj("bivouac:bivouac_0") == null and m.annexes._presents["bivouac_0"].size() == 1, "il ne revient pas tout seul")
+	m.regrets.ressusciter("bivouac:bivouac_0")
+	p = _pnj("bivouac:bivouac_0")
+	ok(p != null and m.regrets.liste.is_empty(), "ressuscité")
+	q["fini"] = true
+	var argent: int = j().fiche["argent"]
+	m.actions._parler(j(), p)
+	ok(j().fiche["argent"] == argent + q["gain"] and j().fiche["annexes"].is_empty(), "il paie le service promis")
+	m.interface._dialogue.visible = false
+
+
+func _regrets_demandeur() -> void:
+	print("Tuer un demandeur de la route")
+	for k in 30:
+		_nature_libre()
+		await attendre(0.3)
+		sans_zombies()
+		if m.evenements.heler(j()):
+			break
+	var s: Dictionary = m.evenements.scenes[-1]
+	var e: Passant = m.entites.liste[s["eid"]]
+	aller(e.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	s.merge({"objet": "bois", "nb": 3, "gain": 40})
+	e.blesser(999.0, j())
+	ok(m.regrets.liste.size() == 1 and m.regrets.liste[0]["nom"] == e.nom, "regret : %s, %s" % [e.nom, m.regrets.liste[0]["titre"]])
+	await attendre(1.2)
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	ok(m.regrets.liste.is_empty() and m.evenements.scenes.size() == 1 and m.regrets.exporter()["liste"].size() == 1, "ressuscité près du joueur, et gardé par la sauvegarde")
+	s = m.evenements.scenes[-1]
+	var r: Passant = m.entites.liste[s["eid"]]
+	ok(r.nom == e.nom and r.global_position.distance_to(j().global_position) < 20.0 and r.paisible(), "la même personne, sans rancune")
+	m.evenements._retirer(s, r)
+	ok(m.regrets.liste.size() == 1, "reparti sans réponse : de nouveau dans les regrets")
+	m.regrets.ressusciter(m.regrets.liste[0]["cle"])
+	s = m.evenements.scenes[-1]
+	r = m.entites.liste[s["eid"]]
+	aller(r.global_position + Vector3(1.3, 0, 0))
+	await attendre(0.2)
+	vider_sac()
+	donner("bois", 3)
+	var argent: int = j().fiche["argent"]
+	m.convois.parler(j(), r)
+	m.interface._repondre(0)
+	ok(j().fiche["argent"] == argent + 40, "sa quête se fait")
+	r.blesser(999.0, j())
+	ok(m.regrets.liste.is_empty(), "quête déjà faite : plus de regret")
+
+
+func _regrets_sauvegarde() -> void:
+	print("Regrets et sauvegarde")
+	var p := _pnj("refuge:mado")
+	p.blesser(999.0, j())
+	m.enregistrer()
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(_pnj("refuge:mado") == null and m.regrets.liste.size() == 1, "Mado reste morte et dans les regrets")
+	m.regrets.ressusciter("refuge:mado")
+	ok(_pnj("refuge:mado") != null, "ressuscitée après rechargement")
+	m.enregistrer()
+	var s := m._lire(NOM)
+	s.erase("regrets")
+	var f := FileAccess.open(Monde.chemin(NOM), FileAccess.WRITE)
+	f.store_var(s)
+	f.close()
+	Reseau.sauvegarde = ""
+	m.quitter()
+	await attendre(1.0)
+	Reseau.jouer_solo(NOM, 0)
+	await jusqua(func(): return get_tree().current_scene is Monde and get_tree().current_scene.charge, 60)
+	m = get_tree().current_scene as Monde
+	ok(m.charge and _pnj("refuge:mado") != null and m.regrets.liste.is_empty(), "une partie d'avant les regrets se charge")
+
+
 func _quetes_criees() -> void:
 	print("Quêtes criées")
 	var f := j().fiche
@@ -6944,7 +7206,7 @@ func _editeur() -> void:
 		var rates := []
 		for b in e._liste.get_children():
 			var n: String = b.text
-			if n in ["Retirer", Editeur.OTER_LABO]:
+			if n in ["Retirer", Editeur.OTER_LABO, Editeur.OTER_CASINO]:
 				continue
 			var avant := w.paysage._choses.filter(func(x): return not x.is_empty()).size()
 			faire.call(c, n, p + Vector3(-30, 0, 70), 1)
@@ -7223,7 +7485,7 @@ func _souterrains() -> void:
 			continue
 		e._choisir(c, "")
 		for texte: String in e._liste.get_children().map(func(b): return b.text):
-			if texte in ["Retirer", Editeur.OTER_LABO]:
+			if texte in ["Retirer", Editeur.OTER_LABO, Editeur.OTER_CASINO]:
 				continue
 			var avant := w.paysage._choses.size()
 			faire.call(c, texte, a + Vector3(6, 0, 2))
@@ -8773,3 +9035,139 @@ func _arenes_editeur() -> void:
 	ok(w.colisees.lieux.has("arene_plus_1") and w.colisees.lieux["arene_plus_1"]["pos"].distance_to(p) < 1.0, "poser une nouvelle arène")
 	Reseau.retour_menu()
 	await attendre(0.5)
+# ============================================================ Casino
+
+## Joue n parties et renvoie [ce qui est rendu pour 100 misés, parties restées bloquées].
+func _casino_rend(jeu: String, arg: Variant, n: int, suite: Callable) -> Array:
+	var p := PartieCasino.new(jeu)
+	p.alea.seed = 7
+	var c := [0, 0]
+	p.bourse = func() -> int: return 100000
+	p.payer = func(x: int) -> void: c[int(x < 0)] += absi(x)
+	var bloque := 0
+	for i in n:
+		var v := p.agir("miser", arg)
+		for k in 200:
+			if v["phase"] != "jeu":
+				break
+			var a: Array = suite.call(v)
+			v = p.agir(a[0], a[1])
+		bloque += int(v["phase"] != "fini")
+	return [100.0 * c[1] / maxi(c[0], 1), bloque]
+
+
+func _casino_regles() -> void:
+	print("Casino : les règles")
+	var rien := func(_v): return ["", null]
+	for l: Array in [["machine", 10, rien], ["roulette", {"rouge": 10, "d2": 10, "c1": 10}, rien], ["baccara", {"joueur": 20, "banque": 20}, rien], ["craps", {"passe": 10, "champ": 10}, func(_v): return ["lancer", null]], ["sic_bo", {"petit": 10, "f3": 10}, rien],
+		["roue", {"1": 10, "2": 10}, rien], ["bataille", 10, func(_v): return ["guerre", null]], ["course", [10, 2], rien],
+		["blackjack", 20, func(v): return ["tirer" if v["totaux"][v["active"]] < 12 or (v["totaux"][v["active"]] < 17 and v["total_croupier"] >= 7) else "rester", null]]]:
+		var r := _casino_rend(l[0], l[1], 12000, l[2])
+		ok(r[1] == 0 and r[0] > 78.0 and r[0] < 104.0, "%s rend %.0f éclats pour 100 misés" % [l[0], r[0]])
+	for n in range(1, PartieCasino.KENO_MAX + 1):          # calculé : au hasard, les gros lots font trop varier
+		var c := func(a: int, b: int) -> float: return range(b).reduce(func(x, i): return x * (a - i) / (i + 1.0), 1.0)
+		var p := PartieCasino.paie_keno(n)
+		var s: float = p.keys().reduce(func(x, k): return x + p[k] * c.call(10, k) * c.call(30, n - k) / c.call(40, n), 0.0)
+		ok(s > 0.85 and s < 0.95 and _casino_rend("keno", [10, range(1, n + 1)], 50, rien)[1] == 0, "keno à %d numéros rend %.0f pour 100" % [n, s * 100])
+	var r := _casino_rend("poker", 10, 60, func(_v): return ["suivre", null])
+	ok(r[1] == 0 and r[0] > 20.0 and r[0] < 180.0, "poker : 60 parties jusqu'au bout")
+	ok(_casino_rend("video_poker", 10, 500, func(_v): return ["changer", [0, 1]])[1] == 0, "vidéo poker : 500 parties jusqu'au bout")
+	# Mains : du plus faible au plus fort
+	var mains := [[0, 15, 4, 19, 8, 23, 12], [0, 13, 4, 19, 8, 23, 25], [0, 13, 4, 17, 8, 23, 25], [0, 13, 26, 17, 8, 23, 25], [12, 13, 1, 15, 3, 21, 23], [1, 3, 5, 7, 9, 24, 25], [0, 13, 26, 4, 17, 21, 23], [0, 13, 26, 39, 17, 21, 23], [12, 0, 1, 2, 3, 24, 23], [12, 11, 10, 9, 8, 13, 14]]
+	ok(range(10).all(func(i): return PartieCasino.valeur(mains[i])[0] == i), "les dix mains de poker sont reconnues %s" % [mains.map(func(x): return PartieCasino.valeur(x)[0])])
+	ok(PartieCasino.mieux(PartieCasino.valeur([0, 13, 12, 4, 6]), PartieCasino.valeur([26, 39, 11, 17, 19])) > 0, "à paire égale, la plus haute carte gagne")
+	ok(PartieCasino.total([12, 25, 7]) == 21 and PartieCasino.total([12, 11]) == 21 and PartieCasino.total([8, 9, 10]) == 30, "l'as vaut 1 ou 11")
+	# Rien ne se gagne avec une demande truquée
+	var p := PartieCasino.new("roulette")
+	var paye := [0]
+	p.bourse = func() -> int: return 100000
+	p.payer = func(x: int) -> void: paye[0] += x
+	for faux: Variant in [null, -50, {"rouge": -50}, {"rouge": 9999}, {"n99": 10}, {"n-1": 10}, {5: 10}, {"rouge": 5.5}, {}, "rouge", [1, 2]]:
+		p.agir("miser", faux)
+	ok(paye[0] == 0 and p.phase == "mise", "mises truquées refusées")
+	p = PartieCasino.new("blackjack")
+	p.bourse = func() -> int: return 3
+	ok(p.agir("miser", 10)["phase"] == "mise", "pas de mise à crédit")
+	p.bourse = func() -> int: return 1000
+	for i in 40:
+		var v := p.agir("miser", 10)
+		if v["phase"] == "jeu":
+			ok(v["croupier"][1] == -1 and not v.keys().any(func(c): return c.begins_with("_")), "la carte cachée du croupier n'est pas envoyée")
+			break
+
+
+func _casino_ville() -> void:
+	print("Casino : la ville")
+	var v: Ville = m.villes.get("casino")
+	ok(v != null, "la ville du casino a trouvé sa place")
+	if v == null:
+		return
+	var plan := v.plan
+	ok(plan.centre.distance_to(m.lieu_par_id("ocreval")["pos"]) < 1600.0 and m.gen.milieu_en(plan.centre.x, plan.centre.z) == "desert", "en plein désert, à %d m d'Ocreval" % plan.centre.distance_to(m.lieu_par_id("ocreval")["pos"]))
+	var gene := []
+	for i in plan.terrains.size():
+		var e := plan._emprise(plan.terrains[i])
+		for k in i:
+			if e.intersects(plan._emprise(plan.terrains[k])):
+				gene.append([plan.terrains[i]["type"], plan.terrains[k]["type"]])
+		if (plan.masses + plan.champs + plan.rues + [plan.cimetiere, plan.halle]).any(func(r): return r.intersects(e)):
+			gene.append([plan.terrains[i]["type"], i, "mord sur autre chose"])
+		if not [e.position, e.end, Vector2(e.position.x, e.end.y), Vector2(e.end.x, e.position.y)].all(func(q): return plan.dedans(q, 0.5)):
+			gene.append([plan.terrains[i]["type"], i, "sort de l'enceinte"])
+	for d in plan.decor:
+		if d["solide"] and d["modele"] != "#c_salle" and not d.has("y"):
+			var e := PlanVille.emprise_decor(d)
+			if plan.masses.any(func(r): return r.intersects(e)) or plan.terrains.any(func(t): return plan._emprise(t).intersects(e)):
+				gene.append(d["modele"])
+	ok(gene.is_empty(), "rien ne se chevauche %s" % [gene])
+	await v.dresser(func(_x: float): pass)
+	ok(v.prison.existe() and v.societe.gens.size() >= 15, "%d habitants, une prison" % v.societe.gens.size())
+	var jeux := {}
+	for t: Dictionary in m.casino.tables():
+		jeux[t["jeu"]] = jeux.get(t["jeu"], 0) + 1
+	ok(PartieCasino.JEUX.keys().all(func(x): return jeux.has(x)), "les douze jeux sont là : %s" % [jeux])
+
+
+func _casino_jouer() -> void:
+	print("Casino : jouer")
+	var v: Ville = m.villes["casino"]
+	calmer()
+	var ui := m.interface.casino
+	var muets := []
+	# On entre à pied par la grande porte
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, -8), 0.3))
+	await attendre(1.0)
+	j().lacet = 0.0
+	Input.action_press("avant")
+	await attendre(2.2)
+	Input.action_release("avant")
+	var q := j().global_position - v.plan.centre
+	ok(q.z < -13.5 and m.casino.dedans(j().global_position), "on entre dans le casino en marchant (z = %.1f)" % q.z)
+	ok(m.paysage.abri(j().global_position) > 0.5, "il y fait bon")
+	var vus := {}
+	for t: Dictionary in m.casino.tables():
+		if vus.has(t["jeu"]):
+			continue
+		vus[t["jeu"]] = true
+		var devant: Vector3 = t["inverse"].affine_inverse() * Vector3(0, 0.1, t["demi"].y + 0.6)
+		m.actions.teleporter(j(), devant)
+		await attendre(0.25)
+		var c := m.casino.cible(j().global_position, (t["pos"] - devant) * Vector3(1, 0, 1), j())
+		if c.get("id") != t["pos"] or j().global_position.distance_to(devant) > 0.7:
+			muets.append([t["jeu"], c, j().global_position - devant])
+			continue
+		j().fiche["argent"] = 500
+		m.actions.interagir("casino", c["id"])
+		if not ui.visible or ui.v["jeu"] != t["jeu"]:
+			muets.append(t["jeu"] + " : ne s'ouvre pas")
+			continue
+		ui.demander("miser", {"rouge": 10} if t["jeu"] == "roulette" else {"passe": 10} if t["jeu"] == "craps" else {"joueur": 10} if t["jeu"] == "baccara" else {"petit": 10} if t["jeu"] == "sic_bo" else {"1": 10} if t["jeu"] == "roue" else [10, [3, 4]] if t["jeu"] == "keno" else [10, 1] if t["jeu"] == "course" else 10)
+		if ui.v["mise"] < 10 or j().fiche["argent"] != 500 - ui.v["mise"] + ui.v["gain"]:
+			muets.append([t["jeu"], ui.v, j().fiche["argent"]])
+		ui.fermer()
+	ok(muets.is_empty() and vus.size() == 12, "les douze jeux se jouent et la bourse suit %s" % [muets])
+	m.actions.teleporter(j(), v.plan.monde(Vector2(0, 5), 0.3))
+	await attendre(0.2)
+	var avant: int = j().fiche["argent"]
+	m.casino.jouer.rpc_id(1, "miser", [10, 1])
+	ok(j().fiche["argent"] == avant, "on ne joue pas de loin")

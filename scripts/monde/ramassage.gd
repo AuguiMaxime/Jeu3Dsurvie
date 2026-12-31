@@ -54,12 +54,15 @@ func lister(j: Joueur) -> Array:
 			continue
 		for c in cases:
 			if c != null:
-				objets[c["id"]] = objets.get(c["id"], 0) + c["n"]
+				var s := Inventaire.sorte(c)
+				if not objets.has(s):
+					objets[s] = [c["id"], Rarete.nom(c), 0]
+				objets[s][2] += c["n"]
 	var r := []
 	for t: String in plantes:
 		r.append({"cle": "n:" + t, "objet": DB.NATURE[t]["butin"].keys()[0], "nom": DB.NATURE[t]["nom"], "nb": plantes[t]})
 	for o: String in objets:
-		r.append({"cle": "o:" + o, "objet": o, "nom": DB.nom_objet(o), "nb": objets[o]})
+		r.append({"cle": "o:" + o, "objet": objets[o][0], "nom": objets[o][1], "nb": objets[o][2]})
 	return r
 
 
@@ -112,7 +115,7 @@ func prendre(voulu: String) -> void:
 		if cases == null:
 			continue
 		for i in cases.size():
-			if cases[i] == null or (voulu != "" and voulu != "o:" + cases[i]["id"]):
+			if cases[i] == null or (voulu != "" and voulu != "o:" + Inventaire.sorte(cases[i])):
 				continue
 			var o: String = cases[i]["id"]
 			var avant: int = cases[i]["n"]

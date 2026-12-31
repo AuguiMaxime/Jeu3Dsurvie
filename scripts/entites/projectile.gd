@@ -12,6 +12,7 @@ var vitesse := Vector3.ZERO
 var chute := 9.0
 var tireur := 0
 var degats := 0.0
+var souffle := 1.0         # chez l'hôte : un lanceur rare fait exploser plus fort
 var reprend := false        # se ramasse une fois planté
 var dort := false           # posé : ne bouge plus
 var _def := {}

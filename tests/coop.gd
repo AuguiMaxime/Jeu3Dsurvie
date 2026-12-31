@@ -11,12 +11,15 @@ func _ready() -> void:
 	reparent(get_tree().root)
 	get_tree().current_scene = null
 	var hote := "hote" in OS.get_cmdline_user_args()
-	var grande := "grande" in OS.get_cmdline_user_args()
+	var casino := "casino" in OS.get_cmdline_user_args()
+	var grande := "grande" in OS.get_cmdline_user_args() or casino
 	if "ville" in OS.get_cmdline_user_args():
 		Reseau.port += 1          # les deux essais de coop tournent en même temps
 	if "pvp" in OS.get_cmdline_user_args():
 		Reseau.port += 2
 		Reseau.pvp = hote
+	if casino:
+		Reseau.port += 3
 	Reglages.apparence = Apparence.DEFAUT.duplicate() if hote else Apparence.FEMME.duplicate()
 	Reglages.pseudo = "Hote" if hote else "Invite"
 	if hote:
@@ -32,7 +35,7 @@ func _ready() -> void:
 	if m == null:
 		get_tree().quit(1)
 		return
-	await call(("_hote" if hote else "_invite") + ("_grande" if grande else ("_ville" if "ville" in OS.get_cmdline_user_args() else ("_pvp" if "pvp" in OS.get_cmdline_user_args() else ""))))
+	await call(("_hote" if hote else "_invite") + ("_casino" if casino else "_grande" if grande else ("_ville" if "ville" in OS.get_cmdline_user_args() else ("_pvp" if "pvp" in OS.get_cmdline_user_args() else ""))))
 	print("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs)
 	get_tree().quit(mini(echecs, 1))
 
@@ -396,7 +399,7 @@ func _hote_grande() -> void:
 func _invite_grande() -> void:
 	var j := m.local
 	ok(await jusqua(func(): return not j.fiche.is_empty(), 5), "fiche reçue")
-	ok(m.grand and m.villes.size() == 20, "l'invité reçoit la grande carte")
+	ok(m.grand and m.villes.size() == 20 + m.gen.bourgs.filter(func(b): return b.has("pos") and Bourgs.fiche(b)["genre"] == "ville").size(), "l'invité reçoit la grande carte")
 	var c := m.structures.plus_proche(m.gen.caisses[0]["pos"], 0.5, "coffre")
 	ok(c > 0, "même terrain que chez l'hôte")
 	var boss := func(): return m.entites.de_genre("zombie").filter(func(z): return z.type == "matriarche")
@@ -544,3 +547,37 @@ func _invite_ville() -> void:
 	ok(await jusqua(func(): return m.interface._dialogue.visible and m.interface._reponses.size() == 2, 5), "la boîte aux lettres me propose de payer")
 	m.interface._repondre(0)
 	ok(await jusqua(func(): return j.fiche["argent"] < 500, 5), "j'ai payé")
+
+
+# ============================================================ Au casino
+
+func _hote_casino() -> void:
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 2, 60), "l'invité est arrivé")
+	var inv: Joueur = m.entites.joueurs().filter(func(x): return not x.local)[0]
+	inv.fiche["argent"] = 500
+	var t: Dictionary = m.casino.tables().filter(func(x): return x["jeu"] == "blackjack")[0]
+	m.actions.teleporter(inv, t["inverse"].affine_inverse() * Vector3(0, 0.1, t["demi"].y + 0.6))
+	ok(await jusqua(func(): return m.casino._parties.has(inv.pair), 20), "l'invité s'assoit à une table")
+	ok(await jusqua(func(): return m.entites.joueurs().size() == 1, 40), "il quitte, l'hôte continue")
+
+
+func _invite_casino() -> void:
+	var j := m.local
+	var ui := m.interface.casino
+	var c := {}
+	ok(await jusqua(func():
+		c.merge(m.casino.cible(j.global_position, Vector3.FORWARD, j), true)
+		return not c.is_empty(), 25), "je vois la table de blackjack")
+	ok(m.casino.tables().size() > 30, "%d jeux chez moi aussi" % m.casino.tables().size())
+	await attendre(0.5)
+	m.actions.interagir.rpc_id(1, "casino", c["id"])
+	ok(await jusqua(func(): return ui.visible, 5) and ui.v["argent"] == 500, "l'écran du jeu s'ouvre")
+	ui.demander("miser", 50)
+	ok(await jusqua(func(): return ui.v["phase"] != "mise", 5) and ui.v["mise"] == 50, "ma mise est prise")
+	ok(ui.v["phase"] == "fini" or ui.v["croupier"][1] == -1, "je ne vois pas la carte cachée")
+	for k in 12:
+		await attendre(0.5)
+		if ui.v["phase"] == "jeu":
+			ui.demander("rester")
+	ok(ui.v["phase"] == "fini", "la main se termine")
+	ok(await jusqua(func(): return j.fiche["argent"] == 500 - ui.v["mise"] + ui.v["gain"], 5), "ma bourse suit : %d" % j.fiche["argent"])
