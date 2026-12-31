@@ -669,6 +669,7 @@ func _process(delta: float) -> void:
 		terrain.maj_herbe(p)
 		var dessous := sous_sols.en(p) if not edition or sous_sols.ouvert_edition != "" else null
 		ciel.sous_terre = (dessous != null and not (edition and sous_sols.lumiere)) or arenes.en(p)
+		ciel.eclaire = arenes.en(p)
 		ciel.chantier = edition and dessous != null
 		ciel.ambiance(Vector4.ZERO if dessous else gen.milieux(p.x, p.z), (1.0 if ciel.sous_terre else 0.0) if dessous or ciel.sous_terre else paysage.noirceur(p), p, delta)
 

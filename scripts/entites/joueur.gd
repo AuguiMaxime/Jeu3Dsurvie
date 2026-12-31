@@ -710,6 +710,11 @@ func tenir(id: String) -> void:
 	if DB.OBJETS[id].get("lumiere", false):
 		var f := Effets.flamme(0.55)
 		f.position = mi.position + pose * Vector3(0, 0.38, 0)
+		# La torche porte plus loin que sa petite flamme : c'est elle qui fait voir la nuit et sous terre
+		for l in f.find_children("*", "OmniLight3D", true, false):
+			l.light_energy = 3.6
+			l.omni_range = 15.0
+			l.omni_attenuation = 1.1
 		_mi_main.add_child(f)
 		_flamme = f
 
