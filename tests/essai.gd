@@ -707,7 +707,7 @@ func _loot_revient() -> void:
 	ok(m.contenu_caisse(i) == garnie, "et une seule fois")
 	m._contenus[i] = {"jour": 1, "cases": Inventaire.vide(8)}
 	ok(not Inventaire.est_vide(m.contenu_caisse(i)), "une caisse d'une ancienne partie se remplit aussi")
-	m.garage._fouillee(7, m.temps_jeu)
+	m.garage.epaves[7] = m.temps_jeu
 	ok(m.garage.vide(7), "épave fouillée : vide")
 	m.temps_jeu += 3601.0
 	ok(not m.garage.vide(7), "une heure plus tard, elle a de nouveau quelque chose")
