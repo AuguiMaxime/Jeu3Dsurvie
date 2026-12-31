@@ -22,7 +22,7 @@ func _ready() -> void:
 	var apres := r.exporter()
 	var fautes := 0
 	for c: String in avant:
-		if c == "bagnes":
+		if c in ["bagnes", "bourgs"]:
 			continue
 		var pareil := _pareil(avant[c], apres[c])
 		fautes += int(not pareil)
@@ -33,6 +33,20 @@ func _ready() -> void:
 			if o != null:
 				pres = minf(pres, Vector2(o["pos"].x - b["pos"].x, o["pos"].z - b["pos"].z).length())
 		print("  camp %s (%s) en %d, %d ; objet posé le plus proche : %.0f m" % [b["nom"], b["faction"], b["pos"].x, b["pos"].z, pres])
+	for b: Dictionary in r.bourgs:
+		if b.get("absent", false):
+			print("  bourg %s : pas de place, ou retiré" % b["id"])
+			continue
+		var x := Bourgs.fiche(b)
+		var pres := INF
+		var gene := 0
+		for o in r.objets:
+			if o != null:
+				var d := Vector2(o["pos"].x - b["pos"].x, o["pos"].z - b["pos"].z).length()
+				pres = minf(pres, d)
+				gene += int(d < x["rayon"] + x["bord"])
+		print("  bourg %s en %d, %d ; objet posé le plus proche : %.0f m" % [x["nom"], b["pos"].x, b["pos"].z, pres])
+		fautes += gene
 	print("RIEN N'EST PERDU, %d camps" % r.bagnes.size() if fautes == 0 else "%d DIFFÉRENCE(S)" % fautes)
 	get_tree().quit(int(fautes > 0))
 

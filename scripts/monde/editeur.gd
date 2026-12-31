@@ -23,6 +23,8 @@ const A_POSER := ["Maisons", "Objets", "Labos entiers", "Labo", "Horreur", "Lumi
 const CREATURES := ["Zombies", "Blobs", "Humains", "Animaux", "Camps"]
 const REGLABLES := ["Objets", "Labo", "Horreur", "Lumières", "Loot", "Intérieur", "Nourriture", "Rue", "Immeubles", "Industrie", "Transports", "Ruines", "Paysage", "Militaire"]      # on choisit leur hauteur et leur taille
 const OTER_LABO := "Supprimer un labo entier"
+const NEUVE := "Nouvelle arène"
+const OTER_BOURG := "Supprimer une arène ou sa ville"
 const CAMP_OUTILS := ["Nouveau camp", "Changer le propriétaire", "Supprimer le camp"]
 const SURFACE := ["Camps", "Routes", "Nature", "Lieux"]                     # n'existent pas sous terre
 const RELIEF_DESSOUS := ["Creuser la roche", "Reboucher", "Monter le sol", "Baisser le sol", "Aplanir le sol", "Lisser le sol", "Monter le plafond", "Baisser le plafond"]
@@ -246,7 +248,7 @@ func _viser() -> void:
 				_curseur = Vector3(ou.x, gen.hauteur(ou.x, ou.z), ou.z)
 	_montrer_vise()
 	var pinceau := categorie in ["Relief", "Sol", "Routes", "Nature"]
-	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0}.get(outil, 30.0) if categorie == "Lieux" else Bagnes.RAYON if _outil_camp() else 3.0)
+	var large: float = taille if pinceau else ({"Camp de zombies": 34.0, "Grotte et son monstre": PlanGrotte.RAYON, "Hameau en ruine": 30.0, NEUVE: Bourgs.PETITE["rayon"], OTER_BOURG: 6.0}.get(outil, _rayon_deplace()) if categorie == "Lieux" else Bagnes.RAYON if _outil_camp() else 3.0)
 	if monde.terrain.mat_sol:
 		monde.terrain.mat_sol.set_shader_parameter("pinceau", Vector4(_curseur.x, _curseur.z, large, 1.0) if _curseur != Vector3.INF else Vector4.ZERO)
 	_cercle.visible = dessous != null and pinceau and _curseur != Vector3.INF
@@ -713,7 +715,9 @@ func _cliquer() -> void:
 			else:
 				_entamer()
 		"Lieux":
-			if outil.begins_with("Déplacer"):
+			if outil == NEUVE or outil == OTER_BOURG:
+				_gerer_bourg()
+			elif outil.begins_with("Placer : ") or outil.begins_with("Déplacer"):
 				_deplacer()
 			else:
 				_ajouter_lieu()
@@ -1475,14 +1479,70 @@ func _place_libre(p: Vector3, rayon: float, sauf: String) -> bool:
 	return true
 
 
+func _rayon_deplace() -> float:
+	var nom := outil.get_slice(" : ", 1)
+	for l in gen.lieux:
+		if l["nom"] == nom:
+			return l["rayon"]
+	return 30.0
+
+
+## Ce que la carte retient des villes et arènes ajoutées. Le terrain doit se recalculer : on enregistre et on rouvre.
+func _gerer_bourg() -> void:
+	var avant: Array = gen.bourgs.duplicate(true)
+	if outil == OTER_BOURG:
+		var l: Array = gen.lieux.filter(func(x): return x.has("bourg") and Vector2(x["pos"].x - _curseur.x, x["pos"].z - _curseur.z).length() < x["rayon"])
+		if l.is_empty():
+			_dire("Vise une arène, ou la ville bâtie autour.")
+			return
+		for k in gen.bourgs.size():
+			if gen.bourgs[k]["id"] == l[0]["id"]:
+				if Bourgs.LISTE.any(func(f): return f["id"] == l[0]["id"]):
+					gen.bourgs[k] = {"id": l[0]["id"], "absent": true}      # « Placer : ... » la remettra
+				else:
+					gen.bourgs.remove_at(k)
+				break
+	else:
+		if not _place_libre(_curseur, Bourgs.PETITE["rayon"], ""):
+			return
+		var n := 1
+		while gen.bourgs.any(func(x): return x["id"] == "arene_plus_%d" % n):
+			n += 1
+		gen.bourgs.append({"id": "arene_plus_%d" % n, "nom": "Arène %d" % n, "pos": Vector3(_curseur.x, maxf(_curseur.y, 1.5), _curseur.z), "rot": rot})
+	_rouvrir(avant)
+
+
+## Enregistre, puis recalcule la carte. « avant » : les places d'avant, si l'enregistrement échoue.
+func _rouvrir(avant: Array) -> void:
+	r.bourgs = gen.bourgs
+	if enregistrer():
+		Reseau.editer(Retouches.lire(r.nom))
+	else:
+		gen.bourgs = avant
+		r.bourgs = avant
+
+
 ## Une ville ou un village change de place : les routes se retracent, il faut recalculer la carte.
 func _deplacer() -> void:
-	var nom := outil.trim_prefix("Déplacer : ")
+	var nom := outil.trim_prefix("Déplacer : ").trim_prefix("Placer : ")
+	for b: Dictionary in gen.bourgs:
+		var f := Bourgs.fiche(b)
+		if f["nom"] == nom:
+			if _place_libre(_curseur, f["rayon"], f["id"]):
+				var avant: Array = gen.bourgs.duplicate(true)
+				b.erase("absent")
+				b["pos"] = Vector3(_curseur.x, maxf(_curseur.y, 1.5), _curseur.z)
+				b["rot"] = rot if f["genre"] == "arene" else 0.0
+				_rouvrir(avant)
+			return
 	for l in gen.lieux:
 		if l["nom"] == nom and not l["id"].contains("_plus_"):
 			if not _place_libre(_curseur, l["rayon"], l["id"]):
 				return
 			r.deplaces[l["id"]] = Vector2(_curseur.x, _curseur.z)
+			for b: Dictionary in gen.bourgs:         # son arène la suit
+				if Bourgs.fiche(b).get("ville", "") == l["id"] and b.has("pos"):
+					b["pos"] += Vector3(_curseur.x, maxf(gen.hauteur(_curseur.x, _curseur.z), 3.0), _curseur.z) - l["pos"]
 			if enregistrer():
 				Reseau.editer(Retouches.lire(r.nom))
 			return
@@ -1805,7 +1865,7 @@ func outils_de(c: String) -> Array:
 		"Véhicules": return ["Retirer"] + DB.VEHICULES.values().map(func(x): return x["nom"])
 		"Zombies", "Blobs", "Humains", "Animaux": return ["Retirer"] + Presences.catalogue(c).keys()
 		"Camps": return Presences.catalogue(c).keys() + CAMP_OUTILS + r.bagnes.map(func(x): return "Déplacer : " + x["nom"])
-		"Lieux": return ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine"] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole"]).map(func(x): return "Déplacer : " + x["nom"])
+		"Lieux": return ["Camp de zombies", "Grotte et son monstre", "Hameau en ruine", NEUVE, OTER_BOURG] + gen.lieux.filter(func(x): return x["type"] in ["ville", "village", "metropole", "arene"]).map(func(x): return "Déplacer : " + x["nom"]) + gen.bourgs.filter(func(x): return x.get("absent", false)).map(func(x): return "Placer : " + Bourgs.fiche(x)["nom"])
 	return Catalogue.onglet(c).keys() if c in Catalogue.ONGLETS else OUTILS[c]
 
 
@@ -1869,7 +1929,7 @@ func _trouver() -> Array:
 			if not c in A_POSER and c != "Nature" or dessous and c in SURFACE:
 				continue
 			for n: String in outils_de(c):
-				if n in ["Retirer", "Tout arracher", OTER_LABO] or n in CAMP_OUTILS or n.begins_with("Déplacer"):
+				if n in ["Retirer", "Tout arracher", OTER_LABO, OTER_BOURG] or n in CAMP_OUTILS or n.begins_with("Déplacer"):
 					continue
 				var nom := _simple(n)
 				var ou := nom + " " + _simple(c)

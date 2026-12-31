@@ -11,6 +11,8 @@ const ENDUITS := [Color(0.80, 0.70, 0.52), Color(0.84, 0.78, 0.66), Color(0.72, 
 const VOLETS := [Color(0.22, 0.34, 0.30), Color(0.28, 0.36, 0.45), Color(0.45, 0.20, 0.15), Color(0.42, 0.38, 0.28), Color(0.24, 0.26, 0.22)]
 const TOITS := [Color(0.42, 0.20, 0.13), Color(0.47, 0.25, 0.16), Color(0.36, 0.19, 0.14), Color(0.20, 0.22, 0.25), Color(0.26, 0.26, 0.27)]
 
+const SPECIAUX := ["arene"]      # villes bâties autour d'une grande bâtisse : chacune a sa fonction « _tracer_... »
+
 var id := "hauteroche"
 var nom := "Hauteroche"
 var faction := "libres"      # à qui elle appartient quand elle se gouverne seule
@@ -40,6 +42,9 @@ var halle := Rect2()
 var decor: Array[Dictionary] = []       # {modele, x, z, rot, ech, solide}
 var lampadaires: Array[Vector2] = []
 var cimetiere := Rect2()
+var fontaine := true         # sur la place des villes et des villages
+var masses: Array[Rect2] = []           # ce que la grande bâtisse d'une ville spéciale occupe au sol : on n'y marche pas, on n'y bâtit pas
+var accueil := Vector2(0, 8)            # où l'on arrive en ville
 var prison := Rect2()        # posée par Prison, une fois tout le reste en place
 var _masque: Image
 var _alea := RandomNumberGenerator.new()
@@ -56,6 +61,10 @@ func _init(graine: int, c: Vector3, genre := "ville", tour := 0) -> void:
 		return
 	if modele == "fondee":
 		_tracer_fondee()
+		_retenir()
+		return
+	if modele in SPECIAUX:
+		call("_tracer_" + modele)
 		_retenir()
 		return
 	_tracer_rues()
@@ -108,6 +117,64 @@ func _tracer_village() -> void:
 	_objet("props/van", 38.0, 20.0, 0.4, 1.0)
 	_objet("ressources/wood-log-stack", -37.5, 19.5, 0.2, 1.2)
 	for essai in 26:
+		var q := Vector2(_alea.randf_range(-dx + 6, dx - 6), _alea.randf_range(-dz + 4, dz - 4))
+		if _libre(q, 1.1) and dedans(q, 3.0) and not rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
+			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 5], q.x, q.y, _alea.randf() * TAU, 0.85)
+	_cultiver()
+
+
+## La ville de l'arène : tout tourne autour d'elle. Une place ronde, les bâtiments de la cité face à la piste, trois avenues, des maisons et des champs.
+func _tracer_arene() -> void:
+	dx = 78.0
+	dz = 63.0
+	coin = 20.0
+	ouverture = 7.0
+	fontaine = false
+	accueil = Vector2(0, 35.5)
+	enclos = Vector2(-31.0, 31.0)
+	parc = Vector2(-31.5, -30.0)
+	rondes = [Vector2(35, 0), Vector2(26, 28), Vector2(0, 35), Vector2(-26, 25), Vector2(-35, 0), Vector2(-24, -26), Vector2(0, -35), Vector2(26, -27), Vector2(60, 0), Vector2(-60, 0), Vector2(0, 52)]
+	groupes = [Vector2(9, 35.5), Vector2(-10, 35), Vector2(24, 24.5), Vector2(-23, 26), Vector2(35.5, 9), Vector2(-35.5, 8), Vector2(24, -26), Vector2(-24, -25), Vector2(10, -35.5), Vector2(50, 1), Vector2(-50, -1), Vector2(0, 48)]
+	postes = {"chantier": Vector2(36.5, 33.0), "bois": Vector2(-66.0, 17.5), "epaves": [Vector2(66.0, 17.5), Vector2(-66.0, -18.5)]}
+	rues = [Rect2(36, -4, dx - 22, 8), Rect2(-dx - 14, -4, dx - 22, 8), Rect2(-4, 36, 8, dz - 22), Rect2(-38, -38, 76, 76)]
+	_tracer_enceinte()
+	for z in range(-32, 32, 2):                 # l'arène elle-même (voir Colisees)
+		var l := ceilf(sqrt(maxf(31.5 * 31.5 - minf(absf(z), absf(z + 2)) ** 2, 0.0)))
+		masses.append(Rect2(-l, z, l * 2, 2))
+	_batir("mairie", 0, -44.8, 0)
+	_batir("taverne", 16.5, -44.2, 0)
+	_batir("caserne", 31.5, -43.9, 0)
+	terrains[-1]["nom"] = "École des gladiateurs"
+	_batir("infirmerie", -16.0, -43.7, 0)
+	_batir("boulangerie", -30.0, -43.8, 0)
+	_batir("forge", 13.5, 43.6, PI)
+	_batir("entrepot", 28.0, 44.2, PI)
+	_rangee(["petite_maison", "maison"], -34.0, -6.0, 38.0, false)
+	for nord in [true, false]:
+		var bord := -4.0 if nord else 4.0
+		_rangee(["maison", "petite_maison", "petite_maison"], 42.0, 73.0, bord, nord)
+		_rangee(["petite_maison", "petite_maison", "maison"], -73.0, -42.0, bord, nord)
+	halle = Rect2(25.6, 26.4, 8.6, 7.0)
+	for i in 2:
+		for c in [-1, 1]:
+			etals.append({"pos": Vector2(halle.get_center().x + c * 2.5, halle.position.y + 1.8 + i * 3.3), "rot": -PI / 2 if c > 0 else PI / 2})
+	cimetiere = Rect2(-7, -61.0, 14, 8)
+	champs = [Rect2(43, -35, 18, 13), Rect2(-61, -35, 18, 13), Rect2(43, 21, 18, 13), Rect2(-61, 21, 18, 13)]
+	for t in terrains:
+		cours.append(_emprise(t).grow(2.0))
+	for k in 8:
+		var a := k * TAU / 8 + TAU / 16
+		lampadaires.append(Vector2.from_angle(a) * 34.6)
+	for x in [-68.0, -54.0, 54.0, 68.0]:
+		lampadaires.append(Vector2(x, -3.7))
+	lampadaires.append_array([Vector2(-3.7, 46), Vector2(3.7, 55)])
+	for a in [0.35, 1.2, 1.95, 2.8, 4.3, 5.15]:
+		var q := Vector2.from_angle(a) * 33.6
+		_objet("mobilier/banc", q.x, q.y, atan2(cos(a), sin(a)), 1.25)
+	_objet("props/van", 66.0, 20.5, 0.4, 1.0)
+	_objet("props/truck", -66.0, -21.5, 1.2, 1.0)
+	_objet("ressources/wood-log-stack", -66.0, 20.0, 0.2, 1.2)
+	for essai in 50:
 		var q := Vector2(_alea.randf_range(-dx + 6, dx - 6), _alea.randf_range(-dz + 4, dz - 4))
 		if _libre(q, 1.1) and dedans(q, 3.0) and not rues.any(func(r: Rect2): return r.grow(0.8).has_point(q)):
 			_objet(["ville/tonneau", "ville/caisses", "ressources/pallet-wood", "foret/bush-1-e", "foret/tree-1-a"][_alea.randi() % 5], q.x, q.y, _alea.randf() * TAU, 0.85)
@@ -278,6 +345,9 @@ func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> Stri
 			return "Trop près d'un autre bâtiment."
 		if seuil(e, terrains[i]["rot"]).intersects(r):
 			return "Tu boucherais la porte d'un bâtiment."
+	for c in masses:
+		if c.grow(0.6).intersects(r):
+			return "La place est déjà prise."
 	if type != "etal":
 		for rue in rues:
 			if rue.intersects(r):
@@ -297,7 +367,7 @@ func empeche(type: String, x: float, z: float, rot: float, etats: Array) -> Stri
 	if modele == "fondee":
 		points.append(tourne(Vector2(0, 1)))
 	else:
-		if Rect2(0.5, -3.5, 7, 7).intersects(r) or Rect2(enclos - Vector2.ONE * 2.8, Vector2.ONE * 5.6).intersects(r):
+		if (fontaine and Rect2(0.5, -3.5, 7, 7).intersects(r)) or Rect2(enclos - Vector2.ONE * 2.8, Vector2.ONE * 5.6).intersects(r):
 			return "La place est déjà prise."
 		if vend_des_betes() and Rect2(parc - Boutiques.PARC / 2, Boutiques.PARC + Vector2(0, 1.4)).grow(0.3).intersects(r):
 			return "La place est déjà prise."
@@ -522,6 +592,11 @@ static func cultures(c: Rect2, i: int, alea: RandomNumberGenerator) -> Array[Dic
 
 func _objet(modele: String, x: float, z: float, rot: float, ech: float) -> void:
 	decor.append({"modele": modele, "x": x, "z": z, "rot": rot, "ech": ech, "solide": true})
+
+
+## Petite ville à palissade, avec les commerces d'un village.
+func bourgade() -> bool:
+	return modele == "village" or modele in SPECIAUX
 
 
 ## Le point (en mètres autour du centre) est-il dans les remparts ?

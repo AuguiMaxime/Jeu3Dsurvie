@@ -390,7 +390,7 @@ func _dessiner_boussole() -> void:
 		var d: Vector3 = l["pos"] - monde.local.global_position
 		var t: String = l["type"]
 		var loin := Vector2(d.x, d.z).length()
-		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire", "bagne"] else 900.0)):
+		if not t in Carte.PETITS and loin > 45.0 and (not monde.grand or loin < (350.0 if t in ["bivouac", "infeste", "nid", "repaire", "bagne", "arene"] else 900.0)):
 			ajouter.call(l["pos"], l["nom"] if monde.grand else {"village": "Village", "camp": "Camp", "ville": "Ville"}[t], Carte.signe(t), Style.TEXTE, carte.couleur(l))
 	# Un nom qui en toucherait un autre descend d'une ligne
 	var pris: Array[Rect2] = []

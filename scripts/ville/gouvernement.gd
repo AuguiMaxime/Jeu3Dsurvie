@@ -534,7 +534,7 @@ func assaut(genre: String, n: int) -> void:
 		if genre == "zombies":
 			eids.append(ville.monde.entites.creer("zombie", {"type": ville.monde._type_zombie(p), "raid": dedans, "ville": ville.plan.id}, p).eid)
 		else:
-			eids.append(ville.monde.factions.recruter(genre, p, {"ville": ville.plan.id, "but": ville.plan.monde(Vector2(0, 9), 0.05)}).eid)
+			eids.append(ville.monde.factions.recruter(genre, p, {"ville": ville.plan.id, "but": ville.plan.monde(ville.plan.accueil + Vector2.DOWN, 0.05)}).eid)
 	_assaut = {"genre": genre, "eids": eids, "t": 0.0, "nb": n}
 	s.noter(_jour(), "%s attaque%s la ville !" % [qui, "" if genre == "zombies" else "nt"])
 	_crier("%s attaque%s %s !" % [qui, "" if genre == "zombies" else "nt", ville.plan.nom])

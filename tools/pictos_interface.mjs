@@ -25,6 +25,7 @@ const P = {
 	repaire: p("M12 10l18 6 48 54-8 8L16 28z") + p("M84 10l-18 6-48 54 8 8 54-50z") + p("M58 66l8-8 8 8 12 12-10 10-12-14zM38 66l-8-8-8 8-12 12 10 10 12-14z", S),
 	bagne: p("M8 34C28 12 68 12 88 34c-22-10-58-10-80 0z") + p("M43 22h10v64H43z", S) + `<g fill="none" stroke="${C}" stroke-width="6"><ellipse cx="24" cy="62" rx="12" ry="8"/><ellipse cx="72" cy="62" rx="12" ry="8"/></g>`,
 	bivouac: p("M48 18 90 82H6z") + p("M48 18 90 82H62z", S, 'class="nu"') + trou("M48 44l14 38H34z") + `<path d="M48 22 40 8M48 22l8-14" stroke="${C}" stroke-width="5" stroke-linecap="round"/>`,
+	arene: p("M6 40c0-14 19-24 42-24s42 10 42 24v36c-8 6-24 10-42 10S14 82 6 76z") + p("M16 40c0-8 14-14 32-14s32 6 32 14-14 13-32 13-32-5-32-13z", N, 'class="nu"') + trou("M14 78V64a5 5 0 0 1 10 0v17zM31 83V68a5 5 0 0 1 10 0v16zM55 84V68a5 5 0 0 1 10 0v15zM72 81V64a5 5 0 0 1 10 0v14z"),
 	ruine: p("M14 82V34l12 6 8-14v22l12-6 6 14 14-8v14l16 6v14z") + trou("M24 56h9v12h-9zM50 64h9v9h-9z"),
 	isole: p("M48 26 78 50v30H18V50z") + trou("M41 80V62h14v18z"),
 	// --- Quêtes et repères

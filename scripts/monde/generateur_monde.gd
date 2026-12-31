@@ -26,6 +26,7 @@ const FEUILLUS := ["foret/tree-1-a", "foret/tree-1-b", "foret/tree-7-a"]
 var version := 4                    # 2 : parties commencées avant les aérodromes, 3 : avant le remplissage (il s'y ajoute après coup)
 var remplir := true                 # faux dans l'éditeur, pour une carte dessinée avant le remplissage
 var menagees: Array = []            # x, z, rayon : bases et affaires des joueurs, où une ancienne partie ne reçoit rien de neuf
+var occupes: Array = []             # x, z, rayon : ce qu'une partie commencée a bâti ou laissé, pour y poser les nouvelles villes ailleurs
 var nb_avant := {}                  # nombre de lieux, décors, caisses et maisons avant le remplissage
 var peint: Peinture            # sols peints dans l'éditeur, ou null
 var cote_sol := 513
@@ -70,6 +71,7 @@ func generer(g: int) -> void:
 	_semer()
 	if version >= 4:
 		_remplir()
+		Bourgs.batir(self, occupes)       # avant les retouches : pour l'éditeur, c'est le relief d'origine
 	base = hauteurs
 	base_sol = sol
 	base_route = masque_route
@@ -77,6 +79,7 @@ func generer(g: int) -> void:
 		_retoucher()
 	if version < 4 and remplir:
 		_remplir()
+		Bourgs.batir(self, occupes)
 	# À la fin : les caisses déjà numérotées dans les parties commencées gardent leur numéro
 	for b in batiments + tours:
 		equiper(b)
