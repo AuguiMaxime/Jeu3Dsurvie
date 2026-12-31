@@ -24,7 +24,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	seed(5)
 	for nom in ["village", "foret", "camp", "base", "nuit", "zombies", "animaux", "mer", "hud", "sac", "tenue", "craft", "construction", "carte", "dialogue", "main", "portraits", "fond", "boussole", "postures", "gestes", "armes", "mains", "feu", "morts", "impacts", "marche", "blobs", "travail", "commerce", "boutiques", "chien", "ordres", "porter", "enclos", "ville", "interieurs", "ville_nuit", "registre", "logis", "gestion", "royaume", "nations", "siege", "fonder", "ville_vivante", "captif",
-			"assommer", "captifs", "styles", "epouvante", "panneaux", "autour", "fuite", "perche", "competences", "potager",
+			"assommer", "captifs", "styles", "epouvante", "nage", "panneaux", "autour", "fuite", "perche", "competences", "potager",
 			"arene", "blober", "blobs_ville", "coffre", "prison", "vie_convoi", "etabli", "pieges", "garage", "negoce", "especes", "elevage", "menu_mondes", "detruire", "grand_fouille", "grand_plan", "grand_foret", "grand_neige", "grand_desert", "grand_marais", "grand_ruine", "grand_tour", "grand_village", "grand_porte", "grand_grotte", "grand_boss", "grand_route", "grand_hameau", "grand_carte", "grand_refuge", "vehicules", "conduite", "grand_aerodrome", "vie_infeste", "vie_nid", "vie_repaire", "vie_bivouac", "vie_village", "vie_isoles", "vie_piege", "vie_service", "vie_carte", "vie_bagne"]:
 		if (voulues.is_empty() and not m.grand) or nom in voulues:
 			await call("_" + nom)
@@ -2411,3 +2411,26 @@ func _arene() -> void:
 		if c["etat"] == "combat":
 			break
 	await photo("arene_combat", 9)
+
+
+## Le crawl, huit images d'un même tour de bras, vu de côté.
+func _nage() -> void:
+	m.ciel.heure = 11.0
+	m.interface._hud.visible = false
+	var j := m.local
+	j.set_physics_process(false)
+	j.global_position.y += 6.0
+	j.rotation.y = PI / 2
+	j.tenir("")
+	var c := _cam(j.global_position + Vector3(0.9, 1.4, 3.2), j.global_position + Vector3(0.0, 0.6, 0.0))
+	c.fov = 45
+	await _avancer(j, 1.0)
+	for k in 8:
+		for i in 8:
+			j.etat = "nage"
+			j.animer(TAU / (7.0 * 0.6) / 64.0)
+		await photo("nage_%d" % k, 1)
+	c.queue_free()
+	j.etat = "repos"
+	j.set_physics_process(true)
+	m.interface._hud.visible = true

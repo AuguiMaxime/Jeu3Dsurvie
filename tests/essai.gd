@@ -13,7 +13,7 @@ const GROUPES := {
 	"detruire": ["_construction", "_detruire", "_portes_sens"],
 	"fouille": ["_fouilles", "_mondes"],
 	"combat": ["_zombie", "_capture", "_tir"],
-	"zombies": ["_murs", "_fuite"],
+	"zombies": ["_murs", "_fuite", "_en_courant"],
 	"styles": ["_styles"],
 	"assommer": ["_assommer_chance", "_assommer_zombie", "_assommer_humain", "_assommer_ville", "_assommer_duel"],
 	"captifs": ["_captifs_zombie", "_captifs_poteau", "_captifs_cellule", "_captifs_ville"],
@@ -25,7 +25,7 @@ const GROUPES := {
 	"blobs": ["_construction", "_conteneurs", "_blob_immortel", "_blob_achat", "_blob_travail", "_blob_atelier", "_blob_jardin", "_blob_elevage", "_blob_tout", "_marche", "_blob_sauvegarde"],
 	"animaux": ["_construction", "_conteneurs", "_dressage", "_travail", "_sauvegarde"],
 	"elevage": ["_chien", "_blesse", "_inconscient", "_enclos", "_naissance", "_elevage_sauvegarde", "_ferme", "_repas_seuls"],
-	"ordres": ["_compagnon", "_passage", "_conge", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
+	"ordres": ["_compagnon", "_passage", "_emmure", "_se_defend", "_conge", "_collier", "_especes", "_a_la_base", "_panneau", "_centres", "_survivants", "_aguerri", "_ordres_sauvegarde"],
 	"economie": [],
 	"textes": [],
 	"ville": ["_ville_passages", "_ville_vie", "_ville_reserves", "_ville_violence", "_ville_sauvegarde"],
@@ -2665,6 +2665,29 @@ func _compagnon() -> void:
 	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 8.0, 5), "il me rejoint même parti très loin")
 
 
+## Un joueur qui ne s'arrête jamais prend quand même des coups.
+func _en_courant() -> void:
+	print("Zombies : frapper en avançant")
+	sans_zombies()
+	var p := plat()
+	for cas: Array in [["coureur", 5.0], ["rodeur", 2.6]]:
+		aller(p)
+		await attendre(0.3)
+		var z := m.entites.creer("zombie", {"type": cas[0]}, p + Vector3(0, 0.3, 1.7)) as Zombie
+		z._cible = j()
+		var t := 0.0
+		var coups := 0
+		while t < 5.0:                      # il court droit devant, le zombie aux trousses
+			await get_tree().physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+			coups += int(j().fiche["pv"] < 99.0)
+			j().fiche["pv"] = 100.0
+			var q := j().global_position + Vector3(0, 0, -cas[1] / Engine.physics_ticks_per_second)
+			j().global_position = Vector3(q.x, maxf(m.gen.hauteur(q.x, q.z) + 0.05, q.y), q.z)
+		ok(coups >= 3, "%s : %d coups reçus en 5 s en fuyant à %.1f m/s" % [cas[0], coups, cas[1]])
+		sans_zombies()
+
+
 ## Il ne reste ni sur le seuil d'une porte, ni devant.
 func _passage() -> void:
 	print("Laisser la porte libre")
@@ -2691,6 +2714,47 @@ func _passage() -> void:
 	aller(base + Vector3(20, 0.2, 0))
 	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 4.0, 12), "il repart avec moi")
 	m.structures._retirer(sid)
+
+
+## Enfermé entre quatre murs, il finit par les traverser.
+func _emmure() -> void:
+	print("Coincé derrière un mur")
+	sans_zombies()
+	aller(base + Vector3(0, 0.2, 9))
+	var sids := []
+	for a in 4:
+		var b := Basis(Vector3.UP, a * PI / 2)
+		sids.append(m.structures.poser("mur", Transform3D(b, base + b * Vector3(0, 0, 1.5)), j().ident))
+	rex.ordre = "suivre"
+	rex._cible = null
+	rex.global_position = base + Vector3(0, 0.3, 0)
+	ok(await jusqua(func(): return rex.global_position.distance_to(j().global_position) < 4.0, 6), "il me rejoint à travers les murs (%.1f m)" % rex.global_position.distance_to(j().global_position))
+	ok(await jusqua(func(): return rex.is_on_floor() and rex._fantome == Vector3.INF, 2), "et reprend pied")
+	for sid: int in sids:
+		m.structures._retirer(sid)
+
+
+## Frappé, il rend les coups, même passif, affaibli ou loin de moi.
+func _se_defend() -> void:
+	print("Il se défend lui-même")
+	aller(base + Vector3(0, 0.2, 25))
+	rex.ordre = "rester"
+	for cas: Array in [["defendre", 1.0], ["passif", 1.0], ["defendre", 0.2]]:
+		sans_zombies()
+		rex.global_position = base + Vector3(0, 0.3, 0)
+		rex.poste = rex.global_position
+		rex._cible = null
+		rex._riposte = 0.0
+		rex.attitude = cas[0]
+		rex.pv = rex.pv_max * cas[1]
+		var z := m.entites.creer("zombie", {"type": "rodeur"}, base + Vector3(1.6, 0.3, 0)) as Zombie
+		z._cible = rex
+		rex.blesser(1.0, z)
+		ok(await jusqua(func(): return z.mort or z.pv < z.pv_max, 4), "%s, à %d %% de sa vie : il mord celui qui l'attaque" % [cas[0], cas[1] * 100])
+	sans_zombies()
+	rex.attitude = "defendre"
+	rex.pv = rex.pv_max
+	rex.ordre = "suivre"
 
 
 func _conge() -> void:
