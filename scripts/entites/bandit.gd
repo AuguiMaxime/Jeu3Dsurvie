@@ -1,6 +1,6 @@
 class_name Bandit
 extends Soldat
-## Pillard sans faction : il tient un repaire, ou se cache près d'un faux appel à l'aide (voir Annexes).
+## Pillard sans faction : il tient un repaire, ou court les routes.
 
 const TENUES := [{"haut": 1, "c_haut": 2, "bas": 1, "c_bas": 2, "chaussures": 1, "gants": 1, "sac": 0}, {"haut": 2, "c_haut": 4, "bas": 0, "c_bas": 0, "chaussures": 1, "gants": 0, "sac": 0}, {"haut": 1, "c_haut": 0, "bas": 0, "c_bas": 4, "chaussures": 1, "gants": 1, "sac": 0}]
 const LAISSE := 48.0             # distance de son repaire où il abandonne la poursuite

@@ -9,7 +9,7 @@ const REPARATION := 0.45         # part de l'état rendue par une trousse à out
 const CASE := 16.0
 
 var monde: Monde
-var epaves := {}                 # numéro de décor -> instant (Monde.temps_jeu) où on l'a fouillée
+var epaves := {}                 # parties d'avant : numéro de décor -> instant (Monde.temps_jeu) où on l'a fouillée ; voir Fouille
 var _grille := {}                # case -> numéros des décors qui sont des épaves
 var _t_envoi := 0.0
 var _t_plein := 0.0
@@ -461,40 +461,9 @@ func epave_proche(p: Vector3, dir: Vector3) -> int:
 	return -1
 
 
+## Vidée dans une version d'avant, quand tout tombait d'un coup dans le sac.
 func vide(i: int) -> bool:
 	return epaves.has(i) and monde.temps_jeu < epaves[i] + Monde.RETOUR_LOOT
-
-
-func fouiller(j: Joueur, i: int) -> void:
-	if i < 0 or i >= monde.gen.decors.size() or not est_epave(monde.gen.decors[i]["modele"]) or vide(i) or monde.gen.decors[i]["pos"].distance_to(j.global_position) > 6.5:
-		return
-	_fouillee.rpc(i, monde.temps_jeu)
-	monde.entites.montrer_action(j, "ramasser")
-	_son.rpc("siphon", j.global_position)
-	monde.bruit(j.global_position, 14.0)
-	var n: int = [0, 1, 1, 1, 2][randi() % 5]
-	if j.fiche["quete"] < DB.QUETES.size() and DB.QUETES[j.fiche["quete"]]["evt"] == "siphonner":
-		n = maxi(n, 1)
-	if n > 0:
-		monde.actions.donner(j, "essence", n)
-	monde.actions.donner(j, "ferraille", randi_range(1, 3))
-	if randf() < 0.14:
-		monde.actions.donner(j, "trousse_outils", 1)
-	if randf() < 0.6:
-		monde.actions.donner(j, "pieces_moteur", 1)
-	# Dans l'habitacle et le coffre : selon le véhicule et la région
-	var p: Vector3 = monde.gen.decors[i]["pos"]
-	var lots := Butin.tirer(Butin.epave(monde.gen.decors[i]["modele"]), monde.gen.milieu_en(p.x, p.z))
-	for l: Array in lots:
-		monde.actions.donner(j, l[0], l[1])
-	var suite := "" if lots.is_empty() else " Et dans la voiture : %s." % ", ".join(lots.map(func(l): return DB.nom_objet(l[0]).to_lower()))
-	monde.actions.prevenir(j, ("Il restait de l'essence au fond du réservoir." if n > 0 else "Réservoir sec.") + suite)
-	monde.actions.evenement(j, "siphonner", "", 1)
-
-
-@rpc("authority", "call_local", "reliable")
-func _fouillee(i: int, instant: float) -> void:
-	epaves[i] = instant
 
 
 # ============================================================ Atelier : la construction « garage »

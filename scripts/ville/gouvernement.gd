@@ -204,9 +204,9 @@ func regler(cle: String, valeur: Variant) -> void:
 		"portion":
 			if valeur is int:
 				s.portion = clampi(valeur, 0, Societe.PORTIONS.size() - 1)
-		"naissances":
+		"accueil":
 			if valeur is int:
-				s.naissances = clampi(valeur, 0, Societe.NAISSANCES.size() - 1)
+				s.accueil = clampi(valeur, 0, Societe.ACCUEILS.size() - 1)
 		"partage":
 			s.partage = valeur == true
 		"commande":

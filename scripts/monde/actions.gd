@@ -802,7 +802,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 				if not e.mort:
 					choix = {"genre": "acheteur", "id": e.eid, "texte": "Parler à " + e.nom}
 			elif e is Citoyen:
-				if not e.mort and j.objet_main == "corde" and e.metier != "garde" and not e.enfant():
+				if not e.mort and j.objet_main == "corde" and e.metier != "garde":
 					choix = {"genre": "ligoter", "id": e.eid, "texte": "Ligoter et enlever " + e.nom, "maintenir": 2.5}
 				elif not e.mort:
 					choix = {"genre": "citoyen", "id": e.eid, "texte": ("Commercer avec " if e.ville.a_son_etal(e) else ("Négocier avec " if e.metier == "maire" else ("Se faire soigner par " if _soignant(e) and monde.elevage.a_soigner(j) else "Parler à "))) + e.nom}
@@ -871,7 +871,7 @@ func trouver_cible(j: Joueur) -> Dictionary:
 	if meilleur.is_empty():
 		var i := monde.garage.epave_proche(p, dir)
 		if i >= 0:
-			meilleur = {"genre": "", "id": i, "texte": "Épave déjà fouillée"} if monde.garage.vide(i) else {"genre": "epave", "id": i, "texte": "Fouiller l'épave", "maintenir": 2.5}
+			meilleur = {"genre": "", "id": i, "texte": "Épave déjà fouillée"} if monde.garage.vide(i) else monde.fouille.epave(monde.gen.decors[i])
 	if meilleur.is_empty() and monde.structures.garage_en(p) >= 0:
 		meilleur = _usage_piece(monde.structures.garage_en(p))
 	if meilleur.is_empty():
@@ -1047,9 +1047,6 @@ func interagir(genre: String, id: Variant) -> void:
 			monde.sous_sols.utiliser(j, id)
 		"sortie_grotte":
 			monde.sous_sols.sortir(j)
-		"epave":
-			if id is int:
-				monde.garage.fouiller(j, id)
 		"nature":
 			if id is int and id >= 0 and id < monde.gen.nat_type.size() and monde.gen.nat_pos[id].distance_to(p) < 5.0 and DB.NATURE[monde.gen.nat_type[id]]["outil"] == "main":
 				var butin := monde.nature.recolter(id, p)
@@ -1080,7 +1077,7 @@ func interagir(genre: String, id: Variant) -> void:
 				var c: Citoyen = monde.entites.liste[id]
 				if genre == "citoyen" and _soignant(c) and monde.elevage.proposer(j, c.ville.plan.id, c):
 					c.ecouter(j)
-				elif genre == "citoyen" and c.ville.societe.proprietaire == j.ident and not c.enfant():
+				elif genre == "citoyen" and c.ville.societe.proprietaire == j.ident:
 					aborder_habitant(id)          # chez soi, on donne des ordres à tout le monde
 				else:
 					c.ville.parler(j, c)

@@ -3,13 +3,10 @@ extends Posture
 ## Posture d'un habitant : la même que tout le monde, plus la position assise.
 
 var assis := 0.0           # 0 debout, 1 assis
-var grosse_tete := 1.0     # un enfant n'est pas un adulte en petit
 
 
 func _process_modification_with_delta(delta: float) -> void:
 	var sq := get_skeleton()
-	if sq and grosse_tete != 1.0:
-		sq.set_bone_pose_scale(_os["Head"], Vector3.ONE * grosse_tete)
 	# Rien à corriger pour qui marche ou se tient droit : une ville entière doit rester légère
 	if sq == null or (assis < 0.01 and droite.is_empty() and tete.length() < 0.01 and _elan.length() < 0.02 and _choc.length() < 0.01):
 		return
